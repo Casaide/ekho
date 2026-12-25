@@ -55,11 +55,11 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 ## The message box
 
-The message box runs along the bottom. It's one line, and grows as you write more. How much of the limit you've used fills along its bottom edge, red once it's too long. From the second line on, a count and a small **✕** that clears it all are over **Send**. **Send** lights once there's something to send: in your colour when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
+The message box runs along the bottom. It's one line, and grows as you write more. How much of the limit you've used fills along its bottom edge, red once it's too long. From the second line on (on a computer, from the first letter), a count and a small **✕** that clears it all are by **Send**, which lights once there's something to send: in your colour when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The plus at its left has the rest: **Photos**, **Camera** and **File** (see [[Files]]), **Position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **Send photos**, **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 

@@ -3848,7 +3848,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   window.show()
   t.teardown(() => window.hide())
 
-  // How it goes is by the message box, which a topic, a feed, has none of.
+  // How it goes is at the top, but for a topic, a feed, which has no message box.
   const kinds: [string, string, string | null, string | null, string[]][] = [
     ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
@@ -4913,7 +4913,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.whyNoFile = () => ({ ...why, action })
   ui.select(sam)
   menu.show(true, height - 170)
-  await tap('photos and files', menu.root)
+  await tap('send a file', menu.root)
   await new Promise((r) => setTimeout(r, 100))
   t.ok(inside())
   const panel = menu._panel.measure()

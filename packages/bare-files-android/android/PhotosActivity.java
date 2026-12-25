@@ -6,15 +6,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
 
 // An invisible activity that opens the phone's photo picker, for as many as
 // are wanted, and takes its answer. The picker runs apart and hands over only
-// what's chosen, so the app never asks to see the user's photos.
+// what's chosen, so the app never asks to see the user's photos. This one stays
+// until they're open, as only it may open them.
 public class PhotosActivity extends Activity {
   private static final int PHOTOS = 0x7073;
+
+  private final Handler main = new Handler(Looper.getMainLooper());
 
   @Override
   protected void onCreate(Bundle state) {
@@ -36,20 +41,33 @@ public class PhotosActivity extends Activity {
 
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
-    final Context context = getApplicationContext();
-    final int id = id();
     final List<Uri> photos = result == RESULT_OK && data != null ? chosen(data) : List.of();
-    // Android may have ended the app behind the picker. Nobody waits for them
-    // then: they go the way of ones shared from another app.
-    final boolean waited = getIntent().getIntExtra("run", 0) == FilesBridge.RUN;
-    if (!waited && !photos.isEmpty()) startActivity(FilesBridge.launch(this));
-    // Off the main thread: one kept online may be fetched first.
+    if (photos.isEmpty()) {
+      handOver(new Shared());
+      return;
+    }
+    main.postDelayed(() -> Spinner.show(this), Spinner.SLOW);
+    final Context context = getApplicationContext();
+    // Off the main thread: one kept online is fetched first.
     new Thread(
             () -> {
-              if (waited) FilesBridge.pickedAll(context, id, photos);
-              else if (!photos.isEmpty()) FilesBridge.setShared(Shared.of(context, photos));
+              Shared shared = Shared.of(context, photos);
+              main.post(() -> handOver(shared));
             })
         .start();
+  }
+
+  private void handOver(Shared shared) {
+    // Gone back from meanwhile: none of them.
+    if (isFinishing() || isDestroyed()) shared.close();
+    // Android may have ended the app behind the picker. Nobody waits for them
+    // then: they go the way of ones shared from another app.
+    if (getIntent().getIntExtra("run", 0) == FilesBridge.RUN) {
+      FilesBridge.pickedAll(id(), shared);
+    } else if (!shared.files.isEmpty() || shared.left > 0) {
+      FilesBridge.setShared(shared);
+      startActivity(FilesBridge.launch(this));
+    }
     finish();
   }
 

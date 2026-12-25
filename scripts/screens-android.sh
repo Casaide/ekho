@@ -216,7 +216,7 @@ shot ask
 start --files 'irc:jules'
 shot files
 press message 50
-press file
+press 'send a file'
 shot file-send
 
 start 'radio:private:trail crew'

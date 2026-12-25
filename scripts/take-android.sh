@@ -105,14 +105,19 @@ adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.int
   "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
 sleep 20
 
+# Photos in the chat, the last one taken last.
+names() {
+  adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*\(-[0-9]*\)\?.jpg"' | cut -d'"' -f4 | sort -u
+}
+
 records() {
-  adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*\(-[0-9]*\)\?.jpg"' | sort -u | wc -l
+  names | wc -l
 }
 
 # The plus has no words: it's left of the message box's own.
 menu() {
   for _ in $(seq 5); do
-    [ -n "$(middle text '^camera$')" ] && return 0
+    [ -n "$(middle text '^take a photo')" ] && return 0
     at=$(middle text '^message$')
     [ -n "$at" ] && adb shell input tap 76 "${at#* }"
     sleep 2
@@ -122,7 +127,7 @@ menu() {
 # To the camera, past anything it asks the first time.
 camera() {
   menu
-  press text '^camera$' || true
+  press text '^take a photo' || true
   sleep 1
   # Only until they connect directly.
   at=$(middle text '^open the camera')
@@ -154,7 +159,7 @@ for n in 1 2; do
   adb shell content call --uri content://media --method scan_file --arg "/storage/emulated/0/Pictures/hut-$n.jpg" > /dev/null
 done
 sleep 5
-press text '^photos$' || true
+press text '^send photos' || true
 sleep 1
 # Only until they connect directly.
 at=$(middle text '^choose photos')
@@ -168,17 +173,13 @@ check 'chosen: both offered' "$([ "$(records)" = 2 ] && echo 1 || echo 0)"
 adb shell rm -f /sdcard/Pictures/hut-1.jpg /sdcard/Pictures/hut-2.jpg
 adb shell content delete --uri content://media/external/images/media > /dev/null
 chosen=$(records)
-menu
-press text '^camera$' || true
-sleep 1
-shot take-ask
 camera
 shot take-camera
 check 'the camera opens' "$(opened)"
 take
 sleep 15
 check 'sent: offered' "$(($(records) - chosen))"
-check 'sent: in the chat' "$(shows '^photo-[0-9]+-[0-9]+.jpg')"
+check 'sent: in the chat' "$(shows "^$(names | tail -1)")"
 shot take-sent
 check 'left: nothing in its folder' "$([ -z "$(adb shell ls $taken | tr -d '\r')" ] && echo 1 || echo 0)"
 check 'left: nothing in the gallery' "$(adb shell content query --uri content://media/external/images/media --projection _id | grep -c 'No result' || true)"

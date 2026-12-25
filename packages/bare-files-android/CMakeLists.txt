@@ -50,6 +50,7 @@ add_dex(
     android/PhotosActivity.java
     android/Plain.java
     android/ShareActivity.java
+    android/Spinner.java
     android/Shared.java
     android/TakeActivity.java
     android/Taken.java

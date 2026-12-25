@@ -72,7 +72,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, networkMark, quiet } from './icons.ts'
+import { icon, glyph, networkMark } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -171,6 +171,13 @@ const FIRST = 6
 const FACTS = 240
 // As wide as a row of things to do with a message gets.
 const REACH = 420
+const QUIET = {
+  height: 46,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 4,
+  cursor: 'pointer'
+} as const
 // A button that takes the room there is, with its word in the middle; and one
 // that's only a drawing over its word. As tall as each other.
 const WIDE = { flexGrow: 1, alignItems: 'center', justifyContent: 'center', height: 46 } as const
@@ -1629,7 +1636,7 @@ export default class Thread {
       const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
       wrongs.push(says(explain(trust, name, msg, sender), colors.irc, names))
     }
-    // Said by the message box already where the chat is open too.
+    // Said at the top already where the chat is open too.
     const chat = privacy(messenger, contact, this._via(contact)).word
     if (wentPrivate(messenger, contact, msg) === false && chat !== 'not private') {
       wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
@@ -1727,22 +1734,27 @@ export default class Thread {
   _actions(contact: Contact, msg: Message, first: boolean): any[] {
     const mine = msg.state !== 'received'
     const sheet = this._sheet
-    const beside = first ? { box: { width: 60 } } : {}
+    // A drawing over its word, for what's not the main thing to do.
+    const quiet = (kind: Kind, word: string, onpress: () => void, on = false) => {
+      const color = on ? colors.accent : colors.soft
+      return press(
+        view({ ...(first ? { width: 60 } : { flex: 1 }), ...QUIET }, [
+          view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
+          text(style.say(word), { color, fontSize: 11 })
+        ]),
+        onpress
+      )
+    }
     const reply = () => this._reply(msg)
     const actions = [
       first
         ? button('reply', reply, { ...primary(), ...WIDE, flex: 1, fontSize: 14, marginRight: 4 })
-        : quiet('reply', 'reply', reply, beside)
+        : quiet('reply', 'reply', reply)
     ]
     // A file is no words to translate or copy.
     if (msg.file === undefined) {
       actions.push(
-        quiet(
-          'copy',
-          'copy',
-          () => this._act(() => Clipboard.setString(this._question(msg))),
-          beside
-        )
+        quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
       )
       // Any message of theirs can be translated, or shown as written again:
       // people mix English and Bulgarian, in either alphabet.
@@ -1751,7 +1763,7 @@ export default class Thread {
         const english = translator.translation(this._question(msg))
         if (english === null) {
           const translate = () => this._act(() => translator.translate(this._question(msg)))
-          actions.push(quiet('language', 'translate', translate, beside))
+          actions.push(quiet('language', 'translate', translate))
         } else if (english !== this._question(msg) && !this.ui.originals) {
           const original = this._original.has(msg.id)
           const swap = () => {
@@ -1760,7 +1772,7 @@ export default class Thread {
             this._shown = ''
             this.render()
           }
-          actions.push(quiet('language', original ? 'english' : 'original', swap, beside))
+          actions.push(quiet('language', original ? 'english' : 'original', swap))
         }
       }
     }
@@ -1770,8 +1782,8 @@ export default class Thread {
       sheet.down = 0
       this._renderDetail(contact)
     }
-    actions.push(quiet('info', 'details', details, { ...beside, on: sheet.facts }))
-    actions.push(quiet('clear', 'close', () => this._toggle(msg), beside))
+    actions.push(quiet('info', 'details', details, sheet.facts))
+    actions.push(quiet('clear', 'close', () => this._toggle(msg)))
     return actions
   }
 
@@ -2128,7 +2140,7 @@ export default class Thread {
     // it is shows by the side, and in a channel theirs carry a name.
     const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
     const head = nameFirst ? [] : [time]
-    // The lock by the message box says it for the whole chat; a line
+    // The lock at the top says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
     if (!mine) {

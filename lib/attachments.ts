@@ -184,10 +184,11 @@ export default class Attachments extends EventEmitter {
 
   // Have the user choose photos they have, for whoever's to be offered them
   // then, one after another. Rejects with NOBODY as `send` does.
-  async choose(contact: Contact): Promise<Chosen & { to: Contact }> {
+  async choose(contact: Contact): Promise<Chosen & { to: Contact | null }> {
     const { picked, to } = await this._whose(contact, this._choose!)
     const { files, left } = picked
-    if (to === null) {
+    // None chosen is no failure, whoever it was for.
+    if (to === null && files.length > 0) {
       for (const file of files) file.close()
       throw new Error('NOBODY')
     }

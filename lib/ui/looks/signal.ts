@@ -246,11 +246,9 @@ export default {
         alignItems: 'flex-start'
       }
     },
-    // `wide`: things to do side by side, across a phone's screen.
-    panel(wide = false) {
+    panel() {
       return {
-        width: wide ? 420 : 320,
-        maxWidth: '100%',
+        width: 290,
         // Into whatever room is left, as in a short window: a list gives way.
         flexShrink: 1,
         paddingVertical: 6,
@@ -262,20 +260,6 @@ export default {
     // A long list, as tall as so many of its rows, scrolling past a few.
     list(rows: number) {
       return { height: Math.min(rows * 46, 322), flexShrink: 1 }
-    },
-    // What's done most, and the rest beside it.
-    does() {
-      return {
-        row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 2 },
-        main: {
-          flex: 1.7,
-          height: 46,
-          paddingHorizontal: 4,
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 14
-        }
-      }
     },
     // Over what a row opened: the way back, its name, and a line under them.
     head() {

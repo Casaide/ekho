@@ -17,7 +17,6 @@ import android.webkit.MimeTypeMap;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import org.json.JSONException;
@@ -92,8 +91,10 @@ public class FilesBridge {
     else done(id, file.fd, file.name, file.size);
   }
 
-  static void pickedAll(Context context, int id, List<Uri> uris) {
-    for (Uri uri : uris) picked(context, id, uri);
+  // Each of several, one that couldn't be opened as -2, then -1.
+  static void pickedAll(int id, Shared all) {
+    for (Opened file : all.files) done(id, file.fd, file.name, file.size);
+    for (int i = 0; i < all.left; i++) done(id, -2, null, -1);
     done(id, -1, null, -1);
   }
 

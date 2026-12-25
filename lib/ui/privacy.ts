@@ -6,11 +6,11 @@ import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
-// read it: a lock on a message and one by the message box, a word beside it,
+// read it: a lock on a message and one at the top of the chat, a word under it,
 // and who can read it in one plain sentence on tap.
 export interface Privacy {
   locked: boolean
-  // `private` or `not private`, beside the lock; `can't tell yet` before our
+  // `private` or `not private`, under the lock; `can't tell yet` before our
   // radio has said.
   word: string
   says: string
@@ -19,7 +19,7 @@ export interface Privacy {
   more: string
 }
 
-// The lock a line carries, or null: the lock by the message box says it
+// The lock a line carries, or null: the lock at the top of the chat says it
 // for the whole chat (`chat`, the way it goes now), so a line shows its own
 // only when it differs, a private line in an open chat or the other way.
 export function lineLock(
@@ -66,7 +66,7 @@ function asWent(key: Key): Lock {
 }
 
 // Whether every way a chat has is private, so whatever is said in it is: a
-// lock beside its name, in chats and once it's open.
+// lock beside its name in chats.
 export function allPrivate(messenger: Messenger, contact: Contact): boolean {
   const ways: Via[] = contact.channel
     ? roomOf(messenger, contact).paths.map(

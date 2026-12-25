@@ -6,21 +6,21 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 
 ## Send one
 
-1. In a private chat, tap the plus beside the message box, then **File**.
+1. In a private chat, tap the plus beside the message box, then **Send a file**.
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
 3. If it's a photo, it shows in your chat. They see its name and size, and choose **Download** or **No thanks**. Nothing is sent before they say yes.
 
-If **Photos and files** is dimmed there, they can't go to that person yet. Tap it to see why, and what to do: save them to your contacts, or ask them to connect on ekho.
+If **Send photos** and **Send a file** are dimmed, they can't go to that person yet. Tap one to see why, and what to do: save them to your contacts, or ask them to connect on ekho.
 
 ## Send photos you have
 
-On Android, tap the plus, then **Photos**. Your phone's own photo picker opens: choose up to 20, and they're sent in one go. ekho sees only the ones you choose, and never asks for access to your photos.
+On Android, tap the plus, then **Send photos**. Your phone's own photo picker opens: choose up to 20, and they're sent in one go. ekho sees only the ones you choose, and never asks for access to your photos.
 
-Each photo is a message of its own, and they choose **Download** for each. On a Mac, use **File**.
+Each photo is a message of its own, and they choose **Download** for each. On a Mac, use **Send a file**.
 
 ## Take a photo and send it
 
-On Android, tap the plus, then **Camera**. Your phone's camera opens; once you say the photo is good, it's offered to them like any file. Going back from the camera sends nothing.
+On Android, tap the plus, then **Take a photo**. Your phone's camera opens; once you say the photo is good, it's offered to them like any file. Going back from the camera sends nothing.
 
 The photo isn't kept in your gallery, only a smaller copy in the chat. ekho sends the picture alone, without where or when it was taken, which many cameras write into a photo. A photo or file you choose yourself goes as it is.
 

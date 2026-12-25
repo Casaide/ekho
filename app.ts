@@ -1444,6 +1444,7 @@ function want(link: 'radio' | 'irc', on: boolean) {
 // Lines that waited while the phone slept arrive together once it wakes:
 // never judged as someone writing fast (lib/spam.ts).
 setInterval(() => messenger.shield.tick(), 5_000)
+setInterval(() => messenger.checkHeard(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
