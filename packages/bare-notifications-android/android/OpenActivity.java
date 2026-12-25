@@ -22,6 +22,13 @@ public class OpenActivity extends Activity {
     super.onCreate(state);
     int id = getIntent().getIntExtra("id", -1);
     if (state == null) NotificationsBridge.tapped(id);
+    // A running app draws on this thread, and has just been told: a turn for it
+    // to go to what was tapped, and one to lay it out.
+    Handler main = new Handler(Looper.getMainLooper());
+    main.post(() -> main.post(() -> open(id)));
+  }
+
+  private void open(int id) {
     Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
     if (alone(launch.getComponent())) {
       // Not the launcher's intent, and with something in it: Android then knows
@@ -32,27 +39,23 @@ public class OpenActivity extends Activity {
     } else {
       launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     }
-    Intent intent = launch;
-    // A running app draws on this thread, and has just been told: a turn for it
-    // to go to what was tapped, and one to lay it out.
-    Handler main = new Handler(Looper.getMainLooper());
-    main.post(() -> main.post(() -> open(intent)));
+    startActivity(launch);
+    finish();
   }
 
   // Whether the app is there with only its own screen. With a picker or a
   // question over that, any intent but the launcher's would start a second one
   // on top, which ends the app.
   private boolean alone(ComponentName screen) {
-    for (ActivityManager.AppTask task : getSystemService(ActivityManager.class).getAppTasks()) {
-      ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-      if (screen.equals(info.baseActivity)) return info.numActivities == 1;
+    try {
+      for (ActivityManager.AppTask task : getSystemService(ActivityManager.class).getAppTasks()) {
+        ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+        if (screen.equals(info.baseActivity)) return info.numActivities == 1;
+      }
+    } catch (RuntimeException e) {
+      // One gone since they were listed.
     }
     return false;
-  }
-
-  private void open(Intent intent) {
-    startActivity(intent);
-    finish();
   }
 
   static PendingIntent of(Context context, int id) {
