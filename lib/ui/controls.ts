@@ -21,6 +21,8 @@ import {
   scroll,
   input,
   clear,
+  cover,
+  restyle,
   detach,
   rule,
   dot,
@@ -82,6 +84,11 @@ export default class ControlsScreen {
   // next time.
   _left: number | null
   _later: ReturnType<typeof setTimeout> | null
+  _faceKey: string
+  // The room a tap just opened, whose page shows with nothing in it yet, and
+  // what's over it until there is.
+  _opening: string | null
+  _cover: any
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -101,6 +108,9 @@ export default class ControlsScreen {
     this._next = new Map()
     this._left = null
     this._later = null
+    this._faceKey = ''
+    this._opening = null
+    this._cover = cover()
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
     this._body.content.appendChild(this._list)
@@ -116,9 +126,13 @@ export default class ControlsScreen {
         ),
         button('log', () => ui.openLog(), chip(colors.accent))
       ]),
-      this._body,
+      view({ flex: 1 }, [this._body, this._cover]),
       this._sheet
     ])
+  }
+
+  opened(contact: Contact, soon: boolean): void {
+    this._opening = soon && this._room !== contact.id ? contact.id : null
   }
 
   // Asking, back only closes that.
@@ -145,6 +159,14 @@ export default class ControlsScreen {
     const off = fleets.error !== null || (role === null && !connecting)
     const color = off ? colors.failed : colors.muted
     this._sub.style = { ...this._sub.style, color }
+    const face = [contact.id, displayName(contact), this.ui.picture(contact)].join('\u0000')
+    if (this._faceKey !== face) {
+      this._faceKey = face
+      fill(this._face, [this.ui.face(contact, 36)])
+    }
+    if (this._opening !== contact.id) this._opening = null
+    restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    if (this._opening !== null) return this._goOn()
 
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.
     const drawn = JSON.stringify([
@@ -175,8 +197,6 @@ export default class ControlsScreen {
     }
     if (this._left !== null) this._left = AT_ONCE
     this._next = new Map()
-    const face = [contact.id, displayName(contact), this.ui.picture(contact)]
-    fill(this._face, [this._piece('face', face, () => this.ui.face(contact, 36))])
     const wanted: any[] = []
     const note = (words: string, color?: string) =>
       wanted.push(this._piece('note', [words, color], () => says(words, color)))
@@ -209,7 +229,10 @@ export default class ControlsScreen {
     this._later = setTimeout(() => {
       this._later = null
       if (this._body.destroyed || this.ui.page !== 'controls') return
-      if (!whenUntouched(() => this._goOn())) this.render()
+      // Nothing in it yet, so no tap to lose.
+      const opening = this._opening !== null
+      this._opening = null
+      if (opening || !whenUntouched(() => this._goOn())) this.render()
     }, 16)
   }
 

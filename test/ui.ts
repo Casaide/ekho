@@ -2278,6 +2278,72 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   t.equal(shown().at(-1)!.text, 'one more')
 })
 
+test('a tapped chat shows its page first, and its messages once they fill it', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const hear = (from: string, name: string, words: string) =>
+    radio.emit('message', { from, name, text: words, snr: 1, rssi: -90, hops: 0, direct: true })
+  for (let i = 0; i < 60; i++) hear('!a1b2c3d4', 'ivan', 'message ' + i)
+  hear('!0b0b0b0b', 'bo', 'just one')
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  const bo = messenger.contacts.byNode('!0b0b0b0b')!
+  const nobody = messenger.addContact({ alias: 'ana', nicks: ['ana'] })
+  const thread = ui._thread as any
+  const covered = () => thread._cover.style.display !== 'none'
+  const shown = () => texts(thread._list)
+
+  ui.pick(bo)
+  t.equal(ui.page, 'thread')
+  t.ok(texts(thread.root).includes('bo'), 'whose it is, at once')
+  t.ok(covered(), 'with nothing in it yet')
+  t.notOk(shown().includes('just one'), 'not waited for')
+  ui.render()
+  t.notOk(shown().includes('just one'), 'a redraw meanwhile waits for it too')
+  await until(() => !covered())
+  t.ok(shown().includes('just one'))
+
+  // Over the last chat, which is neither seen nor tapped.
+  ui.back()
+  ui.pick(ivan)
+  t.ok(texts(thread.root).includes('ivan'))
+  t.ok(covered())
+  await until(() => !covered())
+  t.ok(shown().includes('message 59'), 'the latest')
+  t.ok(thread._views.size >= thread._screenful(ivan, messenger.thread(ivan)), 'a screenful')
+  t.notOk(shown().includes('just one'))
+  await until(() => thread._views.size === 40)
+
+  // The one last here is still drawn.
+  ui.back()
+  ui.pick(ivan)
+  t.notOk(covered(), 'nothing to wait for')
+  t.ok(shown().includes('message 59'))
+
+  // Left before it came, and back to it; then gone to from a notification.
+  ui.back()
+  ui.pick(bo)
+  ui.back()
+  ui.pick(bo)
+  await until(() => !covered())
+  t.ok(shown().includes('just one'))
+  ui.pick(ivan)
+  ui.arrive(ivan)
+  t.notOk(covered(), 'all there at once from a notification')
+  t.ok(shown().includes('message 59'))
+
+  ui.back()
+  ui.pick(nobody)
+  await until(() => !covered())
+  t.equal(thread._views.size, 0, 'one with nothing in it')
+})
+
 test('a chat gone to from a notification is there at once, and one tapped slides in', (t) => {
   const messenger = new Messenger()
   const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], saved: true })
