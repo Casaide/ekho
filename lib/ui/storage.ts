@@ -129,8 +129,8 @@ export default class StorageScreen {
       [sizes.previews, colors.nostr],
       [spoken, colors.geo],
       [sizes.files, colors.ntfy],
-      [messages, colors.accent],
-      [linked, colors.lora],
+      [messages, colors.irc],
+      [linked, colors.ble],
       [rest, colors.muted]
     ]
     content.appendChild(
@@ -170,7 +170,7 @@ export default class StorageScreen {
         ...(waiting === null
           ? []
           : [row('files being sent', waiting.words, sizes.files, colors.ntfy, null, names)]),
-        row('messages', 'the words in your chats', messages, colors.accent),
+        row('messages', 'the words in your chats', messages, colors.irc),
         ...(linked === 0
           ? []
           : [row('for linked devices', 'keeps your chats the same on each', linked, colors.lora)]),
