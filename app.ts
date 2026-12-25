@@ -90,6 +90,7 @@ import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Storage from './lib/storage.ts'
 import Cleaner from './lib/cleaner.ts'
+import Trimmer from './lib/trimmer.ts'
 import { dropAside, dropDrawn } from './lib/leftovers.ts'
 import { wanted as wantedBy } from './lib/wanted.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
@@ -145,6 +146,7 @@ let shownUi: Ui | null = null
 let profiling: Profiling | null = null
 let sharing: Sharing | null = null
 let backupFolder: BackupFolder | null = null
+let trimmer: Trimmer | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -998,6 +1000,7 @@ function state() {
     wakeups: waking?.state ?? saved?.wakeups ?? null,
     machines: machines?.toJSON() ?? saved?.machines ?? null,
     backups: backupFolder ?? saved?.backups ?? null,
+    trimmer: trimmer ?? saved?.trimmer ?? null,
     fleets: fleets === null ? (saved?.fleets ?? null) : fleets.toJSON()
   }
 }
@@ -2943,11 +2946,31 @@ async function stopTranslating(pair: string): Promise<void> {
   save()
 }
 
+// How long private chats are kept. Nothing saved is a first run: a month, with
+// nothing there to ask about.
+const FRESH = { kept: 'month' as const, at: null, wait: null }
+trimmer = starts.run(
+  'older messages',
+  () =>
+    new Trimmer(messenger, {
+      state: saved === null && !chatsLost ? FRESH : (saved?.trimmer ?? null),
+      save: () => saveNow({ sync: true })
+    }),
+  null
+)
+ui.trimmer = trimmer
+trimmer?.on('update', () => {
+  save()
+  ui.schedule()
+})
+
 // What nobody needs any more goes by itself (docs/design.md, Clean-up and storage). With
 // chats that couldn't be read, nothing: what they need isn't known.
 let needed: ReturnType<typeof wantedBy>
 const cleaner = new Cleaner({
   'chats left': () => messenger.dropOld(),
+  // Their photos and previews go with them.
+  'older messages': () => trimmer?.run(),
   previews: async () => {
     needed = wantedBy(messenger.everything())
     const { links, pictures: named } = await needed
@@ -2971,6 +2994,7 @@ cleaner.on('failed', (name: string, err: Error) =>
 if (!chatsLost) {
   cleaner.start()
   messenger.on('forgotten', () => cleaner.run())
+  messenger.on('trimmed', () => cleaner.run())
 }
 Bare.on('exit', () => cleaner.close())
 

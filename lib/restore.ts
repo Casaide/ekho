@@ -48,6 +48,9 @@ export function portable(saved: any, now = Date.now()): any {
   // Restored long after, a chat left just before would go at once: its messages
   // stay instead, until deleted by hand.
   delete state.messenger.parted
+  // Asked again: what was restored may all be older than a month.
+  const goes = [state.trimmer, ...state.messenger.contacts].some((c) => c?.kept === 'month')
+  if (goes) state.trimmer = null
   state.wakeups = null
   state.shown = []
   state.phone = null

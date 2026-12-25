@@ -6,6 +6,7 @@ import {
   displayName,
   hasPrivateWay,
   inboxOf,
+  isPerson,
   knownFrom,
   machineRelays,
   onlyInPlaces,
@@ -766,6 +767,7 @@ export default class ContactScreen {
 
     this._first(contact, name)
     this._shared(contact)
+    this._older(contact)
 
     if (this._editing) {
       if (givenKey(contact) !== null) this._givePicture(contact)
@@ -1134,6 +1136,20 @@ export default class ContactScreen {
       group([
         pathRow('photos, files and links', has.join(' · '), '›', colors.text, () =>
           this.ui.showGallery()
+        )
+      ])
+    )
+  }
+
+  // How long this chat is kept, and deleting its messages.
+  _older(contact: Contact): void {
+    if (!isPerson(contact) || onlyInPlaces(contact) || !this.ui.trims) return
+    if (this.ui.messenger.isRequest(contact)) return
+    const words = { month: 'kept a month', all: 'kept until you delete them' }
+    this._body.content.appendChild(
+      group([
+        pathRow('older messages', words[this.ui.trimmer!.keptIn(contact)], '›', colors.text, () =>
+          this.ui.openKept(contact)
         )
       ])
     )

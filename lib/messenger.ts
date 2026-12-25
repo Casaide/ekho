@@ -33,6 +33,7 @@ import { bare, bridgedAs, unmarked } from './nicks.ts'
 import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
+import { goes } from './trimmer.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
@@ -45,6 +46,7 @@ import type {
   MachineAddress,
   LinkKind,
   Message,
+  Kept,
   Notify,
   PlaceKey,
   Proof,
@@ -128,6 +130,7 @@ export interface MessengerOptions {
 export type Logs = Carrier & {
   follow(id: string, follow: { logs: LogKeys[]; devices: string[] }): void
   unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
+  trim(id: string, before: number): Promise<void>
 }
 
 export interface SavedState {
@@ -152,6 +155,9 @@ export interface SavedState {
   // Chats whose oldest messages aren't here, or aren't in this: a linked device
   // keeps those it has. Missing in older state.
   cut?: string[]
+  // Until when each chat's messages were removed, by when they were written: a
+  // linked device removes its own. Missing in older state.
+  trimmed?: Record<string, number>
 }
 
 // How a linked device takes a whole state (`adopt`).
@@ -302,6 +308,11 @@ export default class Messenger extends EventEmitter {
   chats: string
   // Those whose oldest messages were let go of.
   _cut: Set<string>
+  // Until when each chat's were removed.
+  _trimmed: Map<string, number>
+  // Whether a message is still needed by something else, as by a file on its way
+  // (lib/attachments.ts).
+  needs: (msg: Message) => boolean
   // On a linked device: people joined on the phone, and places linked into a
   // channel there, by their old id, until all their messages come.
   _became: Map<string, string>
@@ -573,6 +584,8 @@ export default class Messenger extends EventEmitter {
 
     this.chats = opts.state?.chats ?? b4a.toString(crypto.randomBytes(16), 'hex')
     this._cut = new Set()
+    this._trimmed = new Map()
+    this.needs = () => false
     this._became = new Map()
     if (opts.state) this._restore(opts.state, opts.linked === true)
     if (opts.logs) this.setLogs(opts.logs)
@@ -1140,6 +1153,7 @@ export default class Messenger extends EventEmitter {
     this._threads.set(contact.id, thread)
     this._threads.delete(other.id)
     if (this._cut.delete(other.id)) this._cut.add(contact.id)
+    this._trimmedAs(other.id, contact.id)
     this._blocks.delete(other.id)
     this._read.delete(other.id)
 
@@ -1162,6 +1176,8 @@ export default class Messenger extends EventEmitter {
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
+    contact.kept ??= other.kept
+    contact.answered ||= other.answered
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
       contact.verified =
@@ -1941,7 +1957,8 @@ export default class Messenger extends EventEmitter {
       mine: this._mine,
       parted: this.savedParted(),
       chats: this.chats,
-      cut
+      cut,
+      trimmed: Object.fromEntries(this._trimmed)
     }
   }
 
@@ -2248,6 +2265,7 @@ export default class Messenger extends EventEmitter {
     if (read !== undefined) this._read.set(to, read.id)
     this._threads.delete(from)
     if (this._cut.delete(from)) this._cut.add(to)
+    this._trimmedAs(from, to)
     this._blocks.delete(from)
     this._read.delete(from)
   }
@@ -2286,7 +2304,7 @@ export default class Messenger extends EventEmitter {
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
-    if (contact.channel || contact.saved || contact.room !== null) return false
+    if (contact.channel || contact.saved || contact.room !== null || contact.answered) return false
     const thread = this.thread(contact)
     return thread.length > 0 && thread.every((m) => m.state === 'received')
   }
@@ -2308,6 +2326,7 @@ export default class Messenger extends EventEmitter {
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
     this._cut.delete(contact.id)
+    this._trimmed.delete(contact.id)
     this._blocks.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
@@ -2892,6 +2911,7 @@ export default class Messenger extends EventEmitter {
     this.emit('forgotten', id)
     this._threads.delete(id)
     this._cut.delete(id)
+    this._trimmed.delete(id)
     this._blocks.delete(id)
     this._read.delete(id)
     this._hidden.delete(id)
@@ -2911,6 +2931,76 @@ export default class Messenger extends EventEmitter {
       if (was.at > now) was.at = now
       else if (now - was.at >= PARTED) this.dropParted(id)
     }
+  }
+
+  // The messages of a private chat written before then that can go: read, sent,
+  // and needed by nothing else.
+  trimmable(contact: Contact, before: number): Message[] {
+    if (!isPerson(contact)) return []
+    const thread = this.thread(contact)
+    const read = thread.findIndex((m) => m.id === this._read.get(contact.id))
+    return thread.filter((m, i) => m.time < before && goes(m, i <= read) && !this.needs(m))
+  }
+
+  // Gone from this device for good, and from linked devices. The other person's
+  // are theirs.
+  trim(contact: Contact, before: number): void {
+    const gone = this.trimmable(contact, before)
+    if (gone.length === 0) return
+    this._remove(contact, gone)
+    this._trimmed.set(contact.id, Math.max(before, this._trimmed.get(contact.id) ?? 0))
+    this.emit('contacts')
+    this.emit('trimmed', contact, before, gone)
+  }
+
+  // And from the logs with them, which may still have some from a time before.
+  // Only once what's read is written down: it can't be read there again.
+  trimLogs(contact: Contact, before: number): void {
+    for (const { id } of contact.conversations) {
+      this.logs
+        ?.trim(id, before)
+        .catch((err: Error) => console.error('older messages, a log:', err.message))
+    }
+  }
+
+  // On a linked device, as its phone did.
+  trimmed(contact: Contact, before: number): void {
+    const gone = this.trimmable(contact, before)
+    if (gone.length === 0) return
+    this._remove(contact, gone)
+    this.emit('contacts')
+  }
+
+  _remove(contact: Contact, gone: Message[]): void {
+    if (gone.length === 0) return
+    const { id } = contact
+    const thread = this.thread(contact)
+    const going = new Set(gone)
+    const read = thread.findIndex((m) => m.id === this._read.get(id))
+    // Read as far as before, by the last one left up to there.
+    const mark = thread.slice(0, read + 1).findLast((m) => !going.has(m))
+    if (mark === undefined) this._read.delete(id)
+    else this._read.set(id, mark.id)
+    if (!contact.answered) contact.answered = gone.some((m) => m.state !== 'received')
+    this._threads.set(
+      id,
+      thread.filter((m) => !going.has(m))
+    )
+    this._blocks.delete(id)
+  }
+
+  // Two chats became one: only what was removed from both was from it.
+  _trimmedAs(from: string, to: string): void {
+    const [one, other] = [this._trimmed.get(from), this._trimmed.get(to)]
+    this._trimmed.delete(from)
+    if (one === undefined || other === undefined) this._trimmed.delete(to)
+    else this._trimmed.set(to, Math.min(one, other))
+  }
+
+  // How long one private chat is kept; null as the others.
+  setKept(contact: Contact, kept: Kept | null): void {
+    contact.kept = kept
+    this.emit('contacts')
   }
 
   // Try a failed message again on LoRa; one sent privately, only a private
@@ -3091,6 +3181,11 @@ export default class Messenger extends EventEmitter {
 
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._parted = readParted(state.parted)
+    this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
+    for (const [id, before] of this._trimmed) {
+      const contact = this.contacts.get(id)
+      if (contact !== null) this._remove(contact, this.trimmable(contact, before))
+    }
     this._keepChannel()
     for (const [id] of later) {
       const contact = this.contacts.get(id)
@@ -4221,6 +4316,7 @@ export default class Messenger extends EventEmitter {
     this.heard.load(state.heard ?? {})
     if (state.mine !== undefined) this._mine = state.mine
     this._parted = readParted(state.parted)
+    this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {

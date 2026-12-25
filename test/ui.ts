@@ -61,6 +61,7 @@ import path from 'bare-path'
 import fs from 'bare-fs'
 import Backups from '../lib/backups.ts'
 import BackupFolder from '../lib/backup-folder.ts'
+import Trimmer from '../lib/trimmer.ts'
 import { Folder, Shelf, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
@@ -1286,6 +1287,9 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   small('a channel')
   const taken = { photos: 5_000_000, previews: 2_000_000, messages: 90_000 }
   ui.storage = sized({ [lena.id]: taken }) as never
+  ui.trimmer = new Trimmer(messenger)
+  ui.openKept(lena)
+  small('how long a chat is kept')
   ui.showStorage()
   small('storage')
   ui._storage.look(lena.id)
@@ -1300,6 +1304,7 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
     'map',
     'settings',
     'messages',
+    'kept',
     'look',
     'about',
     'nostr',
@@ -1929,6 +1934,63 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   t.ok(texts(ui._storage.root).includes('64 MB'), 'back to all of it')
   t.ok(ui.goBack())
   t.equal(ui.page, 'settings')
+})
+
+test('how long chats are kept is asked once, and nothing goes before a yes', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hut'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const old = Date.now() - 40 * 24 * 60 * 60_000
+  const chat = (name: string) => {
+    const contact = messenger.contacts.add({ nick: name, name, saved: true })
+    for (const text of ['long ago', 'today']) messenger.send(contact, text).state = 'sent'
+    messenger.thread(contact)[0].time = old
+    return contact
+  }
+  const [ana, mia] = [chat('ana'), chat('mia')]
+  ui.render()
+  const has = (words: string) => seen(ui.root).some((line) => line.includes(words))
+  t.notOk(has('keep older private messages'), 'nothing to choose with yet')
+  ui.trimmer = new Trimmer(messenger)
+  ui.render()
+  await tapped(pressable(ui._chats.root, 'keep older private messages? ›'))
+  t.equal(ui.page, 'kept')
+
+  await tapped(pressable(ui._kept.root, 'a month'))
+  t.ok(has('2 messages are older than a month'))
+  t.equal(ui.trimmer.kept, null)
+  await tapped(pressable(ui._kept.root, 'not now'))
+  t.notOk(has('2 messages are older'))
+  t.equal(messenger.thread(ana).length, 2)
+
+  // Asked and left: it isn't half agreed to when back.
+  await tapped(pressable(ui._kept.root, 'a month'))
+  ui.open('chats')
+  t.ok(has('keep older private messages'), 'asked until they say')
+  ui.open('kept')
+  t.notOk(has('2 messages are older'))
+
+  // One chat kept its own way first.
+  ui.showInfo(ana)
+  await tapped(pressable(ui._contact.root, 'older messages'))
+  t.equal(ui.page, 'chat-kept')
+  await tapped(pressable(ui._chatKept.root, 'everything'))
+  t.equal(ana.kept, 'all')
+  ui.open('kept')
+  await tapped(pressable(ui._kept.root, 'a month'))
+  t.ok(has('1 message is older than a month'))
+  await tapped(pressable(ui._kept.root, 'yes, keep a month'))
+  t.equal(ui.trimmer.kept, 'month')
+  t.equal(messenger.thread(mia).length, 1)
+  t.equal(messenger.thread(ana).length, 2, 'its own way')
+  ui.open('chats')
+  t.notOk(has('keep older private messages'))
+
+  ui.openKept(ana)
+  await tapped(pressable(ui._chatKept.root, 'delete the messages'))
+  t.equal(messenger.thread(ana).length, 2)
+  await tapped(pressable(ui._chatKept.root, 'yes, delete them'))
+  t.equal(messenger.thread(ana).length, 0)
+  t.notEqual(messenger.contacts.get(ana.id), null, 'still someone')
 })
 
 test('storage says what is kept for linked devices, never more than there is', (t) => {

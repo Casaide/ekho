@@ -183,8 +183,8 @@ export default class Settings {
       to(
         'messages',
         this.ui.translator === null
-          ? "links, and people you've muted"
-          : "translation, links, and people you've muted"
+          ? "older ones, links, and people you've muted"
+          : "translation, older ones, links, and people you've muted"
       ),
       to('look', this.ui.look + ', ' + theme.label),
       to(

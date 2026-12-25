@@ -269,6 +269,9 @@ export default class Mirror extends EventEmitter {
       if (contact === null) return
       if (entry.type === 'read') messenger.readTo(contact, entry.id)
       else messenger.setHidden(contact, entry.lines)
+    } else if (entry.type === 'trimmed') {
+      const contact = messenger.contacts.get(entry.contact)
+      if (contact !== null) messenger.trimmed(contact, entry.before)
     } else if (entry.type === 'refused') {
       messenger.refused(entry.local)
     } else if (entry.type === 'whois') {

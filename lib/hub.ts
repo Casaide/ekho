@@ -126,6 +126,9 @@ export type Entry = { format?: number; next?: number } & (
   // version is written once; a device linking later reads them from the
   // start of the feed like everything else.
   | { type: 'profile'; key: string | null; profile: SavedProfile }
+  // A private chat's messages written before then were removed, but for those
+  // not read or sent. An older ekho passes it over, and keeps them.
+  | { type: 'trimmed'; contact: string; before: number }
   // Only over a live connection: the one sent with this number there isn't sent,
   // as it can't be.
   | { type: 'refused'; local: number }
@@ -287,7 +290,12 @@ export default class Hub extends EventEmitter {
           if (id !== null) this._append({ type: 'read', contact: contact.id, id })
         }
       ],
-      ['hidden', (contact: Contact) => this._hiddenChanged(contact)]
+      ['hidden', (contact: Contact) => this._hiddenChanged(contact)],
+      [
+        'trimmed',
+        (contact: Contact, before: number) =>
+          this._append({ type: 'trimmed', contact: contact.id, before })
+      ]
     ]
     for (const [name, fn] of this._listeners) messenger.on(name, fn)
     this._onprofile = () => {

@@ -122,6 +122,9 @@ const parts: Record<string, Check> = {
     ),
   geo: string,
   ble: string,
+  // How long private chats are kept (lib/trimmer.ts).
+  trimmer: (v) =>
+    object(v) && [null, 'month', 'all'].includes(v.kept) && time(v.at) && time(v.wait),
   // Backups saved to a folder by themselves (lib/backup-folder.ts).
   backups: (v) =>
     object(v) &&

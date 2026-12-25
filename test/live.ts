@@ -5,6 +5,7 @@ import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
 import Irc from '../lib/irc.ts'
+import Trimmer, { MONTH } from '../lib/trimmer.ts'
 import Profiles from '../lib/profiles.ts'
 import { bytes } from '../lib/live.ts'
 import { parse } from '../lib/code.ts'
@@ -236,6 +237,38 @@ test('older messages than the phone sends stay, and what it deleted goes', lots,
   t.equal(mac.messenger.contacts.byNick('marko'), null)
   t.deepStrictEqual(mac.messenger.toJSON().threads['irc:marko'], undefined)
 })
+
+test(
+  'older messages the phone removed go there too, at once or once connected',
+  lots,
+  async (t) => {
+    const { phone, mac, say, conn } = await linked(t)
+    say('two')
+    await until(() => lines(mac).length === 2)
+    const ana = phone.messenger.contacts.byNick('ana')!
+    // Read on both, and a month ago to both.
+    for (const on of [phone, mac]) {
+      const theirs = on.messenger.contacts.byNick('ana')!
+      on.messenger.markRead(theirs)
+      on.messenger.thread(theirs)[0].time = 1
+    }
+    const month = () => new Trimmer(phone.messenger, { now: () => MONTH + 2 }).choose('month')
+    month()
+    t.deepStrictEqual(lines(phone), ['two'])
+    t.ok(await until(() => lines(mac).length === 1), 'at once')
+    t.deepStrictEqual(lines(mac), ['two'])
+
+    await apart(conn, mac)
+    for (const on of [phone, mac]) {
+      on.messenger.thread(on.messenger.contacts.byNick('ana')!)[0].time = 1
+    }
+    month()
+    t.equal(phone.messenger.thread(ana).length, 0)
+    t.deepStrictEqual(lines(mac), ['two'], 'not told yet')
+    connect(phone.linker.devices, mac.linker.devices)
+    t.ok(await until(() => lines(mac).length === 0), 'and what went while apart')
+  }
+)
 
 test('two people joined as one keep the older messages of both', lots, async (t) => {
   const { phone, mac, say, conn } = await linked(t, { phone: { keep: 3 } })

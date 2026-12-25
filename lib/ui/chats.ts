@@ -36,6 +36,7 @@ import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 import { newsLine } from './whats-new.ts'
 import { staleLine } from './backup-folder.ts'
+import { keptLine } from './kept.ts'
 
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
@@ -282,13 +283,20 @@ export default class Chats {
     const notice = this.searching ? null : (this.ui.updates?.notice ?? null)
     // One at a time: a backup that's old can wait for the other.
     const stale = this.searching || notice !== null ? null : (this.ui.backupFolder?.stale ?? null)
-    const key = [...Object.values(notice ?? {}), stale].join()
+    const asks = !this.searching && notice === null && stale === null && this._asksKept()
+    const key = [...Object.values(notice ?? {}), stale, asks].join()
     if (key === this._newsKey) return
     this._newsKey = key
     clear(this._news)
-    this._news.style = notice === null && stale === null ? { display: 'none' } : { paddingTop: 12 }
+    const none = notice === null && stale === null && !asks
+    this._news.style = none ? { display: 'none' } : { paddingTop: 12 }
     if (notice !== null) this._news.appendChild(newsLine(this.ui, notice))
     else if (stale !== null) this._news.appendChild(staleLine(this.ui, stale))
+    else if (asks) this._news.appendChild(keptLine(this.ui))
+  }
+
+  _asksKept(): boolean {
+    return this.ui.trims && this.ui.trimmer!.asks
   }
 
   _renderList(): void {

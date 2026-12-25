@@ -7,6 +7,7 @@ import Notes from '../lib/notes.ts'
 import style from '../lib/ui/style.ts'
 import { fresh } from '../lib/setup.ts'
 import Towns from '../lib/towns.ts'
+import Trimmer from '../lib/trimmer.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
 import { FakeGeo, FakeNostr, FakeRadio, texts } from './helpers.ts'
 
@@ -68,6 +69,8 @@ for (const look of ['calm', 'signal']) {
       t.deepStrictEqual(sticksOut(ui.root, 320), [], name)
     }
     ui.setLook(look as never)
+    ui.trimmer = new Trimmer(messenger)
+    noor.kept = 'all'
     for (const page of [
       'chats',
       'settings',
@@ -113,6 +116,15 @@ for (const look of ['calm', 'signal']) {
     for (let i = 0; i < 4; i++) thread.push({ ...thread[0], id: -1 - i, file })
     ui.showGallery()
     await fits(look + ': what was shared')
+    ui.openKept(noor)
+    await fits(look + ': how long a chat is kept')
+    ui.open('kept')
+    // One old enough to be asked about.
+    noor.kept = null
+    Object.assign(messenger.thread(noor)[0], { time: 0, state: 'sent' })
+    ui._kept._choose(null, 'month')
+    t.notEqual(ui._kept._sure, null)
+    await fits(look + ': how long chats are kept')
     ui.showPhoto(thread[1], photo)
     await fits(look + ': a photo')
     ui.attachments = null

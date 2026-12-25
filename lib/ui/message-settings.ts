@@ -40,10 +40,22 @@ export default class MessageSettings {
       )
     }
 
+    const kept = this.ui.trimmer?.kept ?? null
     const loads = this.ui.loadLinks
     const muted = this.ui.messenger.muted().length
     content.appendChild(
       group([
+        ...(this.ui.trims
+          ? [
+              pathRow(
+                'older messages',
+                'in private chats, on this phone',
+                kept === null ? 'choose' : kept === 'month' ? 'a month' : 'everything',
+                colors.text,
+                () => this.ui.open('kept')
+              )
+            ]
+          : []),
         pathRow(
           'load links',
           loads

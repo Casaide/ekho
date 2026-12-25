@@ -100,6 +100,12 @@ export default class Attachments extends EventEmitter {
       files.drop(id)
       this._sweep()
     })
+    // A file on its way keeps its line.
+    messenger.needs = (msg) => {
+      const record = this.of(msg)
+      return record !== null && record !== undefined && live(record)
+    }
+    messenger.on('trimmed', () => this._sweep())
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
     files.on('update', () => this.emit('update'))

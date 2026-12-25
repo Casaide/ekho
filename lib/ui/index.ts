@@ -98,6 +98,7 @@ import type Attachments from '../attachments.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
+import KeptScreen from './kept.ts'
 import NotesScreen from './notes.ts'
 import NotesInfo from './notes-info.ts'
 import SecretsScreen from './secrets.ts'
@@ -105,6 +106,7 @@ import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
 import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
+import type Trimmer from '../trimmer.ts'
 import type BackupFolder from '../backup-folder.ts'
 import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
@@ -257,6 +259,8 @@ const PAGES = [
   'channel',
   'photo',
   'gallery',
+  'kept',
+  'chat-kept',
   'notes',
   'secrets',
   'notes-info',
@@ -282,7 +286,7 @@ const TABS: Page[] = ['chats', 'settings']
 const CHAT: Page[] = ['thread', 'controls']
 
 // Every screen about whoever is selected.
-const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
+const ABOUT: Page[] = [...CHAT, 'contact', 'gallery', 'chat-kept']
 
 const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
 
@@ -404,6 +408,8 @@ export default class Ui extends EventEmitter {
   backups: Backups | null
   // Those saved by themselves, and when the last one was.
   backupFolder: BackupFolder | null
+  // How long private chats are kept; null until it's started.
+  trimmer: Trimmer | null
   // What ekho takes on the disk; the app sets it once it starts.
   storage: Storage | null
   // Your notes, once they've loaded; null on a linked device.
@@ -544,6 +550,8 @@ export default class Ui extends EventEmitter {
   _node!: NodeScreen
   _photo!: PhotoScreen
   _gallery!: GalleryScreen
+  _kept!: KeptScreen
+  _chatKept!: KeptScreen
   _notes!: NotesScreen
   _notesInfo!: NotesInfo
   _secrets!: SecretsScreen
@@ -631,6 +639,7 @@ export default class Ui extends EventEmitter {
     this.looking = null
     this.backups = null
     this.backupFolder = null
+    this.trimmer = null
     this.storage = null
     this.notes = null
     this.secrets = null
@@ -832,6 +841,8 @@ export default class Ui extends EventEmitter {
     this._node = new NodeScreen(this)
     this._photo = new PhotoScreen(this)
     this._gallery = new GalleryScreen(this)
+    this._kept = new KeptScreen(this, false)
+    this._chatKept = new KeptScreen(this, true)
     this._notes = new NotesScreen(this)
     this._notesInfo = new NotesInfo(this)
     this._secrets = new SecretsScreen(this)
@@ -1473,6 +1484,18 @@ export default class Ui extends EventEmitter {
   showGallery(): void {
     this._gallery.opened()
     this.open('gallery')
+  }
+
+  // Whether how long chats are kept is chosen here: a linked device leaves that
+  // to its phone.
+  get trims(): boolean {
+    return this.trimmer !== null && this.linking.role !== 'linked'
+  }
+
+  // How long one chat is kept.
+  openKept(contact: Contact): void {
+    this.selected = contact
+    this.open('chat-kept')
   }
 
   // From one of those to the message it came in.
@@ -2513,6 +2536,11 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'secrets') this._secrets.left()
     if (this.page !== 'backup') this._backup.left()
+    if (this.page !== 'kept') this._kept.left()
+    if (this.page !== 'chat-kept') this._chatKept.left()
+    // Linked to a phone since: it's the phone's to choose.
+    if (this.page === 'kept' && !this.trims) this.page = this.tab
+    if (this.page === 'chat-kept' && !this.trims) this.page = 'contact'
     this._cover(this.page === 'secrets' || this.page === 'backup' || this._restoring())
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
@@ -2607,6 +2635,8 @@ export default class Ui extends EventEmitter {
       this._node,
       this._photo,
       this._gallery,
+      this._kept,
+      this._chatKept,
       this._notes,
       this._notesInfo,
       this._secrets,
@@ -2644,6 +2674,8 @@ export default class Ui extends EventEmitter {
       node: this._node,
       photo: this._photo,
       gallery: this._gallery,
+      kept: this._kept,
+      'chat-kept': this._chatKept,
       notes: this._notes,
       'notes-info': this._notesInfo,
       secrets: this._secrets,
