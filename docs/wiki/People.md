@@ -139,11 +139,11 @@ With your radio connected, open **Settings › Radio** and tap **Share your radi
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-direct.png" width="230" alt="A contact asking to connect directly, with allow and not now">
 
-Your phone and a saved contact's can connect straight to each other over the internet, with no relay in between. Turn on **Connect directly** in their info. ekho asks them, and they see **wants to connect directly** in their chat with you. It works once you both say yes.
+Your phone and a saved contact's can connect straight to each other over the internet, with no relay in between. In their info, find **Direct** in the list of how ekho reaches them and tap **Turn on**. ekho asks them, and they see **wants to connect directly** in their chat with you. It works once you both say yes.
 
 - **You'll each see the other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
-- You connect while you both have ekho open and one of you has the chat open or a message waiting. Their info says **Connected now**.
-- With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr.
+- You connect while you both have ekho open and one of you has the chat open or a message waiting. **Direct** says **Connected now** meanwhile.
+- With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr. With anyone else it's for photos and files.
 - Turn it off any time: the connection ends at once.
 - Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
 
@@ -167,6 +167,6 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **Online** or **Offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. For someone added in person that begins with Bluetooth, which carries your messages first while your phones are connected close by. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
+Under a person's name, in their conversation and in search, ekho says **Online** or **Offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. For someone added in person that begins with Bluetooth, which carries your messages first while your phones are connected close by, and a direct connection over the internet, with what it means under it. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
 In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them.

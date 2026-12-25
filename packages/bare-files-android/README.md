@@ -1,11 +1,12 @@
 # bare-files-android
 
-Pick any file with Android's file picker, take a photo with its camera app, save files to Downloads and open them, and take what other apps share, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
+Pick any file with Android's file picker, or photos with its photo picker, take a photo with its camera app, save files to Downloads and open them, and take what other apps share, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
 
-The app's manifest declares the activity that asks for the file:
+The app's manifest declares the activities that ask for them:
 
 ```xml
 <activity android:name="bare.files.android.OpenActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+<activity android:name="bare.files.android.PhotosActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 ```
 
 To be in the share menu of other apps, it declares this too. It opens what was shared, then the app:
@@ -35,6 +36,10 @@ const files = require('bare-files-android')
 
 // Open for reading, or null if cancelled. Close `fd` when done.
 const { fd, name, size } = await files.pick()
+
+// Photos they have, as many as they like, in one go: none if cancelled. The
+// app sees only those, and needs no permission. `left`: how many wouldn't open.
+const { files: photos, left } = await files.photos()
 
 // A photo taken now, the same way. Rejects with NO_CAMERA or NO_PHOTO. If
 // Android ended the app behind the camera, the photo comes through `shared`.

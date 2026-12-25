@@ -102,7 +102,7 @@ export default class Chats {
     this._status = press(
       view({ flexDirection: 'row', alignItems: 'center', gap: 10, cursor: 'pointer' }, [
         this._mark,
-        view({ gap: 1 }, [heading('~/', 'chats'), this._line])
+        view({ flexShrink: 1, gap: 1 }, [heading('~/', 'chats'), this._line])
       ]),
       () => {
         this._why = !this._why
@@ -182,9 +182,12 @@ export default class Chats {
     this.root = view({ flex: 1 }, [
       topBar([
         view({ flex: 1 }, [this._status]),
-        this._notes,
-        icon('map', () => this.ui.open('map')),
-        icon('settings', () => this.ui.open('settings'))
+        // Close together, for the line beside them on a small phone.
+        view({ flexDirection: 'row', gap: 2 }, [
+          this._notes,
+          icon('map', () => this.ui.open('map')),
+          icon('settings', () => this.ui.open('settings'))
+        ])
       ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
@@ -419,8 +422,9 @@ export default class Chats {
           brief(said, (node) => this.ui.presence.nodeName(node))
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
-    const tag = contact.channel ? roomOf(messenger, contact).tag : null
     const code = codeOf(contact)
+    // A place's code says it's Bitchat's, and leaves room for its name.
+    const tag = contact.channel && code === '' ? roomOf(messenger, contact).tag : null
     const failed = msg !== null && msg.state === 'failed'
 
     const look = style.row(unread > 0)
@@ -545,7 +549,7 @@ export default class Chats {
     this.ui.clear(contact)
     this._tell('removed ' + name + '. nothing in it is deleted.', name, () => {
       this.ui.putBack(contact, was)
-      if (open && this.ui.selected === null) this.ui.select(contact)
+      if (open && this.ui.selected === null) this.ui.goTo(contact)
     })
   }
 

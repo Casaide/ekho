@@ -140,7 +140,7 @@ tapped() {
   at=$(shows Friend)
   [ -z "$at" ] || adb shell input tap $at
   sleep 20
-  # By the message box: only an open chat says who can read it.
+  # At the top of the chat: only an open chat says who can read it.
   if [ -n "$at" ] && [ -n "$(shows "$2")" ] && [ -n "$(shows private)" ]; then
     echo "ok   $1 (opened the chat)"
   else

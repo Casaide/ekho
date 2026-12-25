@@ -39,7 +39,7 @@ On Android: servers, scripts and home devices that message you, and that you can
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-storage.png" width="230" align="right" alt="The storage page: what ekho takes in all, by kind, the biggest chats and a channel left two days ago">
 
-What ekho takes on this device, and what's left on it: photos in chats, link previews, translation, files being sent, then messages and the rest.
+What ekho takes on this device, and what's left on it: photos in chats, link previews, translation, files being sent, messages, what this device shares with linked ones, and ekho's own files.
 
 - **Link previews:** tap **Clear** and the links show plain. A picture in a topic's alerts loads again when you open the topic. Tap **Show link** to load one again.
 - **Translation:** tap **Remove** to take a language off this device. It downloads again if you translate with it.

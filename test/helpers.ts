@@ -652,3 +652,49 @@ export async function press(ui: any, words: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 50))
   ui.render()
 }
+
+// A relay that keeps the newest under each name, and its socket.
+export class FakeRelay extends EventEmitter {
+  events: any[]
+  sockets: Set<any>
+  refuse: string | null
+
+  constructor() {
+    super()
+    this.events = []
+    this.sockets = new Set()
+    this.refuse = null
+  }
+
+  connect(): any {
+    const socket = new EventEmitter() as any
+    const say = (frame: unknown) =>
+      queueMicrotask(() => {
+        if (this.sockets.has(socket)) socket.emit('data', JSON.stringify(frame))
+      })
+    this.sockets.add(socket)
+    socket.write = (data: string) => {
+      const [type, a, b] = JSON.parse(data)
+      if (type === 'REQ') {
+        for (const event of this.events) {
+          if (b.authors.includes(event.pubkey) && event.created_at >= (b.since ?? 0)) {
+            say(['EVENT', a, event])
+          }
+        }
+        say(['EOSE', a])
+      }
+      if (type === 'EVENT' && this.refuse !== null) say(['OK', a.id, false, this.refuse])
+      else if (type === 'EVENT') {
+        const name = (e: any) => e.pubkey + e.tags[0][1]
+        this.events = this.events.filter((e) => name(e) !== name(a))
+        this.events.push(a)
+        say(['OK', a.id, true, ''])
+      }
+    }
+    socket.close = () => {
+      this.sockets.delete(socket)
+      socket.emit('close')
+    }
+    return socket
+  }
+}

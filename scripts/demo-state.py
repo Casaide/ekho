@@ -295,7 +295,8 @@ if '--shared' in sys.argv:
     for n, (way, name, size) in enumerate(shared):
         id = ('%d' % n) * 32
         here = n != 8
-        m = msg(jules['id'], '📎 ' + name, 'nostr', 'received', 290 - n)
+        # The first few the day before.
+        m = msg(jules['id'], '📎 ' + name, 'nostr', 'received', 290 - n + (1440 if n < 4 else 0))
         m['file'] = {'id': id, 'name': name, 'size': size}
         threads[jules['id']].append(m)
         records.append({

@@ -118,12 +118,19 @@ export default class StorageScreen {
 
   _all(content: any, sizes: Sizes): void {
     const spoken = Object.values(sizes.languages).reduce((all, n) => all + n, 0)
-    const rest = sizes.total - sizes.photos - sizes.previews - spoken - sizes.files
+    const left = sizes.total - sizes.photos - sizes.previews - spoken - sizes.files
+    const said = Object.values(sizes.chats).reduce((all, chat) => all + chat.messages, 0)
+    // Counted by what's in them, not by their files: never more than there is.
+    const messages = Math.min(said, left)
+    const linked = Math.min(sizes.linked ?? 0, left - messages)
+    const rest = left - messages - linked
     const kinds: [number, string][] = [
       [sizes.photos, colors.accent],
       [sizes.previews, colors.nostr],
       [spoken, colors.geo],
       [sizes.files, colors.ntfy],
+      [messages, colors.irc],
+      [linked, colors.ble],
       [rest, colors.muted]
     ]
     content.appendChild(
@@ -163,7 +170,11 @@ export default class StorageScreen {
         ...(waiting === null
           ? []
           : [row('files being sent', waiting.words, sizes.files, colors.ntfy, null, names)]),
-        row('messages and the rest', '', rest, colors.muted)
+        row('messages', 'the words in your chats', messages, colors.irc),
+        ...(linked === 0
+          ? []
+          : [row('for linked devices', 'what this device shares with them', linked, colors.ble)]),
+        row("ekho's own files", 'what it needs to run', rest, colors.muted)
       ])
     )
 

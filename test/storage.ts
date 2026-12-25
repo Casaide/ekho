@@ -88,6 +88,7 @@ async function setup(t: any) {
     pictures,
     photos: () => photos,
     free: async () => 12_000_000_000,
+    linked: () => 5,
     stop: async (pair) => stopped.push(pair)
   })
   return { dir, messenger, previews, photos, storage, stopped, asked: () => asked }
@@ -107,6 +108,7 @@ test('it says what each kind and each chat takes', async (t) => {
   t.equal(pictured, 1)
   t.equal(previews, 1200)
   t.deepStrictEqual(languages, { 'bg-en': 3000 })
+  t.equal(storage.sizes!.linked, 5)
   t.ok(total >= 9200)
   t.equal(chats['irc:ana'].photos, 5000)
   t.equal(chats['irc:ana'].previews, 500)

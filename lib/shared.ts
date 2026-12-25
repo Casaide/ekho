@@ -14,6 +14,8 @@ export interface Shared {
   files: Picked[]
   // How many files were left out: they couldn't be opened, or were too many.
   left: number
+  // One of your own notes, not from another app.
+  note?: boolean
 }
 
 // As the other app gave it, `open` making a file of what stands for one. A

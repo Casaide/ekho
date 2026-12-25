@@ -56,6 +56,23 @@ test('a linked device starts with the whole history, and follows what arrives', 
   )
 })
 
+test('a linked device is sent the newest of a long chat, not all of it', async (t) => {
+  const { stream, messenger } = phone()
+  messenger.keep = 3
+  messenger.send(messenger.contacts.byNick('georgi')!, 'yes')
+  for (let i = 1; i <= 5; i++) stream.serve(':georgi!u@h PRIVMSG dom :' + i + '\r\n')
+
+  const feed = new FakeLog<Entry>()
+  await new Hub(messenger, feed).ready()
+  const mac = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  await new Mirror(mac, feed, new FakeLog<Command>()).update()
+
+  t.deepStrictEqual(
+    mac.thread(mac.contacts.byNick('georgi')!).map((m) => m.text),
+    ['3', '4', '5']
+  )
+})
+
 test('sending on a linked device goes out the phone, and shows as the phone sent it', async (t) => {
   const { stream, mac, outbox } = await linked()
   const georgi = mac.contacts.byNick('georgi')!

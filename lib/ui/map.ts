@@ -1248,7 +1248,7 @@ export default class MapScreen {
     const open = (page: 'thread' | 'contact') => {
       const contact = this._contact(id) ?? this._add(id)
       if (page === 'contact') this.ui.showInfo(contact)
-      else this.ui.select(contact)
+      else this.ui.goTo(contact)
     }
     return panel([
       text(
@@ -1324,7 +1324,7 @@ export default class MapScreen {
       null
     const open = () => {
       const contact = chat()
-      if (contact !== null) this.ui.select(contact)
+      if (contact !== null) this.ui.goTo(contact)
     }
     return panel([
       view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
