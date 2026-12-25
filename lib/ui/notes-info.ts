@@ -60,7 +60,13 @@ export default class NotesInfo {
 
     clear(this._body.content)
     const add = (node: any) => this._body.content.appendChild(node)
-    add(words('your notes are on this ' + device() + ', kept until you delete them.'))
+    add(
+      words(
+        'your notes are on this ' +
+          device() +
+          ', kept until you delete them. anyone who opens ekho on it can read them.'
+      )
+    )
 
     add(section('backup', 'the only way to open your notes on another ' + device() + '.'))
     if (backups === null) add(words("ekho can't make one here."))
@@ -70,7 +76,9 @@ export default class NotesInfo {
         words(
           unnamed
             ? 'you have made one, from before you picked this relay. make a new one, so it knows where your notes are.'
-            : 'you have made one. the notes on your relay open with it, however old it is.'
+            : 'you have made one. the notes on your relay open with it, however old it is. keep it somewhere other than this ' +
+                device() +
+                '.'
         )
       )
       add(

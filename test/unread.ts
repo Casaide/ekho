@@ -233,27 +233,25 @@ test('it closes while asleep with something left to delete', async (t) => {
   t.pass('closed')
 })
 
-test('it closes with a compaction under way, awake or asleep', async (t) => {
-  for (const asleep of [false, true]) {
-    const phone = new Devices(dir())
-    phone.on('warning', () => {})
-    await phone.ready()
-    const { storage } = phone.store
-    const compact = storage.compact.bind(storage)
-    const started = new Promise<void>((resolve) => {
-      storage.compact = (opts: unknown) => {
-        resolve()
-        return compact(opts)
-      }
-    })
-    for (let i = 0; i < 100; i++) await phone.feed.append({ i, text: 'x'.repeat(50_000) } as never)
-    phone.freshFeed()
-    phone.sweep()
-    await started
-    if (asleep) await phone.suspend()
-    await phone.destroy()
-  }
-  t.pass('closed')
+test('closing waits for the disk’s space to be given back, as RocksDB can’t be closed under that', async (t) => {
+  const phone = new Devices(dir())
+  await phone.ready()
+  const { storage } = phone.store
+  const compact = storage.compact.bind(storage)
+  let done = false
+  const started = new Promise<void>((resolve) => {
+    storage.compact = async (opts: unknown) => {
+      resolve()
+      await new Promise((later) => setTimeout(later, 300))
+      await compact(opts)
+      done = true
+    }
+  })
+  phone.freshFeed()
+  phone.sweep()
+  await started
+  await phone.destroy()
+  t.ok(done)
 })
 
 test('the last device forgotten leaves no old place to be found at', async (t) => {
