@@ -271,6 +271,9 @@ export default class NotesScreen {
     if (late) where = waiting + ' waiting for your relay'
     if (waiting > 0 && notes!.refusal !== null) where = "your relay won't take them"
     if (notes!.relay === null) where = 'only on this ' + device()
+    else if (!this.ui.setup.relays.includes(notes!.relay)) {
+      where = 'not copied now: the relay was removed'
+    }
     this._where.text = style.say(where)
   }
 
