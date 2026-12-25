@@ -302,6 +302,14 @@ test('a chat with one person is saved whole; a channel and a request not answere
   t.deepStrictEqual(words('#sofiamesh'), ['3', '4', '5'])
 })
 
+test('a room to control is saved with its newest lines only', (t) => {
+  const messenger = new Messenger({ mesh: true, keep: 3 })
+  const room = messenger.addFleet('ab'.repeat(32), 'workshop')
+  for (let i = 1; i <= 5; i++) messenger.happened(room, 'lamp ' + i)
+  const saved = messenger.toJSON().threads[room.id].map((m) => m.text)
+  t.deepStrictEqual(saved, ['lamp 3', 'lamp 4', 'lamp 5'])
+})
+
 test('a replaced radio is let go', (t) => {
   const { radio, messenger, ivan } = setup()
 

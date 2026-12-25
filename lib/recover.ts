@@ -35,18 +35,22 @@ export default async function recover(
 
   let back = 0
   for (const [id, lines] of told.chats()) {
-    back += messenger.bringBack(messenger.contacts.get(id)!, lines)
+    back += messenger.bringBack(messenger.contacts.get(id)!, lines, told.joined.has(id))
   }
   return back
 }
 
 // The chats with one person, as the feed tells them.
 class Told {
+  // Those that two chats became.
+  joined: Set<string>
+
   _contacts: Map<string, Contact>
   // Each message as it was last, by its number, in the order they came.
   _lines: Map<number, { chat: string; msg: Message }>
 
   constructor() {
+    this.joined = new Set()
     this._contacts = new Map()
     this._lines = new Map()
   }
@@ -79,7 +83,9 @@ class Told {
       const heir = contacts.find((c) => !c.channel && same(c, was)) ?? null
       moved.set(id, heir?.id ?? null)
       this._contacts.delete(id)
-      if (heir !== null) this._contacts.set(heir.id, heir)
+      if (heir === null) continue
+      if (this._contacts.has(heir.id) || this.joined.has(id)) this.joined.add(heir.id)
+      this._contacts.set(heir.id, heir)
     }
     if (moved.size === 0) return
     for (const [ref, line] of this._lines) {
