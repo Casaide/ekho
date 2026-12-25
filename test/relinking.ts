@@ -133,6 +133,18 @@ test(
   }
 )
 
+test('what is left to delete waits while a connection is new', { timeout: 60_000 }, async (t) => {
+  const phone = await onPhone(t)
+  phone.online()
+  const mac = await onMac(t, phone)
+  await mac.link()
+  await mac.linker.unlink()
+  await mac.link()
+  await wait(500)
+  t.ok(mac.linker.devices.saved.gone, 'not deleted under it')
+  t.ok(await until(() => mac.linker.devices.saved.gone === undefined))
+})
+
 test('a request to link that arrives twice links once', { timeout: 60_000 }, async (t) => {
   const phone = await onPhone(t)
   phone.online()
