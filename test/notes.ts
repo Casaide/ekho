@@ -5,6 +5,7 @@ import Messenger from '../lib/messenger.ts'
 import Notes, { LONGEST, backedUp, length } from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
+import first from './notes-saved.ts'
 import { clock, press, settle, texts } from './helpers.ts'
 
 const { test } = tap
@@ -169,6 +170,65 @@ test('notes: a backup is enough, however old, to have them all back from the rel
   restored.attach(URL, relay.connect())
   for (let i = 0; i < 20 && restored.list().length < 31; i++) await settle()
   t.deepStrictEqual(said(restored).sort(), said(notes).sort())
+})
+
+test('notes: those the first ekho to have them saved open, and change in place', async (t) => {
+  const c = clock(Date.parse('2026-01-06T09:00:00Z'))
+  const notes = new Notes({ now: c.now, saved: first as never })
+  t.deepStrictEqual(said(notes), [
+    'Hut stove: open the damper first',
+    'Antenna is 868 MHz\n5 dBi 📡'
+  ])
+  const [stove, antenna] = notes.list()
+  t.equal(stove.edited! - stove.at, 180_000)
+  const names = () =>
+    notes
+      .toJSON()
+      .rooms.notes.map((e) => e.pubkey + e.tags[0][1])
+      .sort()
+  const before = names()
+  notes.edit(stove.id, 'changed')
+  notes.remove(antenna.id)
+  t.deepStrictEqual(names(), before, 'under the same names, on a relay too')
+})
+
+test('notes: a start with the clock behind undoes nothing on the relay', async (t) => {
+  const c = clock(Date.now())
+  const notes = new Notes({ now: c.now })
+  notes.setRelay(URL)
+  const stove = notes.add('v1')
+  const loft = notes.add('to delete')
+  const relay = new Relay()
+  const socket = relay.connect()
+  notes.attach(URL, socket)
+  for (let i = 0; i < 10 && notes.waiting > 0; i++) await settle()
+  socket.close()
+  notes.detach(URL)
+  c.tick(60_000)
+  notes.edit(stove.id, 'v2')
+  notes.remove(loft.id)
+
+  const behind = clock(c.now() - 2 * 24 * 60 * 60 * 1000)
+  const late = again(again(notes, behind.now), c.now)
+  late.attach(URL, relay.connect())
+  for (let i = 0; i < 10 && late.waiting > 0; i++) await settle()
+  t.deepStrictEqual(said(late), ['v2'])
+  t.equal(late.waiting, 0)
+})
+
+test('notes: what a newer ekho saved beside them is kept', (t) => {
+  const notes = new Notes()
+  const { id } = notes.add('a')
+  const saved = JSON.parse(JSON.stringify(notes))
+  const newer = new Notes({ saved: { ...saved, vault: { public: 'aa' } } as never })
+  newer.putBack({ ...newer.get(id)!, from: 'Lena' } as never)
+  const older = again(newer, Date.now)
+  older.edit(id, 'b')
+  t.equal((older.get(id) as any).from, 'Lena')
+  older.putBack(older.remove(id))
+  const last = again(older, Date.now)
+  t.equal((last.get(id) as any).from, 'Lena')
+  t.equal((last.toJSON() as any).vault.public, 'aa')
 })
 
 test('notes: a newer file is left for the ekho that wrote it, a wrong one refused', (t) => {
