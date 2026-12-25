@@ -3386,12 +3386,6 @@ setTimeout(async () => {
       const filled = Date.now() - from
       console.error('BENCH ' + round + ' ' + c.name + ' ' + messenger.thread(c).length + ' msgs: page ' + page + ' (' + first + '), messages by ' + filled + ', longest turn ' + worst)
       await wait(1500)
-      const info = Date.now()
-      u.showInfo(c)
-      console.error('BENCH info ' + (Date.now() - info))
-      await wait(500)
-      u.goBack()
-      await wait(300)
     }
   }
   ;(globalThis as any).MARK = undefined
