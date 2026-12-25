@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import { overview, linkedOverview } from '../lib/overview.ts'
+import { overview, linkedOverview, short } from '../lib/overview.ts'
 import type { Local } from '../lib/overview.ts'
 
 const { test } = tap
@@ -163,4 +163,31 @@ test('a path shown from before says it is loading, only where the line names it'
   t.equal(linked.loading, 'finding your phone')
   const waiting = linkedOverview({ online: true, remote, loading: ['lora', 'irc'] })
   t.equal(waiting.loading, 'radio loading')
+})
+
+test('the line itself says only the way messages go, and a low battery', (t) => {
+  const radio = { ...quiet, radio: 'on' as const, lora: true, heard: 2 }
+  t.equal(short(overview(radio)), 'radio')
+  t.equal(short(overview({ ...radio, near: 1 })), 'radio · bluetooth')
+  t.equal(short(overview({ ...quiet, others: ['nostr', 'ntfy'] })), 'nostr · ntfy')
+  const many = { ...quiet, others: ['nostr', 'ntfy', 'places'], near: 1 }
+  t.equal(short(overview(many)), 'nostr, 3 more')
+  t.equal(overview(many).head, 'nostr · ntfy · places · bluetooth', 'all of them a tap away')
+  const battery = { level: 12, plugged: false, at: 0 }
+  t.equal(short(overview({ ...radio, near: 1, battery })), 'radio battery 12%')
+  const alone = { ...quiet, radio: 'on' as const, battery }
+  t.equal(short(overview({ ...alone, irc: 'on', ircLive: true })), 'irc · battery 12%')
+  t.equal(short(overview({ ...alone, others: ['nostr', 'ntfy'] })), 'nostr · ntfy', 'no room')
+  t.equal(short(overview(alone)), 'offline', 'that comes first')
+  t.equal(short(overview({ ...alone, irc: 'connecting' })), 'connecting', 'and that')
+})
+
+test('a contact close by is a way to send, with nothing else up', (t) => {
+  const line = overview({ ...quiet, radio: 'waiting', near: 1 })
+  t.equal(short(line), 'bluetooth')
+  t.equal(line.tone, 'other')
+  t.equal(line.why, 'radio connecting · 1 contact close by')
+  const off = overview({ ...quiet, near: 1 })
+  t.equal(short(off), 'bluetooth')
+  t.equal(off.why, 'no radio, irc off · 1 contact close by')
 })
