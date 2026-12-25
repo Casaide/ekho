@@ -1081,8 +1081,8 @@ export default class ContactScreen {
         if (chat === null) continue
         const called = displayName(chat)
         const open = () => this.ui.select(chat)
-        // More than fit beside each other: one under another.
-        if (chats.size > 2) rows.push(act('open ' + called, open, colors.accent, [called]))
+        // Names of places don't fit beside each other: one under another.
+        if (chats.size > 1) rows.push(act('open ' + called, open, colors.accent, [called]))
         else does.push(tile('message', 'open ' + called, open, true, [called]))
       }
     } else {
@@ -1105,6 +1105,8 @@ export default class ContactScreen {
       does.push(tile('lock', 'connect', offer))
     }
     if (rows.length > 0) content.appendChild(group(rows))
+    // Three don't fit beside each other: the first has a line of its own.
+    if (does.length > 2) content.appendChild(view({ flexDirection: 'row' }, [does.shift()]))
     if (does.length > 0) content.appendChild(view({ flexDirection: 'row', gap: 10 }, does))
     if (connects) this._connecting(contact, name)
   }

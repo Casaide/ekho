@@ -3671,10 +3671,14 @@ test('a place shows by its town and its code', (t) => {
   const shown = texts(ui.root)
   const named = shown.indexOf('near Bansko')
   t.deepStrictEqual(
-    shown.slice(named, named + 4),
-    ['near Bansko', '#sx2ty', '·', 'bitchat'],
+    shown.slice(named, named + 2),
+    ['near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
+  t.notOk(shown.includes('bitchat'), 'a phone keeps the room for its name')
+  ui.setWidth(1000)
+  t.ok(texts(ui.root).includes('bitchat'), 'a wide window says whose place it is')
+  ui.setWidth(380)
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -9122,4 +9126,95 @@ async function laid(ui: Ui): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 20))
     if (thread._laying === null) return
   }
+}
+
+// On the narrowest phone, 320 points across, nothing sticks out of the side of
+// a screen, and no words are squeezed away.
+test('every screen fits a small phone, in both looks', async (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({
+    mesh: true,
+    ircChannel: '#sofia',
+    geo: new FakeGeo() as never,
+    nostr: nostr as never,
+    places: ['sx2ty', 'sx8dfsy'],
+    towns: new Towns(townList)
+  })
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.setKeys({
+    nostr: { publicKey: nostr.publicKey, secretKey: new Uint8Array(32).fill(1) },
+    ble: { publicKey: new Uint8Array(32), secretKey: new Uint8Array(64) },
+    irc: null
+  })
+  const setup = fresh()
+  setup.places = ['sx2ty', 'sx8dfsy']
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(320, 568)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const kit = messenger.contacts.add({ nick: 'kit', node: '!5b0d2c44', name: 'Kit' })
+  messenger.send(kit, 'hi')
+
+  const fits = async (name: string) => {
+    ui.render()
+    await new Promise((r) => setTimeout(r, 60))
+    t.deepStrictEqual(sticksOut(ui.root, 320), [], name)
+  }
+  for (const look of ['calm', 'signal']) {
+    ui.setLook(look as never)
+    for (const page of [
+      'chats',
+      'settings',
+      'profile',
+      'radio',
+      'devices',
+      'messages',
+      'look',
+      'about',
+      'nostr',
+      'ntfy',
+      'machines',
+      'channel',
+      'notes',
+      'notes-info',
+      'places',
+      'bluetooth',
+      'meet',
+      'setup',
+      'log',
+      'muted',
+      'whats-new'
+    ] as const) {
+      ui.open(page)
+      await fits(look + ': ' + page)
+    }
+    ui.select(kit)
+    await laid(ui)
+    await fits(look + ': a chat')
+    ui.showInfo(kit)
+    await fits(look + ': about someone')
+    // What's done most has a line of its own, and the rest share one.
+    const [message, others] = ui._contact._body.content.children.filter(
+      (row: any) => row._layout.layout.height === 48
+    )
+    t.deepStrictEqual(texts(message), [style.say('message')])
+    t.deepStrictEqual(texts(others), [style.say('save'), style.say('connect')])
+  }
+})
+
+// What's past the side of a screen this wide, or has no room at all.
+function sticksOut(root: any, width: number): string[] {
+  const found: string[] = []
+  const look = (node: any, x: number): void => {
+    if (node.style?.display === 'none') return
+    const { left, width: wide } = node._layout.layout
+    const words = texts(node).join(' ').slice(0, 60)
+    if (x + left + wide > width + 1) found.push('past the side: ' + words)
+    if (wide === 0 && words !== '' && node.children.length === 0) found.push('squeezed: ' + words)
+    for (const child of node.children) look(child, x + left)
+  }
+  look(root, 0)
+  return found
 }

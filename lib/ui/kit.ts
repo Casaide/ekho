@@ -1023,11 +1023,20 @@ export function heading(prefix: string, name: string): any {
   ])
 }
 
-// `~/settings/radio`: where a screen under another is, and its name.
+// The letters of a title that fit on the narrowest phone, 320 points across.
+const TITLE = 22
+
+// `~/settings/radio`: where a screen under another is, and its name. The name
+// alone where both don't fit on a small phone.
 export function crumbs(before: string, name: string): any {
+  const path = before.length + name.length > TITLE ? '' : style.path(before)
   return view({ flexDirection: 'row' }, [
-    text(style.path(before), { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-    text(style.say(name), { color: colors.text, fontSize: 18, fontWeight: 'bold' })
+    text(path, { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+    text(
+      style.say(name),
+      { color: colors.text, fontSize: 18, fontWeight: 'bold', flexShrink: 1 },
+      1
+    )
   ])
 }
 
