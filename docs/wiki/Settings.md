@@ -76,6 +76,7 @@ Long lists have ekho's own scrollbar, a thin bar in your colour at the right edg
 - **Translate**: messages translated on this device. See [[Translation]].
 - **Mesh**: whether what's said on your radio's channels shows. A tap opens the radio's page, where you change it.
 - **Muted**: who you've muted, with **Unmute**.
+- **Older messages**: how long private chats are kept, a month or everything. See [[Messaging]].
 - **Load links**: whether links show their previews by themselves. Loading one tells its site your internet address; turned off, every link, your contacts' included, waits for you to tap **Show link**. Each device has its own switch.
 
 ## About
