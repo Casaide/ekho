@@ -62,6 +62,8 @@ export default class Notes extends EventEmitter {
   named: string | null
   astray: boolean
 
+  // What a newer ekho saved beside what this one knows, kept for it.
+  _more: object
   _secret: Uint8Array
   _rooms: Rooms
   _relays: RoomRelays
@@ -87,6 +89,8 @@ export default class Notes extends EventEmitter {
     this.astray = saved?.astray ?? false
 
     if (saved !== null && !/^[0-9a-f]{64}$/.test(saved.secret)) throw new Error('not saved notes')
+    const { rooms: _rooms, relays: _relays, ...more } = saved ?? ({} as NotesJSON)
+    this._more = more
     this._secret = saved === null ? random(32) : b4a.from(saved.secret, 'hex')
     // Only ever what this wrote itself, so not checked again at each start.
     this._rooms = new Rooms(label(this._secret, 'ekho notes author'), {
@@ -94,6 +98,8 @@ export default class Notes extends EventEmitter {
       most: MOST,
       each: MOST,
       trusted: true,
+      // A phone that starts with its clock behind must undo nothing.
+      steady: true,
       state: saved?.rooms ?? {}
     })
     this._rooms.follow(ROOM, this._secret)
@@ -111,6 +117,7 @@ export default class Notes extends EventEmitter {
 
   toJSON(): NotesJSON {
     return {
+      ...this._more,
       format: 1,
       secret: b4a.toString(this._secret, 'hex'),
       relay: this.relay,
@@ -258,15 +265,14 @@ export function length(text: string): number {
   return b4a.byteLength(JSON.stringify(text)) - 2
 }
 
-// A note as kept, or null for one taken away, or that a newer ekho wrote.
+// A note as kept, or null for one taken away, or that a newer ekho wrote. What
+// else a newer one put in it stays with it, so changing it here loses nothing.
 function read({ slot, data }: RoomRecord): Note | null {
   if (data.byteLength === 0) return null
   try {
-    const { v, text, at, edited = null, from } = JSON.parse(b4a.toString(data))
+    const { v, text, at, edited = null, ...more } = JSON.parse(b4a.toString(data))
     if (v !== 1 || typeof text !== 'string' || !Number.isFinite(at)) return null
-    const note: Note = { id: slot, text, at, edited: Number.isFinite(edited) ? edited : null }
-    if (typeof from === 'string') note.from = from
-    return note
+    return { ...more, id: slot, text, at, edited: Number.isFinite(edited) ? edited : null }
   } catch {
     return null
   }
