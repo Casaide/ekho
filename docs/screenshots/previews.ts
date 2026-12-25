@@ -28,7 +28,7 @@ await kept.put(url, {
 })
 
 const webcam = 'http://ntfy.example.net:7777/file/hut.jpg'
-await kept.put(webcam, {
+await kept.put('picture ' + webcam, {
   at: Date.now(),
   preview: {
     url: webcam,

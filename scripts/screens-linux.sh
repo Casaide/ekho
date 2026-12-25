@@ -241,7 +241,7 @@ shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
 shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 # All that was shared in a chat, from its info: photos, and links.
 shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
-shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 218,90' '--shared irc:jules'
+shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"

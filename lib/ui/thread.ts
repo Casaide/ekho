@@ -73,6 +73,7 @@ import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
 import { icon, glyph, networkMark } from './icons.ts'
+import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
 import {
@@ -153,7 +154,11 @@ const REASONS: Record<string, string> = {
   NOT_FOLLOWED: 'not met in person yet'
 }
 
-const { Clipboard, TextFragment, WebView } = native
+const { Clipboard, Keyboard, TextFragment, WebView } = native
+
+// A way to send a message that failed again: what its button says, whether only
+// the two of you, or those in the channel, can read it, and what sends it.
+type Way = { word: string; locked: boolean; send: () => void }
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
@@ -161,6 +166,18 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 const FIRST = 6
 // As tall as its details get before they scroll.
 const FACTS = 240
+// As wide as a row of things to do with a message gets.
+const REACH = 420
+// A button that takes the room there is, with its word in the middle; and one
+// that's only a drawing over its word. As tall as each other.
+const WIDE = { flexGrow: 1, alignItems: 'center', justifyContent: 'center', height: 46 } as const
+const QUIET = {
+  height: 46,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 4,
+  cursor: 'pointer'
+} as const
 // How wide and tall a button in the line over or under a message is.
 const LINE = [40, 32] as const
 
@@ -956,6 +973,8 @@ export default class Thread {
       // A picture often comes later, and saving someone puts a ring round theirs.
       ...thread.slice(-this._page).map((m) => this._lineFace(contact, m)),
       ...thread.map((m) => this._stands(contact, m)),
+      // The radio's channels, or someone's radio, may be known only later.
+      ...thread.slice(-this._page).map((m) => this._todo(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
       // Saving someone, or getting their key, opens up their links.
@@ -1406,8 +1425,10 @@ export default class Thread {
   }
 
   // Tap a message for what to do with it; tap it again, or close, to hide that.
+  // A keyboard left open would leave room for little else: it goes.
   _toggle(msg: Message): void {
     this._open = this._open !== null && this._open.id === msg.id ? null : msg
+    if (this._open !== null) Keyboard.dismiss()
     this._emoji.value = ''
     // Drawn again whole: the message it's for is marked.
     this.render()
@@ -1420,9 +1441,11 @@ export default class Thread {
     return true
   }
 
-  // What to do with a message: react and reply first, then the rest. What it is,
-  // how it came and who can read it are a tap further, in its details; only
-  // what's wrong with it shows at once.
+  // What to do with a message, one thing standing out: sending it again if it
+  // failed, else answering it. The rest is in one quiet row at the bottom, close
+  // always its last. What it is, how it came and who can read it are a tap
+  // further, in its details; those open above, so nothing moves from under the
+  // finger; only what's wrong with it shows at once.
   _renderDetail(contact: Contact): void {
     // Drawn anew under the reader, as a line comes in: where they were in it.
     const { box: was } = this._sheet
@@ -1443,50 +1466,32 @@ export default class Thread {
 
     this._detail.style = {
       padding: 14,
-      paddingBottom: 6,
+      paddingBottom: 4,
       gap: 10,
-      backgroundColor: colors.panel,
-      borderWidth: 1,
-      borderColor: colors.line
+      backgroundColor: colors.panel
     }
+    // A line over it alone: the message box under it has its own.
+    const edge = { position: 'absolute', top: 0, left: 0, right: 0, height: 1 }
+    this._detail.appendChild(view({ ...edge, backgroundColor: colors.line }))
+    if (sheet.facts) this._detail.appendChild(this._details(contact, msg))
     for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
-    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
     if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
-    const buttons = (nodes: any[]) => {
-      if (nodes.length === 0) return
-      this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, nodes))
-    }
-    buttons(this._again(contact, msg))
-    buttons(this._actions(msg))
-    const tall = { paddingVertical: 10 }
-    this._detail.appendChild(
-      view({ flexDirection: 'row', justifyContent: 'space-between' }, [
-        press(
-          view({ cursor: 'pointer', ...tall }, [
-            text(style.say(sheet.facts ? 'hide details' : 'details ›'), {
-              color: colors.muted,
-              fontSize: 13
-            })
-          ]),
-          () => {
-            sheet.facts = !sheet.facts
-            sheet.box = null
-            sheet.down = 0
-            this._renderDetail(contact)
-          }
-        ),
-        press(
-          view({ cursor: 'pointer', ...tall }, [
-            text(style.say('close'), { color: colors.muted, fontSize: 13 })
-          ]),
-          () => this._toggle(msg)
-        )
-      ])
-    )
-    if (!sheet.facts) return
+    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
+    const again = this._again(contact, msg)
+    if (again.length > 0) this._detail.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
+    this._detail.appendChild(this._row(this._actions(contact, msg, again.length === 0)))
+  }
+
+  // No wider than a hand's reach where the window is.
+  _row(nodes: any[], own: object = {}): any {
+    return view({ flexDirection: 'row', alignItems: 'center', maxWidth: REACH, ...own }, nodes)
+  }
+
+  // Everything known of a message, and whether to hear from its sender.
+  _details(contact: Contact, msg: Message): any {
+    const sheet = this._sheet
     const facts = view({ gap: 8 }, this._facts(contact, msg))
     const box = view({}, [facts])
-    this._detail.appendChild(box)
     // With a long message among them they'd push the message box off the screen:
     // they scroll then. What scrolls has no height of its own, so it's known only
     // once they're laid out, at the end of this turn.
@@ -1498,7 +1503,11 @@ export default class Thread {
       box.appendChild(long)
       this._down(sheet, long)
     })
-    buttons(this._judging(contact, msg))
+    const more = [...this._linked(msg), ...this._judging(contact, msg)]
+    return view({ gap: 10, paddingBottom: 4 }, [
+      box,
+      ...(more.length > 0 ? [this._row(more, { flexWrap: 'wrap', gap: 8 })] : [])
+    ])
   }
 
   // To where the reader was in the details, once there's that much to scroll:
@@ -1553,7 +1562,7 @@ export default class Thread {
   }
 
   // The reactions used most, in one row a thumb hits; the others, and a field for
-  // any emoji, behind the last. On the message itself over LoRa; elsewhere a
+  // any emoji, behind the last, open above them. On the message itself over LoRa; elsewhere a
   // short text.
   _picks(msg: Message): any {
     const sheet = this._sheet
@@ -1561,7 +1570,7 @@ export default class Thread {
       button(glyph, onpress, { ...style.reaction(), exact: true })
     const react = (emoji: string) =>
       pick(emoji, () => this._act(() => this.ui.messenger.react(msg, emoji)))
-    const row = (picks: any[]) => view({ flexDirection: 'row', gap: 6, maxWidth: 420 }, picks)
+    const row = (picks: any[]) => this._row(picks, { gap: 6 })
     const more = pick(sheet.emoji ? '−' : '+', () => {
       sheet.emoji = !sheet.emoji
       this._renderDetail(this.ui.selected!)
@@ -1569,92 +1578,139 @@ export default class Thread {
     const first = row([...EMOJI.slice(0, FIRST).map(react), more])
     if (!sheet.emoji) return first
     const rest = EMOJI.slice(FIRST).map(react)
-    // As many across as above, so they line up.
+    // As many across as the first, so they line up.
     while (rest.length <= FIRST) rest.push(view({ flex: 1 }))
-    return view({ gap: 6 }, [first, row(rest)])
+    return view({ gap: 6 }, [row(rest), first])
   }
 
-  // Sending one that failed again, each way it can go.
-  _again(contact: Contact, msg: Message): any[] {
+  // Each way one that failed can go again, the way it was going first.
+  _ways(contact: Contact, msg: Message): Way[] {
     if (msg.state !== 'failed') return []
-    const actions = []
-    const tall = { paddingVertical: 12 }
-    // Retrying a node the radio doesn't know would only fail again.
-    if (msg.reason !== 'NO_NODE') {
-      actions.push(
-        button(
-          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry by radio',
-          () => this._act(() => this.ui.messenger.retry(msg)),
-          { ...chip(colors.text), ...tall }
-        )
-      )
+    const { messenger } = this.ui
+    const sealed = messenger.sealed(msg)
+    const ways: Way[] = []
+    if (this._retries(contact, msg)) {
+      ways.push({
+        word: sealed ? 'retry privately' : isPlace(contact) ? 'retry' : 'retry by radio',
+        locked: privacyOf(messenger, contact, msg).locked,
+        send: () => messenger.retry(msg)
+      })
     }
     if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
-      actions.push(
-        button(
-          this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
-          () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
-          { ...chip(colors.irc), ...tall }
-        )
+      const way = {
+        word: sealed ? 'send via irc · not private' : 'send via irc',
+        locked: false,
+        send: () => messenger.sendViaIrc(msg)
+      }
+      if (msg.via === 'irc') ways.unshift({ ...way, word: 'retry via irc' })
+      else ways.push(way)
+    }
+    return ways
+  }
+
+  // What a tap on one that failed is for, said beside it.
+  _todo(contact: Contact, msg: Message): string {
+    const ways = this._ways(contact, msg)
+    if (ways.length === 0) return ''
+    if (ways.length > 1) return ' · tap to retry or use irc'
+    return ways[0].word.startsWith('send') ? ' · tap to send via irc' : ' · tap to retry'
+  }
+
+  // Those side by side, the first filled in the colour the message box's own
+  // send has for it, the other in its outline: amber is one others can read.
+  _again(contact: Contact, msg: Message): any[] {
+    return this._ways(contact, msg).map(({ word, locked, send }, i) => {
+      const color = lockColor(locked)
+      const look =
+        i === 0
+          ? { ...primary(), backgroundColor: color, borderColor: color }
+          : chip(locked ? colors.text : colors.irc)
+      return button(word, () => this._act(send), {
+        ...look,
+        ...WIDE,
+        paddingHorizontal: 6,
+        fontSize: 13
+      })
+    })
+  }
+
+  // Whether trying again could work: not by radio to a node it doesn't know, or
+  // from a channel it doesn't have.
+  _retries(contact: Contact, msg: Message): boolean {
+    const { messenger } = this.ui
+    if (msg.reason === 'NO_NODE') return false
+    if (messenger.sealed(msg) || isPlace(contact) || isRadioRoom(contact)) return true
+    if (!contact.channel) return contact.nodes.length > 0
+    // The phone pairs its radio's channels: here, what it sent says there's one.
+    if (messenger.mirrored && msg.via === 'lora') return true
+    return !messenger.channelsKnown || messenger.radioChannel(contact) !== null
+  }
+
+  // Answering it, and the everyday things to do with it. `first`: nothing comes
+  // before answering, so that's what stands out; else it's one of the rest.
+  _actions(contact: Contact, msg: Message, first: boolean): any[] {
+    const mine = msg.state !== 'received'
+    const sheet = this._sheet
+    // A drawing over its word, for what's not the main thing to do.
+    const quiet = (kind: Kind, word: string, onpress: () => void, on = false) => {
+      const color = on ? colors.accent : colors.soft
+      return press(
+        view({ ...(first ? { width: 60 } : { flex: 1 }), ...QUIET }, [
+          view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
+          text(style.say(word), { color, fontSize: 11 })
+        ]),
+        onpress
       )
     }
+    const reply = () => this._reply(msg)
+    const actions = [
+      first
+        ? button('reply', reply, { ...primary(), ...WIDE, flex: 1, fontSize: 14, marginRight: 4 })
+        : quiet('reply', 'reply', reply)
+    ]
+    // A file is no words to translate or copy.
+    if (msg.file === undefined) {
+      actions.push(
+        quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
+      )
+      // Any message of theirs can be translated, or shown as written again:
+      // people mix English and Bulgarian, in either alphabet.
+      const { translator } = this.ui
+      if (!mine && parseReport(msg.text) === null && translator?.state === 'on') {
+        const english = translator.translation(this._question(msg))
+        if (english === null) {
+          const translate = () => this._act(() => translator.translate(this._question(msg)))
+          actions.push(quiet('language', 'translate', translate))
+        } else if (english !== this._question(msg) && !this.ui.originals) {
+          const original = this._original.has(msg.id)
+          const swap = () => {
+            if (original) this._original.delete(msg.id)
+            else this._original.add(msg.id)
+            this._shown = ''
+            this.render()
+          }
+          actions.push(quiet('language', original ? 'english' : 'original', swap))
+        }
+      }
+    }
+    const details = () => {
+      sheet.facts = !sheet.facts
+      sheet.box = null
+      sheet.down = 0
+      this._renderDetail(contact)
+    }
+    actions.push(quiet('info', 'details', details, sheet.facts))
+    actions.push(quiet('clear', 'close', () => this._toggle(msg)))
     return actions
   }
 
-  _actions(msg: Message): any[] {
-    const mine = msg.state !== 'received'
-    const actions = []
-    // As tall as reply beside them.
-    const side = { ...chip(colors.soft), paddingVertical: 12 }
-    // One that failed is to be sent again first.
-    const look = msg.state === 'failed' ? chip(colors.accent) : primary()
-    const wide = { flexGrow: 1, alignItems: 'center', paddingVertical: 11, fontSize: 14 }
-    actions.push(button('reply', () => this._reply(msg), { ...look, ...wide }))
-    // A file is no words to translate or copy.
-    if (msg.file !== undefined) return actions
-    // Any message of theirs can be translated, or shown as written again:
-    // people mix English and Bulgarian, in either alphabet.
-    const translator = this.ui.translator
-    if (
-      !mine &&
-      parseReport(msg.text) === null &&
-      translator !== null &&
-      translator.state === 'on'
-    ) {
-      const english = translator.translation(this._question(msg))
-      if (english === null) {
-        actions.push(
-          button(
-            'translate',
-            () => this._act(() => translator.translate(this._question(msg))),
-            side
-          )
-        )
-      } else if (english !== this._question(msg) && !this.ui.originals) {
-        const original = this._original.has(msg.id)
-        actions.push(
-          button(
-            original ? 'show english' : 'show original',
-            () => {
-              if (original) this._original.delete(msg.id)
-              else this._original.add(msg.id)
-              this._shown = ''
-              this.render()
-            },
-            side
-          )
-        )
-      }
-    }
-    actions.push(
-      button('copy', () => this._act(() => Clipboard.setString(this._question(msg))), side)
-    )
+  // The links in a message, to copy without the words around them.
+  _linked(msg: Message): any[] {
+    if (msg.file !== undefined) return []
     const urls = links(msg.text)
-    if (urls.length > 0 && msg.text.trim() !== urls[0]) {
-      const all = urls.join('\n')
-      actions.push(button('copy link', () => this._act(() => Clipboard.setString(all)), side))
-    }
-    return actions
+    if (urls.length === 0 || msg.text.trim() === urls[0]) return []
+    const copy = () => this._act(() => Clipboard.setString(urls.join('\n')))
+    return [button('copy link', copy, chip(colors.soft))]
   }
 
   // Everything known of a message, a row each.
@@ -2072,16 +2128,10 @@ export default class Thread {
     // A file says how it stands itself.
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
-      const todo =
-        msg.reason === 'NO_NODE' && !holdsKey(msg.text)
-          ? 'tap to send via irc'
-          : contact.machine !== null || holdsKey(msg.text)
-            ? 'tap to retry'
-            : 'tap to retry or use irc'
       head.push(
         text(
           failed
-            ? style.say('failed · ' + todo)
+            ? style.say('failed' + this._todo(contact, msg))
             : msg.bridged !== undefined
               ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
               : isWaiting(msg)
@@ -3039,6 +3089,7 @@ export default class Thread {
       msg.text.length,
       msg.state,
       msg.reason,
+      this._todo(contact, msg),
       msg.file === undefined ? '' : this._fileKey(contact, msg),
       msg.also,
       msg.link,
@@ -3091,6 +3142,7 @@ export default class Thread {
   // Hold a message for what to do with it: reply, react, copy, retry.
   _hold(msg: Message): void {
     this._open = msg
+    Keyboard.dismiss()
     this._emoji.value = ''
     this._renderDetail(this.ui.selected!)
     this._shown = ''
@@ -3782,6 +3834,7 @@ export default class Thread {
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
     this._open = sent.state === 'failed' && sent.reason === 'NO_NODE' ? sent : null
+    if (this._open !== null) Keyboard.dismiss()
     // Once: until it's drawn, the tap has done nothing.
     this.render()
   }
