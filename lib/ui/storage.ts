@@ -97,6 +97,7 @@ export default class StorageScreen {
       this._sure,
       this._busy,
       this._failed,
+      this.ui.messenger.drops,
       this._gone()
     ])
     if (shown === this._shown) return

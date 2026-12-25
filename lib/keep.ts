@@ -10,6 +10,9 @@ export type KeepEntry =
   | { type: 'sealed'; to: string; box: string }
   // Whether this phone's own IRC is up, so the nick isn't fought over.
   | { type: 'irc'; on: boolean }
+  // For one device: what this phone has read of its history, by the core's key,
+  // hex, up to which entry, so it may go there too.
+  | { type: 'read'; to: string; core: string; at: number }
 
 // What a sealed entry holds: the IRC login, or how to wake this phone
 // (null: don't).
@@ -44,6 +47,10 @@ export default class Keep {
     if (on === this._on) return
     this._on = on
     this._append({ type: 'irc', on })
+  }
+
+  read(to: string, core: string, at: number): void {
+    this._append({ type: 'read', to, core, at })
   }
 
   seal(to: string, value: Sealed): void {

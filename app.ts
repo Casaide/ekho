@@ -2641,6 +2641,7 @@ const cleaner = new Cleaner({
     await dropAside(DATA)
     await dropAside(path.join(DATA, 'files'))
   },
+  'linked devices': () => linker.trim(),
   // Last, so its page opens on what's left.
   storage: () => ui.storage?.count()
 })

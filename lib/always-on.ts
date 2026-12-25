@@ -190,11 +190,24 @@ export default class AlwaysOn extends EventEmitter {
       this._state.applied = applied
       this._save()
     })
+    keeping.on('read', (core: any, at: any) => {
+      this._trim(core, at).catch((err) => this.emit('log', 'history: ' + err.message))
+    })
     keeping.on('setup', (setup: KeepSetup) => this._follow(setup))
     keeping.on('push', (setup: PushSetup | null) => this._push(setup))
     this._follow(keeping.setup)
     this._push(keeping.push)
     await keeping.update()
+  }
+
+  // What the phone has read of this history, gone here, but for messages it may
+  // still have to be woken for.
+  async _trim(core: string, at: number): Promise<void> {
+    const { history } = this.devices
+    if (core !== b4a.toString(history.key, 'hex')) return
+    await (history as any).clear(0, Math.min(at, this.wakes!.read, history.length))
+    this.devices.saved.loose ??= 0
+    await this.devices.sweep()
   }
 
   // Whether the phone's own IRC is up: it last said so, and can be reached

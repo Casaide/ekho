@@ -16,6 +16,12 @@ import type { PushSetup, PushState } from './wakes.ts'
 import type Profiles from './profiles.ts'
 import type { Profile } from './profiles.ts'
 
+// How much the feed grows before it starts anew, in bytes.
+const MOST = 16 * 1024 * 1024
+
+// Fewer entries read of a history aren't worth clearing.
+const TRIM_LEAST = 1000
+
 // What undoes following one device: while it's in `_stops`, still followed.
 type Stops = (() => void)[]
 
@@ -71,6 +77,11 @@ export default class Linker extends EventEmitter {
   profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  // How much the feed grows before it starts anew, in bytes.
+  most: number
+  _restarting: boolean
+  // The history followed of each device that keeps IRC, by its swarm key.
+  _histories: Map<string, { core: any; ref: { from?: number }; carriers: RemoteCarrier[] }>
   // Undoes what following each linked device set up, by its swarm key.
   _stops: Map<string, Stops>
   // As a linked device, before its outbox is open: what was done here, to
@@ -82,7 +93,7 @@ export default class Linker extends EventEmitter {
     messenger: Messenger,
     dir: string,
     saved: Saved | null,
-    opts: { name?: string; bootstrap?: unknown[]; save?: () => boolean } = {}
+    opts: { name?: string; bootstrap?: unknown[]; save?: () => boolean; most?: number } = {}
   ) {
     super()
     this.messenger = messenger
@@ -100,6 +111,9 @@ export default class Linker extends EventEmitter {
     this.profiles = null
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this.most = opts.most ?? MOST
+    this._restarting = false
+    this._histories = new Map()
     this._stops = new Map()
     this._waiting = []
     this._onirc = () => this._tellIrc()
@@ -202,6 +216,7 @@ export default class Linker extends EventEmitter {
     this.messenger.relay = null
     this._waiting = []
     this.devices.unlink()
+    this.devices.sweep()
     await this._hub()
     this.emit('role', 'alone')
   }
@@ -214,6 +229,7 @@ export default class Linker extends EventEmitter {
     this._detach(device.swarm)
     // Nobody reads the feed any more.
     if (!keepsIrc(device) && !this.devices.read) this._drop()
+    else this.devices.sweep()
     // It still has all it was told, such as where to wake this phone.
     if (keepsIrc(device)) this.emit('forgot', device)
   }
@@ -297,6 +313,69 @@ export default class Linker extends EventEmitter {
     // Forgotten again meanwhile.
     if (feed !== this.devices.feed) return
     await hub.open(feed, b4a.toString(feed.key, 'hex'))
+    const grown = () => this._grown(hub, feed)
+    ;(feed as any).on('append', grown)
+    grown()
+  }
+
+  // The feed grows with all that's said and heard. Every so often it starts
+  // anew with the whole state, and what's before the last time it did goes. Not
+  // while a device that reads it hasn't come that far: Hypercore clears what
+  // proves the feed's length with it, so one behind could never catch up. By the
+  // next time rather than at once, as one that lost power may have lost the end
+  // of what it read.
+  _grown(hub: Hub, feed: any): void {
+    if (this._restarting || hub !== this.hub || feed !== this.devices.feed) return
+    const { bytes, size } = this.devices.saved.feedFrom ?? { bytes: 0, size: 0 }
+    if (feed.byteLength - bytes < Math.max(this.most, 4 * size)) return
+    // Undefined on one too old to say.
+    const { start } = hub
+    if (!this._readers().every((d) => d.starts !== undefined && d.starts >= start)) return
+    this._restarting = true
+    this._restart(hub, feed)
+      .catch((err) => this.devices.emit('warning', err))
+      .finally(() => (this._restarting = false))
+  }
+
+  async _restart(hub: Hub, feed: any): Promise<void> {
+    const { saved } = this.devices
+    await this.devices.trimFeed(hub.start)
+    await hub.flushed()
+    const before = feed.byteLength
+    await hub.restart()
+    if (feed !== this.devices.feed) return
+    const cleared = saved.feedFrom?.cleared ?? 0
+    saved.feedFrom = { bytes: feed.byteLength, size: feed.byteLength - before, cleared }
+    this.emit('change')
+    await this.devices.sweep()
+  }
+
+  _readers(): Device[] {
+    return this.devices.saved.devices.filter((d) => !keepsIrc(d))
+  }
+
+  // What's been read of the history of devices that keep IRC, gone here and,
+  // once told, there: but from what they last said of their carriers, read
+  // again at each start.
+  async trim(): Promise<void> {
+    for (const [swarm, { core, ref, carriers }] of this._histories) {
+      const read = Math.min(...carriers.map((c) => c.read))
+      const from = ref.from ?? 0
+      if (read - from < TRIM_LEAST) continue
+      const said = new Set(carriers.map((c) => c.network))
+      let to = read
+      while (said.size > 0 && to > from) {
+        const record = await core.get(--to, { wait: false }).catch(() => null)
+        if (record?.type === 'carrier') said.delete(record.via)
+      }
+      // Saved first: read again from before, it would wait for what's gone.
+      if (said.size > 0 || !this.devices.save()) continue
+      await this.devices.trim(core, ref, to)
+      // The time before's: should this phone lose power, and the end of what it
+      // read, it must still find that there.
+      if (from > 0) this.kept.read(swarm, b4a.toString(core.key, 'hex'), from)
+    }
+    await this.devices.sweep()
   }
 
   // A feed and a history nobody reads, as an ekho before this one wrote for
@@ -325,6 +404,12 @@ export default class Linker extends EventEmitter {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
       if (device === undefined) return
       device.done = done
+      this.emit('change')
+    })
+    hub.on('start', (key: any, at: any) => {
+      const device = this.devices.saved.devices.find((d) => d.swarm === key)
+      if (device === undefined || !(at >= (device.starts ?? 0))) return
+      device.starts = at
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
@@ -400,6 +485,8 @@ export default class Linker extends EventEmitter {
       await this._finish(device, past, stops)
       if (gone()) return
       device.past = device.past.filter((p) => p !== past)
+      this.devices.leaveTheirs([past.key])
+      this.devices.sweep()
       this.emit('change')
     }
 
@@ -438,7 +525,9 @@ export default class Linker extends EventEmitter {
     )
     push.on('update', () => this.emit('change'))
     this.pushes.set(device.name, push)
+    this._histories.set(device.swarm, { core: history, ref, carriers: [remote, push] })
     stops.unshift(() => {
+      this._histories.delete(device.swarm)
       remote.close()
       push.close()
       this.messenger.paths.remove(remote.name)
@@ -545,7 +634,8 @@ export default class Linker extends EventEmitter {
     feed.on('peer-add', peers)
     feed.on('peer-remove', peers)
     const mirror = new Mirror(this.messenger, this.devices.hubFeed!, this.devices.outbox, {
-      applied: link.applied
+      applied: link.applied,
+      start: link.start
     })
     this.mirror = mirror
     for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
@@ -572,6 +662,19 @@ export default class Linker extends EventEmitter {
       link.applied = applied
       this.emit('change')
     })
+    mirror.on('start', (at: any) => {
+      link.start = at
+      this.messenger.relay!({ type: 'start', at })
+      this.devices
+        .trim(this.devices.hubFeed, link, at)
+        .then(() => this.devices.sweep())
+        .catch((err) => this.devices.emit('warning', err))
+    })
+    // Said on every start: a phone on an older ekho passed it over.
+    if (link.start !== undefined || catchUp) {
+      link.start ??= 0
+      this.messenger.relay!({ type: 'start', at: link.start })
+    }
     await mirror.update()
     // Linked by an older ekho, or before the hub wrote its whole state on
     // linking: ask for it once.

@@ -48,12 +48,16 @@ export interface Device {
   // Of one that keeps paths: its history core (what they did,
   // lib/linker.ts) and how far it's been read, and the core this device
   // asks it for sends in, made for it alone.
-  history?: Remote & { read: number }
+  // What's before `from` is gone here.
+  history?: Remote & { read: number; from?: number }
   // Ones before it with lines still to read, oldest first.
   past?: Past[]
   asks?: { name: string; encryption: string }
   // How far its outbox has been done.
   done: number
+  // Of one that reads the feed: it can go on from where that starts anew, and
+  // the last such start it has read past. Missing up to v0.91.
+  starts?: number
   // Its history forked from the copy here: not read again, as Hypercore
   // won't, until it says it has new cores or links again.
   forked?: boolean
@@ -79,8 +83,13 @@ export interface Saved {
   // Where linked devices find this one, hex, when it isn't by its feed: one
   // started afresh since they were linked.
   topic?: string
-  // Names of cores nobody reads any more, still to be deleted.
+  // Names of cores nobody reads any more, still to be deleted, and keys of
+  // others' cores, hex.
   gone?: string[]
+  goneKeys?: string[]
+  // As the hub: how big the feed was once it last started anew, what that
+  // took, in bytes, and up to which entry it's gone.
+  feedFrom?: { bytes: number; size: number; cleared: number }
   // Deleted, with the disk's space not given back yet: when that was last
   // tried, or 0.
   loose?: number
@@ -106,6 +115,10 @@ export interface Saved {
         swarm: string
         topic: string
         applied: number
+        // The last start of the feed read past, told to the hub; and what's before
+        // `from` is gone here.
+        start?: number
+        from?: number
         synced?: boolean
         ble?: string
         asks?: Remote & { done: number }
@@ -211,6 +224,8 @@ export default class Devices extends EventEmitter {
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
   _replicating: WeakSet<object>
+  // What's being downloaded of each of the others' cores.
+  _ranges: WeakMap<object, { destroy(): void }>
   // Connected while linking, and not known yet.
   _strangers: Strangers
   _bootstrap: unknown[] | undefined
@@ -227,7 +242,7 @@ export default class Devices extends EventEmitter {
   // The network going quiet and coming back, one after the other.
   _turning: Promise<void>
   _sweeping: Promise<void>
-  _save: () => boolean
+  save: () => boolean
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
   // how long the network is kept, and `retry`: how long until waking it is
@@ -276,6 +291,7 @@ export default class Devices extends EventEmitter {
     this._member = null
     this._expiry = null
     this._replicating = new WeakSet()
+    this._ranges = new WeakMap()
     this._strangers = new Strangers(opts.strangers)
     this._bootstrap = opts.bootstrap
     this._needs = new Set()
@@ -287,7 +303,7 @@ export default class Devices extends EventEmitter {
     this._retrying = null
     this._turning = Promise.resolve()
     this._sweeping = Promise.resolve()
-    this._save = opts.save ?? (() => true)
+    this.save = opts.save ?? (() => true)
 
     this._needLinks()
   }
@@ -435,6 +451,10 @@ export default class Devices extends EventEmitter {
         if (!unsealed(candidate, publicKey)) return
         const asked = request(candidate.userData)
         if (asked === null || (opts.keeper === true && !keepsIrc(asked))) return candidate.deny()
+        // Too old to begin where the feed now does. Unanswered, it says that
+        // both need the newest ekho.
+        const cleared = (this.saved.feedFrom?.cleared ?? 0) > 0
+        if (cleared && !keepsIrc(asked) && asked.starts === undefined) return
         // Once a device has it, any other is refused, and the same one asking
         // again (its request comes by more than one way) is answered the same,
         // and linked once.
@@ -454,6 +474,9 @@ export default class Devices extends EventEmitter {
         if (again) return
 
         used = true
+        // Its cores of the link before: it made new ones.
+        const before = this.saved.devices.find((d) => d.swarm === device.swarm)
+        if (before !== undefined) this._leaveCores(before)
         this.saved.devices = [...this.saved.devices.filter((d) => d.swarm !== device.swarm), device]
         this._needLinks()
         this.swarm.join(this._topic())
@@ -525,7 +548,7 @@ export default class Devices extends EventEmitter {
         swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
         ...(opts.keeps === undefined
-          ? {}
+          ? { starts: true }
           : { keeps: opts.keeps, history: remote(history, historyKey) })
       })
     )
@@ -564,8 +587,11 @@ export default class Devices extends EventEmitter {
       encryption: feed.encryption,
       swarm: feed.swarm,
       topic: feed.topic,
-      applied: 0
+      applied: 0,
+      start: 0
     }
+    // The same phone's as before: not to be deleted after all.
+    this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this._needLinks()
@@ -578,14 +604,42 @@ export default class Devices extends EventEmitter {
   // `onconflict`: called if it forks, listened for before it opens, as it
   // may be found forked the moment it replicates.
   async remoteLog<T>(
-    remote: Remote,
+    remote: Remote & { from?: number },
     opts: { onconflict?: () => void } = {}
   ): Promise<Log<T> & { peers: unknown[] }> {
     const core = this.store.get(open(remote))
     if (opts.onconflict) core.on('conflict', opts.onconflict)
     await core.ready()
-    core.download({ start: 0, end: -1 })
+    this._download(core, remote.from ?? 0)
     return core
+  }
+
+  _download(core: any, start: number): void {
+    this._ranges.get(core)?.destroy()
+    this._ranges.set(core, core.download({ start, end: -1 }))
+  }
+
+  // What's before `to` of a device's core, read and done with, gone here.
+  async trim(core: any, ref: { from?: number }, to: number): Promise<void> {
+    if (to <= (ref.from ?? 0)) return
+    // Asked for from there on only, or it all comes again.
+    this._download(core, to)
+    ref.from = to
+    await core.clear(0, to)
+    this.saved.loose ??= 0
+    this.emit('change')
+  }
+
+  // The same of this device's own feed.
+  async trimFeed(to: number): Promise<void> {
+    const { feedFrom } = this.saved
+    if (feedFrom === undefined || to <= feedFrom.cleared) return
+    feedFrom.cleared = to
+    // Known first, so no device too old for it is linked to what's left.
+    if (!this.save()) return
+    await (this.feed as any).clear(0, to)
+    this.saved.loose ??= 0
+    this.emit('change')
   }
 
   // A device about to be linked, from its request: under a name no other has,
@@ -629,6 +683,7 @@ export default class Devices extends EventEmitter {
     else delete this.saved.topic
     this._leave(named ? ownName('feed', feed) : 'feed-' + VERSION)
     this.saved.feed = random()
+    delete this.saved.feedFrom
     this.saved.named = true
     this.feed = this._own('feed', this.saved.feed)
     this.emit('change')
@@ -640,6 +695,17 @@ export default class Devices extends EventEmitter {
     this.saved.history = random()
     this.history = this._own('history', this.saved.history)
     this.emit('change')
+  }
+
+  leaveTheirs(keys: string[]): void {
+    this.saved.goneKeys = [...(this.saved.goneKeys ?? []), ...keys]
+  }
+
+  // All there is here of a link that's over: linked again, it has new cores.
+  _leaveCores(device: Device): void {
+    const theirs = [device.outbox, device.history, ...(device.past ?? [])]
+    this.leaveTheirs(theirs.filter((ref) => ref !== undefined).map((ref) => ref.key))
+    if (device.asks !== undefined) this._leave('asks-' + device.asks.name)
   }
 
   _leave(name: string): void {
@@ -663,7 +729,7 @@ export default class Devices extends EventEmitter {
     const { loose } = this.saved
     if (loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
     this.saved.loose = Date.now()
-    if (!this._save()) return
+    if (!this.save()) return
     await this.store.storage.compact({ reclaim: true })
     delete this.saved.loose
     this.emit('change')
@@ -671,17 +737,24 @@ export default class Devices extends EventEmitter {
 
   async _purge(): Promise<void> {
     const gone = [...(this.saved.gone ?? [])]
+    const theirs = [...(this.saved.goneKeys ?? [])]
     // Known to be gone first: one deleted and then opened again by its name
     // would fork for whoever has the old one.
-    if (gone.length === 0 || !this._save()) return
-    for (const name of gone) {
-      const core = this.store.get({ name })
+    if (gone.length + theirs.length === 0 || !this.save()) return
+    const cores = [
+      ...gone.map((name) => ({ name })),
+      ...theirs.map((key) => ({ key: b4a.from(key, 'hex') }))
+    ]
+    for (const which of cores) {
+      const core = this.store.get(which)
       await core.ready()
       await core.purge()
     }
     this.saved.loose = 0
-    this.saved.gone = this.saved.gone!.filter((name) => !gone.includes(name))
-    if (this.saved.gone.length === 0) delete this.saved.gone
+    this.saved.gone = this.saved.gone?.filter((name) => !gone.includes(name))
+    this.saved.goneKeys = this.saved.goneKeys?.filter((key) => !theirs.includes(key))
+    if (this.saved.gone?.length === 0) delete this.saved.gone
+    if (this.saved.goneKeys?.length === 0) delete this.saved.goneKeys
     this.emit('change')
   }
 
@@ -732,6 +805,7 @@ export default class Devices extends EventEmitter {
   forget(device: Device): void {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
     this._drop(device.swarm)
+    this._leaveCores(device)
     if (this.saved.devices.length === 0) {
       this.swarm.leave(this._topic())
       // The next one linked is told where.
@@ -800,6 +874,7 @@ export default class Devices extends EventEmitter {
     if (this.saved.hub !== null) {
       this.swarm.leave(b4a.from(this.saved.hub.topic, 'hex'))
       this._drop(this.saved.hub.swarm)
+      this.leaveTheirs([this.saved.hub.key])
     }
     this.saved.hub = null
     this.hubFeed = null
@@ -843,7 +918,7 @@ export default class Devices extends EventEmitter {
   async _follow(): Promise<void> {
     const feed = this.store.get(open(this.saved.hub!))
     await feed.ready()
-    feed.download({ start: 0, end: -1 })
+    this._download(feed, this.saved.hub!.from ?? 0)
     this.swarm.join(b4a.from(this.saved.hub!.topic, 'hex'))
     this.hubFeed = feed
   }
@@ -958,6 +1033,7 @@ function request(data: Uint8Array): Device | null {
     return null
   }
   const device: Device = {
+    ...(asked.starts === true ? { starts: 0 } : {}),
     name: asked.name,
     swarm: asked.swarm,
     outbox: pick(asked.outbox),

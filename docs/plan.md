@@ -174,7 +174,7 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Nothing written that nobody reads, and what it took given back
 - [x] What nothing needs any more goes by itself; chats you left after a week
 - [x] A page that says what ekho takes, and clears it
-- [ ] A linked device's logs, up to what every device has read
+- [x] A linked device's logs, up to what every device has read
 
 ## Telling people about updates
 

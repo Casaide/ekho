@@ -13,6 +13,7 @@ export interface Log<T> {
   append(value: T): Promise<unknown>
   get(index: number): Promise<T>
   on(event: 'append', listener: () => void): unknown
+  off(event: 'append', listener: () => void): unknown
 }
 
 // On a linked device: the Messenger shows what the hub's feed says, and what
@@ -30,6 +31,8 @@ export default class Mirror extends EventEmitter {
   feed: Log<Entry>
   outbox: Log<Command>
   applied: number
+  // Where the feed last started anew, as far as it's read.
+  start: number
   // The phone's feed format, as its last entry said; 0 until known.
   format: number
   // Whether the phone takes machines, null until it says what's around it.
@@ -41,27 +44,34 @@ export default class Mirror extends EventEmitter {
   notifies: boolean | null
 
   _applying: boolean
+  _closed: boolean
+  _onappend: () => void
   _tail: Promise<unknown>
 
   constructor(
     messenger: Messenger,
     feed: Log<Entry>,
     outbox: Log<Command>,
-    opts: { applied?: number } = {}
+    opts: { applied?: number; start?: number } = {}
   ) {
     super()
     this.messenger = messenger
     this.feed = feed
     this.outbox = outbox
     this.applied = opts.applied ?? 0
+    this.start = opts.start ?? 0
     this.format = 0
     this.machines = null
     this.relayMachines = null
     this.notifies = null
 
     this._applying = false
+    this._closed = false
+    this._onappend = () => this.update()
     this._tail = Promise.resolve()
 
+    // Until it says so.
+    messenger.drops = false
     messenger.relay = (command: Command) => {
       // A phone too old to do it would skip it, and the change here would
       // be undone without a word: said instead.
@@ -76,19 +86,24 @@ export default class Mirror extends EventEmitter {
       }
       this._tail = this._tail.then(() => outbox.append(writeCommand(command)))
     }
-    feed.on('append', () => this.update())
+    feed.on('append', this._onappend)
   }
 
   // Apply what's new in the feed. Resolves once caught up.
   async update(): Promise<void> {
     if (this._applying) return
     this._applying = true
-    // After a restart the format is the last entry's.
     if (this.format === 0 && this.feed.length > 0) {
-      this.format = (await this.feed.get(this.feed.length - 1)).format ?? 1
+      const last = await this._get(this.feed.length - 1)
+      // After a restart the format is the last entry's.
+      this.format = last?.format ?? 1
+      // From where the feed last started anew is all of it: what's before may
+      // be gone.
+      this.applied = Math.max(this.applied, last?.start ?? 0)
     }
     while (this.applied < this.feed.length) {
-      const entry = await this.feed.get(this.applied)
+      const entry = await this._get(this.applied)
+      if (entry === null) break
       if ((entry.format ?? FORMAT) > FORMAT) {
         this.emit('newer')
         break
@@ -97,8 +112,23 @@ export default class Mirror extends EventEmitter {
       this._apply(entry)
       this.applied++
       this.emit('applied', this.applied)
+      if ((entry.start ?? 0) > this.start) {
+        this.start = entry.start!
+        this.emit('start', this.start)
+      }
     }
     this._applying = false
+  }
+
+  // An entry, or null once closed, when the feed is deleted.
+  async _get(index: number): Promise<Entry | null> {
+    try {
+      const entry = await this.feed.get(index)
+      return this._closed ? null : entry
+    } catch (err) {
+      if (this._closed) return null
+      throw err
+    }
   }
 
   flushed(): Promise<unknown> {
@@ -112,6 +142,8 @@ export default class Mirror extends EventEmitter {
 
   // Back to a device of its own: sends go out its own radio and IRC again.
   close(): void {
+    this._closed = true
+    this.feed.off('append', this._onappend)
     this.messenger.relay = null
     this.messenger.mirrored = false
     this.messenger.drops = true
@@ -172,7 +204,9 @@ export default class Mirror extends EventEmitter {
 // The feed format a phone needs to do a command: 6 brought everything but
 // sending, retries, joins, whois and asking for the state.
 function needs(command: Command): number {
-  return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
+  return ['send', 'retry', 'irc', 'state', 'channel', 'whois', 'start'].includes(command.type)
+    ? 1
+    : 6
 }
 
 // A profile entry, checked like anything from another device's core: one

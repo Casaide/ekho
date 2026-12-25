@@ -28,7 +28,8 @@ export interface KeepSetup {
 // is up.
 //
 // Events: setup (KeepSetup), when it's new or changed; push (PushSetup or
-// null) and irc (on), likewise; applied (index), once read that far.
+// null) and irc (on), likewise; read (core, index), once the phone has read
+// this device's history, the core of that key, so far; applied (index), once read that far.
 export default class Keeping extends EventEmitter {
   log: Log<KeepEntry>
   keyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
@@ -74,6 +75,7 @@ export default class Keeping extends EventEmitter {
       this.applied++
       if (entry.type === 'sealed' && entry.to === this.self) this._sealed(entry.box)
       if (entry.type === 'irc') this._irc(entry.on)
+      if (entry.type === 'read' && entry.to === this.self) this.emit('read', entry.core, entry.at)
       this.emit('applied', this.applied)
     }
     this._reading = false

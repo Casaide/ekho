@@ -476,6 +476,9 @@ export type Command =
   | { type: 'react'; ref: number; emoji: string; sealed?: true }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
+  // Read as far as entry `at`, where the feed starts anew, and saved: what's
+  // before it may go. 0 on linking: it can begin anywhere the feed starts.
+  | { type: 'start'; at: number }
   // The whole state again, for a device that may have missed some of it.
   | { type: 'state' }
   // Join or leave an IRC channel.

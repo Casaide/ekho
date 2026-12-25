@@ -79,7 +79,9 @@ export interface Around extends Seen {
 // What goes in the feed, in order: the whole state first, then each change.
 // Each carries the next message number, so numbering carries on from the
 // feed after a restart, even if the state saved on disk is older.
-export type Entry = { format?: number; next?: number } & (
+// `start`: the last entry that starts the feed anew, with everything a device
+// needs: what's before it may be gone.
+export type Entry = { format?: number; next?: number; start?: number } & (
   | {
       type: 'state'
       state: ReturnType<Messenger['toJSON']>
@@ -130,6 +132,9 @@ export default class Hub extends EventEmitter {
   // Yours and your contacts', written as each changes.
   profiles: Profiles | null
 
+  // Where the feed last started anew (`restart`), 0 for never.
+  start: number
+
   _next: number
   // The linked device's own number for the message being sent for it.
   _local: number | null
@@ -166,6 +171,8 @@ export default class Hub extends EventEmitter {
     this.every = opts.every ?? 15_000
     this.profiles = opts.profiles ?? null
     if (opts.feedKey !== undefined) this.profiles?.feed(opts.feedKey)
+
+    this.start = 0
 
     this._next = 1
     this._local = null
@@ -278,6 +285,7 @@ export default class Hub extends EventEmitter {
   // Write to this feed from now on: a device that reads it is linked.
   open(feed: Log<Entry>, feedKey: string): Promise<unknown> {
     this.feed = feed
+    this.start = 0
     this._writing.clear()
     this.profiles?.feed(feedKey)
     return this.ready()
@@ -294,6 +302,7 @@ export default class Hub extends EventEmitter {
     if (this.feed !== null && this.feed.length > 0) {
       const last = await this.feed.get(this.feed.length - 1)
       this._next = Math.max(this._next, last.next ?? 1)
+      this.start = last.start ?? 0
     }
     let unnumbered = false
     for (const contact of this.messenger.contacts.all()) {
@@ -314,7 +323,8 @@ export default class Hub extends EventEmitter {
   // The whole state, as it is now: a linked device applying it has every
   // conversation, whatever it missed. Written when the feed starts, when a
   // device links, and when one asks.
-  snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
+  // `restart`: the feed starts anew with it.
+  snapshot({ profiles = true, restart = false } = {}): void {
     if (this.feed === null) return
     for (const contact of this.messenger.contacts.all()) {
       for (const msg of this.messenger.thread(contact)) this._number(msg)
@@ -327,7 +337,7 @@ export default class Hub extends EventEmitter {
       if (lines.length > 0) hidden[contact.id] = lines.slice(-HIDDEN_SENT)
     }
     this._hidden.clear()
-    this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
+    this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden }, restart)
     if (this._where !== null) this._appendWhere()
     else if (this._around !== null) this._append({ type: 'around', around: this._around })
     this._appendRelease()
@@ -335,6 +345,13 @@ export default class Hub extends EventEmitter {
     // that run, has them back from the whole state.
     if (!profiles) return this._appendProfiles()
     for (const entry of this.profiles?.all() ?? []) this._appendProfile(entry.key, entry.profile)
+  }
+
+  // Start the feed anew, so that what's before can go: a device that hasn't read
+  // it goes on from here, and has it all.
+  async restart(): Promise<void> {
+    this.snapshot({ restart: true })
+    await this.flushed()
   }
 
   flushed(): Promise<unknown> {
@@ -368,7 +385,7 @@ export default class Hub extends EventEmitter {
         done++
         // One that fails is passed over, or nothing after it is ever read.
         try {
-          if (command !== null) this.run(readCommand(command))
+          if (command !== null) this.run(readCommand(command), key)
         } catch (err) {
           console.error('linked device: a request failed', err)
         } finally {
@@ -388,8 +405,13 @@ export default class Hub extends EventEmitter {
 
   // A linked device's request. From another device's core, so checked:
   // anything that isn't one is skipped.
-  run(command: Command): void {
+  // `from`: the device that asked, its swarm key.
+  run(command: Command, from = ''): void {
     if (!valid(command)) return
+    if (command.type === 'start') {
+      this.emit('start', from, command.at)
+      return
+    }
     if (command.type === 'state') return this.snapshot()
     if (command.type === 'channel') {
       this.emit('channel', command.name, command.join)
@@ -631,13 +653,18 @@ export default class Hub extends EventEmitter {
   }
 
   // In order: each append waits for the one before.
-  _append(entry: Entry): void {
+  _append(entry: Entry, restart = false): void {
     const { feed } = this
     if (feed === null) return
     entry.format = FORMAT
     entry.next = this._next
     const told = writeEntry(entry)
-    this._tail = this._tail.then(() => feed.append(told))
+    this._tail = this._tail.then(() => {
+      // Known only now, once all before it is written.
+      if (restart) this.start = feed.length
+      if (this.start > 0) told.start = this.start
+      return feed.append(told)
+    })
   }
 }
 
@@ -679,6 +706,7 @@ function valid(command: any): boolean {
       (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
     )
   }
+  if (command?.type === 'start') return Number.isSafeInteger(command.at) && command.at >= 0
   if (command?.type === 'drop') {
     return (
       typeof command.contact === 'string' && (command.at === null || Number.isFinite(command.at))
