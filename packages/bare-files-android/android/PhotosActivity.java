@@ -20,12 +20,18 @@ public class PhotosActivity extends Activity {
   private static final int PHOTOS = 0x7073;
 
   private final Handler main = new Handler(Looper.getMainLooper());
+  // The picker has said what's chosen.
+  private boolean answered = false;
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
-    // Brought back after the system ended it: the picker is open already.
-    if (state != null) return;
+    // Brought back after the system ended it: the picker is open already, or
+    // it answered and there's nothing more to come.
+    if (state != null) {
+      if (state.getBoolean("answered")) finish();
+      return;
+    }
     Intent pick = new Intent(MediaStore.ACTION_PICK_IMAGES);
     pick.setType("image/*");
     int most = Math.min(Shared.MOST, MediaStore.getPickImagesMaxLimit());
@@ -40,7 +46,14 @@ public class PhotosActivity extends Activity {
   }
 
   @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putBoolean("answered", answered);
+  }
+
+  @Override
   protected void onActivityResult(int request, int result, Intent data) {
+    answered = true;
     final List<Uri> photos = result == RESULT_OK && data != null ? chosen(data) : List.of();
     if (photos.isEmpty()) {
       handOver(new Shared());
@@ -57,9 +70,13 @@ public class PhotosActivity extends Activity {
         .start();
   }
 
-  private void handOver(Shared shared) {
+  private void handOver(Shared opened) {
+    Shared shared = opened;
     // Gone back from meanwhile: none of them.
-    if (isFinishing() || isDestroyed()) shared.close();
+    if (isFinishing() || isDestroyed()) {
+      opened.close();
+      shared = new Shared();
+    }
     // Android may have ended the app behind the picker. Nobody waits for them
     // then: they go the way of ones shared from another app.
     if (getIntent().getIntExtra("run", 0) == FilesBridge.RUN) {

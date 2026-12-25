@@ -22,7 +22,9 @@ def tap(node):
 
 
 wanted = int(sys.argv[1]) if len(sys.argv) > 1 else 2
-photos = [n for n in nodes() if re.search('icon_thumbnail|media_item|content-desc="Photo taken', n)]
+# Each is several nodes, one in another: only its picture, as a second tap
+# lets go of it.
+photos = [n for n in nodes() if 'id/icon_thumbnail"' in n]
 for photo in photos[:wanted]:
     tap(photo)
 add = [n for n in nodes() if re.search(r' text="(Add|Done)|button_add"', n)]
