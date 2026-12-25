@@ -61,6 +61,9 @@ const TIMEOUT = 8000
 // 104,857,600 bytes. A phone's 24 megapixel photo fits.
 const DRAWN = 104_000_000
 
+// Before the address of a picture a stranger names, where those are kept.
+const PICTURE = 'picture '
+
 // How many sites are asked at a time: a chat can open on forty links.
 const AT_ONCE = 3
 
@@ -168,34 +171,36 @@ export default class Previews extends EventEmitter {
   }
 
   // The same for a picture a stranger names: only a picture, from that address
-  // and nowhere it sends us on to.
+  // and nowhere it sends us on to. Kept apart, so a page one names as a picture
+  // still has its preview.
   picture(url: string): Preview | null {
-    const known = this._known.get(url)
+    const known = this._known.get(PICTURE + url)
     if (known !== undefined) return known
-    if (!this._pending.has(url)) this._load(url, 0)
+    if (!this._pending.has(PICTURE + url)) this._load(url, 0)
     return null
   }
 
   // With no `hops`, only a picture.
   async _load(url: string, hops: number): Promise<void> {
-    this._pending.add(url)
+    const key = hops === 0 ? PICTURE + url : url
+    this._pending.add(key)
     let result: Preview | null = null
     try {
-      const kept = await this._fromKept(url, hops)
+      const kept = await this._fromKept(key, url, hops)
       if (kept !== undefined) {
         result = kept
       } else {
         result = hops === 0 ? await this._pictured(url) : await this._preview(url)
-        await this._keepFor(url, result)
+        await this._keepFor(key, result)
       }
     } catch {
       // Unreachable, slow or refused: the link shows plain, and is tried
       // again next session.
     }
     if (result?.image) Object.assign(result, this._drawn.get(result.image))
-    this._pending.delete(url)
-    this._held.delete(url)
-    this._known.set(url, result)
+    this._pending.delete(key)
+    this._held.delete(key)
+    this._known.set(key, result)
     this.emit('preview', url)
   }
 
@@ -268,9 +273,9 @@ export default class Previews extends EventEmitter {
 
   // A preview kept from before, with its picture. Undefined if there's none to
   // use.
-  async _fromKept(url: string, hops: number): Promise<Preview | null | undefined> {
+  async _fromKept(key: string, url: string, hops: number): Promise<Preview | null | undefined> {
     if (this.kept === null) return undefined
-    const kept = await this.kept.get(url)
+    const kept = await this.kept.get(key)
     if (kept === null) return undefined
     const good = hops > 0 && (kept.preview !== null || kept.file !== undefined)
     const age = this.now() - kept.at
@@ -280,7 +285,8 @@ export default class Previews extends EventEmitter {
     // Not had then, or let go since.
     if (found.image === null && found.imageUrl !== null) {
       await this._illustrate(found, hops)
-      await this._keepFor(url, found)
+      // Here to show, whether or not it could be kept.
+      await this._keepFor(key, found).catch(noop)
     }
     return found.title === null && found.image === null ? null : found
   }
@@ -298,9 +304,9 @@ export default class Previews extends EventEmitter {
     return found
   }
 
-  async _keepFor(url: string, found: Preview | null): Promise<void> {
+  async _keepFor(key: string, found: Preview | null): Promise<void> {
     if (this.kept === null) return
-    await this.kept.put(url, {
+    await this.kept.put(key, {
       at: this.now(),
       preview: found === null ? null : { ...found, image: null },
       file: found?.image?.split('/').at(-1) ?? null

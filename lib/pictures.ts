@@ -9,13 +9,17 @@ const MAX = 200 * 1024 * 1024
 export default class Pictures {
   dir: string
   max: number
+  // Done once what's to go is gone: nothing is read or saved meanwhile.
+  _trimmed: Promise<void>
 
   constructor(dir: string, opts: { max?: number } = {}) {
     this.dir = dir
     this.max = opts.max ?? MAX
+    this._trimmed = Promise.resolve()
   }
 
   async save(name: string, bytes: Uint8Array): Promise<string> {
+    await this._trimmed
     await fs.promises.mkdir(this.dir, { recursive: true })
     const file = path.join(this.dir, name)
     await fs.promises.writeFile(file, bytes)
@@ -24,16 +28,23 @@ export default class Pictures {
 
   // One saved before; null if it's gone.
   async read(name: string): Promise<{ file: string; bytes: Uint8Array } | null> {
+    await this._trimmed
     const file = path.join(this.dir, name)
     try {
-      return { file, bytes: await fs.promises.readFile(file) }
+      return { file, bytes: (await fs.promises.readFile(file)) as Uint8Array }
     } catch {
       return null
     }
   }
 
   // The oldest gone, until the rest fit.
-  async trim(): Promise<void> {
+  trim(): Promise<void> {
+    const trimming = this._trim()
+    this._trimmed = trimming.catch(() => {})
+    return trimming
+  }
+
+  async _trim(): Promise<void> {
     await fs.promises.mkdir(this.dir, { recursive: true })
     const files: { file: string; size: number; at: number }[] = []
     for (const name of await fs.promises.readdir(this.dir)) {

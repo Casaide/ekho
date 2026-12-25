@@ -18,8 +18,9 @@ test('a picture is saved to a file, read back, and the oldest go once there are 
     t.equal(await pictures.save(name, b4a.alloc(10, name)), path.join(pictures.dir, name))
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  await pictures.trim()
-  t.equal(await pictures.read('c.png'), null)
+  const trimmed = pictures.trim()
+  t.equal(await pictures.read('c.png'), null, 'not read on its way out')
+  await trimmed
   const { file, bytes } = (await pictures.read('b.png'))!
   t.equal(file, path.join(pictures.dir, 'b.png'))
   t.ok(b4a.equals(bytes, b4a.alloc(10, 'b.png')))

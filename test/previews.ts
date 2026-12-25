@@ -377,6 +377,47 @@ test('a picture named in an alert is fetched again once it is a week old', async
   t.equal(fetches, 2)
 })
 
+test('a page an alert names as its picture still has its preview', async (t) => {
+  const kept = keeper()
+  const url = 'https://a.bg/hut'
+  const day = 24 * 60 * 60 * 1000
+  let fetches = 0
+  const fetch = async () => {
+    fetches++
+    return page('<title>hut</title>')
+  }
+  for (const [now, what, title] of [
+    [0, 'get', 'hut'],
+    [8 * day, 'picture', null],
+    [400 * day, 'get', 'hut']
+  ] as const) {
+    const previews = new Previews(fetch, { kept, now: () => now })
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews[what](url)
+    await ready
+    t.equal(previews[what](url)?.title ?? null, title)
+  }
+  t.equal(fetches, 2)
+})
+
+test('one kept shows even when it can no longer be written', async (t) => {
+  const kept = keeper()
+  const url = 'https://a.bg/hut'
+  const preview = { url, site: 'a.bg', title: 'hut', description: null, imageUrl: url, image: null }
+  kept.map.set(url, { at: 0, preview, file: 'gone.png' })
+  kept.put = async () => {
+    throw new Error('no space')
+  }
+  const previews = new Previews(async () => photo(pngOf(64, 48), 'image/png'), {
+    ...folder(),
+    kept
+  })
+  previews.get(url)
+  await settle()
+  t.equal(previews.get(url)!.title, 'hut')
+  t.ok(previews.get(url)!.image)
+})
+
 test('only https is fetched, wherever a link redirects', async (t) => {
   const asked: string[] = []
   const previews = new Previews(async (url) => {
