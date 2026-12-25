@@ -330,7 +330,7 @@ export default class GalleryScreen {
 type Row = (key: string, make: () => any) => void
 
 // One of them, an equal share of the width, with a line under the one shown.
-function tab(label: string, on: boolean, onpress: () => void): any {
+export function tab(label: string, on: boolean, onpress: () => void): any {
   const words = {
     color: on ? colors.text : colors.muted,
     fontSize: 14,

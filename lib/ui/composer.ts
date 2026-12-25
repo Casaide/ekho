@@ -3,16 +3,15 @@ import { glyph } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
 
-// Where a message is written: anything to show before sending (`above`), the
-// way to its options and the input, with the count and a small cross to clear
-// it in its corner, then a row along the bottom: how it goes (`route`, filled
-// by the screen) and send at the right; how much of the limit is used runs
-// along the bottom edge. It lays out and lights its parts; what they say, and
-// what send, the options and the cross do, are the screen's.
+// Where a message is written: anything to show before sending (`above`), then
+// one line: the way to its options, the input and send. It grows only as more
+// is typed, and once it's taller there's room over send for the count and a
+// small cross to clear it all. How much of the limit is used runs along the
+// bottom edge. It lays out and lights its parts; what they say, and what send,
+// the options and the cross do, are the screen's.
 export default class Composer {
   root: any
   input: any
-  route: any
   above: any
   marks: Marks
   _count: any
@@ -20,6 +19,7 @@ export default class Composer {
   _used: any
   _rest: any
   _clear: any
+  _corner: any
   _send: any
   _line: any
   _options: any
@@ -42,7 +42,6 @@ export default class Composer {
     const look = style.composer
     this.input = input
     this.marks = new Marks(input)
-    this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
     this.above = view({ paddingHorizontal: 18, gap: 6 })
     this._count = text('', look.count(false))
     this._rule = view(look.rule(false))
@@ -64,26 +63,27 @@ export default class Composer {
     this.input.on('focus', () => this._focus(true))
     this.input.on('blur', () => this._focus(false))
 
+    this._corner = view(look.corner(false), [this._count, this._clear])
     this._line = view(look.line(false), [
       this._options,
       // A tap anywhere by the text is a tap on the input.
-      press(
-        view({ flex: 1 }, [
-          view({}, [this.input, this.marks.root]),
-          view(look.corner(), [this._count, this._clear])
-        ]),
-        () => this.input.focus()
-      )
+      press(view({ flex: 1 }, [view({}, [this.input, this.marks.root])]), () => this.input.focus()),
+      view(look.end(!input.multiline), [this._corner, this._send])
     ])
 
     this.root = view(look.frame(), [
       this._rule,
       this.above,
       this._line,
-      view(look.tools(), [this.route, view({ flex: 1 }), this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
+  }
+
+  // Whether there's room for the count and the cross: over send once the input
+  // is taller than a line, beside it on a computer.
+  setRoom(on: boolean): void {
+    this._corner.style = style.composer.corner(on)
   }
 
   // `9/150`, red once it's too long; empty says nothing.

@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import Devices, { keepsIrc } from './devices.ts'
 import type { Device, Past, Remote, Saved } from './devices.ts'
+import recover from './recover.ts'
 import Hub from './hub.ts'
 import Keep from './keep.ts'
 import type { Around } from './hub.ts'
@@ -39,7 +40,8 @@ const FORKED = 'forked'
 // device follows a place or topic or links a place into a channel; runner
 // (device), as the hub, when a device that runs IRC itself links; forgot
 // (device), as the hub, when one is forgotten; unreadable
-// (name, error) and renewed (name), as the hub, when a linked device's
+// (name, error), recovered (count), once messages the chats had lost are back;
+// and renewed (name), as the hub, when a linked device's
 // history can't be read, and when it started a new one.
 //
 // Nothing is written that nobody reads: the feed only while a device that reads
@@ -76,6 +78,8 @@ export default class Linker extends EventEmitter {
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
+  // The histories of linked devices open here.
+  _histories: Set<any>
   _onirc: () => void
 
   constructor(
@@ -102,6 +106,7 @@ export default class Linker extends EventEmitter {
     this._pushed = new Map()
     this._stops = new Map()
     this._waiting = []
+    this._histories = new Set()
     this._onirc = () => this._tellIrc()
     if (this.linked) this._hold()
 
@@ -153,9 +158,12 @@ export default class Linker extends EventEmitter {
 
   async ready(): Promise<void> {
     await this.devices.ready()
+    // Its chats are the phone's: nothing of a feed of its own is missing.
+    if (this.linked) this.devices.recovered()
     this._tidy()
     if (this.linked) await this._mirror(true)
     else await this._hub()
+    this._recover().catch((err) => this.devices.emit('warning', err))
   }
 
   // `keeper`: the code is for a device that keeps IRC.
@@ -182,6 +190,7 @@ export default class Linker extends EventEmitter {
       hub?.close()
       await hub?.flushed().catch(noop)
       this.messenger.paths.off('update', this._onirc)
+      this.devices.recovered()
       this._tidy()
       for (const swarm of [...this._stops.keys()]) this._detach(swarm)
       this.emit('joined')
@@ -305,6 +314,20 @@ export default class Linker extends EventEmitter {
     if (!this.devices.read && this.devices.feed.length > 0) this.devices.freshFeed()
     if (this.devices.history.length > 0) this.devices.freshHistory()
     this.devices.sweep()
+  }
+
+  // Once, take back what the chats lost and the feed still has. That feed is
+  // deleted only when it's done and saved.
+  async _recover(): Promise<void> {
+    const feed = this.devices.unread()
+    if (feed === null) return
+    await feed.ready()
+    const back = await recover(feed, this.messenger, () => this.hub !== null)
+    // Linked to another meanwhile, or closing.
+    if (back === null) return
+    this.devices.recovered()
+    if (back > 0) this.emit('recovered', back)
+    await this.devices.sweep()
   }
 
   // The last device that read the feed is gone: the feed goes too, once what
@@ -498,8 +521,21 @@ export default class Linker extends EventEmitter {
   // forked core's sessions: nothing more comes from it.
   async _history(device: Device, ref: Remote, stops: Stops, onconflict: () => void): Promise<any> {
     const history: any = await this.devices.remoteLog<Record>(ref, { onconflict })
+    this._histories.add(history)
+    history.once('close', () => this._histories.delete(history))
     this._letGo(device, stops, history)
     return history
+  }
+
+  // About how many bytes are here for linked devices: what's written for them,
+  // or a copy of what one of them wrote.
+  held(): number {
+    const { hubFeed, feed, read } = this.devices
+    let bytes = 0
+    if (hubFeed !== null) bytes += hubFeed.byteLength
+    if (read) bytes += (feed as any).byteLength
+    for (const history of this._histories) bytes += history.byteLength
+    return bytes
   }
 
   // Whether this phone's own IRC is up, for the devices that keep it: they

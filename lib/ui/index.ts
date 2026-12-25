@@ -100,7 +100,10 @@ import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
 import NotesScreen from './notes.ts'
 import NotesInfo from './notes-info.ts'
+import SecretsScreen from './secrets.ts'
+import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
+import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
 import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
@@ -153,6 +156,8 @@ export interface UiActions {
   setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
+  // Keep what's on screen out of screenshots, or let it be in them again.
+  cover(on: boolean): void
   // Your notes, copied to this relay from now on, or to none.
   copyNotes(url: string | null): void
   removeRelay(url: string): void
@@ -252,6 +257,7 @@ const PAGES = [
   'photo',
   'gallery',
   'notes',
+  'secrets',
   'notes-info',
   'places',
   'map',
@@ -277,7 +283,7 @@ const CHAT: Page[] = ['thread', 'controls']
 // Every screen about whoever is selected.
 const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
 
-const NOTES: Page[] = ['notes', 'notes-info']
+const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
 
 // Where being moved to the new look is said (`_placeMoved`).
 const MOVED_ON: Page[] = [...TABS, ...CHAT]
@@ -399,6 +405,8 @@ export default class Ui extends EventEmitter {
   storage: Storage | null
   // Your notes, once they've loaded; null on a linked device.
   notes: Notes | null
+  // Those behind the screen lock; null where there's none to keep them.
+  secrets: Secrets | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -535,6 +543,8 @@ export default class Ui extends EventEmitter {
   _gallery!: GalleryScreen
   _notes!: NotesScreen
   _notesInfo!: NotesInfo
+  _secrets!: SecretsScreen
+  _covered: boolean
   _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
@@ -619,6 +629,8 @@ export default class Ui extends EventEmitter {
     this.backups = null
     this.storage = null
     this.notes = null
+    this.secrets = null
+    this._covered = false
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -818,6 +830,7 @@ export default class Ui extends EventEmitter {
     this._gallery = new GalleryScreen(this)
     this._notes = new NotesScreen(this)
     this._notesInfo = new NotesInfo(this)
+    this._secrets = new SecretsScreen(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
@@ -957,6 +970,7 @@ export default class Ui extends EventEmitter {
     const requests = this._chats.requests
     const drafts = this._thread.drafts()
     const settings = this._settings.at
+    const past = this._backup.kept()
     const first = this._onboarding.kept()
     const login = this.form.kept()
     const writing = this._notes.kept()
@@ -964,6 +978,7 @@ export default class Ui extends EventEmitter {
     this._thread.close()
     this._feed.close()
     this._notes.close()
+    this._secrets.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
@@ -977,6 +992,7 @@ export default class Ui extends EventEmitter {
     this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
     this._settings.at = settings
+    this._backup.restore(past)
     this.render()
   }
 
@@ -1075,6 +1091,7 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'thread' && this._thread.dismiss()) return true
     if (this.page === 'notes' && this._notes.dismiss()) return true
+    if (this.page === 'secrets' && this._secrets.dismiss()) return true
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -1152,7 +1169,12 @@ export default class Ui extends EventEmitter {
       this._history = []
       this.page = this.tab
     }
-    this.select(contact)
+    this.goTo(contact)
+  }
+
+  // From a tap: its page at once, and what's in it straight after.
+  goTo(contact: Contact): void {
+    this.select(contact, true)
   }
 
   // From a notification, or as ekho starts: in its place at once, with
@@ -1163,7 +1185,7 @@ export default class Ui extends EventEmitter {
     this._still = false
   }
 
-  select(contact: Contact | null): void {
+  select(contact: Contact | null, soon = false): void {
     // Nothing to write to them alone: who they are, and where they're met.
     if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     // Over whoever's info or chat what was shared was opened from.
@@ -1195,8 +1217,12 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened(contact)
-    this._feed.opened()
+    // Only the screen it's on has anything to wait for: what the others hold
+    // is still theirs.
+    const feed = isTopic(contact)
+    this._thread.opened(contact, soon && first === 'thread' && !feed)
+    if (feed) this._feed.opened(contact, soon)
+    if (first === 'controls') this._controls.opened(contact, soon)
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
@@ -1229,6 +1255,18 @@ export default class Ui extends EventEmitter {
     this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
   }
 
+  // Have them choose photos they have: each is offered as it's copied.
+  async sendPhotos(contact: Contact): Promise<void> {
+    this.say(null)
+    try {
+      const { to, files, left } = await this.attachments!.choose(contact)
+      if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
+      if (to !== null) await this.sendFiles(to, files)
+    } catch (err) {
+      this._unsent(err as Error)
+    }
+  }
+
   // Have them take a photo, and send it: the camera asks whether it's good.
   sendPhoto(contact: Contact): void {
     this.say(null)
@@ -1245,11 +1283,13 @@ export default class Ui extends EventEmitter {
       if (from === id) id = to
     }
     messenger.on('merged', merged)
+    let left = 0
     for (const file of files) {
       const now = messenger.contacts.get(id)
-      // Deleted meanwhile.
-      if (now === null) {
+      // Deleted, or can't be sent any, since.
+      if (now === null || this.attachments!.why(now) !== null) {
         file.close()
+        left++
         continue
       }
       try {
@@ -1259,6 +1299,14 @@ export default class Ui extends EventEmitter {
       }
     }
     messenger.off('merged', merged)
+    if (left === 0) return
+    const those = left + ' of ' + files.length + (left === 1 ? " wasn't" : " weren't")
+    const note = those + " sent: files can't go to them any more"
+    // Their chat may be gone, or another one open by now.
+    const here = messenger.contacts.get(id) !== null && this.selected?.id === id
+    if (here && this.page === 'thread') this.say(note)
+    else this.showError(note)
+    this.schedule()
   }
 
   _unsent({ message }: Error): void {
@@ -1341,6 +1389,33 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
+  setSecrets(secrets: Secrets): void {
+    this.secrets = secrets
+    secrets.on('update', () => this.schedule())
+    this.schedule()
+  }
+
+  // ekho is off the screen.
+  away(): void {
+    this._secrets.away()
+    this._backup.hide()
+    if (this.page === 'backup') this.render()
+  }
+
+  // Out of screenshots and the list of recent apps: secrets, and the words that
+  // open a backup.
+  _cover(on: boolean): void {
+    if (on === this._covered) return
+    this._covered = on
+    this.actions.cover(on)
+  }
+
+  // This page in place of the one shown, with the same way back.
+  swap(page: Page): void {
+    this.page = page
+    this.render()
+  }
+
   // A linked device has none: the phone's stay on the phone.
   get keepsNotes(): boolean {
     return this.notes !== null && this.linking.role !== 'linked'
@@ -1350,6 +1425,26 @@ export default class Ui extends EventEmitter {
     this._notes.opened()
     this.open('notes')
     this._notes.toEnd()
+  }
+
+  // A message kept among your notes, with whose it was.
+  keepMessage(msg: Message, text: string): void {
+    const notes = this.notes!
+    const from = this._whose(msg)
+    // A second tap keeps no second copy.
+    const there = notes.list().some((note) => note.text === text && note.from === from)
+    if (!there && notes.full) return this.say('no more notes fit. delete some to keep this.')
+    if (length(text) > LONGEST_NOTE) return this.say("it's too long for a note")
+    if (!there) notes.add(text, from)
+    this.say('saved to your notes')
+  }
+
+  _whose(msg: Message): string {
+    const contact = this.selected!
+    const chat = this.called(contact).name
+    if (msg.state !== 'received') return 'you, to ' + chat
+    if (!contact.channel || msg.from === null) return chat
+    return this.calledIn(contact, msg, this._thread._named(contact, msg)).name + ' in ' + chat
   }
 
   // Words from another app, into the box they're written in.
@@ -2366,7 +2461,8 @@ export default class Ui extends EventEmitter {
   // takes over days later, unsaid.
   _restoring(): boolean {
     if (this.page === 'onboarding') return this._onboarding.step === 'restore'
-    return this.page === 'backup'
+    // The one picked for the secrets' key is theirs.
+    return this.page === (this.backups?.forKey ? 'secrets' : 'backup')
   }
 
   render(): void {
@@ -2398,7 +2494,15 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     // Linked to a phone since: its notes stay on it.
-    if (NOTES.includes(this.page) && !this.keepsNotes) this.page = this.tab
+    const noted =
+      NOTES.includes(this.page) || (this.page === 'share' && this.incoming?.note === true)
+    if (noted && !this.keepsNotes) {
+      this.incoming = null
+      this.page = this.tab
+    }
+    if (this.page !== 'secrets') this._secrets.left()
+    if (this.page !== 'backup') this._backup.left()
+    this._cover(this.page === 'secrets' || this.page === 'backup' || this._restoring())
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
@@ -2494,6 +2598,7 @@ export default class Ui extends EventEmitter {
       this._gallery,
       this._notes,
       this._notesInfo,
+      this._secrets,
       this._channel,
       this._places,
       this._map,
@@ -2530,6 +2635,7 @@ export default class Ui extends EventEmitter {
       gallery: this._gallery,
       notes: this._notes,
       'notes-info': this._notesInfo,
+      secrets: this._secrets,
       channel: this._channel,
       places: this._places,
       map: this._map,

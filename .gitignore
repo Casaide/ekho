@@ -9,3 +9,4 @@ test/native/*
 fastlane/play-service-account.json
 fastlane/report.xml
 fastlane/README.md
+packages/*/prebuilds

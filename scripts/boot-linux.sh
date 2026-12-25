@@ -21,6 +21,7 @@ if [ -z "$app" ]; then
     --defer bare-notifications-darwin \
     --defer bare-open-url-darwin \
     --defer bare-pick-image-android \
+    --defer bare-secret-lock-android \
     --defer bare-files-android \
     --defer bare-play-update-android \
     --defer bare-unifiedpush-android \

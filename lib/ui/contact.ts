@@ -334,7 +334,7 @@ export default class ContactScreen {
           ]),
           () => {
             if (muted) messenger.unmute(sender)
-            else this.ui.select(messenger.addRoommate(member.key)!)
+            else this.ui.goTo(messenger.addRoommate(member.key)!)
           }
         )
       )
@@ -481,8 +481,10 @@ export default class ContactScreen {
 
   // Words shared from another app, to post once they're looked over.
   write(contact: Contact, words: string): void {
+    // After what's half written there.
+    const before = this._for?.id === contact.id ? this._post.value.trim() : ''
     this._for = contact
-    this._post.value = words
+    this._post.value = before === '' ? words : before + ' ' + words
   }
 
   _publish(): void {
@@ -492,7 +494,7 @@ export default class ContactScreen {
     this._post.value = ''
     this.ui.messenger.send(contact, words)
     // Back to its alerts, where it says how it went.
-    this.ui.select(contact)
+    this.ui.goTo(contact)
   }
 
   _mute(contact: Contact): void {
@@ -1090,14 +1092,14 @@ export default class ContactScreen {
       for (const chat of chats) {
         if (chat === null) continue
         const called = displayName(chat)
-        const open = () => this.ui.select(chat)
+        const open = () => this.ui.goTo(chat)
         // Names of places don't fit beside each other: one under another.
         if (chats.size > 1) rows.push(act('open ' + called, open, colors.accent, [called]))
         else does.push(tile('message', 'open ' + called, open, true, [called]))
       }
     } else {
       const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
-      does.push(tile('message', open, () => this.ui.select(contact), true))
+      does.push(tile('message', open, () => this.ui.goTo(contact), true))
     }
     if (this._open(contact)) {
       does.push(tile('people', 'add people', () => this.ui.openChannels({ of: contact.id })))

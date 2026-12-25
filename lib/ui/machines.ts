@@ -170,7 +170,7 @@ export default class MachinesScreen {
     const contact = this.ui.messenger.addFleet(this.ui.addingFleet!, name)
     this.ui.addingFleet = null
     this.ui.open('chats')
-    this.ui.select(contact)
+    this.ui.goTo(contact)
   }
 
   _row(contact: Contact): any {

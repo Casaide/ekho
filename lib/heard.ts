@@ -6,12 +6,15 @@ export default class Heard {
   now: () => number
 
   _last: Map<string, number>
+  // Heard inside the window when `lapsed` was last asked.
+  _were: string[]
 
   constructor(opts: { window?: number; now?: () => number } = {}) {
     this.window = opts.window ?? 15 * 60 * 1000
     this.now = opts.now ?? Date.now
 
     this._last = new Map()
+    this._were = []
   }
 
   mark(node: string, at = this.now()): void {
@@ -48,6 +51,13 @@ export default class Heard {
     let n = 0
     for (const node of this._last.keys()) if (this.recent(node)) n++
     return n
+  }
+
+  // Whether one heard inside the window has left it since this was last asked.
+  lapsed(): boolean {
+    const gone = this._were.some((node) => !this.recent(node))
+    this._were = [...this._last.keys()].filter((node) => this.recent(node))
+    return gone
   }
 
   any(): boolean {

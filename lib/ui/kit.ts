@@ -652,6 +652,22 @@ export function swipeable(node: any): any {
   return node
 }
 
+// Over a list while it fills with what was just opened: what it held before is
+// neither seen nor tapped, and taking that away needn't be waited for.
+export function cover(): any {
+  return swipeable(
+    view({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      display: 'none',
+      backgroundColor: colors.ground
+    })
+  )
+}
+
 // A finger on something pressable. A redraw rebuilds the view under it and
 // the tap is lost, so redraws wait until it lifts (`whenUntouched`). A touch
 // that never ends, on a view gone some other way, stops counting after a
@@ -1080,6 +1096,38 @@ export function lock(locked: boolean, size = 12): any {
       backgroundColor: locked ? color : colors.ground
     })
   ])
+}
+
+// Who can read what's written, at the end of a top bar: ekho's lock over its
+// word, narrow so a long name keeps its room.
+export class Reads {
+  root: any
+  _lock: any
+  _word: any
+  _locked: boolean | null
+
+  constructor(onpress: () => void) {
+    this._lock = view({ height: 16, justifyContent: 'flex-end' })
+    this._word = text('', {}, 1)
+    this._locked = null
+    this.root = press(
+      view(
+        { height: 48, alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' },
+        [this._lock, this._word]
+      ),
+      onpress
+    )
+  }
+
+  show(locked: boolean, word: string): void {
+    const says = style.say(word)
+    if (this._word.text !== says) this._word.text = says
+    if (locked === this._locked) return
+    this._locked = locked
+    this._word.style = { color: locked ? colors.accent : colors.irc, fontSize: 11 }
+    clear(this._lock)
+    this._lock.appendChild(lock(locked, 14))
+  }
 }
 
 // `// section`: a muted line above a group, with room above it so groups read

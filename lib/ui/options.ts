@@ -7,18 +7,22 @@ import type { Kind } from './icons.ts'
 import type { Unsendable } from './unsendable.ts'
 import style from './style.ts'
 
-type Page = 'options' | 'languages' | 'file' | 'photo'
+type Page = 'options' | 'languages' | Sent
+// What can be sent to one person: photos they have, one taken now, any file.
+type Sent = 'photos' | 'photo' | 'file'
 
 // What each is called, on its line and over what that opens.
 const NAMES = {
+  photos: 'send photos',
   photo: 'take a photo',
   file: 'send a file',
   position: 'send a position',
   languages: 'translate to'
 }
+const GOES = { photos: 'choose photos', photo: 'open the camera', file: 'choose a file' }
 
 // What can be sent and chosen for the messages you write in a chat, over the
-// conversation just above the message box: a photo, a file, a position, and
+// conversation just above the message box: photos, a file, a position, and
 // the language they go out in. One line each, and another is another line in
 // `_options`. Only one that opens a list has an arrow. One that can't be done
 // here says so on its line, and why on a tap. A tap anywhere else puts it all
@@ -133,7 +137,7 @@ export default class MessageOptions {
     // In a chat with everyone, or with a machine, there's nobody to send it to.
     if (attachments !== null && !contact.channel && contact.machine === null) {
       const why = this.ui.whyNoFile(contact)
-      const sends = (page: 'photo' | 'file', icon: Kind) => {
+      const sends = (page: Sent, icon: Kind) => {
         // Asked at the tap: they may have walked out of reach since it was drawn.
         const onpress = () => {
           const asks = this.ui.whyNoFile(contact) !== null || attachments.connects(contact)
@@ -142,6 +146,7 @@ export default class MessageOptions {
         }
         rows.push(row(NAMES[page], { icon, shut: why?.short, onpress }))
       }
+      if (attachments.chooses) sends('photos', 'photos')
       if (attachments.takes) sends('photo', 'camera')
       sends('file', 'file')
     }
@@ -161,14 +166,15 @@ export default class MessageOptions {
     ]
   }
 
-  _send(contact: Contact, page: 'photo' | 'file'): void {
-    if (page === 'photo') this.ui.sendPhoto(contact)
+  _send(contact: Contact, page: Sent): void {
+    if (page === 'photos') this.ui.sendPhotos(contact)
+    else if (page === 'photo') this.ui.sendPhoto(contact)
     else this.ui.sendFile(contact)
   }
 
   // Before one is picked or taken: why it can't go to them and what to do
   // about it, or what sending it shows them.
-  _before(contact: Contact, page: 'photo' | 'file'): Note {
+  _before(contact: Contact, page: Sent): Note {
     const why = this.ui.whyNoFile(contact)
     if (why !== null) return this._why(why)
     const { name } = this.ui.called(contact)
@@ -178,13 +184,12 @@ export default class MessageOptions {
       name +
       "'s, once they say yes." +
       (connects ? " you'll each see the other's internet address." : '')
-    const label = page === 'photo' ? 'open the camera' : 'choose a file'
     const onpress = () => {
       // Out of reach since: what that means is said first.
       if (!connects && this.ui.attachments!.connects(contact)) this.render()
       else this._send(contact, page)
     }
-    return note(words, [name], { label, onpress })
+    return note(words, [name], { label: GOES[page], onpress })
   }
 
   _why({ words, names, action }: Unsendable): Note {
