@@ -1910,6 +1910,7 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   }
   t.ok(shown.includes('ana'))
   t.notOk(shown.includes('#hut'), 'not worth listing')
+  t.notOk(shown.includes('for linked devices'), 'none kept')
   await tapped(pressable(ui._storage.root, 'clear'))
   await tapped(pressable(ui._storage.root, 'remove'))
   t.deepStrictEqual(storage.did, ['previews', 'language bg-en'])
@@ -1927,6 +1928,28 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   t.ok(texts(ui._storage.root).includes('64 MB'), 'back to all of it')
   t.ok(ui.goBack())
   t.equal(ui.page, 'settings')
+})
+
+test('storage says what is kept for linked devices, never more than there is', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hut'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const storage: any = sized({ '#hut': { photos: 0, previews: 0, messages: 900_000 } })
+  storage.sizes.linked = 2_000_000
+  ui.storage = storage
+  ui.showStorage()
+  const shown = () => texts(ui._storage.root)
+  for (const words of [
+    '900 KB',
+    'for linked devices',
+    '2 MB',
+    'what this device shares with them',
+    '1.1 MB'
+  ]) {
+    t.ok(shown().includes(words), words)
+  }
+  storage.sizes = { ...storage.sizes, linked: 90_000_000 }
+  ui.render()
+  t.ok(shown().includes('3.1 MB'), 'never more than there is')
 })
 
 test('a topic you left stays where it was in the list, to undo, and in storage to delete', async (t) => {

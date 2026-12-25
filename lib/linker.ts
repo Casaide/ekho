@@ -76,6 +76,8 @@ export default class Linker extends EventEmitter {
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
+  // The histories of linked devices open here.
+  _histories: Set<any>
   _onirc: () => void
 
   constructor(
@@ -102,6 +104,7 @@ export default class Linker extends EventEmitter {
     this._pushed = new Map()
     this._stops = new Map()
     this._waiting = []
+    this._histories = new Set()
     this._onirc = () => this._tellIrc()
     if (this.linked) this._hold()
 
@@ -498,8 +501,21 @@ export default class Linker extends EventEmitter {
   // forked core's sessions: nothing more comes from it.
   async _history(device: Device, ref: Remote, stops: Stops, onconflict: () => void): Promise<any> {
     const history: any = await this.devices.remoteLog<Record>(ref, { onconflict })
+    this._histories.add(history)
+    history.once('close', () => this._histories.delete(history))
     this._letGo(device, stops, history)
     return history
+  }
+
+  // About how many bytes are here for linked devices: what's written for them,
+  // or a copy of what one of them wrote.
+  held(): number {
+    const { hubFeed, feed, read } = this.devices
+    let bytes = 0
+    if (hubFeed !== null) bytes += hubFeed.byteLength
+    if (read) bytes += (feed as any).byteLength
+    for (const history of this._histories) bytes += history.byteLength
+    return bytes
   }
 
   // Whether this phone's own IRC is up, for the devices that keep it: they

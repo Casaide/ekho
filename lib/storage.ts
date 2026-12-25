@@ -20,6 +20,8 @@ export interface Sizes {
   previews: number
   // Each language's, by its pair: `bg-en`.
   languages: Record<string, number>
+  // Shared with linked devices. Missing up to v0.91.
+  linked?: number
   // On their way between two people.
   files: number
   // Each chat's, by its id.
@@ -38,6 +40,7 @@ export interface StorageOptions {
   pictures: Pictures
   photos: () => Photos | null
   free: () => Promise<number>
+  linked: () => number
   // Stop translating with a pair's model, so it can go.
   stop: (pair: string) => Promise<unknown>
   // What it took last time it was counted.
@@ -60,6 +63,7 @@ export default class Storage extends EventEmitter {
   _pictures: Pictures
   _photos: () => Photos | null
   _free: () => Promise<number>
+  _linked: () => number
   _stop: (pair: string) => Promise<unknown>
   _counting: Promise<void> | null
 
@@ -73,6 +77,7 @@ export default class Storage extends EventEmitter {
     this._pictures = opts.pictures
     this._photos = opts.photos
     this._free = opts.free
+    this._linked = opts.linked
     this._stop = opts.stop
     this._counting = null
   }
@@ -96,6 +101,7 @@ export default class Storage extends EventEmitter {
       pictured: new Set([...photos.keys()].map(photoOf).filter(Boolean)).size,
       previews: sum(previews),
       languages: {},
+      linked: this._linked(),
       files: sum(await this._files('files')),
       chats: {}
     }

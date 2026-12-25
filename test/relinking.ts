@@ -385,3 +385,22 @@ test(
     t.equal(again.runsIrc(), true)
   }
 )
+
+test('what is kept for linked devices is counted, on both ends', { timeout: 60_000 }, async (t) => {
+  const phone = await onPhone(t)
+  const mac = await onMac(t, phone)
+  t.equal(phone.linker.held(), 0)
+  t.equal(mac.linker.held(), 0)
+
+  await mac.link()
+  t.ok(await until(() => mac.linker.held() > 0 && mac.linker.held() === phone.linker.held()))
+
+  await mac.linker.unlink()
+  t.equal(mac.linker.held(), 0)
+  phone.linker.forget('mac')
+  t.equal(phone.linker.held(), 0, 'nobody reads it any more')
+  await onPi(t, phone, 'pi')
+  t.ok(await until(() => phone.linker.held() > 0), 'its history')
+  phone.linker.forget('pi')
+  t.ok(await until(() => phone.linker.held() === 0))
+})
