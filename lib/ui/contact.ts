@@ -696,7 +696,7 @@ export default class ContactScreen {
     this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
     this._renderPin(contact)
 
-    if (this._editing && this._alias.value.trim() === this._named) {
+    if (this._editing && this._alias.value === this._named) {
       this._named = this._alias.value = named(contact)
     }
     if (this._for !== contact) {

@@ -82,6 +82,14 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   ui.render()
   about._edit()
   await keeps('someone', [about._alias, about._link, about._same])
+  // On the way to a second word, it's their name and a space.
+  about._edit()
+  messenger.rename(kit, 'Kit')
+  ui.render()
+  about._edit()
+  about._alias.value += ' '
+  ui.render()
+  t.equal(about._alias.value, 'Kit ', 'someone: a space typed after their name stays')
 
   messenger.send(kit, 'hi')
   const [msg] = messenger.thread(kit)
@@ -106,13 +114,17 @@ test('a field keeps the cursor on the first run too', async (t) => {
     first.goTo(step)
     ui.render()
     await settle()
+    field.blur()
+    let on = false
+    field.on('focus', () => (on = true))
     field.focus()
+    t.ok(on, step + ': has the cursor')
     let left = 0
     field.on('blur', () => left++)
     ui.backups.shown = 'redraw at ' + step
     ui.render()
     await settle()
-    t.equal(left, 0, step)
+    t.equal(left, 0, step + ': keeps it')
   }
 })
 
