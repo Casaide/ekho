@@ -6,7 +6,7 @@ import type { SharedLink } from '../gallery.ts'
 import { gallery } from '../gallery.ts'
 import { displayName } from '../contacts.ts'
 import { holdsKey } from '../channel-link.ts'
-import { fileName, links, media, site } from '../links.ts'
+import { fileName, media, site } from '../links.ts'
 import { size } from '../sizes.ts'
 import { glyph, icon } from './icons.ts'
 import { image } from './image.ts'
@@ -133,7 +133,9 @@ export default class GalleryScreen {
     if (kind === 'links') {
       let left = BUDGET
       for (const shared of shown.links.slice(0, this._page)) {
-        const preview = this._preview(contact, shared)
+        // Only what the chat got before: opening this asks no site.
+        const { previews } = this.ui
+        const preview = previews === null ? null : previews.held(shared.url)
         left -= preview?.bytes ?? 0
         this._link(contact, shared, preview, left > 0, row)
       }
@@ -233,18 +235,6 @@ export default class GalleryScreen {
     )
   }
 
-  // What a link's page says of itself, where its preview would show in the
-  // chat too: asking for it tells the site where we are.
-  _preview(contact: Contact, { url, msg }: SharedLink): Preview | null {
-    return this._asks(contact, { url, msg }) ? (this.ui.previews?.get(url) ?? null) : null
-  }
-
-  // As in the chat, where a message has cards for its first two links.
-  _asks(contact: Contact, { url, msg }: SharedLink): boolean {
-    const carded = links(msg.text).slice(0, 2).includes(url)
-    return carded && media(url) === null && this._opens(contact, msg)
-  }
-
   _opens(contact: Contact, msg: Message): boolean {
     return this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg)
   }
@@ -253,13 +243,13 @@ export default class GalleryScreen {
   _link(
     contact: Contact,
     { url, msg }: SharedLink,
-    preview: Preview | null,
+    // Undefined while it's looked up.
+    preview: Preview | null | undefined,
     pictured: boolean,
     row: Row
   ): void {
     const opens = this._opens(contact, msg)
-    const { previews } = this.ui
-    const coming = this._asks(contact, { url, msg }) && previews !== null && !previews.tried(url)
+    const coming = preview === undefined
     // A channel's holds its key.
     const path = holdsKey(url) ? '' : url.replace(/^https?:\/\/[^/\\?#]*/i, '').replace(/^\/$/, '')
     const named = media(url) === null ? site(url) + path : fileName(url)

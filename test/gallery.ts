@@ -65,6 +65,7 @@ function chat(t: any, { compact = true } = {}) {
       asked.add(url)
       return known.get(url) ?? null
     },
+    held: (url: string) => known.get(url),
     tried: (url: string) => known.has(url),
     on() {}
   }
@@ -257,13 +258,17 @@ test('a way to a message whose chat is gone leads to chats', (t) => {
   t.equal(ui.page, 'chats')
 })
 
-test('no more sites are asked than the chat asks, and nothing is kept once left', async (t) => {
-  const { ui, hear, lena, asked } = chat(t)
-  hear([1, 2, 3, 4].map((n) => 'https://example.test/' + n).join(' '))
+test('no site is asked for what is shown, and nothing is kept once left', async (t) => {
+  const { ui, hear, lena, known, asked } = chat(t)
+  hear([1, 2, 3].map((n) => 'https://example.test/' + n).join(' '))
+  known.set('https://example.test/1', { title: 'Ridge hut', image: null })
+  known.set('https://example.test/2', null)
   ui.showInfo(lena)
   await press(ui, 'photos, files and links')
-  t.equal(ui._gallery._list.content.children.length, 4)
-  t.deepStrictEqual([...asked].sort(), ['https://example.test/1', 'https://example.test/2'])
+  t.equal(ui._gallery._list.content.children.length, 3)
+  t.ok(texts(ui._gallery._list).includes('Ridge hut'), 'what the chat got before')
+  t.ok(texts(ui._gallery._list).includes('example.test/2'))
+  t.equal(asked.size, 0)
   ui.goBack()
   t.equal(ui._gallery._list.content.children.length, 0)
 })

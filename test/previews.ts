@@ -141,6 +141,22 @@ test('a video’s preview comes from its oEmbed, with its thumbnail', async (t) 
   t.equal(asked.length, 2, 'the oEmbed and the thumbnail, not the page')
 })
 
+// Pictures' files, as a Map.
+function folder() {
+  const files = new Map<string, Uint8Array>()
+  return {
+    files,
+    save: async (name: string, bytes: Uint8Array) => {
+      files.set(name, bytes)
+      return '/cache/' + name
+    },
+    read: async (name: string) => {
+      const bytes = files.get(name)
+      return bytes === undefined ? null : { file: '/cache/' + name, bytes }
+    }
+  }
+}
+
 // Previews kept between sessions, as a Map.
 function keeper() {
   const map = new Map<string, any>()
@@ -151,8 +167,91 @@ function keeper() {
   }
 }
 
-test('a preview is kept, with its small picture, and the next session needs no fetch', async (t) => {
+test('a preview is kept, with its picture, and the next session needs no fetch', async (t) => {
   const kept = keeper()
+  let fetches = 0
+  const fetch = async (url: string) => {
+    fetches++
+    return url.endsWith('.png')
+      ? photo(b4a.concat([pngOf(64, 48), b4a.alloc(100_000)]), 'image/png')
+      : page('<title>hut</title><meta property="og:image" content="/card.png">')
+  }
+  const { files, save, read } = folder()
+
+  const first = new Previews(fetch, { save, read, kept })
+  const ready = new Promise((resolve) => first.on('preview', resolve))
+  first.get('https://a.bg/hut')
+  await ready
+  t.equal(fetches, 2, 'the page and its picture')
+
+  const ages = 1000 * 24 * 60 * 60 * 1000
+  const next = new Previews(fetch, { save, read, kept, now: () => Date.now() + ages })
+  const again = new Promise((resolve) => next.on('preview', resolve))
+  next.get('https://a.bg/hut')
+  await again
+  const hut = next.get('https://a.bg/hut')!
+  t.equal(hut.title, 'hut')
+  t.ok(hut.image!.startsWith('/cache/'), 'its picture, from what was kept')
+  t.equal(fetches, 2, 'nothing fetched, however long after')
+
+  // Its file let go: that alone is fetched, and kept again.
+  files.clear()
+  for (let i = 0; i < 2; i++) {
+    const later = new Previews(fetch, { save, read, kept })
+    const back = new Promise((resolve) => later.on('preview', resolve))
+    later.get('https://a.bg/hut')
+    await back
+    t.ok(later.get('https://a.bg/hut')!.image)
+    t.equal(fetches, 3)
+  }
+})
+
+test('a page with nothing to show is asked once; one in trouble again next session', async (t) => {
+  const kept = keeper()
+  const asked: string[] = []
+  const fetch = async (url: string) => {
+    asked.push(url)
+    if (url === 'https://a.bg/down') return { ...page(''), ok: false, status: 503 }
+    return page('nothing')
+  }
+  for (const now of [0, 30 * 24 * 60 * 60 * 1000]) {
+    const previews = new Previews(fetch, { kept, now: () => now })
+    previews.get('https://a.bg/plain')
+    previews.get('https://a.bg/down')
+    await settle()
+    t.equal(previews.get('https://a.bg/plain'), null)
+    t.equal(previews.get('https://a.bg/down'), null)
+  }
+  t.deepStrictEqual(asked.sort(), ['https://a.bg/down', 'https://a.bg/down', 'https://a.bg/plain'])
+})
+
+test('one kept by an older version is used as it is, but nothing is asked about again', async (t) => {
+  const kept = keeper()
+  const { save, read } = folder()
+  const asked: string[] = []
+  const fetch = async (url: string) => {
+    asked.push(url)
+    return page('nothing')
+  }
+  const picture = b4a.toString(pngOf(64, 48), 'base64')
+  const about = { site: 'a.bg', title: 'hut', description: null, imageUrl: null, image: null }
+  const [hut, none] = ['https://a.bg/hut', 'https://a.bg/none']
+  kept.map.set(hut, { at: 0, preview: { url: hut, ...about }, picture, ext: 'png' })
+  kept.map.set(none, { at: 0, preview: null, picture: null, ext: null })
+  for (let i = 0; i < 2; i++) {
+    const previews = new Previews(fetch, { save, read, kept })
+    previews.get(hut)
+    previews.get(none)
+    await settle()
+    t.ok(previews.get(hut)!.image)
+    t.equal(previews.get(none), null)
+  }
+  t.deepStrictEqual(asked, [none])
+})
+
+test('what is already here of a link is had without asking its site', async (t) => {
+  const kept = keeper()
+  const { save, read } = folder()
   let fetches = 0
   const fetch = async (url: string) => {
     fetches++
@@ -160,22 +259,56 @@ test('a preview is kept, with its small picture, and the next session needs no f
       ? photo(pngOf(64, 48), 'image/png')
       : page('<title>hut</title><meta property="og:image" content="/card.png">')
   }
-  const save = async (name: string) => '/cache/' + name
-
-  const first = new Previews(fetch, { save, kept })
-  const ready = new Promise((resolve) => first.on('preview', resolve))
-  first.get('https://a.bg/hut')
+  const url = 'https://a.bg/hut'
+  const held = async (previews: Previews) => {
+    if (previews.held(url) === undefined) {
+      const ready = new Promise((resolve) => previews.once('held', resolve))
+      t.equal(previews.held(url), undefined, 'being looked up')
+      await ready
+    }
+    return previews.held(url)
+  }
+  const first = new Previews(fetch, { save, read, kept })
+  t.equal(await held(first), null)
+  t.equal(fetches, 0)
+  t.notOk(first.tried(url), 'the chat still asks for it')
+  const ready = new Promise((resolve) => first.once('preview', resolve))
+  first.get(url)
   await ready
-  t.equal(fetches, 2, 'the page and its picture')
+  t.equal((await held(first))!.title, 'hut', 'and then it is here')
 
-  const next = new Previews(fetch, { save, kept })
-  const again = new Promise((resolve) => next.on('preview', resolve))
-  next.get('https://a.bg/hut')
-  await again
-  const hut = next.get('https://a.bg/hut')!
-  t.equal(hut.title, 'hut')
-  t.ok(hut.image!.startsWith('/cache/'), 'its picture, from what was kept')
-  t.equal(fetches, 2, 'nothing fetched')
+  const next = new Previews(fetch, { save, read, kept })
+  const found = (await held(next))!
+  t.equal(found.title, 'hut')
+  t.equal(found.bytes, 64 * 48 * 4)
+  t.equal(fetches, 2)
+})
+
+test('three sites are asked at a time, the latest link first, and a dead one frees its turn', async (t) => {
+  const asked: string[] = []
+  const answers = new Map<string, (dead: boolean) => void>()
+  const previews = new Previews((url) => {
+    asked.push(url.slice(-1))
+    return new Promise((resolve, reject) =>
+      answers.set(url.slice(-1), (dead) =>
+        dead ? reject(new Error('gone')) : resolve(page('<title>a</title>') as never)
+      )
+    )
+  })
+  for (let i = 1; i <= 6; i++) previews.get('https://a.bg/' + i)
+  await settle()
+  t.deepStrictEqual(asked, ['1', '2', '3'])
+  answers.get('2')!(true)
+  await settle()
+  t.deepStrictEqual(asked, ['1', '2', '3', '6'])
+  answers.get('1')!(false)
+  answers.get('3')!(false)
+  await settle()
+  t.deepStrictEqual(asked, ['1', '2', '3', '6', '5', '4'])
+  for (const n of ['4', '5', '6']) answers.get(n)!(false)
+  await settle()
+  for (const n of [1, 3, 4, 5, 6]) t.equal(previews.get('https://a.bg/' + n)!.title, 'a')
+  t.equal(previews.get('https://a.bg/2'), null)
 })
 
 test('a photo taken with the camera turned says how far to turn it, kept or not', async (t) => {
@@ -223,23 +356,23 @@ test('a picture that changed at the same address is turned as the new one says',
   }
 })
 
-test('a kept preview is fetched again once it is a week old', async (t) => {
+test('a picture named in an alert is fetched again once it is a week old', async (t) => {
   const kept = keeper()
   let now = 0
   let fetches = 0
   const fetch = async () => {
     fetches++
-    return page('<title>hut</title>')
+    return photo(pngOf(64, 48), 'image/png')
   }
-  const first = new Previews(fetch, { kept, now: () => now })
+  const first = new Previews(fetch, { ...folder(), kept, now: () => now })
   const ready = new Promise((resolve) => first.on('preview', resolve))
-  first.get('https://a.bg/hut')
+  first.picture('https://a.bg/hut')
   await ready
 
   now = 8 * 24 * 60 * 60 * 1000
-  const next = new Previews(fetch, { kept, now: () => now })
+  const next = new Previews(fetch, { ...folder(), kept, now: () => now })
   const again = new Promise((resolve) => next.on('preview', resolve))
-  next.get('https://a.bg/hut')
+  next.picture('https://a.bg/hut')
   await again
   t.equal(fetches, 2)
 })
