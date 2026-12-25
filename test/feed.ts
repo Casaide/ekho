@@ -346,15 +346,13 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   // One before it opened and put away again: still at the end, so it follows.
   const [first] = _feed._cards.keys()
   for (let i = 0; i < 2; i++) {
-    const { height } = _list.content.measure()
     _feed._toggle(first)
-    await until(() => _list.content.measure().height !== height)
+    await until(atEnd)
   }
   await until(() => _feed._stick)
   for (let i = 0; i < 5; i++) ntfy.hear(ALERTS, 'later ' + i)
-  const { height } = _list.content.measure()
   ui.render()
-  await until(() => _list.content.measure().height !== height && atEnd())
+  await until(() => texts(ui.root).includes('later 4') && atEnd())
   t.ok(atEnd(), 'followed again')
 
   // Earlier ones go in above what's shown.
@@ -385,7 +383,7 @@ test('a feed is only ever put at a real place in its list', async (t: any) => {
   for (let i = 0; i < 30; i++) ntfy.hear(ALERTS, 'alert ' + i)
 
   ui.select(alerts)
-  await new Promise((resolve) => setTimeout(resolve, 200))
+  await until(() => places.length > 0 && (ui as any)._feed._laying === null)
 
   t.ok(places.length > 0 && places.every((y) => y >= 0), 'put at ' + places.join(', '))
 })
