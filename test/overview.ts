@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import { overview, linkedOverview } from '../lib/overview.ts'
+import { overview, linkedOverview, connected } from '../lib/overview.ts'
 import type { Local } from '../lib/overview.ts'
 
 const { test } = tap
@@ -163,4 +163,17 @@ test('a path shown from before says it is loading, only where the line names it'
   t.equal(linked.loading, 'finding your phone')
   const waiting = linkedOverview({ online: true, remote, loading: ['lora', 'irc'] })
   t.equal(waiting.loading, 'radio loading')
+})
+
+test('the line itself says only what ekho is connected by, and a low battery', (t) => {
+  const radio = { ...quiet, radio: 'on' as const, lora: true, heard: 2 }
+  t.equal(connected(overview(radio)), 'radio')
+  t.equal(connected(overview({ ...radio, near: 1 })), 'radio · bluetooth')
+  t.equal(connected(overview({ ...quiet, others: ['nostr', 'ntfy'] })), 'nostr · ntfy')
+  const many = { ...quiet, others: ['nostr', 'ntfy', 'places'], near: 1 }
+  t.equal(connected(overview(many)), 'nostr, 3 more')
+  t.equal(overview(many).head, 'nostr · ntfy · places · bluetooth', 'all of them a tap away')
+  const battery = { level: 12, plugged: false, at: 0 }
+  t.equal(connected(overview({ ...radio, near: 1, battery })), 'radio battery 12%')
+  t.equal(connected(overview({ ...quiet, radio: 'on', battery })), 'offline', 'that comes first')
 })

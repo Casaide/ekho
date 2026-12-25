@@ -63,6 +63,19 @@ function nodes(count: number): string {
   return count + (count === 1 ? ' radio heard' : ' radios heard')
 }
 
+// The letters that fit beside the buttons on a phone 320 points across.
+const LINE = 17
+
+// The line in few enough words to be read whole on the narrowest phone: what
+// ekho is connected by, or that its radio's battery is low, never in place of
+// being offline. The rest is a tap away.
+export function connected(line: Overview): string {
+  if (line.warning !== undefined && line.tone !== 'off') return line.warning
+  if (line.head.length <= LINE) return line.head
+  const ways = line.head.split(' · ')
+  return ways[0] + ', ' + (ways.length - 1) + ' more'
+}
+
 export function overview(local: Local): Overview {
   const line = warned(near(local), local.radio === 'on' ? local.battery : null)
   return loading(line, local.held ?? [])

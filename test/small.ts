@@ -4,6 +4,8 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import RadioChoice from '../lib/radio-choice.ts'
 import Notes from '../lib/notes.ts'
+import { text, view } from '../lib/ui/kit.ts'
+import type { Overview } from '../lib/overview.ts'
 import style from '../lib/ui/style.ts'
 import { fresh } from '../lib/setup.ts'
 import Towns from '../lib/towns.ts'
@@ -141,6 +143,51 @@ function sticksOut(root: any, width: number): string[] {
   look(root, 0, width)
   return found
 }
+
+test('the line under chats is read whole on a small phone, however ekho is connected', async (t) => {
+  const names = ['radio', 'irc', 'nostr', 'ntfy', 'places', 'bluetooth']
+  const heads = [
+    'connecting',
+    'offline',
+    'syncing',
+    ...names,
+    names.join(' · '),
+    [...names].reverse().join(' · ')
+  ]
+  for (const a of names) for (const b of names) if (a !== b) heads.push(a + ' · ' + b)
+  for (const look of ['calm', 'signal']) {
+    const ui = new Ui(new Messenger(), {} as never, { compact: true, setup: fresh() })
+    ui.setNotes(new Notes())
+    ui.setWidth(320)
+    ui.setLook(look as never)
+    const window = new Window(320, 568)
+    window.content(ui.root)
+    window.show()
+    t.teardown(() => window.hide())
+    let line: Overview
+    ui.overview = () => line
+    // The same words with all the room they want.
+    const free = text('', { position: 'absolute', left: 0, top: 0, fontSize: 11 }, 1)
+    const wide = view(
+      { position: 'absolute', left: 0, top: 0, width: 2000, alignItems: 'flex-start' },
+      [free]
+    )
+    ui.root.appendChild(wide)
+    const cut: string[] = []
+    for (const head of heads) {
+      for (const warning of [undefined, 'radio battery 20%']) {
+        line = { tone: 'other', head, why: '12 radios heard', action: null, warning }
+        ui.render()
+        free.style = ui._chats._line.style
+        free.text = ui._chats._line.text
+        await new Promise((r) => setTimeout(r, 20))
+        const [has, wants] = [ui._chats._line, free].map((node) => node._layout.layout.width)
+        if (has < wants - 0.5) cut.push(free.text + ' ' + Math.round(has) + '/' + Math.round(wants))
+      }
+    }
+    t.deepStrictEqual(cut, [], look)
+  }
+})
 
 async function until(done: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !done(); i++) await new Promise((r) => setTimeout(r, 50))
