@@ -522,7 +522,7 @@ test('notes: one sent to a chat only gets as far as its message box', async (t) 
   ui.showNotes()
   ui._notes._open = note.id
   ui.render()
-  await press(ui, 'Send')
+  await press(ui, 'Share')
   t.equal(ui.page, 'share')
   t.ok(/the irc server can read it/i.test(shown(ui)), 'who can read it there, before it goes')
   t.ok(/everyone in the channel can read it/i.test(shown(ui)))
@@ -535,7 +535,7 @@ test('notes: one sent to a chat only gets as far as its message box', async (t) 
 
   ui._notes._open = note.id
   ui.render()
-  await press(ui, 'Send')
+  await press(ui, 'Share')
   ui.shareWith(hut)
   t.equal(ui.page, 'thread')
   t.equal(ui._thread.drafts().get(hut.id)!.text, 'back at 9 with the van')
@@ -572,7 +572,7 @@ test('notes: who could read one is said whole, and a channel key goes nowhere pu
   const topic = messenger.followTopic('https://ntfy.example.test/hut')
   ui.setNotes(notes)
   const send = async (words: string) => {
-    ui._notes._send(notes.add(words))
+    ui._notes._share(notes.add(words))
     await settle()
   }
   await send('back at 9')

@@ -7,7 +7,7 @@ import type { Marked } from '../networks.ts'
 // else can go with a message), `clear` a cross, `map` a place's marker, `centre`
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
-// `copy` two pages, `message` a bubble, `note` a page with its corner folded,
+// `copy` two pages, `share` one dot leading to two, `edit` a pencil, `delete` a bin, `message` a bubble, `note` a page with its corner folded,
 // `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
@@ -30,6 +30,9 @@ export type Kind =
   | 'react'
   | 'reply'
   | 'copy'
+  | 'share'
+  | 'edit'
+  | 'delete'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -423,6 +426,64 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       view({ left: 5.5, top: 4.5, width: 11.5, height: 12.5, ...page })
     ])
   }
+  // One dot leading to two others, as Android draws sharing.
+  if (kind === 'share') {
+    const at = (style: object) => view({ position: 'absolute', backgroundColor: color, ...style })
+    const dot = (left: number, top: number) =>
+      at({ left, top, width: 5, height: 5, borderRadius: 2.5 })
+    const line = (top: number, deg: number) =>
+      at({ left: 4, top, width: 10, height: 1.5, transform: [{ rotate: deg + 'deg' }] })
+    return view({ width: 18, height: 18 }, [
+      line(5.5, -28),
+      line(11, 28),
+      dot(1.5, 6.5),
+      dot(11.5, 1),
+      dot(11.5, 12)
+    ])
+  }
+  // A pencil, leaning, its point at the bottom left.
+  if (kind === 'edit') {
+    return view({ width: 18, height: 18, alignItems: 'center', justifyContent: 'center' }, [
+      view({ width: 18, height: 5.5, flexDirection: 'row', transform: [{ rotate: '-45deg' }] }, [
+        view({
+          width: 5.5,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderTopLeftRadius: 5,
+          borderBottomLeftRadius: 5
+        }),
+        view({
+          flex: 1,
+          marginLeft: -1.5,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderTopRightRadius: 1.5,
+          borderBottomRightRadius: 1.5
+        })
+      ])
+    ])
+  }
+  // A bin and its lid.
+  if (kind === 'delete') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const filled = { height: 1.5, borderRadius: 0.75, backgroundColor: color }
+    return view({ width: 18, height: 18 }, [
+      at({ left: 6.5, top: 1, width: 5, ...filled }),
+      at({ left: 2, top: 3.5, width: 14, ...filled }),
+      at({
+        left: 3.5,
+        top: 3.5,
+        width: 11,
+        height: 13.5,
+        borderWidth: 1.5,
+        borderColor: color,
+        borderBottomLeftRadius: 3,
+        borderBottomRightRadius: 3
+      }),
+      at({ left: 7, top: 7.5, width: 1.25, height: 6, backgroundColor: color }),
+      at({ left: 9.75, top: 7.5, width: 1.25, height: 6, backgroundColor: color })
+    ])
+  }
   if (kind === 'centre') {
     const tick = (style: object) => view({ position: 'absolute', backgroundColor: color, ...style })
     return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
@@ -473,4 +534,29 @@ export function icon(
   )
   node.icon = kind
   return node
+}
+
+const LABELLED = {
+  height: 46,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 4,
+  cursor: 'pointer'
+} as const
+
+// A drawing over its word, for what can be done but isn't the main thing to.
+export function labelled(
+  kind: Kind,
+  word: string,
+  onpress: () => void,
+  size: object,
+  color: string = colors.soft
+): any {
+  return press(
+    view({ ...size, ...LABELLED }, [
+      view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
+      text(style.say(word), { color, fontSize: 11 })
+    ]),
+    onpress
+  )
 }
