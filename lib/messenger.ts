@@ -1839,8 +1839,16 @@ export default class Messenger extends EventEmitter {
     // Your answers may be among them, without which it looks like a request.
     const answered = lines.some((m) => m.state !== 'received') && contact.machine === null
     if (contact.channel || (!answered && !this._keepsAll(contact.id))) return 0
-    const here = new Set(thread.map((m) => m.ref))
-    const back = lines.filter((m) => !here.has(m.ref))
+    // By its sender's name for it too: one that came twice, as after a run that
+    // ended before it was saved, has two numbers.
+    const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
+    const back: Message[] = []
+    for (const m of lines) {
+      const name = nameOf(m)
+      if (here.has(m.ref) || (name !== undefined && here.has(name))) continue
+      here.add(name)
+      back.push(m)
+    }
     if (back.length === 0) return 0
     for (const m of back) {
       m.contact = contact.id

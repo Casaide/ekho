@@ -156,7 +156,7 @@ export default class Linker extends EventEmitter {
   async ready(): Promise<void> {
     await this.devices.ready()
     // Its chats are the phone's: nothing of a feed of its own is missing.
-    if (this.linked) this.devices.saved.recovered = true
+    if (this.linked) this.devices.recovered()
     this._tidy()
     if (this.linked) await this._mirror(true)
     else await this._hub()
@@ -187,7 +187,7 @@ export default class Linker extends EventEmitter {
       hub?.close()
       await hub?.flushed().catch(noop)
       this.messenger.paths.off('update', this._onirc)
-      this.devices.saved.recovered = true
+      this.devices.recovered()
       this._tidy()
       for (const swarm of [...this._stops.keys()]) this._detach(swarm)
       this.emit('joined')
@@ -308,28 +308,23 @@ export default class Linker extends EventEmitter {
   // A feed and a history nobody reads, as an ekho before this one wrote for
   // every device, linked or not.
   _tidy(): void {
-    const { devices } = this
-    if (!devices.read && devices.feed.length > 0 && this._spent) devices.freshFeed()
+    if (!this.devices.read && this.devices.feed.length > 0) this.devices.freshFeed()
     if (this.devices.history.length > 0) this.devices.freshHistory()
     this.devices.sweep()
   }
 
-  get _spent(): boolean {
-    return this.devices.saved.recovered === true
-  }
-
-  // Once, take back what the chats lost and the feed still has. Until that's
-  // done and saved the feed isn't deleted, whoever reads it.
+  // Once, take back what the chats lost and the feed still has. That feed is
+  // deleted only when it's done and saved.
   async _recover(): Promise<void> {
-    if (this._spent) return
-    await this.devices.feed.ready()
-    const back = await recover(this.devices.feed, this.messenger)
+    const feed = this.devices.unread()
+    if (feed === null) return
+    await feed.ready()
+    const back = await recover(feed, this.messenger, () => this.hub !== null)
     // Linked to another meanwhile, or closing.
-    if (this.hub === null || this._spent) return
-    this.devices.saved.recovered = true
-    this.devices.emit('change')
+    if (back === null) return
+    this.devices.recovered()
     if (back > 0) this.emit('recovered', back)
-    if (!this.devices.read && this.devices.feed.length > 0) this._drop()
+    await this.devices.sweep()
   }
 
   // The last device that read the feed is gone: the feed goes too, once what
@@ -337,7 +332,6 @@ export default class Linker extends EventEmitter {
   _drop(): void {
     const written = this.hub?.flushed()
     this.hub?.shut()
-    if (!this._spent) return
     this.devices.freshFeed()
     Promise.resolve(written)
       .catch(noop)

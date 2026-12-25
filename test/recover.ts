@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
+import Devices from '../lib/devices.ts'
 import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Irc from '../lib/irc.ts'
@@ -105,6 +106,39 @@ test('two people joined into one get back what each had', async (t) => {
   t.deepStrictEqual(words(messenger, 'ana'), ['1', '2', '3', '4', '5', '6', 'other 1', 'other 2'])
 })
 
+test('an address given to someone else since takes no messages there', async (t) => {
+  const { feed, restart } = await cut((messenger, stream) => {
+    const ana = messenger.contacts.byNick('ana')!
+    messenger.contacts.link(ana, { nick: 'ana2' })
+    messenger.takeOff(ana, { nick: 'ana' })
+    says(stream, 'ana', 'bob 1', 'bob 2', 'bob 3', 'bob 4')
+    messenger.send(messenger.contacts.byNick('ana')!, 'bob 5')
+    messenger.forget(ana)
+  })
+  const messenger = restart()
+  await recover(feed, messenger)
+  t.deepStrictEqual(words(messenger, 'ana'), ['bob 1', 'bob 2', 'bob 3', 'bob 4', 'bob 5'])
+})
+
+test('an entry that can’t be read is passed over, and one that came twice is back once', async (t) => {
+  const { feed, restart } = await cut()
+  const entries = feed.values.map((value) => JSON.parse(value))
+  const first = entries.find((e) => e.type === 'message' && e.msg.text === '1')
+  first.msg.rumor = 'ab'.repeat(32)
+  const twice = { ...first, msg: { ...first.msg, ref: 9_000 } }
+  const odd = [null, {}, { type: 'state' }, { type: 'contacts' }, { type: 'message', msg: null }]
+  feed.values = [...odd, ...entries, twice].map((entry) => JSON.stringify(entry))
+  const get = feed.get.bind(feed)
+  feed.get = async (i: number) => {
+    if (i === 1) throw Object.assign(new Error('not JSON'), { code: 'DECODING_ERROR' })
+    return get(i)
+  }
+
+  const messenger = restart()
+  await recover(feed, messenger)
+  t.deepStrictEqual(words(messenger, 'ana'), ['1', '2', '3', '4', '5', '6'])
+})
+
 test('a feed is searched before it’s deleted, and what it had is saved first', async (t) => {
   const { feed, restart, state } = await cut()
   const at = path.join(os.tmpdir(), 'ekho-test-recover-' + Math.random().toString(16).slice(2))
@@ -132,5 +166,33 @@ test('a feed is searched before it’s deleted, and what it had is saved first',
   t.equal(words(messenger, 'ana').length, 6)
   t.deepStrictEqual(kept[0], { lines: 6, gone: 1 }, 'saved with them back before it’s deleted')
   t.equal(phone.devices.feed.length, 0)
-  t.equal(phone.devices.saved.recovered, true)
+  t.equal(phone.devices.unread(), null, 'nothing to search next time')
+})
+
+test('forgetting the Mac before the search is done loses nothing, and the next one has its own feed', async (t) => {
+  const { feed, restart } = await cut()
+  const at = path.join(os.tmpdir(), 'ekho-test-recover-' + Math.random().toString(16).slice(2))
+  const before = new Devices(at)
+  await before.ready()
+  for (let i = 0; i < feed.length; i++) await before.feed.append(await feed.get(i))
+  const saved = JSON.parse(JSON.stringify(before.saved))
+  delete saved.recovered
+  await before.destroy()
+
+  const forgotten = new Devices(at, saved)
+  await forgotten.ready()
+  forgotten.freshFeed()
+  await forgotten.sweep()
+  t.equal(forgotten.feed.length, 0)
+  const left = JSON.parse(JSON.stringify(forgotten.saved))
+  await forgotten.destroy()
+
+  const messenger = restart()
+  const phone = new Linker(messenger, at, left)
+  t.teardown(() => phone.destroy())
+  await phone.ready()
+  for (let i = 0; i < 100 && phone.devices.unread() !== null; i++) await settle()
+  t.equal(words(messenger, 'ana').length, 6)
+  await phone.devices.sweep()
+  t.equal(phone.devices.saved.gone, undefined, 'deleted after')
 })

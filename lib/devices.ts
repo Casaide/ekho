@@ -79,6 +79,9 @@ export interface Saved {
   // The feed has nothing the chats are missing (lib/recover.ts): it was read
   // for that, or written since private chats are kept whole.
   recovered?: boolean
+  // A feed nobody reads any more that hasn't been read for that yet: deleted
+  // only then.
+  unread?: { name: string; encryption: string }
   // Where linked devices find this one, hex, when it isn't by its feed: one
   // started afresh since they were linked.
   topic?: string
@@ -635,7 +638,9 @@ export default class Devices extends EventEmitter {
     const { feed, named, devices } = this.saved
     if (devices.length > 0) this.saved.topic = b4a.toString(this._topic(), 'hex')
     else delete this.saved.topic
-    this._leave(named ? ownName('feed', feed) : 'feed-' + VERSION)
+    const name = named ? ownName('feed', feed) : 'feed-' + VERSION
+    if (this.saved.recovered) this._leave(name)
+    else this.saved.unread = { name, encryption: feed }
     this.saved.feed = random()
     this.saved.named = true
     this.saved.recovered = true
@@ -643,7 +648,30 @@ export default class Devices extends EventEmitter {
     this.emit('change')
   }
 
-  // The same for this device's own history.
+  // The feed to read for messages the chats have lost, or null: done, or there
+  // never was one.
+  unread(): (Log<Entry> & { ready(): Promise<void> }) | null {
+    const { unread, recovered } = this.saved
+    if (unread !== undefined) {
+      return this.store.get({
+        name: unread.name,
+        valueEncoding: 'json',
+        encryption: { key: b4a.from(unread.encryption, 'hex') }
+      })
+    }
+    return recovered ? null : (this.feed as never)
+  }
+
+  // It was read, or its messages aren't wanted: one nobody else reads goes with
+  // the next `sweep`.
+  recovered(): void {
+    if (this.saved.unread !== undefined) this._leave(this.saved.unread.name)
+    delete this.saved.unread
+    this.saved.recovered = true
+    this.emit('change')
+  }
+
+  // The same as `freshFeed`, for this device's own history.
   freshHistory(): void {
     this._leave(ownName('history', this.saved.history!))
     this.saved.history = random()

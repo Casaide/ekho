@@ -8,10 +8,29 @@ import { readEntry } from './older.ts'
 // newest 500 of each, taken back out of the feed written for linked devices
 // (lib/hub.ts), which has every one since the first was linked. Says how many
 // came back. Safe to run again: what's in its chat already stays as it is.
-export default async function recover(feed: Log<Entry>, messenger: Messenger): Promise<number> {
+// `wanted`: asked once it's read, before anything is put back; null if not.
+export default async function recover(
+  feed: Log<Entry>,
+  messenger: Messenger,
+  wanted: () => boolean = () => true
+): Promise<number | null> {
   const told = new Told()
   const until = feed.length
-  for (let i = 0; i < until; i++) told.add(readEntry(await feed.get(i)))
+  for (let i = 0; i < until; i++) {
+    let entry: Entry | null = null
+    try {
+      entry = await feed.get(i)
+    } catch (err) {
+      // One that isn't JSON is passed over, as any that can't be read below.
+      if ((err as { code?: string }).code !== 'DECODING_ERROR') throw err
+    }
+    try {
+      told.add(readEntry(entry!))
+    } catch (err) {
+      console.error('recover: entry ' + i + ' passed over', (err as Error).message)
+    }
+  }
+  if (!wanted()) return null
   told.keep(messenger.contacts.all())
 
   let back = 0
@@ -52,6 +71,8 @@ class Told {
   // theirs; one deleted is gone for good.
   keep(contacts: Contact[]): void {
     const ids = new Set(contacts.map((c) => c.id))
+    // As they are now: an address may have gone to someone else since.
+    for (const c of contacts) if (this._contacts.has(c.id)) this._contacts.set(c.id, c)
     const moved = new Map<string, string | null>()
     for (const [id, was] of this._contacts) {
       if (ids.has(id)) continue
