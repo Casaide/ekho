@@ -181,7 +181,7 @@ Don't relitigate these without the user.
 
 ```
 npm install
-npm test             # bare-native-test test.ts, everything (CI runs test:core and the screens in two halves, side by side)
+npm test             # bare-native-test test.ts, everything (CI runs test:core and the screens in four quarters)
 npm run lint         # prettier --check . && lunte
 npm run typecheck    # tsc --noEmit
 npm start            # bare-build with the bare-native runtime; add --host <platform>-<arch>
