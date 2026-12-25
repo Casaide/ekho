@@ -90,6 +90,7 @@ import {
   clear,
   placeholder,
   detach,
+  whenUntouched,
   label,
   clock,
   dayLabel,
@@ -327,8 +328,11 @@ export default class Thread {
   // so sending one builds one, not the whole conversation.
   _built: Map<string, any>
   // How many of the latest are shown, and what's above and below them: a
-  // way to show earlier ones, and room under the last.
+  // way to show earlier ones, and room under the last. Just opened (0), it's
+  // as many as fill the screen, then the rest of the page a few at a time
+  // above them, out of view (`_laying`), so it opens at once.
   _page: number
+  _laying: ReturnType<typeof setTimeout> | null
   _earlier: any
   _pad: any
   _contentHeight: number
@@ -451,7 +455,8 @@ export default class Thread {
     this._stick = true
     this._kept = false
     this._built = new Map()
-    this._page = PAGE
+    this._page = 0
+    this._laying = null
     this._earlier = link('show earlier messages', () => this.earlier(), {
       color: colors.accent,
       fontSize: 12,
@@ -488,7 +493,10 @@ export default class Thread {
       const up = offset.y < this._put - 4
       if (!this._placing && offset.y < this._put - 1) this._drop()
       // Where we put it, now or last, isn't the reader moving on.
-      if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) this._anchor = null
+      if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) {
+        this._anchor = null
+        this._list.nudge(0)
+      }
       this._scrolled = offset.y
       if (this._rest !== null) clearTimeout(this._rest)
       this._rest = setTimeout(() => this._rested(), REST)
@@ -905,8 +913,6 @@ export default class Thread {
     this._renderRequest(contact)
 
     this._reacted = this.ui.messenger.reactions(contact)
-    const thread = this._lines(contact)
-    const now = this.ui.messenger.now()
     // A reply belongs to its conversation.
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
     this._renderRoute(contact)
@@ -920,6 +926,15 @@ export default class Thread {
       for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
+    this._renderLines(contact)
+  }
+
+  // The messages alone.
+  _renderLines(contact: Contact): void {
+    const thread = this._lines(contact)
+    const now = this.ui.messenger.now()
+    if (this._page === 0) this._page = this._screenful(contact, thread)
+    if (this._page < PAGE && this._page < thread.length) this._layLater(LAY_FIRST)
 
     // Redraws come often (presence, status): the list is rebuilt only when
     // what it shows changed, and so it keeps its place otherwise.
@@ -989,7 +1004,7 @@ export default class Thread {
     if (upTo !== this._wanted) {
       this._wanted = upTo
       this.ui.translator?.want(
-        recent
+        thread
           .slice(-30)
           .filter((m) => m.state === 'received' && m.notice !== true)
           .map((m) => this._question(m))
@@ -1100,6 +1115,47 @@ export default class Thread {
     this._end = at
   }
 
+  // How many of the latest fill the screen, going by their words: a few more
+  // rather than too few.
+  _screenful(contact: Contact, thread: Message[]): number {
+    const tall = this._viewHeight || UNSEEN
+    const across = Math.max(10, Math.floor(this._width / LETTER))
+    let height = 0
+    let count = 0
+    while (count < Math.min(PAGE, thread.length) && height < tall) {
+      const msg = thread[thread.length - 1 - count]
+      const before = thread[thread.length - 2 - count]
+      const on = before !== undefined && this._goesOn(contact, before, msg)
+      height += (on ? SHORTEST_ON : SHORTEST) + WORDS_LINE * (wrapped(msg.text, across) - 1)
+      count++
+    }
+    return count
+  }
+
+  // The rest of the page, once what's in view is: a few messages at a time, so
+  // a tap or a scroll meanwhile is never kept waiting.
+  _layLater(wait: number): void {
+    if (this._laying !== null) return
+    this._laying = setTimeout(() => {
+      this._laying = null
+      const contact = this.ui.selected
+      // Left for another screen, or being scrolled: once it's back, or stops.
+      if (contact === null || this.ui.page !== 'thread' || !this.shows(contact)) return
+      if (this._rest !== null && !this._stick) return
+      this._lay(contact)
+    }, wait)
+  }
+
+  _lay(contact: Contact): void {
+    if (this._page >= PAGE || this._list.destroyed) return
+    if (whenUntouched(() => this._layLater(0))) return
+    this._page = Math.min(PAGE, this._page + LAY)
+    this._saying.clear()
+    this._alikes.clear()
+    this._faces.clear()
+    this._renderLines(contact)
+  }
+
   // Each line's lock is against the chat's, which follows the route. That
   // comes and goes as paths do, most of all on coming back to ekho, so only
   // the lock is drawn again, never the message.
@@ -1131,6 +1187,8 @@ export default class Thread {
     const contact = this.ui.selected
     if (contact === null || this._list.destroyed) return
     const thread = this._lines(contact)
+    // The rest of the page, held back while the list moved.
+    if (this._page < PAGE && this._page < thread.length) this._layLater(0)
     const top = this._list.contentOffset.y
     const here = thread.slice(-this._page).filter((m) => {
       const node = this._views.get(m.id)
@@ -1185,6 +1243,7 @@ export default class Thread {
     if (!there() && !Number.isNaN(y)) this._scroll(y)
     if (there() || this._tries-- === 0) {
       this._anchor = null
+      this._list.nudge(0)
       return
     }
     this._timers.push(setTimeout(() => this._stay(), 50))
@@ -1236,19 +1295,20 @@ export default class Thread {
     this._kept = !this._stick
   }
 
-  opened(): void {
+  opened(contact: Contact): void {
     // Not still open under another chat, where back would seem to do nothing.
     this._open = null
     this.menu.show(false)
     this.offers.reset()
-    this._page = PAGE
+    // The one last here is still drawn, and used again.
+    this._page = this.shows(contact) ? Math.min(PAGE, this._page) : 0
     this._shown = ''
   }
 
   // A page of earlier messages above those shown, the reader kept where
   // they were rather than taken to the end.
   earlier(): void {
-    this._page += PAGE
+    this._page = Math.max(PAGE, this._page) + PAGE
     this._shown = ''
     this._stick = false
     this._settling = 0
@@ -1271,6 +1331,7 @@ export default class Thread {
     if (line === null) return
     const thread = this._lines(this.ui.selected!)
     this._drop()
+    this._page = Math.max(PAGE, this._page)
     while (this._page < thread.length - thread.indexOf(line)) this._page += PAGE
     this._shown = ''
     this._stick = false
@@ -1331,6 +1392,8 @@ export default class Thread {
   close(): void {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
+    if (this._laying !== null) clearTimeout(this._laying)
+    this._laying = null
     this._drop()
     this._unlight()
     if (this._typing !== null) clearTimeout(this._typing)
@@ -1348,7 +1411,8 @@ export default class Thread {
 
   _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
-    if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
+    if (this._reach() - this._list.contentOffset.y < 1) return
+    if (this._tries-- === 0) return this._list.nudge(0)
     // Closely at first: a line just added is out of view until it's there.
     this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
   }
@@ -1372,6 +1436,9 @@ export default class Thread {
     this._list.contentOffset = { y }
     this._placing = false
     this._scrolled = this._put = this._list.contentOffset.y
+    // As far as it could go for now: drawn where it's going.
+    const short = Math.min(y, this._reach()) - this._put
+    this._list.nudge(short >= 1 ? short : 0)
   }
 
   // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.
@@ -3923,6 +3990,18 @@ const FACE_ROOM = 42
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
+// The rest of it, laid above what's in view after opening: how many at a time,
+// and how long after, once the chat has slid in.
+const LAY = 4
+const LAY_FIRST = 150
+// The least a message takes, one going on from the last or not, and what each
+// more line of words adds; how wide a letter is, and how tall the list until
+// it's known.
+const SHORTEST = 56
+const SHORTEST_ON = 34
+const WORDS_LINE = 18
+const LETTER = 9
+const UNSEEN = 700
 
 const INPUT_SIZE = 15
 const INPUT_LINE = 20

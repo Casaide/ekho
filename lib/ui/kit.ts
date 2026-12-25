@@ -239,6 +239,7 @@ class Scroller extends View {
   // placing settling, not the reader's.
   _target: number | null
   _placed: number
+  _nudged: number
   // Where a drag started: the pointer, and the bar's top then.
   _grab: { y: number; top: number } | null
 
@@ -288,6 +289,7 @@ class Scroller extends View {
     this._rest = null
     this._target = null
     this._placed = 0
+    this._nudged = 0
     this._grab = null
 
     this._view.on('layout', (frame: { height: number }) => {
@@ -325,6 +327,16 @@ class Scroller extends View {
     this._target = value.y ?? null
     this._placed = Date.now() + PLACING
     this._view.contentOffset = value
+  }
+
+  // What's in it drawn `by` further up than it's scrolled. Android's own list
+  // grows a moment after its layout, and can't be scrolled there until then:
+  // drawn where it's going meanwhile, it never shows anywhere else.
+  nudge(by: number): void {
+    if (by === this._nudged) return
+    this._nudged = by
+    const { content } = this._view
+    content.style = { ...content.style, transform: by === 0 ? [] : [{ translateY: -by }] }
   }
 
   // A scroll ekho made: soon after placing the list, or landing where it was
@@ -605,10 +617,11 @@ function slide(node: any, at: { x: number }, done?: () => void): void {
 }
 
 // A screen coming in: from the right going forward (`from` 1), from the
-// left coming back (-1), easing out over a few frames and fading up. Only
-// paint changes, so nothing is laid out again while it moves.
-const ENTER = 48
-const ENTER_FRAMES = 14
+// left coming back (-1), easing out over a few frames. All there from the
+// first, never faded, and over before it's waited for. Only paint changes, so
+// nothing is laid out again while it moves.
+const ENTER = 24
+const ENTER_FRAMES = 6
 
 export function enter(node: any, from: 1 | -1): void {
   let frame = 0
@@ -618,8 +631,7 @@ export function enter(node: any, from: 1 | -1): void {
     const t = 1 - (1 - frame / ENTER_FRAMES) ** 3
     node.style = {
       ...node.style,
-      transform: [{ translateX: from * ENTER * (1 - t) }],
-      opacity: 0.35 + 0.65 * t
+      transform: [{ translateX: from * ENTER * (1 - t) }]
     }
     if (frame < ENTER_FRAMES) setTimeout(step, 16)
   }

@@ -19,6 +19,7 @@ import {
   press,
   clear,
   detach,
+  whenUntouched,
   clock,
   dayLabel,
   dayIndex,
@@ -67,6 +68,9 @@ export default class Feed {
   _quiet: number
   _tries: number
   _timer: ReturnType<typeof setTimeout> | null
+  // Just opened, the first few are drawn at once, and the rest of the page
+  // after, above them.
+  _laying: ReturnType<typeof setTimeout> | null
   _cards: Map<number, any>
   // The pictures shown by themselves, by alert, the newest that fit (`BUDGET`).
   _shows: Map<number, Preview>
@@ -99,6 +103,7 @@ export default class Feed {
     this._quiet = 0
     this._tries = 0
     this._timer = null
+    this._laying = null
     this._cards = new Map()
     this._shows = new Map()
 
@@ -134,7 +139,23 @@ export default class Feed {
 
   // No longer shown anywhere: nothing pending may touch its views.
   close(): void {
+    if (this._laying !== null) clearTimeout(this._laying)
+    this._laying = null
     this._drop()
+  }
+
+  _layLater(): void {
+    if (this._laying !== null) return
+    this._laying = setTimeout(() => {
+      this._laying = null
+      const contact = this.ui.selected
+      if (this._page >= PAGE || this._list.destroyed) return
+      if (this.ui.page !== 'thread' || contact === null || contact.id !== this._topic) return
+      if (whenUntouched(() => this._layLater())) return
+      this._page = Math.min(PAGE, this._page + FIRST)
+      this.render()
+      this._layLater()
+    }, LAY)
   }
 
   render(): void {
@@ -155,9 +176,10 @@ export default class Feed {
     const fresh = this._topic !== contact.id
     if (fresh) {
       this._topic = contact.id
-      this._page = PAGE
+      this._page = FIRST
       this._open = null
       this._stick = true
+      this._layLater()
     }
 
     const all = messenger.thread(contact)
@@ -277,11 +299,15 @@ export default class Feed {
       this._list.contentOffset = { y }
       this._placing = false
       this._put = this._list.contentOffset.y
+      // As far as it could go for now: drawn where it's going.
+      const short = y - this._put
+      this._list.nudge(short >= 1 ? short : 0)
     }
     if (!there() && this._tries-- > 0) {
       this._timer = setTimeout(() => this._place(), 50)
       return
     }
+    this._list.nudge(0)
     this._anchor = null
     this._stick ||= this._atEnd(this._list.contentOffset.y)
   }
@@ -289,6 +315,7 @@ export default class Feed {
   // By the reader, unless it's where it was just put: from there, then.
   _scrolled(y: number): void {
     if (this._placing || Math.abs(y - this._put) < 1) return
+    this._list.nudge(0)
     this._anchor = null
     // Going to the end only ever goes down, so up is the reader's finger.
     if (Date.now() < this._quiet && y > this._put - 4) return
@@ -315,7 +342,7 @@ export default class Feed {
 
   // Those before, above the ones shown, which stay where they are.
   _more(): void {
-    this._page += PAGE
+    this._page = Math.max(PAGE, this._page) + PAGE
     this._stick = false
     this.render()
   }
@@ -519,6 +546,10 @@ const LINKS = 4
 const BUDGET = 200_000_000
 // Alerts shown at a time.
 const PAGE = 40
+// Those drawn as one opens, as many as fill a screen, and how long after that
+// each few more are.
+const FIRST = 8
+const LAY = 150
 // How near the end counts as there, and how often it's put in place while the
 // platform's list grows.
 const NEAR = 40
