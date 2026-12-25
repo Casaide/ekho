@@ -44,7 +44,6 @@ import {
   FakeNostr,
   FakeNtfy,
   FakeRadio,
-  FakeNtfy,
   FakeStream,
   clock,
   noisePair,
