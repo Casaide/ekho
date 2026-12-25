@@ -151,6 +151,18 @@ for look in calm signal; do
   shot "message-swiped-$look"
 done
 
+# One that failed, tapped while the keyboard's up, which goes; and answered,
+# which brings it back.
+adb shell settings put secure show_ime_with_hard_keyboard 1
+start --failed --look=calm --theme=lumen '!a7c3e91f'
+press Message
+shot message-typing
+press 'leaving at 9'
+shot message-failed
+press Reply
+shot message-answering
+adb shell settings put secure show_ime_with_hard_keyboard 0
+
 start --no-places
 shot chats
 tap 313 56

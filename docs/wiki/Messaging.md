@@ -105,11 +105,11 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
 | `Waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
 | `Waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
-| `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself.                                                                                       |
+| `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself. Where there's one way only, it says just that.                                        |
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
-Tap one that failed to see why, and to send it again.
+Tap one that failed to see why, and to send it again: the way it was going, or the other way beside it.
 
 <br clear="right">
 
@@ -123,7 +123,7 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-message.png" width="230" align="right" alt="A message tapped: reactions in a row, and reply under them">
 
-Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **Reply**, **Copy** and, for a translated message, **Show original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
+Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them is **Reply**, and beside it **Copy** and, for a translated message, **Original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
 
 To reply without opening anything, swipe the words of a message left.
 
@@ -170,7 +170,7 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
-- Previews are kept for a week, so they don't load again.
+- Previews load three at a time, and are kept, so they don't load again.
 - Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **Show link**. The same goes for a message under a contact's name when something about it changed, such as another IRC login than their usual one, or their radio's key. Someone you chose to **Always show** in a place counts as a contact here. To have every link wait for your tap, turn off **Load links** in **Settings** › **Messages**.
 - The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **Play video**.
 - Only secure (`https`) links have previews.
