@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import RadioChoice from '../lib/radio-choice.ts'
+import Notes from '../lib/notes.ts'
 import type { Found } from '../lib/radio-choice.ts'
 import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
@@ -3675,10 +3676,7 @@ test('a place shows by its town and its code', (t) => {
     ['near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
-  t.notOk(shown.includes('bitchat'), 'a phone keeps the room for its name')
-  ui.setWidth(1000)
-  t.ok(texts(ui.root).includes('bitchat'), 'a wide window says whose place it is')
-  ui.setWidth(380)
+  t.notOk(shown.includes('bitchat'), 'which keeps the room for its name')
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -3863,7 +3861,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    // After its name: for a place, on a phone, its code.
+    // After its name: for a place, its code.
     const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
     t.equal(after, tag, id + ': its mark in chats')
 
@@ -9142,7 +9140,8 @@ test('every screen fits a small phone, in both looks', async (t) => {
     places: ['sx2ty', 'sx8dfsy'],
     towns: new Towns(townList)
   })
-  messenger.setRadio(new FakeRadio() as never)
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
   messenger.setKeys({
     nostr: { publicKey: nostr.publicKey, secretKey: new Uint8Array(32).fill(1) },
     ble: { publicKey: new Uint8Array(32), secretKey: new Uint8Array(64) },
@@ -9150,13 +9149,19 @@ test('every screen fits a small phone, in both looks', async (t) => {
   })
   const setup = fresh()
   setup.places = ['sx2ty', 'sx8dfsy']
-  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  setup.relays = ['wss://one.example']
+  const choice = new RadioChoice()
+  choice.connected({ node: '!0a11ce01', name: 'Hilltop', ble: 'aa', via: 'bluetooth' })
+  const ui = new Ui(messenger, actions(), { compact: true, setup, choice })
+  ui.setNotes(new Notes())
   const window = new Window(320, 568)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
   const kit = messenger.contacts.add({ nick: 'kit', node: '!5b0d2c44', name: 'Kit' })
   messenger.send(kit, 'hi')
+  messenger.contacts.get('geo:sx2ty')!.alias = 'Bansko weekend walkers and friends'
+  for (const node of ['!00000001', '!00000002', '!00000003']) messenger.heard.mark(node)
 
   const fits = async (name: string) => {
     ui.render()
@@ -9189,6 +9194,7 @@ test('every screen fits a small phone, in both looks', async (t) => {
       'whats-new'
     ] as const) {
       ui.open(page)
+      t.equal(ui.page, page)
       await fits(look + ': ' + page)
     }
     ui.select(kit)
@@ -9197,25 +9203,29 @@ test('every screen fits a small phone, in both looks', async (t) => {
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
-    const [message, others] = ui._contact._body.content.children.filter(
-      (row: any) => row._layout.layout.height === 48
-    )
-    t.deepStrictEqual(texts(message), [style.say('message')])
-    t.deepStrictEqual(texts(others), [style.say('save'), style.say('connect')])
+    const rows = ui._contact._body.content.children.map((row: any) => texts(row).join(' '))
+    const first = rows.indexOf(style.say('message'))
+    t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
   }
 })
 
-// What's past the side of a screen this wide, or has no room at all.
+// What's past either side of a screen this wide or runs out of what holds it,
+// under what's beside it; and words with no room at all.
 function sticksOut(root: any, width: number): string[] {
   const found: string[] = []
-  const look = (node: any, x: number): void => {
-    if (node.style?.display === 'none') return
+  const look = (node: any, x: number, room: number): void => {
+    const own = node.style ?? {}
+    if (own.display === 'none') return
     const { left, width: wide } = node._layout.layout
     const words = texts(node).join(' ').slice(0, 60)
-    if (x + left + wide > width + 1) found.push('past the side: ' + words)
+    if (x + left < -1 || x + left + wide > width + 1) found.push('past the side: ' + words)
+    // A margin less than nothing is on purpose: a button's room to be tapped.
+    if (own.position !== 'absolute' && left + wide + (own.marginRight ?? 0) > room + 1) {
+      found.push('out of its place: ' + words)
+    }
     if (wide === 0 && words !== '' && node.children.length === 0) found.push('squeezed: ' + words)
-    for (const child of node.children) look(child, x + left)
+    for (const child of node.children) look(child, x + left, wide)
   }
-  look(root, 0)
+  look(root, 0, width)
   return found
 }

@@ -18,6 +18,14 @@ for _ in $(seq 30); do
   [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
   sleep 1
 done
+# An emulator says it has buttons of its own, so Android draws none: said
+# otherwise, and Android's own part started again.
+adb shell setprop qemu.hw.mainkeys 0
+adb shell setprop sys.boot_completed 0
+adb shell stop
+adb shell start
+until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+sleep 10
 adb install -r "$apk"
 for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
   adb shell pm grant $app android.permission.$permission
@@ -49,7 +57,11 @@ shot() {
 
 # press <words>: what starts with that.
 press() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  # Asked again while something still moves, when there's nothing to read.
+  adb shell rm -f /sdcard/ui.xml
+  for _ in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q 'dumped to' && break
+  done
   at=$(adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):

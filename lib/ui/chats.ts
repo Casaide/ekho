@@ -397,7 +397,6 @@ export default class Chats {
       this.ui.selected?.id === contact.id,
       messenger.radioChannel(contact),
       this.ui.isPinned(contact),
-      this.ui.compact,
       allPrivate(messenger, contact),
       this.ui.isHere(contact)
     ].join('\u0000')
@@ -424,9 +423,8 @@ export default class Chats {
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const code = codeOf(contact)
-    // On a phone a place's code says it's Bitchat's, and leaves room for its name.
-    const coded = code !== '' && this.ui.compact
-    const tag = contact.channel && !coded ? roomOf(messenger, contact).tag : null
+    // A place's code says it's Bitchat's, and leaves room for its name.
+    const tag = contact.channel && code === '' ? roomOf(messenger, contact).tag : null
     const failed = msg !== null && msg.state === 'failed'
 
     const look = style.row(unread > 0)

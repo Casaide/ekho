@@ -1027,7 +1027,7 @@ export function heading(prefix: string, name: string): any {
 const TITLE = 22
 
 // `~/settings/radio`: where a screen under another is, and its name. The name
-// alone where both don't fit on a small phone.
+// alone, on every screen, where both don't fit on a small phone.
 export function crumbs(before: string, name: string): any {
   const path = before.length + name.length > TITLE ? '' : style.path(before)
   return view({ flexDirection: 'row' }, [
