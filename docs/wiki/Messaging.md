@@ -109,7 +109,7 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
-Tap one that failed to see why, and to send it again.
+Tap one that failed to see why, and to send it again: the way it was going, or the other way beside it.
 
 <br clear="right">
 
@@ -123,7 +123,7 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-message.png" width="230" align="right" alt="A message tapped: reactions in a row, and reply under them">
 
-Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **Reply**, **Copy** and, for a translated message, **Show original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
+Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them is **Reply**, and beside it **Copy** and, for a translated message, **Original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
 
 To reply without opening anything, swipe the words of a message left.
 
