@@ -2190,6 +2190,8 @@ export default class Thread {
     // The lock at the top says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
+    // How much of it there is with the name, and whether that's all that's said.
+    let withName = 0
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -2202,11 +2204,16 @@ export default class Thread {
       // With one person, the top of the chat names them, so their lines don't.
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
-        const name = text(from, {
+        // On one line, cut where it must be: a radio's name can fill a small
+        // phone, and may be known only later, which moves nothing where there's
+        // only the time beside it.
+        const look = {
           color: who?.color ?? (known ? colors.accent : colors.text),
           fontSize: nameFirst ? 12 : 11,
-          fontWeight: 'bold'
-        })
+          fontWeight: 'bold',
+          flexShrink: 1
+        }
+        const name = text(from, look, 1)
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
         const label =
           network === null
@@ -2221,6 +2228,7 @@ export default class Thread {
             ? press(view({ ...row, cursor: 'pointer' }, label), () => this._sender(msg))
             : view(row, label)
         )
+        withName = head.length
       }
       // One machine sends for several things: which this is.
       if (msg.source !== undefined) {
@@ -2305,6 +2313,7 @@ export default class Thread {
       const word = coming ? 'translating' : 'translated'
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
+    const onlyNamed = head.length === withName
     if (nameFirst) head.push(time)
     // Where a tap opens the link, reacting and replying are here to see;
     // holding anywhere on the message has them too, with the rest. No one reacts
@@ -2366,7 +2375,7 @@ export default class Thread {
     const top = view(
       {
         flexDirection: 'row',
-        flexWrap: 'wrap',
+        flexWrap: onlyNamed ? 'nowrap' : 'wrap',
         alignItems: 'center',
         gap: 8,
         paddingHorizontal: 6,
