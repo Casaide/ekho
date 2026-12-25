@@ -7525,8 +7525,8 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
   return { ui, tap, shows, quits, covers }
 }
 
-test('backing up from settings: words to keep, a file in downloads, and it comes back', async (t) => {
-  const { ui, tap, shows, quits, covers } = withBackups(t)
+test('backing up from settings: words to keep, and a file in downloads', async (t) => {
+  const { ui, tap, shows, covers } = withBackups(t)
   ui.open('settings')
   tap('backup')
   const go = async (label: string) => {
@@ -7586,13 +7586,19 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   t.equal(await shows('some words open it'), true, 'in another look too')
   await go('show the words')
   t.ok(texts(ui.root).includes('back up'))
+})
 
+test('a backup made in settings comes back there', async (t) => {
+  const { ui, tap, shows, quits } = withBackups(t)
+  const words = 'amber otter pebble lagoon'
+  await ui.backups!.make(words)
+  ui.open('backup')
   tap('choose the file')
   t.equal(await shows('this replaces the contacts'), true)
   ui._backup.form._words.value = 'not these words'
   tap('replace and restore')
   t.equal(await shows("that passphrase doesn't open it, or"), true)
-  ui._backup.form._words.value = suggested
+  ui._backup.form._words.value = words
   tap('replace and restore')
   t.equal(await shows('close ekho and open it again'), true)
   t.notOk(texts(ui.root).includes('back up'), 'nothing else to do meanwhile')
