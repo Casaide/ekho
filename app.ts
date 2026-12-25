@@ -1945,6 +1945,7 @@ try {
   // Saved by a newer ekho: kept as it is, for when that one's back.
   if (!(err instanceof NewerError)) {
     try {
+      Store.aside = true
       fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
     } catch {}
   }
@@ -2081,6 +2082,7 @@ function makeSharing(profiles: Profiling['profiles']): Sharing {
     return new Sharing(profiles, nostrSecret, { saved: rooms })
   } catch (err) {
     if (!(err instanceof NewerError)) {
+      Store.aside = true
       fs.renameSync(roomsStore.file, roomsStore.file + '.broken-' + Date.now())
     }
     throw err
@@ -2412,7 +2414,6 @@ if (downloads) {
   const inFolder = (state: BackupFolderJSON | null) =>
     new BackupFolder({
       state,
-      lost: Store.aside,
       shelves,
       saved: () => {
         const named = notes?.relay ?? null
@@ -2438,6 +2439,7 @@ if (downloads) {
   )
   ui.backupFolder = backupFolder
   backupFolder.on('update', () => ui.schedule())
+  if (Store.aside) backupFolder.forget()
   ui.backups?.on('made', () => backupFolder?.madeByHand())
   setTimeout(() => void backupFolder?.check(), 60_000)
   setInterval(() => void backupFolder?.check(), 15 * 60_000)
@@ -2805,6 +2807,7 @@ messenger.on('contacts', () => {
 linker.on('joined', () => {
   guard('rooms', () => sharing?.close())
   guard('profiles', () => profiling?.profiles.leaveGiven())
+  guard('backup folder', () => backupFolder?.forget())
 })
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come

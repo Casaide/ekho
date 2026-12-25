@@ -1,3 +1,5 @@
+import { opens } from './backup.ts'
+
 // The saved state's top-level parts, checked for their shape before anything
 // reads them: a part of the wrong shape (a damaged or hand-edited file, or a
 // bug in an older version) is dropped and named, so the feature it belongs
@@ -131,14 +133,19 @@ const parts: Record<string, Check> = {
         filled(v.on.lock) &&
         /^[0-9a-f]{32}$/.test(v.on.lock.salt) &&
         /^[0-9a-f]{64}$/.test(v.on.lock.public) &&
-        Number.isInteger(v.on.lock.ops) &&
-        Number.isInteger(v.on.lock.memory) &&
+        opens(v.on.lock) &&
         (v.on.secrets === null ||
           (filled(v.on.secrets) &&
             string(v.on.secrets.public) &&
             /^([0-9a-f]{2})+$/.test(v.on.secrets.locked))))) &&
     array(v.files) &&
-    v.files.every((f: any) => filled(f) && string(f.ref) && Number.isInteger(f.at)) &&
+    v.files.every(
+      (f: any) =>
+        filled(f) &&
+        string(f.ref) &&
+        Number.isInteger(f.at) &&
+        (f.secrets === null || string(f.secrets))
+    ) &&
     array(v.writing) &&
     v.writing.every(string) &&
     time(v.saved) &&

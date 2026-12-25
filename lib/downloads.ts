@@ -149,7 +149,11 @@ export class Downloads implements Place {
 export function folderAt(uri: string): Chosen {
   const id = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
   const [on, ...rest] = id.split(':')
-  return { uri, name: rest.join(':') || 'memory card', here: on === 'primary' }
+  const path = rest.join(':')
+  // Documents has an address of its own on some phones.
+  if (on === 'home') return { uri, name: path ? 'Documents/' + path : 'Documents', here: true }
+  if (on === 'primary') return { uri, name: path || 'this phone', here: true }
+  return { uri, name: path || 'memory card', here: false }
 }
 
 // A folder the user picked on Android, by its address.
@@ -170,21 +174,19 @@ export class AndroidShelf implements Place {
       console.error('backup folder: ' + (err as Error).message)
       throw new Error('NO_FOLDER')
     }
-    let fd: number
-    try {
-      fd = this.files.write(ref)
-    } catch (err) {
-      this.files.remove(ref)
-      throw err
-    }
+    // Opened as it's written, once whoever asked has its address to delete.
+    let fd: number | null = null
+    const opened = () => (fd ??= this.files.write(ref))
     return {
       ref,
-      write: (chunk) => writeAll(fd, chunk),
+      write: async (chunk) => writeAll(opened(), chunk),
       commit: async () => {
-        await finish(fd)
+        await finish(opened())
         return ref
       },
-      close: () => fs.closeSync(fd)
+      close: () => {
+        if (fd !== null) fs.closeSync(fd)
+      }
     }
   }
 

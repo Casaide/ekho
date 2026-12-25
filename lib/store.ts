@@ -43,9 +43,10 @@ export default class Store {
   // dropped or written over.
   keep(reason: string): void {
     if (this._kept.has(reason) || !fs.existsSync(this.file)) return
+    // Even if there's no room for the copy: what it holds is dropped anyway.
+    Store.aside = true
     fs.copyFileSync(this.file, this.file + '.' + reason + '-' + Date.now())
     this._kept.add(reason)
-    Store.aside = true
   }
 
   save(data: unknown, opts: { sync?: boolean } = {}): void {

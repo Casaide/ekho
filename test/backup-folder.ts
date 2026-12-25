@@ -7,7 +7,7 @@ import sodium from 'sodium-universal'
 import BackupFolder, { KEPT } from '../lib/backup-folder.ts'
 import type { BackupFolderJSON, BackupFolderOptions } from '../lib/backup-folder.ts'
 import Backups from '../lib/backups.ts'
-import { Shelf, pickedAt } from '../lib/downloads.ts'
+import { Shelf, folderAt, pickedAt } from '../lib/downloads.ts'
 import Notes, { backedUp } from '../lib/notes.ts'
 import { takeOver } from '../lib/restore.ts'
 import { clean } from '../lib/saved.ts'
@@ -225,7 +225,9 @@ test('after something was lost, none of those there is ever deleted', async (t) 
   const before = await on(dir)
   const [good] = fs.readdirSync(dir)
   const state = JSON.parse(JSON.stringify(before.folder))
-  const { folder: backups, at } = ekho(dir, { state, lost: true })
+  const { folder: backups, at } = ekho(dir, { state })
+  backups.forget()
+  t.equal(at.saves, 1, 'written down at once')
   for (let i = 0; i < KEPT + 3; i++) {
     at.now += DAY
     await backups.check()
@@ -298,12 +300,95 @@ test('the key to the secrets, asked for once, is in each one, and only its passp
   at.now += DAY
   await backups.check()
   t.deepStrictEqual(held, [locked, locked, null])
+
+  // Those with the key from before are all that has it.
+  for (let i = 0; i < KEPT + 2; i++) {
+    at.now += DAY
+    await backups.check()
+  }
+  t.equal(fs.readdirSync(dir).length, 2 + KEPT)
+  const [oldest] = fs.readdirSync(dir).sort() as string[]
+  t.equal(((await restored(path.join(dir, oldest))) as any).notes.vault.open, key)
+})
+
+test('it isn’t on until that’s written down', async (t) => {
+  const dir = folder()
+  let works = false
+  const { folder: backups } = ekho(dir, { save: () => works })
+  await backups.pick()
+  t.equal(await backups.turnOn(WORDS), false)
+  t.equal(backups.folder, null)
+  t.equal(backups.state.failed!.why, 'NOT_SAVED')
+  t.deepStrictEqual(fs.readdirSync(dir), [])
+  works = true
+  t.equal(await backups.turnOn(WORDS), true, 'the folder is still picked')
+})
+
+test('a cut one that can’t be deleted yet goes once the next is there', async (t) => {
+  const dir = folder()
+  const { folder: backups, at, shelf } = await on(dir)
+  const { read, discard } = shelf
+  shelf.read = () => {
+    throw new Error('gone')
+  }
+  shelf.discard = () => Promise.reject(new Error('gone'))
+  at.now += DAY
+  await backups.check()
+  t.equal(fs.readdirSync(dir).length, 2)
+  Object.assign(shelf, { read, discard })
+  at.now += DAY
+  await backups.check()
+  t.equal(backups.newest, at.now)
+  t.equal(fs.readdirSync(dir).length, 2)
+})
+
+test('how old the newest is counts those made by hand, and no date to come', async (t) => {
+  const { folder: backups, at, shelf } = await on(folder())
+  shelf.create = () => Promise.reject(new Error('NO_FOLDER'))
+  at.now += 8 * DAY
+  await backups.check()
+  t.equal(backups.stale, 8)
+  backups.madeByHand()
+  t.equal(backups.stale, null)
+  at.now -= 4 * DAY
+  backups.madeByHand()
+  t.equal(backups.newest, at.now)
+})
+
+test('a folder picked and changed is let go, and one picked again is not', async (t) => {
+  const uris = ['a', 'b', 'b']
+  const released: string[] = []
+  const { folder: backups } = ekho(folder(), {
+    shelves: {
+      pick: async () => ({ uri: uris.shift()!, name: 'x', here: true }),
+      at: () => new Shelf(folder()),
+      release: (uri) => void released.push(uri)
+    }
+  })
+  await backups.pick()
+  await backups.pick()
+  await backups.pick()
+  t.deepStrictEqual(released, ['a'])
+})
+
+test('a folder on Android goes by the name it’s known by, and whether it’s on the phone', async (t) => {
+  const at = (id: string) => {
+    const { name, here } = folderAt('content://x/tree/' + encodeURIComponent(id))
+    return [name, here]
+  }
+  t.deepStrictEqual(at('primary:Documents/ekho'), ['Documents/ekho', true])
+  t.deepStrictEqual(at('home:ekho'), ['Documents/ekho', true])
+  t.deepStrictEqual(at('home:'), ['Documents', true])
+  t.deepStrictEqual(at('1A2B-3C4D:ekho'), ['ekho', false])
 })
 
 test('its state is read back at the next start, and a part that isn’t in shape is dropped', async (t) => {
   const { folder: backups } = await on(folder())
   const saved = JSON.parse(JSON.stringify({ backups }))
   t.deepStrictEqual(clean(saved).dropped, [])
-  saved.backups.on.lock.public = 'no'
+  const { lock } = saved.backups.on
+  saved.backups.on.lock = { ...lock, ops: 99 }
+  t.deepStrictEqual(clean(saved).dropped, ['backups'], 'it would make files that don’t open')
+  saved.backups.on.lock = { ...lock, public: 'no' }
   t.deepStrictEqual(clean(saved).dropped, ['backups'])
 })

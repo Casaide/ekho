@@ -39,8 +39,9 @@ export interface Shelves {
 export interface BackupFolderJSON {
   // Null while it's off.
   on: { folder: Chosen; lock: Lock; secrets: { public: string; locked: string } | null } | null
-  // Those it made and may delete, the oldest first.
-  files: { ref: string; at: number }[]
+  // Those it made and may delete, the oldest first, and which secrets each has
+  // the key to.
+  files: { ref: string; at: number; secrets: string | null }[]
   // Begun, and not known to be whole.
   writing: string[]
   // When the newest was saved: by itself, and by hand.
@@ -49,11 +50,16 @@ export interface BackupFolderJSON {
   failed: { why: string; at: number } | null
 }
 
+type On = NonNullable<BackupFolderJSON['on']>
+
+// One just made: its address, and which secrets it has the key to.
+interface Made {
+  ref: string
+  secrets: string | null
+}
+
 export interface BackupFolderOptions {
   state?: BackupFolderJSON | null
-  // Something ekho had is lost since they were made: none of those there is
-  // ever deleted, as they may be all that has it.
-  lost?: boolean
   // Null where no folder can be picked.
   shelves: Shelves | null
   // Each file to back up as it is now, and what to do once it's saved whole,
@@ -98,10 +104,6 @@ export default class BackupFolder extends EventEmitter {
       byHand: null,
       failed: null
     }
-    if (opts.lost) {
-      this.state.files = []
-      this.state.writing = []
-    }
     this.busy = false
     this.picked = null
     this._opts = opts
@@ -130,9 +132,10 @@ export default class BackupFolder extends EventEmitter {
 
   // How many days there's been none, once that's too long; else null.
   get stale(): number | null {
-    const { on, saved, failed } = this.state
-    if (on === null || saved === null || failed === null) return null
-    const days = Math.floor((this._now() - saved) / DAY)
+    const { newest } = this
+    const { on, failed } = this.state
+    if (on === null || newest === null || failed === null) return null
+    const days = Math.floor((this._now() - newest) / DAY)
     return days < STALE ? null : days
   }
 
@@ -154,13 +157,25 @@ export default class BackupFolder extends EventEmitter {
     try {
       const picked = await this._opts.shelves!.pick()
       if (picked === null) return
-      this.drop()
+      const before = this.picked?.uri
       this.picked = picked
+      if (before !== undefined && before !== picked.uri && before !== this.folder?.uri) {
+        this._opts.shelves!.release(before)
+      }
       this.state.failed = null
     } catch (err) {
       this._fail(err)
     }
     this.emit('update')
+  }
+
+  // Something ekho had is gone from it since they were made, or its chats are
+  // another device's now: none of those there is ever deleted, as they may be
+  // all that has it.
+  forget(): void {
+    this.state.files = []
+    this.state.writing = []
+    this._opts.save()
   }
 
   // Not that one after all.
@@ -191,10 +206,15 @@ export default class BackupFolder extends EventEmitter {
       const on = { folder, lock, secrets }
       const file = await this._write(on, pair)
       const before = this.folder
+      const was = { ...this.state }
       this.state.on = on
       this.state.files = []
+      if (!(await this._keep(file, on))) {
+        this.state = was
+        await this._discard(folder, file.ref)
+        throw new Error('NOT_SAVED')
+      }
       this.picked = null
-      await this._keep(file)
       if (before !== null && before.uri !== folder.uri) this._opts.shelves!.release(before.uri)
     } catch (err) {
       this._fail(err)
@@ -220,7 +240,8 @@ export default class BackupFolder extends EventEmitter {
     if (this.busy || this.state.on === null) return
     this._begin()
     try {
-      await this._keep(await this._write(this.state.on, null))
+      const { on } = this.state
+      await this._keep(await this._write(on, null), on)
     } catch (err) {
       this._fail(err)
     }
@@ -232,15 +253,17 @@ export default class BackupFolder extends EventEmitter {
     const { on, saved, failed } = this.state
     const now = this._now()
     // A date still to come is from a clock that was wrong.
-    const past = (at: number, least: number) => at > now || now - at >= least
-    if (on === null || (saved !== null && !past(saved, EVERY))) return
-    if (failed !== null && !past(failed.at, AGAIN)) return
+    const after = (at: number, least: number) => at > now || now - at >= least
+    if (on === null || (saved !== null && !after(saved, EVERY))) return
+    if (failed !== null && !after(failed.at, AGAIN)) return
     if (this._opts.allowed?.() ?? true) await this.saveNow()
   }
 
   // One saved by hand, somewhere else.
   madeByHand(): void {
-    this.state.byHand = this._now()
+    const at = this._now()
+    this.state.byHand = at
+    this.state.saved = past(this.state.saved, at)
     this.emit('update')
   }
 
@@ -271,12 +294,11 @@ export default class BackupFolder extends EventEmitter {
     this.state.failed = { why: message, at: this._now() }
   }
 
-  // One more, whole and read back, by its address. `pair`: it's opened too.
-  async _write(on: NonNullable<BackupFolderJSON['on']>, pair: Pair | null): Promise<string> {
+  // One more, whole and read back. `pair`: it's opened too.
+  async _write(on: On, pair: Pair | null): Promise<Made> {
     const shelf = this._opts.shelves!.at(on.folder.uri)
     const { files, done } = this._opts.saved()
-    // Its own only while they're the same secrets.
-    const secrets = on.secrets?.public === (this._opts.secrets?.() ?? null) ? on.secrets : null
+    const secrets = this._secrets(on)
     const saving = await shelf.create('ekho-auto-' + stamp(new Date(this._now())) + '.ekho')
     let { ref } = saving
     let closed = false
@@ -295,29 +317,51 @@ export default class BackupFolder extends EventEmitter {
     } catch (err) {
       if (!closed) saving.close()
       this.state.writing = this.state.writing.filter((one) => one !== saving.ref)
-      await shelf.discard(ref).catch(noop)
+      await this._discard(on.folder, ref)
       throw err
     }
-    done(secrets?.public ?? null)
-    return ref
+    const key = secrets?.public ?? null
+    done(key)
+    return { ref, secrets: key }
+  }
+
+  // Deleted now, or once the next one is there.
+  async _discard({ uri }: Chosen, ref: string): Promise<void> {
+    try {
+      await this._opts.shelves!.at(uri).discard(ref)
+    } catch {
+      this.state.writing.push(ref)
+    }
+  }
+
+  // Its own only while they're the same secrets.
+  _secrets(on: On): On['secrets'] {
+    return on.secrets?.public === (this._opts.secrets?.() ?? null) ? on.secrets : null
   }
 
   // It's there: written down first, and only then does an older one go. A
-  // second on the same day takes the first one's place.
-  async _keep(ref: string): Promise<void> {
+  // second on the same day takes the first one's place. False if it couldn't
+  // be written down.
+  async _keep({ ref, secrets }: Made, on: On): Promise<boolean> {
     const at = this._now()
-    const { files, writing, on } = this.state
+    const { writing } = this.state
+    // Those from before may be all that has the key to older secrets.
+    const had = this.state.files.at(-1)?.secrets ?? null
+    const files = had !== null && had !== secrets ? [] : [...this.state.files]
     const old = writing.filter((one) => one !== ref)
     const last = files.at(-1)
     if (last !== undefined && day(last.at) === day(at)) old.push(files.pop()!.ref)
-    files.push({ ref, at })
+    files.push({ ref, at, secrets })
     old.push(...files.splice(0, files.length - KEPT).map((file) => file.ref))
+    this.state.files = files
     this.state.writing = []
     this.state.saved = at
-    if (!this._opts.save()) return
-    const shelf = this._opts.shelves!.at(on!.folder.uri)
+    this.state.byHand = past(this.state.byHand, at)
+    if (!this._opts.save()) return false
+    const shelf = this._opts.shelves!.at(on.folder.uri)
     // One already gone, or that can't be deleted, is let be.
     for (const one of old) await shelf.discard(one).catch(noop)
+    return true
   }
 }
 
@@ -367,6 +411,11 @@ class Hash {
     sodium.crypto_generichash_final(this._state, out)
     return b4a.toString(out, 'hex')
   }
+}
+
+// A date still to come is from a clock that was wrong: not the newest.
+function past(date: number | null, now: number): number | null {
+  return date === null || date > now ? null : date
 }
 
 function day(at: number): string {

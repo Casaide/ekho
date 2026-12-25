@@ -31,6 +31,7 @@ const WHY: Record<string, string> = {
   NOT_HERE: 'pick a folder on this phone.',
   NO_FOLDER: "the folder isn't there any more, or ekho may not write to it. pick it again.",
   NOT_WHOLE: "it wasn't whole once saved. the ones before are still there.",
+  NOT_SAVED: "ekho couldn't save its settings, so it isn't on. try again.",
   DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
 }
 
@@ -87,7 +88,7 @@ export default class BackupScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
     const older = this.ui.secrets?.older === true
-    const now = [this._seen, this._short, this._copied, this._past, this._lost(), older]
+    const now = [this._seen, this._short, this._copied, this._past, keyless(this.ui), older]
     const folder = this.ui.backupFolder === null ? null : this.folder
     const shown = [backups.shown, ...now, least(this.ui), folder?.shown].join()
     if (shown === this._shown) return
@@ -160,7 +161,7 @@ export default class BackupScreen {
     add(note('saved in your downloads: ' + made, colors.accent, [made]))
     add(note('move it somewhere other than this phone, such as your computer.'))
     this._lacking(add)
-    if (backups.lacking && !this._lost()) add(note(NOT_NOW))
+    if (backups.lacking && !keyless(this.ui)) add(note(NOT_NOW))
     if (this._seen) {
       add(label('the words that open it'))
       add(text(backups.opens!, { ...style.group.box(), padding: 14, color: colors.text }))
@@ -186,7 +187,7 @@ export default class BackupScreen {
 
   // What this one can't open.
   _lacking(add: (node: any) => void): void {
-    if (this._lost()) add(note(LACKS))
+    if (keyless(this.ui)) add(note(LACKS))
     else if (this.ui.secrets?.older === true) add(note(OLDER))
   }
 
@@ -226,11 +227,6 @@ export default class BackupScreen {
     this._past = past
   }
 
-  // The key to the secrets isn't there to put in one.
-  _lost(): boolean {
-    return this.ui.secrets?.standing === 'gone'
-  }
-
   _copy(said: string): void {
     this.ui.copyWords(said)
     this._copied = true
@@ -257,6 +253,11 @@ const LONGER = 24
 // Of a passphrase of their own: one that guards secrets is to be longer.
 export function least(ui: Ui): number {
   return ui.notes?.guarded === true ? LONGER : SHORTEST
+}
+
+// The key to the secrets isn't there to put in one.
+export function keyless(ui: Ui): boolean {
+  return ui.secrets?.standing === 'gone'
 }
 
 export const SEEN =

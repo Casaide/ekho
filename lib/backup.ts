@@ -191,7 +191,7 @@ export async function* open(
     const said = b4a.concat([intro, rest.subarray(0, -CHECK)])
     if (!b4a.equals(hash(said), rest.subarray(-CHECK))) throw new Error('DAMAGED')
   }
-  if (ops < 1 || ops > MAX_OPS || memory < 8192 || memory > MAX_MEMORY) throw new Error('DAMAGED')
+  if (!opens({ ops, memory })) throw new Error('DAMAGED')
 
   const made = typeof by === 'string' ? await keyFrom(by, salt, ops, memory) : null
   const pair = version === LOCKED ? (typeof by === 'string' ? pairFrom(made!) : by) : null
@@ -241,6 +241,12 @@ export async function* open(
     }
   }
   if ((await file.take(1)) !== null) throw new Error('DAMAGED')
+}
+
+// Whether that's work a file may ask for: one asking for more wouldn't open.
+export function opens({ ops, memory }: { ops: number; memory: number }): boolean {
+  const whole = Number.isInteger(ops) && Number.isInteger(memory)
+  return whole && ops >= 1 && ops <= MAX_OPS && memory >= 8192 && memory <= MAX_MEMORY
 }
 
 function start(version: number, salt: Uint8Array, ops: number, memory: number): Uint8Array {

@@ -20,6 +20,7 @@ On Android, ekho can save a backup once a day to a folder you pick. It's off unt
 - **Check my words** tells you whether the words on your paper still open them. If you've lost them, **New words** starts over. Older files still need the old words.
 - If you begin keeping [secrets](Notes#secrets) after turning this on, tap **New words**, so your backups can open them too.
 - Messages you delete are still in the backups made before, until those are deleted. **Turn off** leaves the files where they are.
+- If something ekho had is lost, or the key to your secrets changes, it stops deleting the backups made before then, as they may be all that has it. Delete them yourself when you don't need them.
 
 ## Back up by hand
 
@@ -55,6 +56,7 @@ People you met in person don't have to be met again. Your chats over Bluetooth, 
 
 What doesn't:
 
+- **Backing up by itself.** Pick the folder again, with new words. The backups already in it stay.
 - **Linked devices.** Link your Mac or always-on device again.
 - **How your [[Machines]] reach this phone.** They come back as contacts. On another phone, ekho tells each one its new address. One that only sends doesn't hear it: if its messages stop, run `anypath link` on it and add it again.
 - **Files on their way.** Ask for them, or send them, again. Files you saved are in your downloads, not in ekho.

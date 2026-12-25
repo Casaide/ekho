@@ -15,7 +15,7 @@ import {
   link,
   ago
 } from './kit.ts'
-import { COPIED, SEEN, least, note, phrase, why } from './backup.ts'
+import { COPIED, SEEN, keyless, least, note, phrase, why } from './backup.ts'
 import style from './style.ts'
 
 type Step = 'words' | 'check' | 'on' | 'test'
@@ -143,7 +143,7 @@ export default class FolderForm {
     this._where(add, folder.folder!)
     add(note('once a day while ekho runs. the newest seven stay there.'))
     this._failed(add, folder)
-    if (folder.lacking) add(note(LACKING))
+    if (folder.lacking) add(note(keyless(this.ui) ? KEYLESS : LACKING))
     if (folder.busy) {
       add(note('backing up…', colors.muted))
       return
@@ -223,7 +223,13 @@ export default class FolderForm {
   }
 
   async _test(): Promise<void> {
-    const right = await this.ui.backupFolder!.opensWith(this._typed.value)
+    let right = false
+    try {
+      right = await this.ui.backupFolder!.opensWith(this._typed.value)
+    } catch (err) {
+      this._said = "couldn't check them: " + (err as Error).message
+      return this.ui.render()
+    }
     if (this.step !== 'test') return
     this._to(right ? 'on' : 'test')
     this._said = right
@@ -271,8 +277,10 @@ export default class FolderForm {
   }
 }
 
-const LACKING =
-  "your secrets can't be opened with these: they were locked anew since. tap new words, and they can."
+const LACKING = "your secrets can't be opened with these yet. tap new words, and they can."
+
+const KEYLESS =
+  "your secrets can't be opened with these: their key isn't on this phone. those made before stay in the folder. open secrets to get the key back from one."
 
 // One line over your chats, once none could be saved for a week.
 export function staleLine(ui: Ui, days: number): any {
