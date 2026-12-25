@@ -233,6 +233,27 @@ test('it closes while asleep with something left to delete', async (t) => {
   t.pass('closed')
 })
 
+test('closing waits for the disk’s space to be given back, as RocksDB can’t be closed under that', async (t) => {
+  const phone = new Devices(dir())
+  await phone.ready()
+  const { storage } = phone.store
+  const compact = storage.compact.bind(storage)
+  let done = false
+  const started = new Promise<void>((resolve) => {
+    storage.compact = async (opts: unknown) => {
+      resolve()
+      await new Promise((later) => setTimeout(later, 300))
+      await compact(opts)
+      done = true
+    }
+  })
+  phone.freshFeed()
+  phone.sweep()
+  await started
+  await phone.destroy()
+  t.ok(done)
+})
+
 test('the last device forgotten leaves no old place to be found at', async (t) => {
   const phone = new Linker(talking().messenger, dir(), null)
   t.teardown(() => phone.destroy())

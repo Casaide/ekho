@@ -144,6 +144,9 @@ const OPEN = 10 * 60 * 1000
 // How long until waking the network is tried again.
 const RETRY = 5 * 1000
 
+// How long closing waits for what's being deleted.
+const CLOSE = 10_000
+
 // How long until giving the disk its space back is tried again: it writes all
 // that's left once more, so not at every start of a phone that's full.
 const COMPACT_RETRY = 24 * 60 * 60 * 1000
@@ -227,6 +230,7 @@ export default class Devices extends EventEmitter {
   // The network going quiet and coming back, one after the other.
   _turning: Promise<void>
   _sweeping: Promise<void>
+  _closing: boolean
   _save: () => boolean
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
@@ -287,6 +291,7 @@ export default class Devices extends EventEmitter {
     this._retrying = null
     this._turning = Promise.resolve()
     this._sweeping = Promise.resolve()
+    this._closing = false
     this._save = opts.save ?? (() => true)
 
     this._needLinks()
@@ -648,8 +653,6 @@ export default class Devices extends EventEmitter {
 
   // Delete the cores nobody reads any more, and give the disk their space
   // back, which deleting alone doesn't. What fails is tried again another run.
-  // Not waited for on closing: the store sees to that, and asleep it would
-  // never be done.
   sweep(): Promise<void> {
     const failed = (err: unknown): void => {
       this.emit('warning', err)
@@ -661,7 +664,7 @@ export default class Devices extends EventEmitter {
   async _sweep(): Promise<void> {
     await this._purge()
     const { loose } = this.saved
-    if (loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
+    if (this._closing || loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
     this.saved.loose = Date.now()
     if (!this._save()) return
     await this.store.storage.compact({ reclaim: true })
@@ -823,6 +826,7 @@ export default class Devices extends EventEmitter {
   }
 
   async destroy(): Promise<void> {
+    this._closing = true
     this.close()
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
@@ -836,6 +840,9 @@ export default class Devices extends EventEmitter {
         await this.swarm.destroy()
       }
     } finally {
+      // Closed under a compaction, RocksDB ends the process. Not waited for
+      // for good: asleep, what's left to delete never is.
+      await within(this._sweeping, CLOSE)
       await this.store.close()
     }
   }
@@ -1026,3 +1033,11 @@ function isHex(value: unknown): value is string {
 }
 
 function noop() {}
+
+// Resolves once it's done, or after `ms`.
+async function within(doing: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+  await Promise.race([doing, late])
+  clearTimeout(timer!)
+}
