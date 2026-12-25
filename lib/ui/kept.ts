@@ -85,12 +85,12 @@ export default class KeptScreen {
     add(note('everything: they stay until you delete them.'))
     add(
       note(
-        "only your copy goes, here and on your linked computer. the other person keeps theirs. what you haven't read, or wasn't sent, stays."
+        "only your copy goes, here and on your linked computer, if its ekho is up to date. the other person keeps theirs. what you haven't read, or wasn't sent, stays."
       )
     )
     add(
       note(
-        'backups made before still have them, and so may an always-on device, for what came over irc.'
+        "ekho can't clear these: photos in your downloads, backups made before, what an always-on device kept from irc, and its own files of what you wrote on your computer."
       )
     )
     if (contact !== null) this._delete(add, contact)

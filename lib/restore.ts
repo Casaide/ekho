@@ -49,8 +49,8 @@ export function portable(saved: any, now = Date.now()): any {
   // stay instead, until deleted by hand.
   delete state.messenger.parted
   // Asked again: what was restored may all be older than a month.
-  const goes = [state.trimmer, ...state.messenger.contacts].some((c) => c?.kept === 'month')
-  if (goes) state.trimmer = null
+  if (state.trimmer?.kept === 'month') state.trimmer = null
+  for (const contact of state.messenger.contacts) if (contact.kept === 'month') contact.kept = null
   state.wakeups = null
   state.shown = []
   state.phone = null

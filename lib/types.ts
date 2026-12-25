@@ -425,6 +425,8 @@ export interface Message {
   // channel. Shown in message info, since one person can have several.
   address: string | null
   time: number
+  // Received well after `time`, which is its sender's: when.
+  came?: number
   // On a linked device: the message's number in the feed of the device that
   // sent or received it, by which retries and updates name it.
   ref?: number

@@ -184,7 +184,9 @@ A conversation opens on its latest 40 messages, so a busy channel opens quickly.
 
 Your phone keeps private chats for **a month**, or **everything**, as you choose in **Settings** › **Messages** › **Older messages**. If you had ekho before there was a choice, it keeps everything until you say, and tells you how many messages would go before they do. One chat can have its own way: tap its name, then **Older messages**, where you can also delete all its messages.
 
-Messages that go are gone for good from your phone, your linked computer and their photos. The other person still has theirs. What you haven't read, or wasn't sent, stays. Backups you made before still have them, and so may an always-on device, for what came over IRC.
+Messages that go are gone for good from your phone, your linked computer and their photos. The other person still has theirs. What you haven't read, or wasn't sent, stays. Your linked computer needs an ekho that's up to date.
+
+ekho doesn't clear photos in your downloads, backups you made before, what an always-on device kept from IRC, or its own files of what you wrote on your linked computer.
 
 Channels, places, ntfy topics, machines, rooms to control and message requests you haven't answered keep their newest 500 messages, and so does every chat on a linked Mac.
 

@@ -14,6 +14,7 @@ export interface TrimmerJSON {
   kept: Kept | null
   at: number | null
   wait: number | null
+  linked?: boolean
 }
 
 export interface TrimmerOptions {
@@ -31,6 +32,8 @@ export interface TrimmerOptions {
 export default class Trimmer extends EventEmitter {
   // Null until chosen.
   kept: Kept | null
+  // To a phone: it chooses.
+  linked: boolean
 
   _messenger: Messenger
   _now: () => number
@@ -42,6 +45,7 @@ export default class Trimmer extends EventEmitter {
   constructor(messenger: Messenger, opts: TrimmerOptions = {}) {
     super()
     this.kept = opts.state?.kept ?? null
+    this.linked = opts.state?.linked === true
     this._messenger = messenger
     this._now = opts.now ?? Date.now
     this._save = opts.save ?? (() => true)
@@ -67,27 +71,51 @@ export default class Trimmer extends EventEmitter {
     return chats.reduce((sum, c) => sum + this._messenger.trimmable(c, before).length, 0)
   }
 
-  // For every private chat, or one: null there is as the rest.
+  // For every private chat with no choice of its own.
   choose(kept: Kept): void {
     this.kept = kept
-    this._start(this._people())
+    this._at ??= this._now()
+    this._trim(this._people().filter((c) => c.kept === null))
+    this._logs()
+    this.emit('update')
   }
 
+  // For one: null as the rest.
   chooseFor(contact: Contact, kept: Kept | null): void {
     this._messenger.setKept(contact, kept)
-    this._start([contact])
+    this._at ??= this._now()
+    this._trim([contact])
+    this._logs()
+    this.emit('update')
   }
 
   // All of one chat that can go, by hand.
   clear(contact: Contact): void {
-    this._remove([contact], this._now() + 1)
+    this._messenger.trim([contact], Infinity)
+    this._logs()
+    this.emit('update')
+  }
+
+  // A linked device follows its phone. Alone again it has the phone's chats, and
+  // whoever has it is asked anew: they may be the only copy left.
+  role(linked: boolean): void {
+    if (linked === this.linked) return
+    this.linked = linked
+    this.kept = null
+    this._at = null
+    this._wait = null
+    if (!linked) {
+      for (const contact of this._people()) {
+        if (contact.kept === 'month') this._messenger.setKept(contact, null)
+      }
+    }
     this.emit('update')
   }
 
   // Now and then: what's older than a month goes, where that's what is kept.
   run(): void {
     // Its phone's to do.
-    if (this._messenger.mirrored || this._messenger.relay !== null) return
+    if (this.linked || this._messenger.mirrored || this._messenger.relay !== null) return
     const now = this._now()
     const last = this._at
     this._at = now
@@ -96,37 +124,29 @@ export default class Trimmer extends EventEmitter {
     if (last !== null && now - last > JUMP) this._wait = now + DAY
     if (this._wait === null || now >= this._wait) {
       this._wait = null
-      // Not chosen, or asked again after a restore: not even one chat's.
-      if (this.kept !== null) this._trim(this._people())
+      this._trim(this._people())
     }
+    this._logs()
     this.emit('update')
   }
 
   toJSON(): TrimmerJSON {
-    return { kept: this.kept, at: this._at, wait: this._wait }
-  }
-
-  // Chosen now, and how many go was said: they go now.
-  _start(chats: Contact[]): void {
-    this._at = this._now()
-    this._wait = null
-    this._trim(chats)
-    this.emit('update')
+    return { kept: this.kept, at: this._at, wait: this._wait, linked: this.linked }
   }
 
   _trim(chats: Contact[]): void {
-    this._remove(
-      chats.filter((c) => this.keptIn(c) === 'month'),
-      this._now() - MONTH
-    )
+    const month = chats.filter((c) => this.keptIn(c) === 'month')
+    if (month.length === 0) return
+    this._messenger.trim(month, this._now() - MONTH)
   }
 
-  // From the chats, then from their logs once that's written down.
-  _remove(chats: Contact[], before: number): void {
-    for (const contact of chats) this._messenger.trim(contact, before)
-    const logged = chats.filter((c) => c.conversations.length > 0)
+  // The logs shared with them, once the chats are written down without what went.
+  _logs(): void {
+    const logged = this._people().filter(
+      (c) => c.conversations.length > 0 && this._messenger.wasTrimmed(c)
+    )
     if (logged.length === 0 || !this._save()) return
-    for (const contact of logged) this._messenger.trimLogs(contact, before)
+    for (const contact of logged) this._messenger.trimLogs(contact)
   }
 
   _people(): Contact[] {

@@ -2820,6 +2820,7 @@ linker.on('joined', () => {
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   ui.forgetPhone()
+  trimmer?.role(role === 'linked')
   steady.grace = graceOf(role === 'linked')
   if (role === 'linked') {
     choice.keep()
@@ -2958,6 +2959,7 @@ trimmer = starts.run(
     }),
   null
 )
+trimmer?.role(linker.linked)
 ui.trimmer = trimmer
 trimmer?.on('update', () => {
   save()
@@ -2994,7 +2996,7 @@ cleaner.on('failed', (name: string, err: Error) =>
 if (!chatsLost) {
   cleaner.start()
   messenger.on('forgotten', () => cleaner.run())
-  messenger.on('trimmed', () => cleaner.run())
+  messenger.on('cleared', () => cleaner.run())
 }
 Bare.on('exit', () => cleaner.close())
 

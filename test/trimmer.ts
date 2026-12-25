@@ -61,13 +61,8 @@ test('nothing goes until the user chose', async (t) => {
 
 test('a month: older messages go, now and as days pass', async (t) => {
   const { at, messenger, ana, trimmer } = ekho()
-  const gone: string[] = []
-  messenger.on('trimmed', (_c: any, _b: any, was: any) => {
-    gone.push(...was.map((m: any) => m.text))
-  })
   trimmer.choose('month')
   t.deepStrictEqual(left(messenger, ana), ['20 days old', '1 days old'])
-  t.deepStrictEqual(gone, ['90 days old', '40 days old'])
   t.equal(messenger.unread(ana), 0)
   for (let i = 0; i < 12; i++) {
     at.now += DAY
@@ -200,30 +195,105 @@ test('their logs are trimmed only once the chats are written down without them',
   t.deepStrictEqual(did.slice(1), ['saved with 2', 'trimmed'], 'the next day it is')
 })
 
-test('a linked device removes the same, but for what it hasn’t read', async (t) => {
-  const { messenger, ana, trimmer } = ekho()
-  const mac = new Messenger({ now: () => NOW })
+// A linked device of that ekho: told all, and each removal while `on`.
+function linked(messenger: Messenger) {
   let ref = 0
-  for (const m of messenger.thread(ana)) m.ref = ++ref
-  mac.adopt(copy(messenger.recent()))
-  t.equal(mac.thread(mac.contacts.get(ana.id)!).length, 4)
+  const number = () => {
+    for (const thread of (messenger as any)._threads.values()) {
+      for (const m of thread) m.ref ??= ++ref
+    }
+  }
+  const mac = new Messenger({ now: () => messenger.now() })
+  const link = {
+    mac,
+    on: true,
+    // Connected again: what's newest, and that older ones may be missing.
+    again: (since = ref, more: object = {}) => {
+      number()
+      mac.adopt(copy({ ...messenger.recent(since), ...more }), { unread: new Set() })
+    },
+    lines: (contact: Contact) => left(mac, mac.contacts.get(contact.id)!)
+  }
+  link.again(0)
   messenger.on('trimmed', (contact: any, before: any) => {
-    mac.trimmed(mac.contacts.get(contact.id)!, before)
+    number()
+    const kept = messenger.keptFrom(contact, before).map((m) => m.ref!)
+    if (link.on) mac.trimmed(mac.contacts.get(contact.id)!, before, kept)
   })
+  return link
+}
+
+test('a linked device removes the same', async (t) => {
+  const { messenger, ana, trimmer } = ekho()
+  const { mac, lines } = linked(messenger)
+  t.equal(lines(ana).length, 4)
   trimmer.choose('month')
-  t.equal(mac.thread(mac.contacts.get(ana.id)!).length, 2)
+  t.deepStrictEqual(lines(ana), left(messenger, ana))
+  t.equal(mac.unread(mac.contacts.get(ana.id)!), 0)
 
   // Away at the time: told as it comes back, with only what's newer sent.
-  const away = new Messenger({ now: () => NOW })
-  const before = ekho()
-  ref = 0
-  for (const m of before.messenger.thread(before.ana)) m.ref = ++ref
-  away.adopt(copy(before.messenger.recent()))
-  before.trimmer.choose('month')
-  const state = copy(before.messenger.recent(ref))
-  state.cut = [before.ana.id]
-  away.adopt(state, { unread: new Set() })
-  t.equal(away.thread(away.contacts.get(before.ana.id)!).length, 2)
+  const away = ekho()
+  const link = linked(away.messenger)
+  link.on = false
+  away.trimmer.choose('month')
+  link.again(undefined, { cut: [away.ana.id] })
+  t.deepStrictEqual(link.lines(away.ana), left(away.messenger, away.ana))
+})
+
+test('a linked device keeps what its phone still has, and only that', async (t) => {
+  const { at, messenger, ana, trimmer } = ekho()
+  const file = line(ana, 50, { text: 'a file on its way' })
+  messenger.thread(ana).unshift(file)
+  messenger.needs = (m) => m.text === file.text
+  const link = linked(messenger)
+  trimmer.choose('month')
+  t.deepStrictEqual(link.lines(ana), [file.text, '20 days old', '1 days old'])
+  messenger.needs = () => false
+
+  // Deleted by hand while the date is far ahead.
+  at.now += 300 * DAY
+  trimmer.clear(ana)
+  t.deepStrictEqual(link.lines(ana), [])
+  at.now = NOW
+  said(messenger, ana, line(ana, 0), line(ana, 3, { text: 'late' }))
+  messenger.markRead(ana)
+  link.again()
+  link.again()
+  t.deepStrictEqual(link.lines(ana), ['0 days old', 'late'])
+})
+
+test('a chat emptied while a linked device was away is empty there too', async (t) => {
+  const { messenger, ana, trimmer } = ekho()
+  ;(messenger as any)._cut.add(ana.id)
+  const link = linked(messenger)
+  link.on = false
+  trimmer.clear(ana)
+  link.again()
+  t.deepStrictEqual(link.lines(ana), [])
+})
+
+test('older messages only a linked device still has go with the rest', async (t) => {
+  const { messenger, ana, trimmer } = ekho([90, 1])
+  ;(messenger as any)._cut.add(ana.id)
+  const link = linked(messenger)
+  ;(messenger as any)._threads.set(ana.id, messenger.thread(ana).slice(1))
+  trimmer.choose('month')
+  t.deepStrictEqual(link.lines(ana), ['1 days old'])
+})
+
+test('unlinked, nothing goes until it is asked there', async (t) => {
+  const { messenger, ana, trimmer } = ekho()
+  trimmer.choose('month')
+  said(messenger, ana, line(ana, 60))
+  messenger.markRead(ana)
+  trimmer.role(true)
+  trimmer.run()
+  ana.kept = 'month'
+  const saved = new Trimmer(messenger, { now: () => NOW, state: copy(trimmer.toJSON()) })
+  saved.role(false)
+  t.equal(saved.asks, true)
+  saved.run()
+  t.equal(messenger.thread(ana).length, 3)
 })
 
 test('after a restore, a month is asked about again; everything is not', async (t) => {
@@ -233,9 +303,117 @@ test('after a restore, a month is asked about again; everything is not', async (
   const saved = () => copy({ messenger, trimmer })
   t.equal(portable(saved()).trimmer, null)
   trimmer.choose('all')
-  t.equal(portable(saved()).trimmer.kept, 'all')
+  ana.kept = 'month'
+  const back = portable(saved())
+  t.equal(back.trimmer.kept, 'all')
+  t.equal(back.messenger.contacts[0].kept, null)
+})
+
+test('a choice for all leaves chats with their own alone', async (t) => {
+  const { messenger, ana, trimmer } = ekho()
+  ana.kept = 'month'
+  trimmer.choose('all')
+  t.equal(messenger.thread(ana).length, 4, 'not now, unasked')
+  trimmer.run()
+  t.equal(messenger.thread(ana).length, 2, 'by its own choice')
+})
+
+test('one chat kept a month goes on being, whatever is chosen for the rest', async (t) => {
+  const { at, messenger, ana, trimmer } = ekho([20])
   trimmer.chooseFor(ana, 'month')
-  t.equal(portable(saved()).trimmer, null)
+  t.equal(trimmer.kept, null)
+  for (let i = 0; i < 3; i++) {
+    at.now += 5 * DAY
+    trimmer.run()
+  }
+  t.equal(messenger.thread(ana).length, 0)
+})
+
+test('a choice does not end the wait after a date that jumped', async (t) => {
+  const { at, messenger, ana, trimmer } = ekho([20, 1])
+  const kit = messenger.addContact({ name: 'Kit', nostr: 'b'.repeat(64), saved: true })
+  trimmer.choose('month')
+  at.now += 300 * DAY
+  trimmer.run()
+  trimmer.chooseFor(kit, 'all')
+  trimmer.run()
+  t.equal(messenger.thread(ana).length, 2)
+})
+
+test('a wrong clock where it was written does not make a message old', async (t) => {
+  const { at, messenger, ana, trimmer } = ekho([])
+  trimmer.choose('month')
+  ;(messenger as any)._push(ana, line(ana, 2000, { via: 'log' }))
+  // Ours, sent while our own clock was behind.
+  said(messenger, ana, line(ana, 2000, { state: 'sent', text: 'ours' }))
+  messenger.markRead(ana)
+  at.now += DAY
+  trimmer.run()
+  t.equal(messenger.thread(ana).length, 2)
+  for (let i = 0; i < 7; i++) {
+    at.now += 5 * DAY
+    trimmer.run()
+  }
+  t.equal(messenger.thread(ana).length, 0, 'a month after it came')
+})
+
+test('a copy of a removed message stays gone', async (t) => {
+  const { messenger, ana, trimmer } = ekho([])
+  const copyOf = (id: string) =>
+    (messenger as any)._takeNostr(ana, { id, text: 'secret', from: 'a' })
+  copyOf('one')
+  messenger.markRead(ana)
+  trimmer.clear(ana)
+  const after = new Messenger({ now: () => NOW, state: copy(messenger.toJSON()) })
+  for (const on of [messenger, after]) {
+    const contact = on.contacts.get(ana.id)!
+    ;(on as any)._takeNostr(contact, { id: 'one', text: 'secret', from: 'a' })
+    const body = JSON.stringify({ id: 'one', text: 'secret', at: NOW })
+    ;(on as any)._onagain(contact, { data: { body }, from: 'a' })
+    t.equal(on.thread(contact).length, 0)
+    ;(on as any)._takeNostr(contact, { id: 'two', text: 'secret', from: 'a' })
+    t.equal(on.thread(contact).length, 1, 'said again is new')
+  }
+})
+
+test('what was removed is not brought back from an old feed', async (t) => {
+  const { messenger, ana, trimmer } = ekho([90, 1], { keep: 1 })
+  const old = copy(messenger.thread(ana))
+  trimmer.choose('month')
+  t.equal(messenger.bringBack(ana, old), 0)
+})
+
+test('sent with the date ahead, it can still be deleted by hand', async (t) => {
+  const { messenger, ana, trimmer } = ekho([1])
+  said(messenger, ana, line(ana, -100, { state: 'sent' }))
+  trimmer.clear(ana)
+  t.equal(messenger.thread(ana).length, 0)
+})
+
+test('a reaction left without its message is not something new', async (t) => {
+  const { messenger, ana, trimmer } = ekho([40])
+  const [old] = messenger.thread(ana)
+  old.rumor = 'one'
+  said(messenger, ana, line(ana, 1, { text: '↩️ "ana: 40 days…": 👍', answers: 'one' }))
+  t.equal(messenger.unread(ana), 0)
+  trimmer.choose('month')
+  t.equal(messenger.thread(ana).length, 1)
+  t.equal(messenger.unread(ana), 0)
+})
+
+test('logs not cleared the first time are cleared the next', async (t) => {
+  const { messenger, ana } = ekho()
+  let works = false
+  const trims: string[] = []
+  messenger.logs = { trim: async (id: string) => trims.push(id) } as never
+  ana.conversations = [{ id: 'one', logs: [] }]
+  const trimmer = new Trimmer(messenger, { now: () => NOW, save: () => works })
+  trimmer.choose('all')
+  trimmer.clear(ana)
+  t.deepStrictEqual(trims, [])
+  works = true
+  trimmer.run()
+  t.deepStrictEqual(trims, ['one'], 'though this chat keeps everything')
 })
 
 test('its state is checked before it’s read', async (t) => {

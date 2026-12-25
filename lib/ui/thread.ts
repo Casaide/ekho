@@ -668,6 +668,7 @@ export default class Thread {
     const mate =
       !request &&
       messenger.isForgettable(contact) &&
+      !contact.answered &&
       thread.length > 0 &&
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null

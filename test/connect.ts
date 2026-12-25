@@ -136,6 +136,17 @@ test('over the radio, they answer as the node you asked', (t) => {
   t.deepStrictEqual(node.nostr, [BO])
 })
 
+test('a month later their yes still counts', async (t) => {
+  const { ana, bo, toBo } = pair()
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  ana.messenger.trim([toBo], ana.messenger.now() + 1000)
+  t.equal(ana.messenger.thread(toBo).length, 1, 'the asking stays')
+  yes(bo)
+  relay(bo, ana)
+  t.deepStrictEqual(toBo.nostr, [BO])
+})
+
 test('only the code you sent is an answer', (t) => {
   const { ana, toBo } = pair()
   ana.messenger.connect(toBo)
