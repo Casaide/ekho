@@ -16,7 +16,7 @@ import org.json.JSONObject;
 class Shared {
   // Far longer than any message, and the most files at once.
   private static final int LONGEST = 20000;
-  private static final int MOST = 20;
+  static final int MOST = 20;
 
   String text = "";
   final List<FilesBridge.Opened> files = new ArrayList<>();
@@ -43,6 +43,13 @@ class Shared {
     Shared shared = new Shared();
     if (file == null) shared.left++;
     else shared.files.add(file);
+    return shared;
+  }
+
+  // Ones picked for ekho, each opened here.
+  static Shared of(Context context, List<Uri> uris) {
+    Shared shared = new Shared();
+    for (Uri uri : uris) shared.add(context, uri);
     return shared;
   }
 

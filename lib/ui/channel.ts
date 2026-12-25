@@ -174,7 +174,7 @@ export default class ChannelScreen {
       )
       content.appendChild(link('copy link', () => Clipboard.setString(url)))
     }
-    content.appendChild(button('open chat', () => this.ui.select(contact), primary()))
+    content.appendChild(button('open chat', () => this.ui.goTo(contact), primary()))
   }
 
   _show(url: string): void {
@@ -245,7 +245,7 @@ export default class ChannelScreen {
         content.appendChild(says('on your radio', colors.accent))
         const open = () => {
           const contact = this.ui.showChannel(held.index)
-          if (contact !== null) this.ui.select(contact)
+          if (contact !== null) this.ui.goTo(contact)
         }
         content.appendChild(button('open chat', open, chip(colors.accent)))
       } else if (this._slots().some((slot) => alike(slot, channel.name))) {

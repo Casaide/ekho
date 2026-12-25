@@ -43,7 +43,9 @@
     "test:gallery": "bare-native-test test/gallery.ts --out test/native --timeout 900000",
     "test:screens": "bare-native-test test/ui.ts --out test/native --timeout 900000",
     "test:screens-1": "bare-native-test test/screens-1.ts --out test/native --timeout 900000",
-    "test:screens-2": "bare-native-test test/screens-2.ts --out test/native --timeout 900000"
+    "test:screens-2": "bare-native-test test/screens-2.ts --out test/native --timeout 900000",
+    "test:screens-3": "bare-native-test test/screens-3.ts --out test/native --timeout 900000",
+    "test:screens-4": "bare-native-test test/screens-4.ts --out test/native --timeout 900000"
   },
   "repository": {
     "type": "git",
@@ -60,7 +62,7 @@
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/11417fabc74285c55f613130e63f657d780feda0",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/8170df8deb47568327239c22d0a21867e42b90a1",
     "b4a": "^1.9.0",
     "bare-app-kit": "^0.3.8",
     "bare-bluetooth": "^0.6.8",
@@ -84,6 +86,7 @@
     "bare-path": "^3.1.3",
     "bare-pick-file-darwin": "file:packages/bare-pick-file-darwin",
     "bare-pick-image-android": "file:packages/bare-pick-image-android",
+    "bare-secret-lock-android": "file:packages/bare-secret-lock-android",
     "bare-pick-image-darwin": "file:packages/bare-pick-image-darwin",
     "bare-play-update-android": "file:packages/bare-play-update-android",
     "bare-serialport": "^0.1.1",

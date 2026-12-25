@@ -338,6 +338,40 @@ test('another chat opened from what was shared leaves a new message there unread
   t.equal(messenger.unread(lena), 0)
 })
 
+test('photos are under the day they came, each with its time and whose it was', async (t) => {
+  const { messenger, ui, lena } = chat(t)
+  const now = new Date(2026, 5, 10, 12, 0).getTime()
+  messenger.now = () => now
+  const at = (day: number, hour: number) => new Date(2026, 5, day, hour, 5).getTime()
+  const add = (id: string, time: number, own = {}) => {
+    const file = { id, name: id + '.jpg', size: 3_400_000 }
+    messenger.thread(lena).push({ ...said(5, id, { file, ...own }), time })
+  }
+  messenger.thread(lena).length = 0
+  add('a', at(3, 9))
+  // The clock was put back between these two.
+  add('c', at(10, 8))
+  add('b', at(9, 10))
+  add('d', at(10, 11), { state: 'sent' })
+  ui.attachments = {
+    photo: ({ file }: Message) => ({ file: file!.id, large: file!.id, width: 1, height: 1 }),
+    of: () => null
+  } as never
+  ui.showInfo(lena)
+  ui.showGallery()
+  t.deepStrictEqual(texts(ui._gallery._list), [
+    'today',
+    'you · 11:05',
+    '08:05',
+    'yesterday',
+    '10:05',
+    'Wed 3 Jun',
+    '09:05'
+  ])
+  ui.showPhoto(messenger.thread(lena)[2], { file: 'b', large: 'b', width: 1, height: 1 })
+  t.ok(texts(ui.root).includes('yesterday 10:05 · b.jpg'))
+})
+
 test('deleting the chat leaves what was shared in it', (t) => {
   const { messenger, ui, hear, lena } = chat(t)
   hear(HUT)

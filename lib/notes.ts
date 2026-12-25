@@ -19,6 +19,29 @@ export interface Note {
   // When it was written, and last changed (null if never), in ms.
   at: number
   edited: number | null
+  // Whose message it was, in words, for one saved from a chat.
+  from?: string
+}
+
+// The key secrets are locked to (lib/secrets.ts), in hex: `public` locks, and
+// its other half opens, itself locked by this phone as `sealed` under the
+// phone's key `name`. Only in a backup, and on a phone just restored, is it
+// there as it is: `open`.
+export interface Vault {
+  public: string
+  name: string | null
+  sealed: string | null
+  open: string | null
+  // Whether a backup holds it.
+  backed: boolean
+}
+
+// What a record holds, beside a note's: a secret's (lib/secrets.ts).
+export interface Body {
+  id: string
+  at: number
+  edited: number | null
+  [field: string]: unknown
 }
 
 export interface NotesJSON {
@@ -33,13 +56,21 @@ export interface NotesJSON {
   astray: boolean
   rooms: RoomsState
   relays: RelaysState
+  vault: Vault | null
 }
 
 // What `state` is in a backup: from then on there is one. What the relay
 // holds is asked for again, as a restored phone may be far behind.
-export function backedUp(saved: NotesJSON): NotesJSON {
+//
+// `open`: the key that opens the secrets, or null if there is none to give.
+export function backedUp(saved: NotesJSON, open: string | null = null): NotesJSON {
   const { relay } = saved
-  return { ...saved, backed: true, named: relay, astray: relay === null, relays: {} }
+  const vault =
+    // One this ekho can't read goes as it is.
+    !isVault(saved.vault)
+      ? saved.vault
+      : { ...saved.vault, name: null, sealed: null, open, backed: open !== null }
+  return { ...saved, vault, backed: true, named: relay, astray: relay === null, relays: {} }
 }
 
 // Notes to yourself: nobody else has the key, which only a backup of ekho
@@ -59,6 +90,7 @@ export default class Notes extends EventEmitter {
   backed: boolean
   named: string | null
   astray: boolean
+  vault: Vault | null
 
   // What a newer ekho saved beside what this one knows, kept for it.
   _more: object
@@ -67,6 +99,7 @@ export default class Notes extends EventEmitter {
   _relays: RoomRelays
   _socket: Socket | null
   // By date, until one changes.
+  _bodies: Body[] | null
   _list: Note[] | null
   _waiting: number | null
 
@@ -85,6 +118,7 @@ export default class Notes extends EventEmitter {
     this.backed = saved?.backed ?? false
     this.named = saved?.named ?? null
     this.astray = saved?.astray ?? false
+    this.vault = isVault(saved?.vault) ? saved!.vault : null
 
     if (saved !== null && !/^[0-9a-f]{64}$/.test(saved.secret)) throw new Error('not saved notes')
     const { rooms: _rooms, relays: _relays, ...more } = saved ?? ({} as NotesJSON)
@@ -103,10 +137,12 @@ export default class Notes extends EventEmitter {
     this._rooms.follow(ROOM, this._secret)
     this._relays = this._copying(saved?.relays ?? {})
     this._socket = null
+    this._bodies = null
     this._list = null
     this._waiting = null
 
     this._rooms.on('change', () => {
+      this._bodies = null
       this._list = null
       this._waiting = null
       this.emit('change')
@@ -123,18 +159,28 @@ export default class Notes extends EventEmitter {
       named: this.named,
       astray: this.astray,
       rooms: this._rooms.toJSON(),
-      relays: this._relays.toJSON()
+      relays: this._relays.toJSON(),
+      // One we can't read stays as it was.
+      vault: this.vault ?? (this._more as NotesJSON).vault ?? null
     }
   }
 
   // Every note, the oldest first.
   list(): Note[] {
-    this._list ??= this._rooms
+    this._list ??= this.bodies().filter(
+      (body): body is Body & Note => typeof body.text === 'string'
+    )
+    return this._list
+  }
+
+  // Notes and secrets alike, the oldest first.
+  bodies(): Body[] {
+    this._bodies ??= this._rooms
       .records(ROOM)
       .map(read)
-      .filter((note) => note !== null)
+      .filter((body) => body !== null)
       .sort((a, b) => a.at - b.at)
-    return this._list
+    return this._bodies
   }
 
   get(id: string): Note | null {
@@ -155,29 +201,50 @@ export default class Notes extends EventEmitter {
     return this._rooms.records(ROOM).length >= MOST
   }
 
-  add(text: string): Note {
-    const note = { id: b4a.toString(random(16), 'hex'), text, at: this.now(), edited: null }
-    this._put(note)
+  // `from`: whose message it was, if it's one saved from a chat.
+  add(text: string, from?: string): Note {
+    const note: Note = { id: newId(), text, at: this.now(), edited: null }
+    if (from !== undefined) note.from = from
+    this.put(note)
     return note
   }
 
   edit(id: string, text: string): void {
-    this._put({ ...this.get(id)!, text, edited: this.now() })
+    this.put({ ...this.get(id)!, text, edited: this.now() })
   }
 
   // The note taken away, for `putBack`.
-  remove(id: string): Note {
-    const note = this.get(id)!
+  remove(id: string): Body {
+    const body = this.bodies().find((body) => body.id === id)!
     this._rooms.put(ROOM, id, new Uint8Array(0))
-    return note
+    return body
   }
 
-  putBack(note: Note): void {
-    this._put(note)
+  putBack(body: Body): void {
+    this.put(body)
   }
 
-  // Copied to this relay from now on, or to none. What was copied to another
-  // stays there, sealed.
+  put({ id, edited, ...rest }: Body | Note): void {
+    const body = { v: 1, ...rest, ...(edited === null ? {} : { edited }) }
+    this._rooms.put(ROOM, id, b4a.from(JSON.stringify(body)))
+  }
+
+  // Whether it holds a key to secrets, one this ekho can read or not.
+  get guarded(): boolean {
+    return this.vault !== null || ((this._more as NotesJSON).vault ?? null) !== null
+  }
+
+  setVault(vault: Vault): void {
+    const { vault: before = null } = this._more as NotesJSON
+    // It may be read yet, by a newer ekho or by hand.
+    if (this.vault === null && before !== null) this._more = { ...this._more, unread: before }
+    this.vault = vault
+    this.emit('change')
+  }
+
+  // Copied to this relay from now on, or to none: once a backup has the key,
+  // as nothing else could open the copy. What was copied to another stays
+  // there, sealed.
   setRelay(url: string | null): void {
     if (url === this.relay) return
     this._detach()
@@ -194,11 +261,18 @@ export default class Notes extends EventEmitter {
     this.emit('update')
   }
 
-  // A backup was made with these in it, copied to `named` then.
-  setBacked(named: string | null): void {
-    if (this.backed && this.named === named) return
-    this.backed = true
+  // A backup was made with these in it, copied to `named` then, and the key
+  // of the vault `held`.
+  setBacked(named: string | null, held: string | null = null): void {
+    const { vault } = this
+    const locks = vault !== null && !vault.backed && vault.public === held
+    if (this.backed && this.named === named && !locks) return
+    if (locks) this.vault = { ...vault, backed: true }
     this.named = named
+    if (!this.backed) {
+      this.backed = true
+      if (this._socket !== null) this._relays.attach(this.relay!, this._socket)
+    }
     this.emit('update')
   }
 
@@ -207,7 +281,7 @@ export default class Notes extends EventEmitter {
     if (url !== this.relay) return
     this._detach()
     this._socket = socket
-    this._relays.attach(url, socket)
+    if (this.backed) this._relays.attach(url, socket)
   }
 
   detach(url: string): void {
@@ -219,9 +293,10 @@ export default class Notes extends EventEmitter {
     this._relays.check()
   }
 
-  // How many notes the relay isn't known to hold as they are now.
+  // How many notes the relay isn't known to hold as they are now: none are on
+  // their way until there's a backup.
   get waiting(): number {
-    if (this.relay === null) return 0
+    if (this.relay === null || !this.backed) return 0
     this._waiting ??= this._rooms
       .events(ROOM)
       .filter((event) => this._relays.stored(event) === 0).length
@@ -231,11 +306,6 @@ export default class Notes extends EventEmitter {
   // Why the relay won't take or give them, in its own words, or null.
   get refusal(): string | null {
     return this.relay === null ? null : this._relays.refusal(this.relay)
-  }
-
-  _put({ id, edited, ...rest }: Note): void {
-    const body = { v: 1, ...rest, ...(edited === null ? {} : { edited }) }
-    this._rooms.put(ROOM, id, b4a.from(JSON.stringify(body)))
   }
 
   _copying(state: RelaysState): RoomRelays {
@@ -251,7 +321,7 @@ export default class Notes extends EventEmitter {
   _detach(): void {
     if (this._socket === null) return
     this._socket = null
-    this._relays.detach(this.relay!)
+    if (this.backed) this._relays.detach(this.relay!)
   }
 }
 
@@ -260,17 +330,34 @@ export function length(text: string): number {
   return b4a.byteLength(JSON.stringify(text)) - 2
 }
 
-// A note as kept, or null for one taken away, or that a newer ekho wrote. What
-// else a newer one put in it stays with it, so changing it here loses nothing.
-function read({ slot, data }: RoomRecord): Note | null {
+// What's kept, or null for one taken away, or that a newer ekho wrote.
+function read({ slot, data }: RoomRecord): Body | null {
   if (data.byteLength === 0) return null
   try {
-    const { v, text, at, edited = null, ...more } = JSON.parse(b4a.toString(data))
-    if (v !== 1 || typeof text !== 'string' || !Number.isFinite(at)) return null
-    return { ...more, id: slot, text, at, edited: Number.isFinite(edited) ? edited : null }
+    const { v, at, edited = null, ...rest } = JSON.parse(b4a.toString(data))
+    if (v !== 1 || !Number.isFinite(at)) return null
+    return { ...rest, id: slot, at, edited: Number.isFinite(edited) ? edited : null }
   } catch {
     return null
   }
+}
+
+export function isVault(value: unknown): value is Vault {
+  const { public: mine, name, sealed, open, backed } = (value ?? {}) as Vault
+  const hex = (it: unknown) => typeof it === 'string' && /^([0-9a-f]{2})+$/.test(it)
+  return (
+    hex(mine) &&
+    mine.length === 64 &&
+    (name === null || typeof name === 'string') &&
+    (sealed === null || (hex(sealed) && name !== null)) &&
+    (open === null || (hex(open) && open.length === 64)) &&
+    typeof backed === 'boolean'
+  )
+}
+
+// The name of a new one.
+export function newId(): string {
+  return b4a.toString(random(16), 'hex')
 }
 
 function random(size: number): Uint8Array {

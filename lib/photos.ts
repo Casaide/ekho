@@ -45,6 +45,19 @@ export function isPhoto(name: string): boolean {
   return KINDS.test(name)
 }
 
+// A photo's name to send it by. Android's picker gives a number in place of its
+// own, which says nothing: that one is named for now, as one just taken is, and
+// `n` tells those sent together apart.
+export function called(name: string, now: number, n: number): string {
+  const numbered = /^\d+(\.\w+)$/.exec(name)
+  if (numbered === null) return name
+  const at = new Date(now)
+  const two = (...parts: number[]) => parts.map((p) => String(p).padStart(2, '0')).join('')
+  const day = at.getFullYear() + two(at.getMonth() + 1, at.getDate())
+  const time = two(at.getHours(), at.getMinutes(), at.getSeconds())
+  return 'photo-' + day + '-' + time + (n === 0 ? '' : '-' + (n + 1)) + numbered[1]
+}
+
 // The copies in `dir` put aside, when the chats they're in couldn't be read:
 // they'd be cleared as nobody's, and ours are the only ones left.
 export function setAside(dir: string): void {

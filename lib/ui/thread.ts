@@ -22,7 +22,7 @@ import { withoutSource } from 'anypath/source'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
+import { privacy, privacyOf, lineLock, wentPrivate } from './privacy.ts'
 import type { Privacy } from './privacy.ts'
 import { opensHere } from '../gallery.ts'
 import { parts, links, site, media, fileName, lines, without } from '../links.ts'
@@ -72,7 +72,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, networkMark } from './icons.ts'
+import { icon, glyph, labelled, networkMark } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -89,6 +89,7 @@ import {
   font,
   fitted,
   clear,
+  cover,
   placeholder,
   detach,
   restyle,
@@ -100,6 +101,7 @@ import {
   bytes,
   back,
   lock as padlock,
+  Reads,
   topBar,
   titled,
   primary,
@@ -174,13 +176,9 @@ const REACH = 420
 // A button that takes the room there is, with its word in the middle; and one
 // that's only a drawing over its word. As tall as each other.
 const WIDE = { flexGrow: 1, alignItems: 'center', justifyContent: 'center', height: 46 } as const
-const QUIET = {
-  height: 46,
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 4,
-  cursor: 'pointer'
-} as const
+// How many of those leave the main button beside them room for its word, on a
+// narrow phone too.
+const FITTING = 4
 // How wide and tall a button in the line over or under a message is.
 const LINE = [40, 32] as const
 
@@ -277,9 +275,7 @@ export default class Thread {
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
-  // The lock by it, as in chats: every way it has is private.
   _code: any
-  _private: any
   _controls: any
   _about: any
   _sub: any
@@ -291,11 +287,9 @@ export default class Thread {
   // Who asked to connect and was put off, until ekho starts again.
   _later: Set<string>
   _list: any
-  // By the message box: ekho's lock, and `private` or `not private`.
-  _lock: any
-  _lockAs: boolean | null
-  _route: any
-  // Who can read it and why it goes that way, shown on tapping the line.
+  // In the bar at the top: ekho's lock, and `private` or `not private`.
+  _reads: Reads
+  // Who can read it and why it goes that way, under the bar on tapping that.
   _told: any
   // What it says as drawn, so it's drawn again only when that changes.
   _toldAs: string
@@ -355,6 +349,10 @@ export default class Thread {
   // How many more to a screenful, just opened.
   _filling: boolean
   _laying: ReturnType<typeof setTimeout> | null
+  // The chat a tap just opened, whose page shows with nothing in it yet, and
+  // what's over the list until a screenful is (`_bring`).
+  _opening: string | null
+  _cover: any
   _earlier: any
   _pad: any
   _contentHeight: number
@@ -433,7 +431,6 @@ export default class Thread {
     this._network = view({ display: 'none' })
     this._networkOf = null
     this._code = text('', { color: colors.geo, fontSize: 13 }, 1)
-    this._private = view({}, [padlock(true, 13)])
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
     this._face = view({})
     this._faceKey = ''
@@ -450,9 +447,7 @@ export default class Thread {
       this._shown = ''
       this.ui.schedule()
     })
-    this._lock = view({})
-    this._lockAs = null
-    this._route = text('', { color: colors.muted, ...style.composer.route().word })
+    this._reads = new Reads(() => this._explainRoute())
     this._told = view({ display: 'none' })
     this._toldAs = ''
     this._explained = null
@@ -481,6 +476,8 @@ export default class Thread {
     this._page = 0
     this._filling = false
     this._laying = null
+    this._opening = null
+    this._cover = cover()
     this._earlier = link('show earlier messages', () => this.earlier(), {
       color: colors.accent,
       fontSize: 12,
@@ -622,19 +619,12 @@ export default class Thread {
       () => this._toggleMenu()
     )
     this._composer.root.on('layout', ({ height }: { height: number }) => this.offers.over(height))
-    // Private or not, beside its lock; the info says the rest.
-    const route = style.composer.route()
-    this._composer.route.appendChild(
-      press(view(route.box, [this._lock, this._route, glyph('info', colors.muted)]), () =>
-        this._explainRoute()
-      )
-    )
-    const above = [this._told, this._replying, this._added, this._note, this._preview]
+    const above = [this._replying, this._added, this._note, this._preview]
     for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
     this._about = icon('info', () => this.ui.toggleInfo())
-    this._controls = button('controls', () => this.ui.select(this.ui.selected), chip(colors.accent))
+    this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -647,8 +637,7 @@ export default class Thread {
               view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                 view({ flexShrink: 1 }, [this._title]),
                 this._network,
-                this._code,
-                this._private
+                this._code
               ]),
               this._sub
             )
@@ -656,10 +645,12 @@ export default class Thread {
           () => this.ui.toggleInfo()
         ),
         this._controls,
+        this._reads.root,
         this._about
       ]),
+      this._told,
       this._request,
-      this._list,
+      view({ flex: 1 }, [this._list, this._cover]),
       this._detail,
       this._composer.root,
       this.offers.root,
@@ -906,9 +897,6 @@ export default class Thread {
     const code = codeOf(contact)
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
-    restyle(this._private, {
-      display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
-    })
     // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
@@ -924,8 +912,11 @@ export default class Thread {
     // A room has things to run, and nobody to write to.
     const room = contact.fleet !== null
     restyle(this._controls, { display: this.ui.controlled(contact) ? 'flex' : 'none' })
-    // Its info is a tap on its name, as everyone's is.
-    restyle(this._about, { display: room ? 'none' : 'flex' })
+    // Its info is a tap on its name, as everyone's is: that's enough on a small
+    // screen too, where the name needs the room.
+    const small = this.ui.compact && this._width < SMALL
+    restyle(this._about, { display: room || small ? 'none' : 'flex' })
+    restyle(this._reads.root, { display: room ? 'none' : 'flex' })
     restyle(this._composer.root, { display: room ? 'none' : 'flex' })
     restyle(this._sub, {
       color:
@@ -937,7 +928,6 @@ export default class Thread {
     })
     this._renderRequest(contact)
 
-    this._reacted = this.ui.messenger.reactions(contact)
     // A reply belongs to its conversation.
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
     this._renderRoute(contact)
@@ -952,6 +942,10 @@ export default class Thread {
       for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
+    if (this._opening !== contact.id) this._opening = null
+    restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    if (this._opening !== null) return this._layLater(FRAME)
+    this._reacted = this.ui.messenger.reactions(contact)
     // Left while it was still filling in: on with it.
     if (this._page > 0 && this._page < PAGE) this._layLater(LAY_NEXT)
     this._renderLines(contact)
@@ -1184,13 +1178,15 @@ export default class Thread {
       const contact = this.ui.selected
       // Left for another screen, or being scrolled: once it's back, or stops.
       if (contact === null || this.ui.page !== 'thread' || !this.shows(contact)) return
+      if (this._list.destroyed) return
+      if (this._opening !== null) return this._bring(contact)
       if (this._rest !== null && !this._stick) return
       this._lay(contact)
     }, wait)
   }
 
   _lay(contact: Contact): void {
-    if (this._page >= PAGE || this._list.destroyed) return
+    if (this._page >= PAGE) return
     if (whenUntouched(() => this._layLater(0))) return
     const filling = this._filling
     this._filling = false
@@ -1201,6 +1197,25 @@ export default class Thread {
     this._faces.clear()
     this._renderLines(contact)
     if (this._page < PAGE) this._layLater(filling ? LAY_FIRST : LAY_NEXT)
+  }
+
+  // A chat whose page a tap just opened: its latest messages, a few a turn so
+  // the page slides in meanwhile, and seen once they fill the screen.
+  _bring(contact: Contact): void {
+    this._reacted = this.ui.messenger.reactions(contact)
+    const thread = this._lines(contact)
+    this._page += BRING
+    if (this._page >= this._screenful(contact, thread)) {
+      this._opening = null
+      if (this._page + LAY >= thread.length) this._page = PAGE
+    }
+    this._saying.clear()
+    this._alikes.clear()
+    this._faces.clear()
+    this._renderLines(contact)
+    if (this._opening !== null) return this._layLater(0)
+    restyle(this._cover, { display: 'none' })
+    if (this._page < PAGE) this._layLater(LAY_FIRST)
   }
 
   // Each line's lock is against the chat's, which follows the route. That
@@ -1344,13 +1359,20 @@ export default class Thread {
     this._kept = !this._stick
   }
 
-  opened(contact: Contact): void {
+  opened(contact: Contact, soon = false): void {
     // Not still open under another chat, where back would seem to do nothing.
     this._open = null
     this.menu.show(false)
     this.offers.reset()
+    const here = this.shows(contact)
+    const drawn = here && this._opening === null
+    // Left before any of it was seen: from its start again.
+    if (this._opening !== null && !soon) this._page = 0
     // The one last here is still drawn, and used again.
-    if (this.shows(contact)) this._page = Math.min(PAGE, this._page)
+    if (drawn) this._page = Math.min(PAGE, this._page)
+    this._opening = soon && !drawn ? contact.id : null
+    // Not after what was still to come in the last one.
+    if (this._opening !== null) this._unlay()
     this._shown = ''
   }
 
@@ -1379,6 +1401,8 @@ export default class Thread {
     // Gone since: only so many are kept.
     if (line === null) return
     const thread = this._lines(this.ui.selected!)
+    // Drawn now, if a tap on the chat had yet to.
+    this._opening = null
     this._drop()
     this._page = Math.max(PAGE, this._page)
     while (this._page < thread.length - thread.indexOf(line)) this._page += PAGE
@@ -1436,13 +1460,17 @@ export default class Thread {
     this._toBottom()
   }
 
+  _unlay(): void {
+    if (this._laying !== null) clearTimeout(this._laying)
+    this._laying = null
+  }
+
   // No longer shown anywhere (a theme change built a new one): nothing
   // pending may touch its views.
   close(): void {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
-    if (this._laying !== null) clearTimeout(this._laying)
-    this._laying = null
+    this._unlay()
     this._drop()
     this._unlight()
     if (this._typing !== null) clearTimeout(this._typing)
@@ -1575,7 +1603,9 @@ export default class Thread {
     if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
     const again = this._again(contact, msg)
     if (again.length > 0) this._detail.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
-    this._detail.appendChild(this._row(this._actions(contact, msg, again.length === 0)))
+    for (const row of this._actions(contact, msg, again.length === 0)) {
+      this._detail.appendChild(this._row(row))
+    }
   }
 
   // No wider than a hand's reach where the window is.
@@ -1649,7 +1679,7 @@ export default class Thread {
       const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
       wrongs.push(says(explain(trust, name, msg, sender), colors.irc, names))
     }
-    // Said by the message box already where the chat is open too.
+    // Said at the top already where the chat is open too.
     const chat = privacy(messenger, contact, this._via(contact)).word
     if (wentPrivate(messenger, contact, msg) === false && chat !== 'not private') {
       wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
@@ -1743,32 +1773,26 @@ export default class Thread {
   }
 
   // Answering it, and the everyday things to do with it. `first`: nothing comes
-  // before answering, so that's what stands out; else it's one of the rest.
-  _actions(contact: Contact, msg: Message, first: boolean): any[] {
+  // before answering, so that's what stands out; else it's one of the rest. In
+  // rows: one, unless there's too much beside it for its own word to fit.
+  _actions(contact: Contact, msg: Message, first: boolean): any[][] {
     const mine = msg.state !== 'received'
     const sheet = this._sheet
     // A drawing over its word, for what's not the main thing to do.
+    const actions: ((size: object) => any)[] = []
     const quiet = (kind: Kind, word: string, onpress: () => void, on = false) => {
       const color = on ? colors.accent : colors.soft
-      return press(
-        view({ ...(first ? { width: 60 } : { flex: 1 }), ...QUIET }, [
-          view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
-          text(style.say(word), { color, fontSize: 11 })
-        ]),
-        onpress
-      )
+      actions.push((size) => labelled(kind, word, onpress, size, color))
     }
     const reply = () => this._reply(msg)
-    const actions = [
-      first
-        ? button('reply', reply, { ...primary(), ...WIDE, flex: 1, fontSize: 14, marginRight: 4 })
-        : quiet('reply', 'reply', reply)
-    ]
+    if (!first) quiet('reply', 'reply', reply)
     // A file is no words to translate or copy.
     if (msg.file === undefined) {
-      actions.push(
-        quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
-      )
+      quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
+      if (this.ui.keepsNotes) {
+        const keep = () => this._act(() => this.ui.keepMessage(msg, this._question(msg)))
+        quiet('note', 'keep', keep)
+      }
       // Any message of theirs can be translated, or shown as written again:
       // people mix English and Bulgarian, in either alphabet.
       const { translator } = this.ui
@@ -1776,7 +1800,7 @@ export default class Thread {
         const english = translator.translation(this._question(msg))
         if (english === null) {
           const translate = () => this._act(() => translator.translate(this._question(msg)))
-          actions.push(quiet('language', 'translate', translate))
+          quiet('language', 'translate', translate)
         } else if (english !== this._question(msg) && !this.ui.originals) {
           const original = this._original.has(msg.id)
           const swap = () => {
@@ -1785,7 +1809,7 @@ export default class Thread {
             this._shown = ''
             this.render()
           }
-          actions.push(quiet('language', original ? 'english' : 'original', swap))
+          quiet('language', original ? 'english' : 'original', swap)
         }
       }
     }
@@ -1795,9 +1819,15 @@ export default class Thread {
       sheet.down = 0
       this._renderDetail(contact)
     }
-    actions.push(quiet('info', 'details', details, sheet.facts))
-    actions.push(quiet('clear', 'close', () => this._toggle(msg)))
-    return actions
+    quiet('info', 'details', details, sheet.facts)
+    quiet('clear', 'close', () => this._toggle(msg))
+
+    const even = () => actions.map((draw) => draw({ flex: 1 }))
+    if (!first) return [even()]
+    const main = { ...primary(), ...WIDE, flex: 1, fontSize: 14 }
+    if (actions.length > FITTING) return [[button('reply', reply, main)], even()]
+    const beside = actions.map((draw) => draw({ width: 60 }))
+    return [[button('reply', reply, { ...main, marginRight: 4 }), ...beside]]
   }
 
   // The links in a message, to copy without the words around them.
@@ -2153,7 +2183,7 @@ export default class Thread {
     // it is shows by the side, and in a channel theirs carry a name.
     const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
     const head = nameFirst ? [] : [time]
-    // The lock by the message box says it for the whole chat; a line
+    // The lock at the top says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
     if (!mine) {
@@ -3284,9 +3314,11 @@ export default class Thread {
     // Another app's words are never a command: `//` is a plain slash.
     const plain = words.startsWith('/') ? '/' + words : words
     const typed = draft?.text.trim() ?? ''
+    // A yes to what was typed isn't one to this: asked again.
+    const meant = draft?.meant ?? null
     drafts.set(contact.id, {
       text: typed === '' ? plain : (typed + ' ' + words).trim(),
-      meant: draft?.meant ?? null,
+      meant: meant === 'asked' ? 'private' : meant,
       answers: draft?.answers ?? null,
       files: [...(draft?.files ?? []), ...files]
     })
@@ -3373,17 +3405,12 @@ export default class Thread {
     const across = via === 'log' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
-    if (this._lockAs !== lock.locked) {
-      this._lockAs = lock.locked
-      clear(this._lock)
-      this._lock.appendChild(padlock(lock.locked, 11))
-    }
-    const word = style.say(lock.word)
-    if (this._route.text !== word) this._route.text = word
-    restyle(this._route, { color: lockColor(lock.locked) })
+    this._reads.show(lock.locked, lock.word)
     this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
     restyle(this._told, {
       ...style.composer.told().box,
+      paddingHorizontal: 18,
+      backgroundColor: colors.panel,
       display: this._explained === contact.id ? 'flex' : 'none'
     })
   }
@@ -3513,7 +3540,7 @@ export default class Thread {
     return true
   }
 
-  // The lock on the route line, said in words, or put away again.
+  // The lock at the top, said in words, or put away again.
   _explainRoute(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -3723,11 +3750,12 @@ export default class Thread {
       color: asCommand ? colors.irc : colors.text,
       fontSize: INPUT_SIZE,
       paddingLeft: INPUT_LEFT,
-      // Room for the count in the corner.
       paddingRight: INPUT_RIGHT,
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
+    // A desktop's one line has the room beside it.
+    this._composer.setRoom(value !== '' && (lines > 1 || !this._input.multiline))
     this._styleSend()
   }
 
@@ -3845,7 +3873,7 @@ export default class Thread {
       messenger.send(them, asked.text, { via: 'irc' })
       this.say(null)
       done()
-      return this.ui.select(them)
+      return this.ui.goTo(them)
     }
 
     if (asked.name === 'join' || asked.name === 'part') {
@@ -4082,6 +4110,10 @@ const FEW = 6
 const LAY = 5
 const LAY_FIRST = 150
 const LAY_NEXT = 30
+// A page a tap opened: the wait for it to show first, then how many messages a
+// turn, until they fill the screen.
+const FRAME = 16
+const BRING = 3
 // The least a message takes, one going on from the last or not, and what each
 // more line of words adds; how wide a letter is, and how tall the list until
 // it's known.
@@ -4093,9 +4125,11 @@ const UNSEEN = 700
 
 const INPUT_SIZE = 15
 const INPUT_LINE = 20
-const INPUT_PAD = 7
+const INPUT_PAD = 10
 const INPUT_LEFT = 8
-const INPUT_RIGHT = 92
+const INPUT_RIGHT = 4
+// Narrower than this, a phone has no room for both a name and the info.
+const SMALL = 360
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.
 const INPUT_CHAR = 0.62

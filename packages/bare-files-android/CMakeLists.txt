@@ -47,8 +47,10 @@ add_dex(
   SOURCES
     android/FilesBridge.java
     android/OpenActivity.java
+    android/PhotosActivity.java
     android/Plain.java
     android/ShareActivity.java
+    android/Spinner.java
     android/Shared.java
     android/TakeActivity.java
     android/Taken.java

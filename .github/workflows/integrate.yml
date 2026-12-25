@@ -44,6 +44,12 @@ jobs:
       - if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkitgtk-6.0-4
       - run: npm run test:${{ matrix.part }} -- --platform ${{ matrix.platform }}
+      # The other quarters, each in a run of its own: every screen's test leaves
+      # GTK more to restyle, until one takes longer than a test may.
+      - if: matrix.part == 'screens-1'
+        run: npm run test:screens-3 -- --platform ${{ matrix.platform }}
+      - if: matrix.part == 'screens-2'
+        run: npm run test:screens-4 -- --platform ${{ matrix.platform }}
       # Its long chats leave GTK so much to restyle that every screen's test
       # after them in one run takes twice as long.
       - if: matrix.part == 'core'

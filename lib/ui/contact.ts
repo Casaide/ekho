@@ -334,7 +334,7 @@ export default class ContactScreen {
           ]),
           () => {
             if (muted) messenger.unmute(sender)
-            else this.ui.select(messenger.addRoommate(member.key)!)
+            else this.ui.goTo(messenger.addRoommate(member.key)!)
           }
         )
       )
@@ -481,8 +481,10 @@ export default class ContactScreen {
 
   // Words shared from another app, to post once they're looked over.
   write(contact: Contact, words: string): void {
+    // After what's half written there.
+    const before = this._for?.id === contact.id ? this._post.value.trim() : ''
     this._for = contact
-    this._post.value = words
+    this._post.value = before === '' ? words : before + ' ' + words
   }
 
   _publish(): void {
@@ -492,7 +494,7 @@ export default class ContactScreen {
     this._post.value = ''
     this.ui.messenger.send(contact, words)
     // Back to its alerts, where it says how it went.
-    this.ui.select(contact)
+    this.ui.goTo(contact)
   }
 
   _mute(contact: Contact): void {
@@ -815,6 +817,7 @@ export default class ContactScreen {
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
     const closeBy = this._closeBy(contact)
+    const direct = canDirect(contact) && !this._editing ? this._direct(contact, name) : null
     // In order only where there's more than one.
     const ways = contact.channel
       ? roomOf(messenger, contact).paths.length
@@ -822,9 +825,10 @@ export default class ContactScreen {
         contact.nostr.length +
         contact.nicks.length +
         (closeBy === null ? 0 : 1) +
+        (direct !== null && goesDirect(contact) ? 1 : 0) +
         (contact.fleet === null ? 0 : 1) +
         (contact.machine === null ? 0 : 1)
-    if (!placed && ways > 0) {
+    if (!placed && (ways > 0 || direct !== null)) {
       const first = ways > 1 ? ' · first that works' : ''
       content.appendChild(label('how ekho reaches ' + name + first, [name]))
     }
@@ -840,10 +844,11 @@ export default class ContactScreen {
       seen: string,
       color: string,
       end: any = null,
-      under: any = null
+      under: any = null,
+      counted = true
     ) => {
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        ...(ways > 1
+        ...(ways > 1 && counted
           ? [text(String(order++), { color: colors.muted, fontSize: 13, width: 10 })]
           : []),
         view({ flex: 1, gap: 3 }, [
@@ -921,6 +926,9 @@ export default class ContactScreen {
       if (closeBy !== null) {
         rows.push(row('bluetooth', style.say(closeBy), 'private', colors.ble))
       }
+      if (direct !== null && goesDirect(contact)) {
+        rows.push(row('direct', style.say('phone to phone'), ...direct))
+      }
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
         rows.push(
@@ -970,6 +978,10 @@ export default class ContactScreen {
           )
         )
       }
+      // Not met in person, there's no log of messages for it to carry.
+      if (direct !== null && !goesDirect(contact)) {
+        rows.push(row('direct', style.say('for photos and files'), ...direct, false))
+      }
       listed()
       if (contact.machine !== null && contact.saved) {
         for (const part of machineStanding(this.ui, contact)) content.appendChild(part)
@@ -995,7 +1007,7 @@ export default class ContactScreen {
           content.appendChild(this._link)
         }
         if (!this._editing) {
-          const choices = [...this._direct(contact, name), ...this._onlyRelay(contact, name)]
+          const choices = this._onlyRelay(contact, name)
           if (choices.length > 0) content.appendChild(group(choices))
           this._proofs(contact, name)
         }
@@ -1080,14 +1092,14 @@ export default class ContactScreen {
       for (const chat of chats) {
         if (chat === null) continue
         const called = displayName(chat)
-        const open = () => this.ui.select(chat)
-        // More than fit beside each other: one under another.
-        if (chats.size > 2) rows.push(act('open ' + called, open, colors.accent, [called]))
+        const open = () => this.ui.goTo(chat)
+        // Names of places don't fit beside each other: one under another.
+        if (chats.size > 1) rows.push(act('open ' + called, open, colors.accent, [called]))
         else does.push(tile('message', 'open ' + called, open, true, [called]))
       }
     } else {
       const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
-      does.push(tile('message', open, () => this.ui.select(contact), true))
+      does.push(tile('message', open, () => this.ui.goTo(contact), true))
     }
     if (this._open(contact)) {
       does.push(tile('people', 'add people', () => this.ui.openChannels({ of: contact.id })))
@@ -1105,6 +1117,8 @@ export default class ContactScreen {
       does.push(tile('lock', 'connect', offer))
     }
     if (rows.length > 0) content.appendChild(group(rows))
+    // Three don't fit beside each other: the first has a line of its own.
+    if (does.length > 2) content.appendChild(view({ flexDirection: 'row' }, [does.shift()]))
     if (does.length > 0) content.appendChild(view({ flexDirection: 'row', gap: 10 }, does))
     if (connects) this._connecting(contact, name)
   }
@@ -1289,23 +1303,22 @@ export default class ContactScreen {
     return now ? 'close by now' : (this.ui.bluetoothProblem() ?? "when you're close by")
   }
 
-  // Connecting directly over the internet, once they say yes too.
-  _direct(contact: Contact, name: string): any[] {
-    if (!contact.saved || contact.nostr.length + contact.ble.length === 0) return []
+  // Connecting directly over the internet, once they say yes too: how it
+  // stands, turning it on or off, and what it means.
+  _direct(contact: Contact, name: string): [string, string, any, any] {
     const { messenger, direct } = this.ui
+    const at = standing(contact)
     const on = contact.direct?.on === true
+    const connected = messenger.across.has(contact.id)
+    const failing = direct?.failing(contact.id) ?? false
+    const seen = at === 'asked' ? 'asked' : !on ? 'off' : connected ? 'connected now' : 'on'
+    const turn = on ? 'turn off' : at === 'asks' ? 'allow' : 'turn on'
     return [
-      switchRow(
-        'connect directly',
-        directly(contact, name, {
-          connected: messenger.across.has(contact.id),
-          failing: direct?.failing(contact.id) ?? false
-        }),
-        on,
-        () => messenger.setDirect(contact, !on),
-        [name]
-      )
-    ].map(bare)
+      seen,
+      colors.ble,
+      link(turn, () => messenger.setDirect(contact, !on), on ? {} : { color: colors.accent }),
+      says(directly(contact, name, { connected, failing }), [name])
+    ]
   }
 
   // Keeping your messages to a relay of your own, or the one they ask for:
@@ -1659,11 +1672,22 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
     : 'asked. waiting for ' + name + ' to say yes in ekho.' + wait
 }
 
+// Whether someone can be connected to directly, once both say yes.
+function canDirect(contact: Contact): boolean {
+  return contact.saved && contact.nostr.length + contact.ble.length > 0
+}
+
+// Whether messages go that way too, before the radio and Nostr: they have a
+// log, as someone added in person does.
+function goesDirect(contact: Contact): boolean {
+  return canDirect(contact) && contact.conversations.length > 0
+}
+
 // What a direct connection is and what it shows, before either says yes.
 export const EACH =
   "straight to each other over the internet, while you both have ekho open. you each see the other's internet address."
 
-// How it stands with someone, under the switch.
+// How it stands with someone, in the list of how they're reached.
 export function directly(
   contact: Contact,
   name: string,
@@ -1679,8 +1703,8 @@ export function directly(
           name +
           " to say yes in ekho, where they only see it if you're in their contacts."
   }
-  if (now.connected) return 'connected now.'
+  if (now.connected) return 'straight to each other over the internet, with nothing in between.'
   return now.failing
     ? "couldn't connect. " + name + ' may not have ekho open, or one of your networks blocks it.'
-    : 'connects when you chat and you both have ekho open.'
+    : 'straight to each other over the internet, when you chat and you both have ekho open.'
 }

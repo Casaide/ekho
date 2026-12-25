@@ -3,9 +3,11 @@ import type Ui from './index.ts'
 import type { Note } from '../notes.ts'
 import { LONGEST, length } from '../notes.ts'
 import { links, parts, site } from '../links.ts'
+import { shared } from '../shared.ts'
 import Composer from './composer.ts'
-import { icon } from './icons.ts'
+import { icon, labelled } from './icons.ts'
 import { wrapped } from './thread.ts'
+import { halves } from './secrets.ts'
 import style from './style.ts'
 import {
   colors,
@@ -23,7 +25,8 @@ import {
   back,
   topBar,
   titled,
-  heading,
+  Reads,
+  crumbs,
   clock,
   when,
   dayIndex,
@@ -42,12 +45,13 @@ export interface Writing {
 
 // `~/notes`: what you write to yourself, like a chat with nobody else in it,
 // the newest at the end. A tap on a note is the way to copy, change or delete
-// it. Nothing here has a way to send.
+// it, or to share it with a chat, where SEND still decides.
 export default class NotesScreen {
   ui: Ui
   root: any
   searching: boolean
 
+  _halves: any
   _where: any
   _find: any
   _finding: any
@@ -128,18 +132,21 @@ export default class NotesScreen {
     ])
     this._composer.above.appendChild(this._above)
     this._composer.above.appendChild(this._full)
-    this._composer.route.appendChild(
-      text(style.say('only you can read this'), { color: colors.accent, fontSize: 12 })
-    )
+    const reads = new Reads(() => this.ui.open('notes-info'))
+    reads.show(true, 'only you')
 
     this._list.on('layout', ({ height }: { height: number }) => (this._viewHeight = height))
+    // Secrets are only where a screen lock keeps them.
+    this._halves = view({ display: ui.secrets === null ? 'none' : 'flex' }, [halves(ui, 'notes')])
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.goBack()),
-        press(titled(heading('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        press(titled(crumbs('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        reads.root,
         icon('search', () => this.search(!this.searching)),
         icon('info', () => this.ui.open('notes-info'))
       ]),
+      this._halves,
       this._finding,
       this._list,
       this._said,
@@ -230,6 +237,7 @@ export default class NotesScreen {
   render(): void {
     const { notes } = this.ui
     if (notes === null) return
+    this._halves.style = { display: this.ui.secrets === null ? 'none' : 'flex' }
     this._renderWhere()
     const words = this._find.value.trim()
     const found = this.searching && words !== '' ? notes.find(words) : notes.list()
@@ -259,7 +267,7 @@ export default class NotesScreen {
     const waiting = notes!.waiting
     if (waiting === 0) {
       this._late = null
-      this._copied = notes!.relay
+      this._copied = notes!.backed ? notes!.relay : null
     }
     if (waiting > 0 && this._late === null) {
       this._late = Date.now()
@@ -270,7 +278,7 @@ export default class NotesScreen {
     let where = this._copied === notes!.relay ? 'copied to your relay' : 'copying to your relay'
     if (late) where = waiting + ' waiting for your relay'
     if (waiting > 0 && notes!.refusal !== null) where = "your relay won't take them"
-    if (notes!.relay === null) where = 'only on this ' + device()
+    if (notes!.relay === null || !notes!.backed) where = 'only on this ' + device()
     else if (!this.ui.setup.relays.includes(notes!.relay)) {
       where = 'not copied now: the relay was removed'
     }
@@ -311,15 +319,17 @@ export default class NotesScreen {
         this.render()
       }
     )
-    const quiet = { color: colors.accent, fontSize: 14 }
+    const beside = { width: 56 }
     return view({ alignItems: 'flex-end', gap: 4, paddingLeft: 40 }, [
+      ...(note.from === undefined ? [] : [text(style.say('from', []) + ' ' + note.from, small, 1)]),
       bubble,
       text(style.say(time), small),
       ...(open
         ? [
-            view({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
-              link('delete', () => this._remove(note), quiet),
-              link('edit', () => this._edit(note), quiet),
+            view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
+              labelled('delete', 'delete', () => this._remove(note), beside),
+              labelled('edit', 'edit', () => this._edit(note), beside),
+              labelled('share', 'share', () => this._share(note), beside),
               button('copy', () => this._copy(note), primary())
             ]),
             ...[...new Set(urls)].slice(0, 3).map((url) =>
@@ -339,6 +349,12 @@ export default class NotesScreen {
     this._open = null
     this.render()
     this._say('copied')
+  }
+
+  // To pick a chat for it: it goes in that chat's message box, and SEND decides.
+  _share(note: Note): void {
+    this._open = null
+    this.ui.receive({ ...shared({ text: note.text, files: [], left: 0 }, never), note: true })
   }
 
   _edit(note: Note): void {
@@ -434,6 +450,7 @@ export default class NotesScreen {
       paddingVertical: PAD,
       height: Math.min(MOST_LINES, lines) * LINE + 2 * PAD
     }
+    this._composer.setRoom(this._input.value !== '' && lines > 1)
   }
 
   _earlier(): void {
@@ -472,6 +489,10 @@ export default class NotesScreen {
   }
 }
 
+function never(): never {
+  throw new Error('a note has no files')
+}
+
 export function device(): string {
   return Bare.platform === 'android' || Bare.platform === 'ios' ? 'phone' : 'device'
 }
@@ -501,8 +522,8 @@ const PATIENCE = 10_000
 
 const SIZE = 15
 const LINE = 20
-const PAD = 7
+const PAD = 10
 const LEFT = 8
-const RIGHT = 60
+const RIGHT = 4
 const CHAR = 0.62
 const MOST_LINES = 8
