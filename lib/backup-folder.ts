@@ -56,6 +56,8 @@ type On = NonNullable<BackupFolderJSON['on']>
 interface Made {
   ref: string
   secrets: string | null
+  // What to do once it's written down.
+  done: () => void
 }
 
 export interface BackupFolderOptions {
@@ -93,6 +95,7 @@ export default class BackupFolder extends EventEmitter {
 
   _opts: BackupFolderOptions
   _now: () => number
+  _forgot: boolean
 
   constructor(opts: BackupFolderOptions) {
     super()
@@ -108,6 +111,7 @@ export default class BackupFolder extends EventEmitter {
     this.picked = null
     this._opts = opts
     this._now = opts.now ?? Date.now
+    this._forgot = false
   }
 
   get picks(): boolean {
@@ -121,7 +125,10 @@ export default class BackupFolder extends EventEmitter {
   // When the newest was saved, either way.
   get newest(): number | null {
     const { saved, byHand } = this.state
-    return saved === null || byHand === null ? (saved ?? byHand) : Math.max(saved, byHand)
+    const now = this._now()
+    const [one, other] = [past(saved, now), past(byHand, now)]
+    if (one === null || other === null) return one ?? other ?? saved ?? byHand
+    return Math.max(one, other)
   }
 
   // None for two days: not put off any longer.
@@ -175,6 +182,7 @@ export default class BackupFolder extends EventEmitter {
   forget(): void {
     this.state.files = []
     this.state.writing = []
+    this._forgot = true
     this._opts.save()
   }
 
@@ -278,6 +286,7 @@ export default class BackupFolder extends EventEmitter {
 
   _begin(): void {
     this.busy = true
+    this._forgot = false
     this.state.failed = null
     this.emit('update')
   }
@@ -321,8 +330,7 @@ export default class BackupFolder extends EventEmitter {
       throw err
     }
     const key = secrets?.public ?? null
-    done(key)
-    return { ref, secrets: key }
+    return { ref, secrets: key, done: () => done(key) }
   }
 
   // Deleted now, or once the next one is there.
@@ -342,7 +350,7 @@ export default class BackupFolder extends EventEmitter {
   // It's there: written down first, and only then does an older one go. A
   // second on the same day takes the first one's place. False if it couldn't
   // be written down.
-  async _keep({ ref, secrets }: Made, on: On): Promise<boolean> {
+  async _keep({ ref, secrets, done }: Made, on: On): Promise<boolean> {
     const at = this._now()
     const { writing } = this.state
     // Those from before may be all that has the key to older secrets.
@@ -353,11 +361,13 @@ export default class BackupFolder extends EventEmitter {
     if (last !== undefined && day(last.at) === day(at)) old.push(files.pop()!.ref)
     files.push({ ref, at, secrets })
     old.push(...files.splice(0, files.length - KEPT).map((file) => file.ref))
-    this.state.files = files
+    // Forgotten since it was begun: it has what's gone too.
+    this.state.files = this._forgot ? [] : files
     this.state.writing = []
     this.state.saved = at
     this.state.byHand = past(this.state.byHand, at)
     if (!this._opts.save()) return false
+    done()
     const shelf = this._opts.shelves!.at(on.folder.uri)
     // One already gone, or that can't be deleted, is let be.
     for (const one of old) await shelf.discard(one).catch(noop)

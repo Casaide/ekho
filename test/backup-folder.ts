@@ -236,6 +236,18 @@ test('after something was lost, none of those there is ever deleted', async (t) 
   t.equal(fs.readdirSync(dir).length, KEPT + 1)
 })
 
+test('one being saved as something is lost is kept for good too', async (t) => {
+  const dir = folder()
+  const { folder: backups, at } = await on(dir)
+  at.now += DAY
+  const saving = backups.saveNow()
+  backups.forget()
+  await saving
+  at.now += 60_000
+  await backups.saveNow()
+  t.equal(fs.readdirSync(dir).length, 3)
+})
+
 test('nothing older goes while what’s there can’t be written down', async (t) => {
   const dir = folder()
   let works = true
@@ -314,14 +326,20 @@ test('the key to the secrets, asked for once, is in each one, and only its passp
 test('it isn’t on until that’s written down', async (t) => {
   const dir = folder()
   let works = false
-  const { folder: backups } = ekho(dir, { save: () => works })
+  let done = 0
+  const { folder: backups } = ekho(dir, {
+    save: () => works,
+    saved: () => ({ files: { 'state.json': {} }, done: () => void done++ })
+  })
   await backups.pick()
   t.equal(await backups.turnOn(WORDS), false)
   t.equal(backups.folder, null)
   t.equal(backups.state.failed!.why, 'NOT_SAVED')
   t.deepStrictEqual(fs.readdirSync(dir), [])
+  t.equal(done, 0, 'nothing counts as backed up')
   works = true
   t.equal(await backups.turnOn(WORDS), true, 'the folder is still picked')
+  t.equal(done, 1)
 })
 
 test('a cut one that can’t be deleted yet goes once the next is there', async (t) => {
@@ -351,6 +369,7 @@ test('how old the newest is counts those made by hand, and no date to come', asy
   backups.madeByHand()
   t.equal(backups.stale, null)
   at.now -= 4 * DAY
+  t.equal(backups.newest, backups.state.saved, 'a date to come is not the newest')
   backups.madeByHand()
   t.equal(backups.newest, at.now)
 })
