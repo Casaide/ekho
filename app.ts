@@ -2623,14 +2623,16 @@ async function stopTranslating(pair: string): Promise<void> {
 
 // What nobody needs any more goes by itself (docs/design.md, Clean-up and storage). With
 // chats that couldn't be read, nothing: what they need isn't known.
+let needed: ReturnType<typeof wantedBy>
 const cleaner = new Cleaner({
   'chats left': () => messenger.dropOld(),
   previews: async () => {
-    const { links, pictures: named } = wantedBy(messenger.everything())
+    needed = wantedBy(messenger.everything())
+    const { links, pictures: named } = await needed
     await pictures.prune(await previews.prune(links, named))
   },
   translations: async () => {
-    const { words } = wantedBy(messenger.everything())
+    const { words } = await needed
     for (const kept of translations) await kept.prune((text) => words.has(text))
   },
   'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),

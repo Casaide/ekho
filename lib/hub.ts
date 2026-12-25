@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import type Messenger from './messenger.ts'
-import type { Status } from './messenger.ts'
+import type { SavedState, Status } from './messenger.ts'
 import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
@@ -87,7 +87,9 @@ export type Entry = { format?: number; next?: number } & (
     }
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
-  | { type: 'contacts'; contacts: Contact[] }
+  // `parted`: the channels, places and topics left whose messages are still
+  // here. Not there from an ekho up to v0.90.
+  | { type: 'contacts'; contacts: Contact[]; parted?: SavedState['parted'] }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
@@ -191,7 +193,15 @@ export default class Hub extends EventEmitter {
           this._append({ type: 'update', msg: { ...msg } })
         }
       ],
-      ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
+      [
+        'contacts',
+        () =>
+          this._append({
+            type: 'contacts',
+            contacts: messenger.contacts.all(),
+            parted: messenger.savedParted()
+          })
+      ],
       // Messages moved between conversations: the whole state again, with
       // only the profiles the feed doesn't have yet (each holds a picture).
       ['linked', () => this.snapshot({ profiles: false })],
@@ -404,6 +414,7 @@ export default class Hub extends EventEmitter {
       messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
       return
     }
+    if (command.type === 'drop') return messenger.dropParted(command.contact)
     if (command.type === 'machine') {
       const { key, name } = command
       const where = 'relays' in command ? { relays: command.relays } : { inbox: command.inbox }
@@ -651,6 +662,7 @@ function valid(command: any): boolean {
       (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
     )
   }
+  if (command?.type === 'drop') return typeof command.contact === 'string'
   if (command?.type === 'forget') {
     return (
       typeof command.contact === 'string' &&

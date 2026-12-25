@@ -136,7 +136,7 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'update') {
       messenger.change(entry.msg)
     } else if (entry.type === 'contacts') {
-      messenger.setContacts(entry.contacts)
+      messenger.setContacts(entry.contacts, entry.parted)
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
       messenger.near = new Set(entry.around.near ?? [])

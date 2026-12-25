@@ -147,6 +147,36 @@ test('one chat’s photos and previews go, and no other’s, nor its messages', 
   t.deepStrictEqual([...previews.cleared], [])
 })
 
+test('a picture an alert names goes too, and loads again when it is shown', async (t) => {
+  const { messenger, previews, storage, asked } = await setup(t)
+  const url = 'https://ntfy.example.com/file/hut.jpg'
+  const topic = messenger.followTopic('https://ntfy.example.com/hut')
+  messenger.receive(topic, {
+    id: 9,
+    contact: topic.id,
+    text: '',
+    from: 'x',
+    via: 'ntfy',
+    state: 'received',
+    reason: null,
+    time: Date.now(),
+    alert: { file: { name: 'hut.jpg', url, type: 'image/jpeg' } }
+  } as never)
+  // The same picture as a page's in another chat.
+  const kept = { at: Date.now(), preview: null, file: 'hut.png' }
+  await previews.kept!.put('picture ' + url, kept)
+  await storage.count()
+  t.equal(storage.sizes!.chats[topic.id].previews, 500)
+
+  await storage.clearChat(topic.id)
+  t.equal(storage.sizes!.chats[topic.id].previews, 0)
+  t.equal(storage.sizes!.chats['irc:ana'].previews, 500, 'the other chat still shows it')
+  t.deepStrictEqual([...previews.cleared], [])
+  previews.picture(url)
+  await new Promise((resolve) => previews.once('preview', resolve))
+  t.equal(asked(), 1)
+})
+
 test('every preview goes at once', async (t) => {
   const { previews, storage } = await setup(t)
   await storage.clearPreviews()
