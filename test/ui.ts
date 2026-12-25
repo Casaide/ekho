@@ -9229,6 +9229,35 @@ test('turned off in settings, names show as they come, with no icon', async (t) 
   t.deepStrictEqual(marks(ui._chats.root), [])
 })
 
+test('a chat whose days come round again shows each under its own heading', (t) => {
+  // As lines missed yesterday do, coming from another device after today's.
+  const day = 24 * 60 * 60_000
+  let now = new Date(2026, 5, 10, 12).getTime()
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: () => now })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const said = () =>
+    texts(ui._thread._list.content).filter((s) => /──|^(one|two|three|four)$/.test(s))
+  const say = (words: string) => stream.serve(`:rowan!u@h PRIVMSG #hills :${words}\r\n`)
+
+  say('one')
+  now -= day
+  say('two')
+  now += day
+  say('three')
+  ui.select(messenger.contacts.get('#hills')!)
+  const today = '── today ──'
+  const before = '── yesterday ──'
+  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three'])
+  // Long enough after to be no paste.
+  now += 60_000
+  say('four')
+  ui.render()
+  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three', 'four'])
+})
+
 test('a network icon follows who someone turns out to be, and quotes keep the whole nick', (t) => {
   const stream = new FakeStream()
   const messenger = new Messenger({ ircChannels: ['#hills'] })

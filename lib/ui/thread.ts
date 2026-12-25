@@ -1065,6 +1065,9 @@ export default class Thread {
     }
     hiddenRow('')
     let day = -1
+    // A chat is in the order it came, so a day can come round again, each time
+    // under a heading of its own: a view can be in the list only once.
+    const headed = new Map<number, number>()
     let side: boolean | null = null
     let sealed: boolean | null = null
     // The message just over this one, with nothing between them.
@@ -1073,8 +1076,10 @@ export default class Thread {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
         const heading = '── ' + dayLabel(msg.time, now) + ' ──'
+        const nth = (headed.get(day) ?? 0) + 1
+        headed.set(day, nth)
         wanted.push(
-          reuse('day\u0000' + day + heading, () =>
+          reuse(['day', day, heading, nth].join('\u0000'), () =>
             text(style.say(heading), { color: colors.muted, fontSize: 11, textAlign: 'center' })
           )
         )
