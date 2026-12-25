@@ -19,6 +19,8 @@ export interface Note {
   // When it was written, and last changed (null if never), in ms.
   at: number
   edited: number | null
+  // Whose message it was, in words, for one saved from a chat.
+  from?: string
 }
 
 // The key secrets are locked to (lib/secrets.ts), in hex: `public` locks, and
@@ -89,6 +91,8 @@ export default class Notes extends EventEmitter {
   astray: boolean
   vault: Vault | null
 
+  // What a newer ekho saved beside what this one knows, kept for it.
+  _more: object
   _secret: Uint8Array
   _rooms: Rooms
   _relays: RoomRelays
@@ -113,9 +117,11 @@ export default class Notes extends EventEmitter {
     this.backed = saved?.backed ?? false
     this.named = saved?.named ?? null
     this.astray = saved?.astray ?? false
-    this.vault = saved?.vault ?? null
+    this.vault = isVault(saved?.vault) ? saved!.vault : null
 
     if (saved !== null && !/^[0-9a-f]{64}$/.test(saved.secret)) throw new Error('not saved notes')
+    const { rooms: _rooms, relays: _relays, ...more } = saved ?? ({} as NotesJSON)
+    this._more = more
     this._secret = saved === null ? random(32) : b4a.from(saved.secret, 'hex')
     // Only ever what this wrote itself, so not checked again at each start.
     this._rooms = new Rooms(label(this._secret, 'ekho notes author'), {
@@ -123,6 +129,8 @@ export default class Notes extends EventEmitter {
       most: MOST,
       each: MOST,
       trusted: true,
+      // A phone that starts with its clock behind must undo nothing.
+      steady: true,
       state: saved?.rooms ?? {}
     })
     this._rooms.follow(ROOM, this._secret)
@@ -142,6 +150,7 @@ export default class Notes extends EventEmitter {
 
   toJSON(): NotesJSON {
     return {
+      ...this._more,
       format: 1,
       secret: b4a.toString(this._secret, 'hex'),
       relay: this.relay,
@@ -150,7 +159,8 @@ export default class Notes extends EventEmitter {
       astray: this.astray,
       rooms: this._rooms.toJSON(),
       relays: this._relays.toJSON(),
-      vault: this.vault
+      // One we can't read stays as it was.
+      vault: this.vault ?? (this._more as NotesJSON).vault ?? null
     }
   }
 
@@ -190,8 +200,10 @@ export default class Notes extends EventEmitter {
     return this._rooms.records(ROOM).length >= MOST
   }
 
-  add(text: string): Note {
-    const note = { id: newId(), text, at: this.now(), edited: null }
+  // `from`: whose message it was, if it's one saved from a chat.
+  add(text: string, from?: string): Note {
+    const note: Note = { id: newId(), text, at: this.now(), edited: null }
+    if (from !== undefined) note.from = from
     this.put(note)
     return note
   }
@@ -217,6 +229,9 @@ export default class Notes extends EventEmitter {
   }
 
   setVault(vault: Vault): void {
+    const { vault: before = null } = this._more as NotesJSON
+    // It may be read yet, by a newer ekho or by hand.
+    if (this.vault === null && before !== null) this._more = { ...this._more, unread: before }
     this.vault = vault
     this.emit('change')
   }
@@ -314,6 +329,19 @@ function read({ slot, data }: RoomRecord): Body | null {
   } catch {
     return null
   }
+}
+
+function isVault(value: unknown): value is Vault {
+  const { public: mine, name, sealed, open, backed } = (value ?? {}) as Vault
+  const hex = (it: unknown) => typeof it === 'string' && /^([0-9a-f]{2})+$/.test(it)
+  return (
+    hex(mine) &&
+    mine.length === 64 &&
+    (name === null || typeof name === 'string') &&
+    (sealed === null || (hex(sealed) && name !== null)) &&
+    (open === null || (hex(open) && open.length === 64)) &&
+    typeof backed === 'boolean'
+  )
 }
 
 // The name of a new one.

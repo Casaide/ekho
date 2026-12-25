@@ -16,6 +16,8 @@ export interface Lock {
   ready(): boolean
   seal(name: string, data: Uint8Array, title: string): Promise<Uint8Array | null>
   open(name: string, sealed: Uint8Array, title: string): Promise<Uint8Array | null>
+  // Whether the phone still has that key, without asking for anything.
+  has(name: string): boolean
   forget(name: string): void
   // Not shown as it's copied, and off the clipboard after `ms`.
   copy(words: string, ms: number): void
@@ -84,8 +86,47 @@ export default class Secrets extends EventEmitter {
   // was: not if the user would rather not.
   async setUp(): Promise<boolean> {
     const { vault } = this._notes
-    const restored = vault !== null && vault.open !== null
-    const pair = restored ? { public: vault.public, open: b4a.from(vault.open!, 'hex') } : keys()
+    if (vault === null || vault.open === null) return this._hold(keys(), false)
+    return this._hold({ public: vault.public, open: b4a.from(vault.open, 'hex') }, vault.backed)
+  }
+
+  // Whether the phone still has the key: it goes with the screen lock, and
+  // what's written after would open for nobody but a backup's.
+  check(): void {
+    const { vault } = this._notes
+    if (this.gone || vault === null || vault.sealed === null) return
+    if (this._lock.has(vault.name!)) return
+    this.gone = true
+    this.emit('update')
+  }
+
+  // Whether there's a screen lock to keep them behind now.
+  get lockable(): boolean {
+    return this._lock.ready()
+  }
+
+  // The key a backup had, brought back without the rest of it: the phone's
+  // again if it's the one in use, and if it's one from before, what it opens
+  // is locked to the one in use. Whether it was: not if the user would rather
+  // not. Throws OTHER_KEY if it opens nothing here.
+  async recover({ public: mine, open }: { public: string; open: string }): Promise<boolean> {
+    const { vault } = this._notes
+    const theirs = this._notes.bodies().filter((body) => body.to === mine)
+    const key = b4a.from(open, 'hex')
+    if (vault?.public !== mine && theirs.length === 0) throw coded('OTHER_KEY')
+    if (this.standing === 'gone' || vault === null)
+      return this._hold({ public: mine, open: key }, true)
+    if (vault.public === mine) return true
+    for (const body of theirs) {
+      const words = unlock(body, mine, key)
+      if (words !== null) this._put(body, body.name as string, words)
+    }
+    sodium.sodium_memzero(key)
+    this.emit('update')
+    return true
+  }
+
+  async _hold(pair: { public: string; open: Uint8Array }, backed: boolean): Promise<boolean> {
     // A name of its own, so one that's in use is never written over.
     const name = 'ekho-secrets-' + newId()
     const sealed = await this._lock.seal(name, pair.open, 'Lock your secrets')
@@ -96,7 +137,7 @@ export default class Secrets extends EventEmitter {
       name,
       sealed: b4a.toString(sealed, 'hex'),
       open: null,
-      backed: restored && vault.backed
+      backed
     })
     this.gone = false
     this.emit('update')
@@ -118,16 +159,13 @@ export default class Secrets extends EventEmitter {
 
   // What one says, or null if the user would rather not.
   async read(id: string): Promise<string | null> {
-    const { name, locked } = this._body(id)
-    const open = await this.key('Open ' + name)
+    const body = this._body(id)
+    const open = await this.key('Open ' + body.name)
     if (open === null) return null
-    const box = b4a.from(locked as string, 'base64')
-    const words = b4a.alloc(box.byteLength - sodium.crypto_box_SEALBYTES)
-    const mine = b4a.from(this._notes.vault!.public, 'hex')
-    const opened = sodium.crypto_box_seal_open(words, box, mine, open)
+    const words = unlock(body, this._notes.vault!.public, open)
     sodium.sodium_memzero(open)
-    if (!opened) throw new Error('DAMAGED')
-    return b4a.toString(words)
+    if (words === null) throw coded('DAMAGED')
+    return words
   }
 
   // The key that opens them, for a backup or to read one; null if the user
@@ -135,7 +173,7 @@ export default class Secrets extends EventEmitter {
   async key(title: string): Promise<Uint8Array | null> {
     const { open, name, sealed } = this._notes.vault!
     if (open !== null) return b4a.from(open, 'hex')
-    if (sealed === null) throw gone()
+    if (sealed === null) throw coded('GONE')
     try {
       return await this._lock.open(name!, b4a.from(sealed, 'hex'), title)
     } catch (err) {
@@ -164,12 +202,20 @@ export default class Secrets extends EventEmitter {
     return this._notes.bodies().find((body) => body.id === id)!
   }
 
-  _put(body: { id: string; at: number; edited: number | null }, name: string, words: string): void {
+  _put(
+    { id, at, edited }: { id: string; at: number; edited: number | null },
+    name: string,
+    words: string
+  ): void {
     const to = this._notes.vault!.public
-    const said = b4a.from(words)
+    // With what it's for, so nobody with only the notes' key can pass one off
+    // as another, and in steps, so how long it is says little.
+    const text = JSON.stringify({ v: 1, id, name, words })
+    const size = b4a.byteLength(text)
+    const said = b4a.from(text + ' '.repeat((STEP - (size % STEP)) % STEP))
     const box = b4a.alloc(said.byteLength + sodium.crypto_box_SEALBYTES)
     sodium.crypto_box_seal(box, said, b4a.from(to, 'hex'))
-    this._notes.put({ ...body, name, to, locked: b4a.toString(box, 'base64') })
+    this._notes.put({ id, at, edited, name, to, locked: b4a.toString(box, 'base64') })
   }
 }
 
@@ -180,9 +226,27 @@ function keys(): { public: string; open: Uint8Array } {
   return { public: b4a.toString(mine, 'hex'), open }
 }
 
-function gone(): Error {
-  return Object.assign(new Error('The key is gone'), { code: 'GONE' })
+// What one says, or null if the key doesn't open it, or it was locked as
+// another one.
+function unlock(body: Body, mine: string, open: Uint8Array): string | null {
+  const box = b4a.from(body.locked as string, 'base64')
+  if (box.byteLength <= sodium.crypto_box_SEALBYTES) return null
+  const said = b4a.alloc(box.byteLength - sodium.crypto_box_SEALBYTES)
+  if (!sodium.crypto_box_seal_open(said, box, b4a.from(mine, 'hex'), open)) return null
+  try {
+    const { v, id, name, words } = JSON.parse(b4a.toString(said))
+    return v === 1 && id === body.id && name === body.name ? words : null
+  } catch {
+    return null
+  }
 }
+
+function coded(code: string): Error {
+  return Object.assign(new Error(code), { code })
+}
+
+// What a secret's length is rounded up to, in bytes.
+const STEP = 256
 
 // How long a copied one stays on the clipboard, in ms.
 const CLEARED = 60_000

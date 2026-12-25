@@ -254,6 +254,33 @@ bare_secret_lock_android_run(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// has(name): whether the phone still has that key.
+static js_value_t *
+bare_secret_lock_android_has(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  WITH_JNI
+
+  jstring name = string_arg(env, jni, argv[0]);
+  jmethodID has = jni->GetStaticMethodID(bridge_class_ref, "has", "(Ljava/lang/String;)Z");
+  jboolean on = jni->CallStaticBooleanMethod(bridge_class_ref, has, name);
+  jni->DeleteLocalRef(name);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  js_value_t *result;
+  err = js_get_boolean(env, on, &result);
+  assert(err == 0);
+  return result;
+}
+
 // forget(name)
 static js_value_t *
 bare_secret_lock_android_forget(js_env_t *env, js_callback_info_t *info) {
@@ -384,6 +411,7 @@ bare_secret_lock_android_exports(js_env_t *env, js_value_t *exports) {
   V("init", bare_secret_lock_android_init)
   V("ready", bare_secret_lock_android_ready)
   V("run", bare_secret_lock_android_run)
+  V("has", bare_secret_lock_android_has)
   V("forget", bare_secret_lock_android_forget)
   V("copy", bare_secret_lock_android_copy)
   V("hide", bare_secret_lock_android_hide)

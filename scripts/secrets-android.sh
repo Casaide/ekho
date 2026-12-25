@@ -62,7 +62,10 @@ press() {
     [ -n "$at" ] && adb shell input tap $at && return 0
     sleep 1
   done
-  echo "nothing with $1 $2"
+  echo "nothing with $1 $2, but:"
+  adb shell cat /sdcard/ui.xml | grep -o '\(text\|package\)="[^"]\+"' | sort -u | head -30 || true
+  shot stuck
+  adb logcat -d | grep -iE "Biometric|Keystore|bare" | cut -c1-250 | tail -40 || true
   return 1
 }
 
@@ -102,9 +105,32 @@ start() {
 start
 sleep 20
 
+# asked: whether Android's own prompt is over ekho, twenty tries.
+asked() {
+  for _ in $(seq 20); do
+    adb shell dumpsys window windows | grep -q 'BiometricPrompt\|AuthContainer' && return 0
+    sleep 1
+  done
+  echo 'never asked for the lock'
+  return 1
+}
+
+# Back out of it: the first may only put the keyboard away.
+decline() {
+  asked
+  sleep 2
+  shot asked
+  for _ in 1 2 3; do
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+    adb shell dumpsys window windows | grep -q 'BiometricPrompt\|AuthContainer' || return 0
+  done
+}
+
 # The PIN, once Android asks for it.
 unlock() {
-  sleep 4
+  asked
+  sleep 2
   adb shell input text $pin
   adb shell input keyevent 66
   sleep 4
@@ -134,9 +160,7 @@ shot secrets-new
 check 'hidden: secrets' "$(secure)"
 
 press text '^lock them with'
-sleep 4
-adb shell input keyevent KEYCODE_BACK
-sleep 3
+decline
 check 'setup: declined, not made' "$([ "$(adb shell cat "$files/notes.json" | grep -c '"vault":null')" -gt 0 ] && echo 1 || echo 0)"
 press text '^lock them with'
 unlock
@@ -145,8 +169,7 @@ check 'setup: only the locked key is saved' "$([ "$(vault open)" = None ] && ech
 
 press text '^make a backup$'
 press text '^back up$'
-sleep 4
-adb shell input keyevent KEYCODE_BACK
+decline
 check 'backup: declined, and why' "$(shows 'needs your fingerprint or screen lock')"
 press text '^back up$'
 unlock
@@ -195,12 +218,12 @@ check 'copied: gone after a minute' "$(none sesame)"
 adb shell locksettings clear --old $pin
 adb shell input keyevent KEYCODE_BACK
 press text '^secrets$'
-check 'gone: a screen lock is asked for' "$(shows '^set a screen lock')"
+check 'gone: said, and a screen lock is asked for' "$(shows '^set a screen lock again')"
 adb shell locksettings set-pin $pin
 press text '^notes$'
 press text '^secrets$'
-press text '^tap to open$'
 check 'gone: said' "$(shows "isn't on this phone any more")"
+check 'gone: a backup is the way back' "$(shows '^get it from a backup$')"
 
 check 'nothing crashed' "$([ "$(adb logcat -d -b crash | grep -c "$app" || true)" = 0 ] && echo 1 || echo 0)"
 if [ $failed = 1 ]; then

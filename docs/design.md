@@ -538,7 +538,7 @@ Why not Hyperdrive or a shared blob store: a file has one writer and one name, a
 
 ## Notes to yourself
 
-Something to remember goes in ekho as easily as a message, and stays private. It looks like a chat with yourself, but it isn't one: a chat keeps its last 500 messages and a message can't be changed, and nothing here may be one tap away from being sent.
+Something to remember goes in ekho as easily as a message, and stays private. It looks like a chat with yourself, but it isn't one: a chat keeps its last 500 messages and a message can't be changed, and nothing here may be one tap away from being sent. A note can be sent to a chat on purpose: pick **send** on it, then the chat, where each says who could read it there, and it lands in that chat's message box for SEND to decide. A message is kept the other way with one tap in its sheet, with whose it was.
 
 - **Kept as records** (`lib/notes.ts`): each note is a sealed record in an anypath room with nobody else in it, so a change replaces it, a deleted one stays deleted, and the newest wins whichever way it comes back. They're in `notes.json`, saved as they're written. ekho never deletes one by itself: past 20,000 it says so rather than drop the oldest.
 - **A key of their own**, made at random the first time ekho starts with notes, before any is written, so every backup from then on has it. It isn't worked out from the Nostr key: whoever got that one can't read the notes.
@@ -553,9 +553,10 @@ Passwords and codes, the other half of the notes page, on Android only (`lib/sec
 
 - **Locked to a key pair of their own.** Each is a record among the notes, so it's copied, backed up and deleted as one, with what it says locked once more to the public half. The other half is locked by a key in the phone's own hardware (`packages/bare-secret-lock-android`), which works once each time the fingerprint or screen lock is given. So writing one asks for nothing and reading one always asks. The relay and `notes.json` hold only what's locked.
 - **A name is a note's equal**: readable without the lock, to find one by. The form says so. Secrets are never in notes, their search, a notification or the log.
-- **A backup first.** Taking the screen lock off the phone destroys its key, so none can be written until a backup has the other half. Making one then asks for the lock, and suggests twelve words, not eight. A restored phone has that half as it is until its own lock takes it: the page asks for that first.
-- **Shown for half a minute**, and shut as ekho leaves the screen. The page is kept out of screenshots and recent apps, a copied one isn't shown and leaves the clipboard after a minute, and it's typed in a password field, which keyboards don't learn from.
-- **The key lost** (the screen lock was off since), the page says so, and that a backup has it. Starting with a new key leaves the old ones where they are, shut.
+- **A backup first.** Taking the screen lock off the phone destroys its key, so none can be written until a backup has the other half. Making one then asks for the lock, suggests twelve words, not eight, and takes no passphrase of one's own under 24 characters; the words are copied as a secret is, and kept out of screenshots. One made while the key can't be had says it can't open the secrets, and to keep the one before: before it's made and after. A restored phone has that half as it is until its own lock takes it: asked for at each start until then.
+- **Each is tied to its record**: what's locked holds its id and name too, and is padded in steps of 256 bytes. Someone with the notes' key and the relay can't show one as another, or tell how long it is. They could still delete one, or put in one of their own, as locking one asks for nothing.
+- **Shown for half a minute**, and shut as ekho leaves the screen. The page is kept out of screenshots and recent apps, a copied one isn't shown and ekho takes it off the clipboard after a minute if it's still running (Android does after an hour), and it's typed in a password field, which keyboards don't learn from.
+- **The key lost** (the screen lock was off since), the page sees it without asking for anything, as it opens and before one is saved. The key alone is taken from a backup (`Backups.key`, `Secrets.recover`): restoring the whole of it would lose what's been written since. After starting with a new key, those from before are locked to the new one the same way.
 
 ## Backup and restore
 

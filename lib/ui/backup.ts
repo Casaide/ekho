@@ -28,11 +28,12 @@ const WHY: Record<string, string> = {
   NOT_A_BACKUP: "that file isn't an ekho backup.",
   NEWER: 'a newer ekho made this backup. update ekho, then try again.',
   WRONG_PASSPHRASE: "that passphrase doesn't open it, or the file is damaged. nothing was changed.",
+  NO_KEY: 'this backup has no key to your secrets. try another.',
   SECRETS_LOCKED: 'your secrets go in it too, so it needs your fingerprint or screen lock.',
   DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
 }
 
-function why(code: string): string {
+export function why(code: string): string {
   return WHY[code] ?? (/ENOSPC/.test(code) ? 'not enough space on this device.' : code)
 }
 
@@ -47,6 +48,8 @@ export default class BackupScreen {
   _body: any
   // Built once, so typing survives a redraw.
   _words: any
+  // The words we put there, to change while nobody has.
+  _given: string
   _short: boolean
   // What's on it, as `Backups.shown` says.
   _shown: string | null
@@ -56,7 +59,8 @@ export default class BackupScreen {
     this.form = new RestoreForm(ui)
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
-    this._words = phrase('at least ' + SHORTEST + ' characters')
+    this._words = phrase('a passphrase')
+    this._given = ''
     this._short = false
     this._shown = null
     this.root = view({ flex: 1 }, [titleBar(this._back, 'backup'), this._body])
@@ -66,8 +70,9 @@ export default class BackupScreen {
     const content = this._body.content
     const backups = this.ui.backups!
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
-    if (this._shown === null) this._words.value = backups.suggestion()
-    const shown = backups.shown + this._short
+    if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
+    const lost = this._lost()
+    const shown = [backups.shown, this._short, lost, this._least()].join()
     if (shown === this._shown) return
     this._shown = shown
     detach(this._words)
@@ -92,20 +97,21 @@ export default class BackupScreen {
     content.appendChild(this._words)
     content.appendChild(
       view({ flexDirection: 'row', gap: 18 }, [
-        link('copy', () => Clipboard.setString(this._words.value)),
+        link('copy', () => this._copy(this._words.value)),
         link('other words', () => {
           backups.another()
-          this._words.value = backups.suggested
+          this._words.value = this._given = backups.suggested
         })
       ])
     )
     content.appendChild(
       note('write these words down, or use your own. without them nobody can open the backup.')
     )
+    if (this._lost()) content.appendChild(note(LACKS))
     if (backups.making) content.appendChild(note('backing up…', colors.muted))
     else content.appendChild(button('back up', () => this.make(), primary()))
     if (this._short) {
-      content.appendChild(note('use at least ' + SHORTEST + ' characters.', colors.failed))
+      content.appendChild(note('use at least ' + this._least() + ' characters.', colors.failed))
     } else if (backups.failed !== null) {
       content.appendChild(note("couldn't back up: " + why(backups.failed), colors.failed))
     } else if (backups.made !== null) {
@@ -113,15 +119,38 @@ export default class BackupScreen {
         note('saved in your downloads: ' + backups.made, colors.accent, [backups.made])
       )
       content.appendChild(note('it opens with: ' + backups.opens, colors.text, [backups.opens!]))
+      if (backups.lacking && !this._lost()) content.appendChild(note(LACKS))
     }
   }
 
+  // The key to the secrets isn't there to put in one.
+  _lost(): boolean {
+    return this.ui.secrets?.standing === 'gone'
+  }
+
+  // Of a passphrase of their own: one that guards secrets is to be longer.
+  _least(): number {
+    return (this.ui.notes?.vault ?? null) === null ? SHORTEST : LONGER
+  }
+
+  // As a secret is where there's a way to, as it opens them all.
+  _copy(said: string): void {
+    if (this.ui.secrets === null) Clipboard.setString(said)
+    else this.ui.secrets.copy(said)
+  }
+
   make(): void {
-    this._short = normal(this._words.value).length < SHORTEST
+    this._short = normal(this._words.value).length < this._least()
     if (!this._short) void this.ui.backups!.make(this._words.value)
     this.ui.render()
   }
 }
+
+// The fewest characters of a passphrase over secrets.
+const LONGER = 24
+
+const LACKS =
+  "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."
 
 // Picking a backup, its passphrase, and what happens next: in settings, and
 // on the first run (`first`), where there's nothing yet to replace.
@@ -200,7 +229,7 @@ export class RestoreForm {
 }
 
 // Room for every word to show: one out of sight wouldn't be written down.
-function phrase(placeholder: string): any {
+export function phrase(placeholder: string): any {
   const field = input(placeholder, { multiline: true })
   field.style = lines(3)
   return field

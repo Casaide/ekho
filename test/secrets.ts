@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
 import native from 'bare-native'
 import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
@@ -49,6 +50,10 @@ class Phone implements Lock {
     if (!this.willing) return null
     if (b4a.toString(sealed) !== name) throw new Error('not what was sealed')
     return b4a.from(key)
+  }
+
+  has(name: string) {
+    return this.keys.has(name)
   }
 
   forget(name: string) {
@@ -269,4 +274,151 @@ test('secrets: changed, deleted and put back on the screen', async (t) => {
   t.equal(secrets.list().length, 0)
   await press(ui, 'Undo')
   t.equal(secrets.list().length, 1)
+})
+
+test('secrets: one passed off as another, or planted, is not shown', async (t) => {
+  const { notes, secrets } = await ready()
+  secrets.add('bank', 'x')
+  secrets.add('router', 'a longer one than that')
+  const [bank, router] = notes.bodies().sort((a, b) => (a.name! < b.name! ? -1 : 1))
+  t.equal((bank.locked as string).length, (router.locked as string).length, 'how long says little')
+  notes.put({ ...router, locked: bank.locked })
+  const { id } = secrets.list().find((s) => s.name === 'router')!
+  await t.rejects(secrets.read(id), /DAMAGED/)
+  notes.put({ ...router, name: 'garage' })
+  await t.rejects(secrets.read(id), /DAMAGED/)
+  notes.put(router)
+  t.equal(await secrets.read(id), 'a longer one than that')
+})
+
+test('secrets: a lost key is seen without asking, and comes back from a backup alone', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  phone.asked = []
+  secrets.check()
+  t.equal(secrets.standing, 'gone')
+  t.deepStrictEqual(phone.asked, [])
+
+  await t.rejects(secrets.recover({ public: 'ab'.repeat(32), open: 'cd'.repeat(32) }), /OTHER_KEY/)
+  phone.willing = false
+  t.notOk(await secrets.recover(file.vault))
+  t.equal(secrets.standing, 'gone')
+  phone.willing = true
+  t.ok(await secrets.recover(file.vault))
+  t.equal(secrets.standing, 'open')
+  t.equal(notes.vault!.open, null)
+  t.equal(await secrets.read(secrets.list()[0].id), '4471', 'written since that backup')
+})
+
+test('secrets: with a new key since, those from before are locked to it', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  secrets.check()
+  await secrets.setUp()
+  await backUp(notes, secrets)
+  secrets.add('new', '1')
+  phone.asked = []
+  t.ok(await secrets.recover(file.vault))
+  t.deepStrictEqual(phone.asked, [], 'writing asks for nothing')
+  t.ok(secrets.list().every((s) => s.opens))
+  t.equal(await secrets.read(secrets.list()[0].id), '4471')
+})
+
+test('secrets: a vault that is not one is left out, and what is locked stays', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', '4471')
+  for (const vault of [7, {}, { ...notes.vault, public: 'zz' }, { ...notes.vault, open: 5 }]) {
+    const again = new Notes({ saved: { ...saved(notes), vault } as never })
+    t.equal(again.vault, null)
+    t.deepStrictEqual(saved(again).vault, vault, 'kept as it was')
+    t.equal(new Secrets(again, phone).list().length, 1)
+  }
+  const again = new Notes({ saved: { ...saved(notes), vault: 7 } as never })
+  const later = new Secrets(again, phone)
+  t.ok(await later.recover(file.vault))
+  t.equal(await later.read(later.list()[0].id), '4471')
+  t.equal(saved(again).unread, 7)
+})
+
+test('secrets: the page gets a lost key back from a backup, and nothing else of it', async (t) => {
+  const { ui, secrets, phone, file } = await screen(t)
+  ui.setSecrets(secrets)
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  phone.locked = false
+  const backups: any = Object.assign(new EventEmitter(), {
+    forKey: false,
+    picks: true,
+    restoring: 'none',
+    wrong: null as string | null,
+    shown: '',
+    choose({ forKey }: any) {
+      Object.assign(this, { forKey, restoring: 'none', wrong: 'NOT_A_BACKUP' })
+      ui.render()
+    },
+    async key(words: string) {
+      this.shown = words
+      this.wrong = words === 'right' ? null : 'WRONG_PASSPHRASE'
+      return words === 'right' ? file.vault : null
+    },
+    cancel() {
+      if (this.restoring === 'none' && this.wrong === null) return
+      Object.assign(this, { restoring: 'none', wrong: null })
+    }
+  })
+  ui.backups = backups
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.ok(/set a screen lock again/i.test(shown(ui)))
+  phone.locked = true
+  ui.render()
+  await press(ui, 'Get it from a backup')
+  t.ok(/isn't an ekho backup/i.test(shown(ui)))
+  Object.assign(backups, { restoring: 'asking', wrong: null })
+  ui.render()
+  t.ok(/only the key is taken/i.test(shown(ui)))
+  ui._secrets._phrase.value = 'wrong'
+  await ui._secrets._recover()
+  t.ok(/that passphrase doesn't open it/i.test(shown(ui)))
+  ui._secrets._phrase.value = 'right'
+  await ui._secrets._recover()
+  t.equal(secrets.standing, 'open')
+  t.equal(ui._secrets._phrase.value, '')
+  t.ok(/the key is back/i.test(shown(ui)))
+})
+
+test('secrets: a passphrase that guards them is longer, and copied as one is', async (t) => {
+  const { ui, secrets, phone } = await screen(t)
+  ui.setSecrets(secrets)
+  let words = 'eight words'
+  const made: string[] = []
+  ui.backups = Object.assign(new EventEmitter(), {
+    forKey: false,
+    picks: false,
+    restoring: 'none',
+    shown: '',
+    failed: null,
+    made: null,
+    suggestion: () => words,
+    make: (said: string) => made.push(said),
+    cancel() {}
+  }) as never
+  ui.open('backup')
+  words = 'twelve words'
+  ui.render()
+  t.equal(ui._backup._words.value, 'twelve words', 'while nobody changed them')
+  ui._backup._words.value = 'my own passphrase'
+  ui.render()
+  t.equal(ui._backup._words.value, 'my own passphrase')
+  ui._backup.make()
+  t.deepStrictEqual(made, [])
+  t.ok(/at least 24/.test(shown(ui)))
+  await press(ui, 'Copy')
+  t.equal(phone.copied, 'my own passphrase')
+  phone.keys.clear()
+  secrets.check()
+  ui.render()
+  t.ok(/can't be opened with this backup/i.test(shown(ui)))
 })

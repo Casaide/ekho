@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.WindowManager;
 import java.security.Key;
 import java.security.KeyStore;
+import java.security.UnrecoverableKeyException;
 import java.util.Arrays;
 import java.util.UUID;
 import javax.crypto.Cipher;
@@ -35,6 +36,8 @@ public class LockBridge {
   // Said in place of bytes, for the addon to tell apart.
   private static final String CANCELLED = "cancelled";
   private static final String GONE = "gone";
+  // Before what Android says to the user about it.
+  private static final String SAID = "said:";
 
   private static final String STORE = "AndroidKeyStore";
   private static final int IV = 12;
@@ -54,6 +57,18 @@ public class LockBridge {
   // Whether the phone has a screen lock: without one there's nothing to ask.
   public static boolean ready() {
     return app.getSystemService(KeyguardManager.class).isDeviceSecure();
+  }
+
+  // Whether that key is still there and good. One that fails some other way is
+  // taken to be: asking for it says what's wrong.
+  public static boolean has(String name) {
+    try {
+      return opening(name, new byte[IV]) != null;
+    } catch (KeyPermanentlyInvalidatedException e) {
+      return false;
+    } catch (Throwable e) {
+      return true;
+    }
   }
 
   // `data` sealed under a new key named `name`, or opened with it.
@@ -99,7 +114,13 @@ public class LockBridge {
   private static Cipher opening(String name, byte[] data) throws Exception {
     KeyStore store = KeyStore.getInstance(STORE);
     store.load(null);
-    Key key = store.getKey(name, null);
+    Key key;
+    try {
+      key = store.getKey(name, null);
+    } catch (UnrecoverableKeyException e) {
+      // As a key taken away with the screen lock is on some phones.
+      return null;
+    }
     if (key == null) return null;
     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
     cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, data, 0, IV));
@@ -139,7 +160,7 @@ public class LockBridge {
                     code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                         || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                         || code == BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT;
-                finish(id, null, theirs ? CANCELLED : String.valueOf(words));
+                finish(id, null, theirs ? CANCELLED : SAID + words);
               }
             });
   }
@@ -196,8 +217,8 @@ public class LockBridge {
     return app.getSystemService(ClipboardManager.class);
   }
 
-  // Whether the window `view` is in may be in screenshots, recordings and the
-  // list of recent apps.
+  // Whether the window `view` is in is kept out of screenshots, recordings, the
+  // list of recent apps, and what a password manager offers to save or fill.
   public static void hide(View view, boolean on) {
     main.post(
         () -> {
@@ -205,6 +226,13 @@ public class LockBridge {
           if (activity == null) return;
           if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
           else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+          activity
+              .getWindow()
+              .getDecorView()
+              .setImportantForAutofill(
+                  on
+                      ? View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                      : View.IMPORTANT_FOR_AUTOFILL_AUTO);
         });
   }
 

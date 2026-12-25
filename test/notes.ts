@@ -1,11 +1,14 @@
 import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import native from 'bare-native'
+import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notes, { LONGEST, backedUp, length } from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
-import { clock, press, settle, texts } from './helpers.ts'
+import { invite, newChannel } from '../lib/channel-link.ts'
+import first from './notes-saved.ts'
+import { FakeStream, clock, press, settle, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -169,6 +172,65 @@ test('notes: a backup is enough, however old, to have them all back from the rel
   restored.attach(URL, relay.connect())
   for (let i = 0; i < 20 && restored.list().length < 31; i++) await settle()
   t.deepStrictEqual(said(restored).sort(), said(notes).sort())
+})
+
+test('notes: those the first ekho to have them saved open, and change in place', async (t) => {
+  const c = clock(Date.parse('2026-01-06T09:00:00Z'))
+  const notes = new Notes({ now: c.now, saved: first as never })
+  t.deepStrictEqual(said(notes), [
+    'Hut stove: open the damper first',
+    'Antenna is 868 MHz\n5 dBi 📡'
+  ])
+  const [stove, antenna] = notes.list()
+  t.equal(stove.edited! - stove.at, 180_000)
+  const names = () =>
+    notes
+      .toJSON()
+      .rooms.notes.map((e) => e.pubkey + e.tags[0][1])
+      .sort()
+  const before = names()
+  notes.edit(stove.id, 'changed')
+  notes.remove(antenna.id)
+  t.deepStrictEqual(names(), before, 'under the same names, on a relay too')
+})
+
+test('notes: a start with the clock behind undoes nothing on the relay', async (t) => {
+  const c = clock(Date.now())
+  const notes = new Notes({ now: c.now })
+  notes.setRelay(URL)
+  const stove = notes.add('v1')
+  const loft = notes.add('to delete')
+  const relay = new Relay()
+  const socket = relay.connect()
+  notes.attach(URL, socket)
+  for (let i = 0; i < 10 && notes.waiting > 0; i++) await settle()
+  socket.close()
+  notes.detach(URL)
+  c.tick(60_000)
+  notes.edit(stove.id, 'v2')
+  notes.remove(loft.id)
+
+  const behind = clock(c.now() - 2 * 24 * 60 * 60 * 1000)
+  const late = again(again(notes, behind.now), c.now)
+  late.attach(URL, relay.connect())
+  for (let i = 0; i < 10 && late.waiting > 0; i++) await settle()
+  t.deepStrictEqual(said(late), ['v2'])
+  t.equal(late.waiting, 0)
+})
+
+test('notes: what a newer ekho saved beside them is kept', (t) => {
+  const notes = new Notes()
+  const { id } = notes.add('a')
+  const saved = JSON.parse(JSON.stringify(notes))
+  const newer = new Notes({ saved: { ...saved, vault: { public: 'aa' } } as never })
+  newer.putBack({ ...newer.get(id)!, from: 'Lena' })
+  const older = again(newer, Date.now)
+  older.edit(id, 'b')
+  t.equal(older.get(id)!.from, 'Lena')
+  older.putBack(older.remove(id))
+  const last = again(older, Date.now)
+  t.equal(last.get(id)!.from, 'Lena')
+  t.equal((last.toJSON() as any).vault.public, 'aa')
 })
 
 test('notes: a newer file is left for the ekho that wrote it, a wrong one refused', (t) => {
@@ -411,4 +473,121 @@ test('notes: a relay no longer in the settings is named, to add again', (t) => {
   ui.setup.relays = [URL]
   ui.back()
   t.notOk(/not copied now/i.test(shown(ui)), 'back, it goes on')
+})
+
+test('notes: a message kept from a chat, once, with whose it was', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const lena = messenger.addContact({ name: 'Lena', nicks: ['lena'] })
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  ui.setNotes(notes)
+  ui.select(lena)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':lena!u@h PRIVMSG maya :the key is under the pot\r\n')
+  stream.serve(':aiko!u@h PRIVMSG #hut :back at 9\r\n')
+  const [msg] = messenger.thread(lena)
+  ui._thread._toggle(msg)
+  await press(ui, 'Keep')
+  ui._thread._toggle(msg)
+  await press(ui, 'Keep')
+  t.equal(notes.list().length, 1, 'once')
+  t.deepStrictEqual(
+    [notes.list()[0].text, notes.list()[0].from],
+    ['the key is under the pot', 'Lena']
+  )
+  t.ok(/saved to your notes/i.test(shown(ui)))
+  ui.select(hut)
+  ui.keepMessage(messenger.thread(hut)[0], 'back at 9')
+  t.equal(again(notes, Date.now).list()[1].from, 'aiko in #hut')
+  notes.edit(notes.list()[0].id, 'under the pot')
+  t.equal(notes.list()[0].from, 'Lena', 'kept as it is changed')
+
+  ui.showNotes()
+  t.ok(shown(ui).includes('From Lena'))
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.select(lena)
+  ui._thread._toggle(msg)
+  t.notOk(shown(ui).includes('Keep'), 'a linked device has no notes')
+})
+
+test('notes: one sent to a chat only gets as far as its message box', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  messenger.addContact({ name: 'Lena', nicks: ['lena'] })
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  messenger.followPlace('u4pru')
+  messenger.followTopic('https://ntfy.example.test/hut')
+  ui.setNotes(notes)
+  const note = notes.add('back at 9\nwith the van')
+  ui.showNotes()
+  ui._notes._open = note.id
+  ui.render()
+  await press(ui, 'Send')
+  t.equal(ui.page, 'share')
+  t.ok(/the irc server can read it/i.test(shown(ui)), 'who can read it there, before it goes')
+  t.ok(/everyone in the channel can read it/i.test(shown(ui)))
+  t.ok(/anyone following this place can read it/i.test(shown(ui)), 'before it is connected too')
+  t.ok(/anyone following this topic can read it/i.test(shown(ui)))
+  t.notOk(/only you can read them/i.test(shown(ui)), 'not offered to itself')
+  ui.goBack()
+  t.equal(ui.page, 'notes')
+  t.equal(ui.incoming, null)
+
+  ui._notes._open = note.id
+  ui.render()
+  await press(ui, 'Send')
+  ui.shareWith(hut)
+  t.equal(ui.page, 'thread')
+  t.equal(ui._thread.drafts().get(hut.id)!.text, 'back at 9 with the van')
+  t.equal(messenger.thread(hut).length, 0, 'nothing is sent by itself')
+  t.equal(notes.list().length, 1)
+})
+
+test('notes: what a kept message says, and what is too long to keep', (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  const lena = messenger.addContact({ name: 'Lena', nicks: ['lena77'] })
+  messenger.save(lena, true)
+  ui.setNotes(notes)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':lena77!u@h PRIVMSG #hut :back at 9\r\n')
+  ui.select(hut)
+  const [msg] = messenger.thread(hut)
+  ui.keepMessage(msg, msg.text)
+  t.equal(notes.list()[0].from, 'Lena in #hut', 'by the name the chat shows')
+
+  ui.keepMessage(msg, '\n'.repeat(LONGEST))
+  ui.keepMessage(msg, 'x'.repeat(20_000))
+  t.equal(notes.list().length, 1)
+  t.ok(/too long for a note/i.test(shown(ui)))
+})
+
+test('notes: who could read one is said whole, and a channel key goes nowhere public', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  hut.places = ['u4pru']
+  messenger.addContact({ name: 'irc boris', nicks: ['boris'] })
+  const topic = messenger.followTopic('https://ntfy.example.test/hut')
+  ui.setNotes(notes)
+  const send = async (words: string) => {
+    ui._notes._send(notes.add(words))
+    await settle()
+  }
+  await send('back at 9')
+  t.ok(/and so can the server\. the gateway passes it on to bitchat/i.test(shown(ui)))
+  t.ok(shown(ui).includes('irc boris'))
+  ui.shareWith(topic)
+  await send('with the van')
+  ui.shareWith(topic)
+  t.equal(ui._contact._post.value, 'back at 9 with the van', 'after what is half written')
+
+  await send(invite(newChannel('trail crew')))
+  t.ok(/it has a private channel in it/i.test(shown(ui)))
+  t.notOk(/the irc server can read it/i.test(shown(ui)))
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.render()
+  t.notEqual(ui.page, 'share', 'not once it is a linked device')
+  t.equal(ui.incoming, null)
 })

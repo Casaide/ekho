@@ -481,8 +481,10 @@ export default class ContactScreen {
 
   // Words shared from another app, to post once they're looked over.
   write(contact: Contact, words: string): void {
+    // After what's half written there.
+    const before = this._for?.id === contact.id ? this._post.value.trim() : ''
     this._for = contact
-    this._post.value = words
+    this._post.value = before === '' ? words : before + ' ' + words
   }
 
   _publish(): void {

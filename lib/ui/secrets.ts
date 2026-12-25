@@ -6,6 +6,7 @@ import { length } from '../notes.ts'
 import { icon } from './icons.ts'
 import { tab } from './gallery.ts'
 import { device } from './notes.ts'
+import { phrase, why } from './backup.ts'
 import style from './style.ts'
 import {
   colors,
@@ -26,6 +27,8 @@ import {
 } from './kit.ts'
 
 const { Keyboard } = native
+
+const quiet = () => ({ color: colors.accent, fontSize: 14 })
 
 // The two halves of the notes page: one looks like a chat, the other doesn't.
 export function halves(ui: Ui, now: 'notes' | 'secrets'): any {
@@ -51,6 +54,9 @@ export default class SecretsScreen {
   _list: any
   _form: any
   _wrong: any
+  // The passphrase of a backup picked for the key in it.
+  _phrase: any
+  _phrased: any
   // The form, and the secret changed on it, or null for a new one.
   _writing: boolean
   _editing: string | null
@@ -78,6 +84,8 @@ export default class SecretsScreen {
     this._finding = view({ display: 'none' }, [this._find])
     this._list = view({ gap: 12 })
     this._wrong = text('', { color: colors.failed, fontSize: 12 })
+    this._phrase = phrase('the words you wrote down')
+    this._phrased = view({ display: 'none' }, [this._phrase])
     this._form = view({ display: 'none' }, [
       this._name,
       this._words,
@@ -96,7 +104,7 @@ export default class SecretsScreen {
       ])
     ])
     const body = scroll({ padding: 18, gap: 12 })
-    for (const part of [this._top, this._form, this._finding, this._list]) {
+    for (const part of [this._top, this._phrased, this._form, this._finding, this._list]) {
       body.content.appendChild(part)
     }
     this._writing = false
@@ -134,7 +142,10 @@ export default class SecretsScreen {
     this._hide()
     this._write(false)
     this._find.value = ''
+    this._phrase.value = ''
     this._shown = ''
+    // One still being asked for is over, as far as this page goes.
+    this._asking = false
     this._saidTimer()
     clear(this._top)
     clear(this._list)
@@ -167,7 +178,10 @@ export default class SecretsScreen {
   render(): void {
     const { secrets, backups } = this.ui
     if (secrets === null) return
+    if (this._shown === '') secrets.check()
     const { standing } = secrets
+    const picking =
+      backups !== null && backups.forKey && (backups.restoring !== 'none' || backups.wrong !== null)
     const wanted = this._find.value.trim().toLowerCase()
     const all = secrets.list()
     const found = all.filter(({ name }) => name.toLowerCase().includes(wanted))
@@ -180,16 +194,20 @@ export default class SecretsScreen {
       this._editing,
       this._said,
       this._undo !== null,
-      backups === null
+      secrets.lockable,
+      backups === null,
+      picking && backups.shown
     ])
     if (shown === this._shown) return
     this._shown = shown
 
-    const writing = standing === 'open' && this._writing
+    const writing = standing === 'open' && this._writing && !picking
     clear(this._top)
     const top = (node: any) => this._top.appendChild(node)
     if (this._said !== null) top(this._saidLine())
-    if (standing !== 'open') this._first(standing).forEach(top)
+    this._phrased.style = { display: picking && backups.restoring === 'asking' ? 'flex' : 'none' }
+    if (picking) this._picking().forEach(top)
+    else if (standing !== 'open') this._first(standing).forEach(top)
     else if (!writing) {
       top(button('add a secret', () => this._add(), { ...primary(), alignSelf: 'flex-start' }))
     }
@@ -200,6 +218,9 @@ export default class SecretsScreen {
     const add = (node: any) => this._list.appendChild(node)
     if (all.length > 0 && found.length === 0) add(words('nothing found'))
     for (const secret of found) add(this._row(secret, standing === 'open'))
+    if (standing === 'open' && !picking && backups?.picks && all.some(({ opens }) => !opens)) {
+      add(link('get an older key from a backup', () => this._pick(), quiet()))
+    }
   }
 
   // What's left to do before there can be any.
@@ -244,17 +265,57 @@ export default class SecretsScreen {
           ' any more. it goes when the screen lock is taken off.' +
           (some ? ' a backup you made before still has it.' : '')
       ),
-      ...(backups?.picks
-        ? [button('restore a backup', () => this.ui.open('backup'), primary())]
-        : []),
-      link('start with a new key', () => void this._setUp(), { color: colors.accent, fontSize: 14 })
+      ...(!secrets!.lockable
+        ? [words('set a screen lock again first.')]
+        : [
+            ...(some && backups?.picks
+              ? [button('get it from a backup', () => this._pick(), primary())]
+              : []),
+            link(
+              some ? 'start with a new key. these stay shut' : 'start with a new key',
+              () => void this._setUp(),
+              quiet()
+            )
+          ])
     ]
+  }
+
+  // A backup picked for the key in it, and its passphrase.
+  _picking(): any[] {
+    const backups = this.ui.backups!
+    const { restoring, wrong } = backups
+    if (restoring === 'copying' || restoring === 'opening') return [words('opening it…')]
+    return [
+      words('only the key is taken from it. everything else stays as it is now.'),
+      ...(wrong === null ? [] : [words(why(wrong))]),
+      view({ flexDirection: 'row', gap: 8 }, [
+        restoring === 'asking'
+          ? button('get the key', () => void this._recover(), primary())
+          : button('choose another', () => this._pick(), primary()),
+        button('cancel', () => backups.cancel(), chip(colors.muted))
+      ])
+    ]
+  }
+
+  _pick(): void {
+    this._phrase.value = ''
+    void this.ui.backups!.choose({ forKey: true })
+  }
+
+  async _recover(): Promise<void> {
+    await this._waited(async () => {
+      const { secrets, backups } = this.ui
+      const key = await backups!.key(this._phrase.value)
+      if (key === null || !(await secrets!.recover(key))) return
+      backups!.cancel()
+      this._phrase.value = ''
+      this._say('the key is back')
+    })
   }
 
   _row(secret: Secret, usable: boolean): any {
     const open = this._open?.id === secret.id ? this._open : null
     const can = usable && secret.opens
-    const quiet = { color: colors.accent, fontSize: 14 }
     return view({ ...style.group.box(), padding: 14, gap: 10 }, [
       press(
         view({ gap: 3, cursor: can ? 'pointer' : 'default' }, [
@@ -281,8 +342,8 @@ export default class SecretsScreen {
         : [
             view({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
               button('copy', () => this._copy(open.words), primary()),
-              link('edit', () => this._edit(secret, open.words), quiet),
-              link('delete', () => this._remove(secret), quiet)
+              link('edit', () => this._edit(secret, open.words), quiet()),
+              link('delete', () => this._remove(secret), quiet())
             ])
           ])
     ])
@@ -302,6 +363,9 @@ export default class SecretsScreen {
   save(): void {
     if (!this._check()) return
     const { secrets, notes } = this.ui
+    // Locked to a key that's gone, it would open for nobody.
+    secrets!.check()
+    if (secrets!.standing !== 'open') return this.render()
     const name = this._name.value.trim()
     const secret = this._words.value.trim()
     if (this._editing !== null && secrets!.get(this._editing) !== null) {
@@ -350,7 +414,7 @@ export default class SecretsScreen {
 
   _copy(said: string): void {
     this.ui.secrets!.copy(said)
-    this._say('copied. it leaves the clipboard in a minute.')
+    this._say('copied. ekho clears it in a minute.')
   }
 
   async _setUp(): Promise<void> {
@@ -380,11 +444,14 @@ export default class SecretsScreen {
     try {
       await fn()
     } catch (err) {
-      // GONE shows as where they stand.
-      const { code, message } = err as { code?: string; message: string }
-      if (code !== 'GONE' && visit === this._visit) this._say("that didn't open: " + message)
+      const { code = '', message } = err as { code?: string; message: string }
+      console.warn('secrets: ' + message)
+      if (visit !== this._visit) return
+      // GONE shows as where they stand; REFUSED is in Android's own words.
+      const said = code === 'REFUSED' ? message : (WHY[code] ?? WHY.FAILED)
+      if (code !== 'GONE') this._say(said)
     } finally {
-      this._asking = false
+      if (visit === this._visit) this._asking = false
     }
     if (visit === this._visit) this.render()
   }
@@ -440,6 +507,13 @@ export default class SecretsScreen {
 
 function words(value: string): any {
   return text(style.say(value), { color: colors.soft, fontSize: 14, lineHeight: 20 })
+}
+
+// Why it didn't work, in words.
+const WHY: Record<string, string> = {
+  FAILED: "your phone's lock didn't answer. try again.",
+  DAMAGED: "this one doesn't open. it isn't as it was saved under this name.",
+  OTHER_KEY: "that backup's key opens none of these. try another."
 }
 
 // How long one shows, in ms.

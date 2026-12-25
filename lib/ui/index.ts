@@ -102,6 +102,7 @@ import NotesInfo from './notes-info.ts'
 import SecretsScreen from './secrets.ts'
 import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
+import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -1362,6 +1363,26 @@ export default class Ui extends EventEmitter {
     this._notes.toEnd()
   }
 
+  // A message kept among your notes, with whose it was.
+  keepMessage(msg: Message, text: string): void {
+    const notes = this.notes!
+    const from = this._whose(msg)
+    // A second tap keeps no second copy.
+    const there = notes.list().some((note) => note.text === text && note.from === from)
+    if (!there && notes.full) return this.say('no more notes fit. delete some to keep this.')
+    if (length(text) > LONGEST_NOTE) return this.say("it's too long for a note")
+    if (!there) notes.add(text, from)
+    this.say('saved to your notes')
+  }
+
+  _whose(msg: Message): string {
+    const contact = this.selected!
+    const chat = this.called(contact).name
+    if (msg.state !== 'received') return 'you, to ' + chat
+    if (!contact.channel || msg.from === null) return chat
+    return this.calledIn(contact, msg, this._thread._named(contact, msg)).name + ' in ' + chat
+  }
+
   // Words from another app, into the box they're written in.
   shareToNotes(): void {
     const { text: words } = this.incoming!
@@ -2362,7 +2383,8 @@ export default class Ui extends EventEmitter {
   // takes over days later, unsaid.
   _restoring(): boolean {
     if (this.page === 'onboarding') return this._onboarding.step === 'restore'
-    return this.page === 'backup'
+    // The one picked for the secrets' key is theirs.
+    return this.page === (this.backups?.forKey ? 'secrets' : 'backup')
   }
 
   render(): void {
@@ -2394,9 +2416,16 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     // Linked to a phone since: its notes stay on it.
-    if (NOTES.includes(this.page) && !this.keepsNotes) this.page = this.tab
+    const noted =
+      NOTES.includes(this.page) || (this.page === 'share' && this.incoming?.note === true)
+    if (noted && !this.keepsNotes) {
+      this.incoming = null
+      this.page = this.tab
+    }
     if (this.page !== 'secrets') this._secrets.left()
-    this._cover(this.page === 'secrets')
+    // The words of a backup with secrets in it are one too.
+    const words = this.page === 'backup' && (this.notes?.vault ?? null) !== null
+    this._cover(this.page === 'secrets' || words)
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 

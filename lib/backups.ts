@@ -18,6 +18,8 @@ export interface BackupsOptions {
   pick: (() => Promise<Picked | null>) | null
   // Whether what's in one asks for a longer passphrase: secrets do.
   strong?: () => boolean
+  // Whether the last one saved had to go without the key to the secrets.
+  lacks?: () => boolean
   // What the restored state has to say about this install (`stage`).
   here?: () => Record<string, unknown>
   now?: () => Date
@@ -43,11 +45,15 @@ export default class Backups extends EventEmitter {
   made: string | null
   // The passphrase that opens it: said beside it, whatever's typed since.
   opens: string | null
+  // It can't open the secrets: their key couldn't be had.
+  lacking: boolean
   // Why it couldn't be made, or restored, as lib/backup.ts and the disk say.
   failed: string | null
   restoring: Restoring
   // The name of the one picked.
   picked: string | null
+  // Picked only for the key to the secrets: nothing else of it is used.
+  forKey: boolean
   wrong: string | null
 
   _opts: BackupsOptions
@@ -61,9 +67,11 @@ export default class Backups extends EventEmitter {
     this.suggested = suggest()
     this.made = null
     this.opens = null
+    this.lacking = false
     this.failed = null
     this.restoring = 'none'
     this.picked = null
+    this.forKey = false
     this.wrong = null
 
     this._opts = opts
@@ -80,8 +88,8 @@ export default class Backups extends EventEmitter {
   // All of it a screen shows, so one that shows it already can stay as it
   // is, with the words being typed on it.
   get shown(): string {
-    const { making, made, failed, restoring, picked, wrong } = this
-    return JSON.stringify([making, made, failed, restoring, picked, wrong])
+    const { making, made, lacking, failed, restoring, picked, wrong } = this
+    return JSON.stringify([making, made, lacking, failed, restoring, picked, wrong])
   }
 
   // The words to begin with: more of them once there are secrets.
@@ -98,6 +106,7 @@ export default class Backups extends EventEmitter {
     if (this.making) return
     this.making = true
     this.made = this.opens = this.failed = null
+    this.lacking = false
     this.emit('update')
     const { place, saved, now = () => new Date() } = this._opts
     const name = 'ekho-backup-' + stamp(now()) + '.ekho'
@@ -108,6 +117,7 @@ export default class Backups extends EventEmitter {
       saving = await place.create(name)
       for await (const piece of seal(parts, passphrase)) await saving.write(piece)
       await saving.commit()
+      this.lacking = this._opts.lacks?.() ?? false
       this.made = name
       this.opens = normal(passphrase)
     } catch (err) {
@@ -118,9 +128,10 @@ export default class Backups extends EventEmitter {
     this.emit('update')
   }
 
-  // Have the user pick a backup to restore.
-  async choose(): Promise<void> {
+  // Have the user pick a backup to restore, or only to take the key from.
+  async choose(opts: { forKey?: boolean } = {}): Promise<void> {
     if (this.restoring === 'copying' || this.restoring === 'opening') return
+    this.forKey = opts.forKey ?? false
     this._off = false
     let picked: Picked | null = null
     try {
@@ -149,6 +160,29 @@ export default class Backups extends EventEmitter {
       this._to('ready', null)
     } catch (err) {
       this._to('asking', (err as Error).message)
+    } finally {
+      file.close()
+      if (this._off) this.cancel()
+    }
+  }
+
+  // Only the key to the secrets, from the one picked: null if it didn't open,
+  // or has none, which `wrong` says. Nothing else in it is used.
+  async key(passphrase: string): Promise<{ public: string; open: string } | null> {
+    if (this.restoring !== 'asking') return null
+    this._to('opening', null)
+    const file = pickedAt(this._file)
+    try {
+      let vault: { public: string; open: string | null } | null = null
+      for await (const { name, bytes } of open(file.chunks, passphrase)) {
+        if (name === 'notes.json') vault = JSON.parse(b4a.toString(bytes)).vault ?? null
+      }
+      if (vault === null || vault.open === null) throw new Error('NO_KEY')
+      this._to('asking', null)
+      return this._off ? null : { public: vault.public, open: vault.open }
+    } catch (err) {
+      this._to('asking', (err as Error).message)
+      return null
     } finally {
       file.close()
       if (this._off) this.cancel()

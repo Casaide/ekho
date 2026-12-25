@@ -32,9 +32,14 @@ exports.seal = function (name, data, title) {
 
 // What `seal` gave, opened the same way. Rejects with the code GONE when the
 // phone no longer has the key: its screen lock was taken off, or this is
-// another phone.
+// another phone; with REFUSED and Android's own words when it wouldn't ask.
 exports.open = function (name, sealed, title) {
   return run(false, name, sealed, title)
+}
+
+// Whether the phone still has the key of that name, asking for nothing.
+exports.has = function (name) {
+  return binding.has(name)
 }
 
 // The phone's key thrown away: what it sealed never opens again.
@@ -68,7 +73,9 @@ function run(seal, name, data, title) {
 }
 
 function failed(problem) {
-  const err = new Error('The lock failed: ' + problem)
-  err.code = problem === 'gone' ? 'GONE' : 'FAILED'
+  // What Android says to the user, as after too many tries.
+  const said = problem.startsWith('said:') ? problem.slice(5) : null
+  const err = new Error(said ?? 'The lock failed: ' + problem)
+  err.code = problem === 'gone' ? 'GONE' : said === null ? 'FAILED' : 'REFUSED'
   return err
 }

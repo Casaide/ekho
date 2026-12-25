@@ -3,6 +3,7 @@ import type Ui from './index.ts'
 import type { Note } from '../notes.ts'
 import { LONGEST, length } from '../notes.ts'
 import { links, parts, site } from '../links.ts'
+import { shared } from '../shared.ts'
 import Composer from './composer.ts'
 import { icon } from './icons.ts'
 import { wrapped } from './thread.ts'
@@ -43,7 +44,7 @@ export interface Writing {
 
 // `~/notes`: what you write to yourself, like a chat with nobody else in it,
 // the newest at the end. A tap on a note is the way to copy, change or delete
-// it. Nothing here has a way to send.
+// it, or to pick a chat to send it to, where SEND still decides.
 export default class NotesScreen {
   ui: Ui
   root: any
@@ -319,6 +320,7 @@ export default class NotesScreen {
     )
     const quiet = { color: colors.accent, fontSize: 14 }
     return view({ alignItems: 'flex-end', gap: 4, paddingLeft: 40 }, [
+      ...(note.from === undefined ? [] : [text(style.say('from', []) + ' ' + note.from, small, 1)]),
       bubble,
       text(style.say(time), small),
       ...(open
@@ -326,6 +328,7 @@ export default class NotesScreen {
             view({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
               link('delete', () => this._remove(note), quiet),
               link('edit', () => this._edit(note), quiet),
+              link('send', () => this._send(note), quiet),
               button('copy', () => this._copy(note), primary())
             ]),
             ...[...new Set(urls)].slice(0, 3).map((url) =>
@@ -345,6 +348,12 @@ export default class NotesScreen {
     this._open = null
     this.render()
     this._say('copied')
+  }
+
+  // To pick a chat for it: it goes in that chat's message box, and SEND decides.
+  _send(note: Note): void {
+    this._open = null
+    this.ui.receive({ ...shared({ text: note.text, files: [], left: 0 }, never), note: true })
   }
 
   _edit(note: Note): void {
@@ -476,6 +485,10 @@ export default class NotesScreen {
     if (this._tries-- === 0) return
     this._timer = setTimeout(() => this._chase(), this._tries > 15 ? 5 : 50)
   }
+}
+
+function never(): never {
+  throw new Error('a note has no files')
 }
 
 export function device(): string {

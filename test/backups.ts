@@ -139,3 +139,44 @@ test('a backup whose secrets were not unlocked is not begun, and one with them a
   t.equal(words.split(' ').length, 12)
   t.equal(backups.suggestion(), words, 'the same until another is asked for')
 })
+
+test('only the key to the secrets is taken from one, and said when it has none', async (t) => {
+  const downloads = folder()
+  const vault = { public: 'ab', name: null, sealed: null, open: 'cd', backed: true }
+  await ekho(downloads, { 'state.json': {}, 'notes.json': { vault } }).backups.make(WORDS)
+  const { dir, backups, picks } = ekho(downloads)
+  picks(NAME)
+  await backups.choose({ forKey: true })
+  t.ok(backups.forKey)
+  t.equal(await backups.key('something else'), null)
+  t.equal(backups.wrong, 'WRONG_PASSPHRASE')
+  t.deepStrictEqual(await backups.key(WORDS), { public: 'ab', open: 'cd' })
+  backups.cancel()
+  t.deepStrictEqual(fs.readdirSync(dir), [], 'and nothing of it is left')
+
+  for (const notes of [{ vault: { ...vault, open: null } }, { vault: null }, {}]) {
+    const other = folder()
+    await ekho(other, { 'state.json': {}, 'notes.json': notes }).backups.make(WORDS)
+    const next = ekho(other)
+    next.picks(NAME)
+    await next.backups.choose({ forKey: true })
+    t.equal(await next.backups.key(WORDS), null)
+    t.equal(next.backups.wrong, 'NO_KEY')
+  }
+})
+
+test('one made without the key to the secrets says so', async (t) => {
+  let lacks = true
+  const backups = new Backups({
+    dir: folder(),
+    saved: () => ({ 'state.json': {} }),
+    place: new Folder(folder()),
+    pick: null,
+    lacks: () => lacks
+  })
+  await backups.make(WORDS)
+  t.ok(backups.lacking)
+  lacks = false
+  await backups.make(WORDS)
+  t.notOk(backups.lacking)
+})

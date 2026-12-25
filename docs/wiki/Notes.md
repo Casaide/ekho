@@ -9,9 +9,11 @@ Tap the page at the top of chats to open them.
 - **Write one** in the box and tap **Save**. It can have several lines.
 - **Tap a note** to copy, edit or delete it, or to open a link in it. A deleted one can be put back for a few seconds.
 - **Search** with the glass at the top. It looks through every note.
+- **Keep a message**: tap it in its chat, then **Keep**. The note says whose it was. A translated message is kept as it was written.
+- **Send one to a chat**: tap it, then **Send**, and pick the chat. Each chat says who could read it there. It goes in the message box, and nothing is sent until you tap **Send** there. It goes as one line, the first 2,000 characters or so of a long one.
 - **From another app**, share some words to ekho and pick **Notes**.
 
-Nothing in notes can be sent to anyone, and they're kept until you delete them. The chats list never shows what's in them.
+Nothing in notes goes to anyone by itself, and they're kept until you delete them. The chats list never shows what's in them.
 
 ## Secrets
 
@@ -21,9 +23,11 @@ Passwords, codes and keys go in the other half of the page, on Android. Tap **Se
 2. **Make a backup.** If you lose the phone, or take its screen lock off, only a backup opens them again.
 3. Tap **Add a secret**: a name to find it by, and the secret.
 
-Tap one to open it: it asks for your screen lock each time, and shuts by itself after half a minute or when you leave ekho. **Copy** takes it off the clipboard again after a minute. Screenshots don't work on this page.
+Tap one to open it: it asks for your screen lock each time, and shuts by itself after half a minute or when you leave ekho. After **Copy**, ekho clears the clipboard in a minute, as long as it's still running. Screenshots don't work on this page.
 
 The name can be read without your screen lock, so don't put the secret in it.
+
+If you take the phone's screen lock off, the key to your secrets goes with it. Set a lock again, open **Secrets**, tap **Get it from a backup** and give the backup's passphrase. Only the key is taken from it; your chats and notes stay as they are. A backup made while the key was gone can't open your secrets, and says so: keep the one from before.
 
 ## Where they're kept
 

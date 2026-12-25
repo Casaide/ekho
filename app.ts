@@ -2015,7 +2015,16 @@ function startNotes() {
   ui.setNotes(notes)
   if (secretLock === null) return
   secrets = starts.run('secrets', () => new Secrets(notes!, secretLock), null)
-  if (secrets !== null) ui.setSecrets(secrets)
+  if (secrets === null) return
+  ui.setSecrets(secrets)
+  // Come from a backup, their key is on the disk as it is until it's locked:
+  // asked for at each start until it is.
+  guard('secrets', () => secrets!.check())
+  if (secrets.standing === 'restored') setTimeout(lockSecrets, 2000)
+}
+function lockSecrets() {
+  if (!ui.visible || secrets!.standing !== 'restored') return
+  secrets!.setUp().catch((err) => console.warn('secrets: ' + (err as Error).message))
 }
 function makeNotes(): Notes {
   let saved = notesStore.load()
@@ -2254,7 +2263,8 @@ if (downloads) {
         here: leaving,
         place,
         pick,
-        strong: () => (notes?.vault ?? null) !== null
+        strong: () => (notes?.vault ?? null) !== null,
+        lacks: () => (notes?.vault ?? null) !== null && notesHeld === null
       }),
     null
   )
@@ -2267,15 +2277,18 @@ if (downloads) {
   })
 }
 // What opens your secrets, in hex, which only a backup may hold: null when
-// there are none, or the phone lost it.
+// there are none, or it can't be had, which the backup's page then says.
 async function secretKey(): Promise<string | null> {
-  if (secrets === null || notes!.vault === null || secrets.standing === 'gone') return null
+  const { open = null } = notes?.vault ?? {}
+  if (open !== null || secrets === null || notes!.vault === null) return open
+  secrets.check()
+  if (secrets.standing === 'gone') return null
   let key: Uint8Array | null = null
   try {
     key = await secrets.key('Put your secrets in the backup')
   } catch (err) {
-    if ((err as { code?: string }).code === 'GONE') return null
-    throw err
+    console.warn('secrets: ' + (err as Error).message)
+    return null
   }
   if (key === null) throw new Error('SECRETS_LOCKED')
   const hex = b4a.toString(key, 'hex')
