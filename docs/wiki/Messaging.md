@@ -55,21 +55,21 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 ## The message box
 
-The message box runs along the bottom. Under what you type, **Private** or **Not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **Send** at the bottom right lights once there's something to send: in your colour when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
+The message box runs along the bottom. It's one line, and grows as you write more. How much of the limit you've used fills along its bottom edge, red once it's too long. From the second line on, a count and a small **✕** that clears it all are over **Send**. **Send** lights once there's something to send: in your colour when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The plus at its left has the rest: **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **Photos**, **Camera** and **File** (see [[Files]]), **Position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-private.png" width="230" align="right" alt="A conversation that stopped being private for one message, and is private again">
 
-ekho's own lock shows whether only the people in the conversation can read a message. In **Chats**, a closed lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
+ekho's own lock shows whether only the people in the conversation can read a message. In **Chats**, a closed lock beside a name means every way that chat has is private, a radio channel with its own key for example. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
 
-Inside a conversation it's about the next message. It sits at the left of the row under the message box: a closed lock in your colour and **Private**, or an open orange lock and **Not private**. Tap it, or its ⓘ, for who can read it and which way it goes.
+Inside a conversation it's about the next message. It's at the top right: a closed lock in your colour and **Private**, or an open orange lock and **Not private**. Tap it for who can read it and which way it goes.
 
-A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**Now over IRC · not private**), **Not private** by the message box, and an orange **Send**. If you had already started typing while it was private, the first tap on **Send** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
+A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**Now over IRC · not private**), **Not private** at the top, and an orange **Send**. If you had already started typing while it was private, the first tap on **Send** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
 
 <br clear="right">
 

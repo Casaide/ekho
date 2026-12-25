@@ -1073,6 +1073,38 @@ export function lock(locked: boolean, size = 12): any {
   ])
 }
 
+// Who can read what's written, at the end of a top bar: ekho's lock over its
+// word, narrow so a long name keeps its room.
+export class Reads {
+  root: any
+  _lock: any
+  _word: any
+  _locked: boolean | null
+
+  constructor(onpress: () => void) {
+    this._lock = view({ height: 16, justifyContent: 'flex-end' })
+    this._word = text('', {}, 1)
+    this._locked = null
+    this.root = press(
+      view(
+        { height: 48, alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' },
+        [this._lock, this._word]
+      ),
+      onpress
+    )
+  }
+
+  show(locked: boolean, word: string): void {
+    const says = style.say(word)
+    if (this._word.text !== says) this._word.text = says
+    if (locked === this._locked) return
+    this._locked = locked
+    this._word.style = { color: locked ? colors.accent : colors.irc, fontSize: 11 }
+    clear(this._lock)
+    this._lock.appendChild(lock(locked, 14))
+  }
+}
+
 // `// section`: a muted line above a group, with room above it so groups read
 // apart. `exact`: it starts with someone's name.
 export function label(value: string, exact: boolean | string[] = false): any {

@@ -268,6 +268,12 @@ bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
   return with_id(env, info, "pick");
 }
 
+// photos(id)
+static js_value_t *
+bare_files_android_photos(js_env_t *env, js_callback_info_t *info) {
+  return with_id(env, info, "photos");
+}
+
 // take(id)
 static js_value_t *
 bare_files_android_take(js_env_t *env, js_callback_info_t *info) {
@@ -456,6 +462,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_files_android_init)
   V("pick", bare_files_android_pick)
+  V("photos", bare_files_android_photos)
   V("take", bare_files_android_take)
   V("shared", bare_files_android_shared)
   V("onshared", bare_files_android_onshared)

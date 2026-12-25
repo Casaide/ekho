@@ -28,6 +28,7 @@
     <activity android:name="bare.notifications.android.OpenActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="bare.pick.image.android.PickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="bare.files.android.OpenActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <activity android:name="bare.files.android.PhotosActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="bare.files.android.TakeActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     <provider android:name="bare.files.android.Taken" android:authorities="casa.cassidy.ekho.taken" android:exported="false" android:grantUriPermissions="true" />
     <activity android:name="bare.files.android.ShareActivity" android:exported="true" android:label="${name}" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">

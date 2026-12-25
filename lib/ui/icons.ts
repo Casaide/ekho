@@ -168,6 +168,35 @@ export function pushpin(color: string, size: number, pinned: boolean): any {
   ])
 }
 
+// Something to do that isn't the main thing: a drawing over its word. `on` lit;
+// `box` how wide it is.
+export function quiet(
+  kind: Kind,
+  word: string,
+  onpress: () => void,
+  opts: { on?: boolean; box?: object } = {}
+): any {
+  const { on = false, box = { flex: 1 } } = opts
+  const color = on ? colors.accent : colors.soft
+  return press(
+    view(
+      {
+        ...box,
+        height: 46,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        cursor: 'pointer'
+      },
+      [
+        view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
+        text(style.say(word), { color, fontSize: 11 }, 1)
+      ]
+    ),
+    onpress
+  )
+}
+
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
     return view(

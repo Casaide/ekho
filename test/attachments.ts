@@ -6,6 +6,7 @@ import path from 'bare-path'
 import EventEmitter from 'bare-events'
 import crypto from 'hypercore-crypto'
 import Attachments from '../lib/attachments.ts'
+import type { Chosen } from '../lib/attachments.ts'
 import Agreements, { standing } from '../lib/agreements.ts'
 import Files, { TYPE } from '../lib/files.ts'
 import { Folder } from '../lib/downloads.ts'
@@ -69,9 +70,18 @@ function person(t: any, key: string, other: string, name: string) {
     })()
     return { name: 'trip.jpg', size: bytes.byteLength, chunks, close: () => {} }
   }
+  // What's chosen in the phone's photo picker, one time after another.
+  const chosen: Chosen[] = []
+  const choose = async () => chosen.shift()!
   const opened: string[] = []
   const photos = new Photos(path.join(root, 'photos'), shrink)
-  known = new Attachments(messenger, files, { pick, take, open: (ref) => opened.push(ref), photos })
+  known = new Attachments(messenger, files, {
+    pick,
+    choose,
+    take,
+    open: (ref) => opened.push(ref),
+    photos
+  })
   const ui = new Ui(messenger, {} as never, { compact: true })
   known.on('photo', (id: any) => ui.pictured(id))
   ui.attachments = known
@@ -93,6 +103,7 @@ function person(t: any, key: string, other: string, name: string) {
     photos,
     picks,
     taken,
+    chosen,
     opened,
     ui,
     agreements
@@ -126,7 +137,7 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   const { ana, bo } = couple(t)
   ana.picks.push(crypto.randomBytes(3_400_000))
   ana.ui._thread._toggleMenu()
-  await press(ana.ui, 'send a file')
+  await press(ana.ui, 'file')
   t.ok(
     shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")),
     'said before anything is picked'
@@ -158,11 +169,75 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   t.ok(shows(bo).includes('stopped'))
 })
 
+// One as Android's photo picker hands it over.
+const fromPicker = (name: string, bytes: Uint8Array, onclose = () => {}) => ({
+  name,
+  size: bytes.byteLength,
+  chunks: (async function* () {
+    yield bytes
+  })(),
+  close: onclose
+})
+
+test('photos you have are chosen together and sent, each by itself', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.chosen.push({
+    files: [
+      fromPicker('1000000033.jpg', plainJpeg(1000, 500)),
+      fromPicker('1000000031.png', plainJpeg(500, 500)),
+      fromPicker('hut at dawn.jpg', plainJpeg(400, 500))
+    ],
+    left: 1
+  })
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'photos')
+  t.ok(
+    shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")),
+    'said before the picker opens'
+  )
+  t.equal(ana.chosen.length, 1)
+  await press(ana.ui, 'choose photos')
+  t.equal(ana.ui._thread.menu.open, false)
+  await until(() => ana.files.records.filter((r) => r.state === 'offered').length === 3)
+  t.ok(shows(ana).includes("one photo couldn't be opened"))
+  const [first, second, third] = ana.files.records.map((r) => r.name)
+  t.ok(/^photo-\d{8}-\d{6}\.jpg$/.test(first), 'a number says nothing: ' + first)
+  t.equal(second, first.replace('.jpg', '-2.png'))
+  t.equal(third, 'hut at dawn.jpg', 'a name is kept')
+  await until(() => ana.files.records.every((r) => ana.photos.get('out', r.id) !== null))
+  talk(ana, bo)
+  t.equal(bo.messenger.thread(bo.contact).length, 3)
+
+  ana.messenger.setDirect(ana.contact, true)
+  ana.chosen.push({ files: [], left: 0 })
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'photos')
+  await settle()
+  t.equal(ana.chosen.length, 0, 'connected, it opens at once')
+  t.equal(ana.files.records.length, 3, 'none chosen, none sent')
+})
+
+test('photos chosen for someone gone meanwhile are let go of', async (t: any) => {
+  const { ana } = couple(t)
+  let closed = 0
+  const choose = async () => {
+    ana.messenger.forget(ana.contact)
+    const one = () => fromPicker('1.jpg', plainJpeg(10, 10), () => void closed++)
+    return { files: [one(), one()], left: 0 }
+  }
+  const attachments = new Attachments(ana.messenger, ana.files, { pick: async () => null, choose })
+  await attachments.choose(ana.contact).then(
+    () => t.fail('chosen'),
+    (err: Error) => t.equal(err.message, 'NOBODY')
+  )
+  t.equal(closed, 2)
+})
+
 test('a photo is taken and sent in one go', async (t: any) => {
   const { ana, bo } = couple(t)
   ana.taken.push(plainJpeg(1000, 500))
   ana.ui._thread._toggleMenu()
-  await press(ana.ui, 'take a photo')
+  await press(ana.ui, 'camera')
   t.ok(
     shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")),
     'said before the camera opens'
@@ -183,7 +258,7 @@ test('a photo is taken and sent in one go', async (t: any) => {
   ana.messenger.setDirect(ana.contact, true)
   ana.taken.push(plainJpeg(500, 1000))
   ana.ui._thread._toggleMenu()
-  await press(ana.ui, 'take a photo')
+  await press(ana.ui, 'camera')
   await until(() => ana.files.records.length === 2)
   const second = ana.files.records[1]
   await until(() => ana.photos.get('out', second.id) !== null)
@@ -196,7 +271,7 @@ test('a photo not taken after all sends nothing, and one that fails says so', as
   const go = async (result: null | Error) => {
     ana.taken.push(result)
     ana.ui._thread._toggleMenu()
-    await press(ana.ui, 'take a photo')
+    await press(ana.ui, 'camera')
     await settle()
   }
   await go(null)
@@ -242,7 +317,7 @@ test('with no room for a photo, that is said before the camera opens', async (t:
   ana.files._free = async () => 100 * 1024 * 1024
   ana.taken.push(plainJpeg(100, 100))
   ana.ui._thread._toggleMenu()
-  await press(ana.ui, 'take a photo')
+  await press(ana.ui, 'camera')
   await settle()
   t.equal(ana.taken.length, 1)
   t.ok(shows(ana).includes('not enough space here to send that'))
@@ -252,8 +327,8 @@ test('without a camera app to ask, only files are offered', (t: any) => {
   const { ana } = couple(t)
   ana.ui.attachments = new Attachments(ana.messenger, ana.files, { pick: async () => null })
   ana.ui._thread._toggleMenu()
-  t.notOk(shows(ana).includes('take a photo'))
-  t.ok(shows(ana).includes('send a file'))
+  t.notOk(shows(ana).includes('camera') || shows(ana).includes('photos'))
+  t.ok(shows(ana).includes('file'))
 })
 
 // The node showing the picture in `file`.
@@ -569,13 +644,14 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   const says = (words: string) => shows(ana).some((s: string) => s.includes(words))
   messenger.save(contact, false)
   ui._thread._toggleMenu()
-  t.equal(shows(ana).filter((s: string) => s === 'contacts only').length, 2, 'photos and files')
-  await press(ui, 'take a photo')
+  t.equal(shows(ana).filter((s: string) => s === 'contacts only').length, 1, 'said once')
+  t.notOk(shows(ana).includes('camera'), 'with nothing there that does not work')
+  await press(ui, 'photos and files')
   t.ok(says("bo isn't one yet"))
-  t.notOk(shows(ana).includes('open the camera'))
+  t.notOk(shows(ana).includes('choose a file'))
   await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'save to contacts')
   t.ok(contact.saved)
-  t.ok(shows(ana).includes('open the camera'), 'saved, it goes on from there')
+  t.ok(shows(ana).includes('photos') && shows(ana).includes('camera'), 'saved, they are all there')
   t.equal(ana.files.records.length, 0, 'and opens nothing by itself')
 
   const joe = messenger.contacts.add({ nick: 'joe' })
@@ -586,8 +662,8 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   }
   ui.select(joe)
   ui._thread._toggleMenu()
-  t.equal(shows(ana).filter((s: string) => s === 'connect first').length, 2)
-  await press(ui, 'send a file')
+  t.equal(shows(ana).filter((s: string) => s === 'connect first').length, 1)
+  await press(ui, 'photos and files')
   t.ok(says('to send joe photos and files, connect on ekho first'))
   await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'ask to connect')
   t.deepStrictEqual(asks, [joe.id])
@@ -595,7 +671,7 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
 
   messenger.asked = () => true
   ui._thread._toggleMenu()
-  await press(ui, 'send a file')
+  await press(ui, 'photos and files')
   t.ok(says("you've asked"))
   t.notOk(shows(ana).includes('ask to connect'), 'once is enough')
 
@@ -612,7 +688,7 @@ test('someone who walks out of reach with the menu open is not sent to unasked',
   ana.ui._thread._toggleMenu()
   near = false
   ana.ui.render()
-  await press(ana.ui, 'send a file')
+  await press(ana.ui, 'file')
   t.ok(shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")))
   t.equal(ana.picks.length, 1, 'nothing picked yet')
   t.equal(ana.contact.direct, null)
@@ -623,10 +699,8 @@ test('someone who walks out of reach on the last step is said to be, first', asy
   let near = true
   ana.attachments._near = () => near
   ana.picks.push(new Uint8Array(5000))
-  ana.messenger.save(ana.contact, false)
   ana.ui._thread._toggleMenu()
-  await press(ana.ui, 'send a file')
-  await press({ root: ana.ui._thread.menu.root, render: () => ana.ui.render() }, 'save to contacts')
+  ana.ui._thread.menu._turn('file')
   const warned = () =>
     shows(ana).some((s: string) => s.includes("you'll each see the other's internet address"))
   t.notOk(warned(), 'close by, nothing to say')
@@ -653,7 +727,7 @@ test('a yes from the menu answers the asking it shows', async (t: any) => {
   }
   ui.select(joe)
   ui._thread._toggleMenu()
-  await press(ui, 'send a file')
+  await press(ui, 'photos and files')
   ask = { ...ask, id: 2 }
   ui.render()
   await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'connect')

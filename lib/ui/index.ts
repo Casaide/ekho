@@ -1226,6 +1226,18 @@ export default class Ui extends EventEmitter {
     this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
   }
 
+  // Have them choose photos they have: each is offered as it's copied.
+  async sendPhotos(contact: Contact): Promise<void> {
+    this.say(null)
+    try {
+      const { to, files, left } = await this.attachments!.choose(contact)
+      if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
+      await this.sendFiles(to, files)
+    } catch (err) {
+      this._unsent(err as Error)
+    }
+  }
+
   // Have them take a photo, and send it: the camera asks whether it's good.
   sendPhoto(contact: Contact): void {
     this.say(null)

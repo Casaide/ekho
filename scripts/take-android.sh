@@ -1,6 +1,7 @@
 #!/bin/sh
-# Taking a photo from a chat, on a running emulator with its own camera app:
+# Photos sent from a chat, on a running emulator with its own camera app:
 #
+#   chosen  two chosen in the phone's own photo picker are both offered
 #   sent    taken from the chat's options, it's in the chat to be offered
 #   left    nothing of it stays where the camera put it, nor in the gallery
 #   back    gone back from, nothing is sent
@@ -105,13 +106,13 @@ adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.int
 sleep 20
 
 records() {
-  adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*.jpg"' | sort -u | wc -l
+  adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*\(-[0-9]*\)\?.jpg"' | sort -u | wc -l
 }
 
 # The plus has no words: it's left of the message box's own.
 menu() {
   for _ in $(seq 5); do
-    [ -n "$(middle text '^take a photo')" ] && return 0
+    [ -n "$(middle text '^camera$')" ] && return 0
     at=$(middle text '^message$')
     [ -n "$at" ] && adb shell input tap 76 "${at#* }"
     sleep 2
@@ -121,7 +122,7 @@ menu() {
 # To the camera, past anything it asks the first time.
 camera() {
   menu
-  press text '^take a photo' || true
+  press text '^camera$' || true
   sleep 1
   # Only until they connect directly.
   at=$(middle text '^open the camera')
@@ -146,7 +147,29 @@ take() {
 
 menu
 shot take-menu
-press text '^take a photo' || true
+
+# Two pictures in the gallery, to choose.
+for n in 1 2; do
+  adb push docs/screenshots/demo-hut.jpg "/sdcard/Pictures/hut-$n.jpg" > /dev/null
+  adb shell content call --uri content://media --method scan_file --arg "/storage/emulated/0/Pictures/hut-$n.jpg" > /dev/null
+done
+sleep 5
+press text '^photos$' || true
+sleep 1
+# Only until they connect directly.
+at=$(middle text '^choose photos')
+[ -n "$at" ] && adb shell input tap $at
+sleep 8
+shot photos-picker
+python3 scripts/pick-photos.py 2 || true
+sleep 12
+shot photos-sent
+check 'chosen: both offered' "$([ "$(records)" = 2 ] && echo 1 || echo 0)"
+adb shell rm -f /sdcard/Pictures/hut-1.jpg /sdcard/Pictures/hut-2.jpg
+adb shell content delete --uri content://media/external/images/media > /dev/null
+chosen=$(records)
+menu
+press text '^camera$' || true
 sleep 1
 shot take-ask
 camera
@@ -154,7 +177,7 @@ shot take-camera
 check 'the camera opens' "$(opened)"
 take
 sleep 15
-check 'sent: offered' "$(records)"
+check 'sent: offered' "$(($(records) - chosen))"
 check 'sent: in the chat' "$(shows '^photo-[0-9]+-[0-9]+.jpg')"
 shot take-sent
 check 'left: nothing in its folder' "$([ -z "$(adb shell ls $taken | tr -d '\r')" ] && echo 1 || echo 0)"

@@ -246,9 +246,11 @@ export default {
         alignItems: 'flex-start'
       }
     },
-    panel() {
+    // `wide`: things to do side by side, across a phone's screen.
+    panel(wide = false) {
       return {
-        width: 290,
+        width: wide ? 420 : 320,
+        maxWidth: '100%',
         // Into whatever room is left, as in a short window: a list gives way.
         flexShrink: 1,
         paddingVertical: 6,
@@ -260,6 +262,20 @@ export default {
     // A long list, as tall as so many of its rows, scrolling past a few.
     list(rows: number) {
       return { height: Math.min(rows * 46, 322), flexShrink: 1 }
+    },
+    // What's done most, and the rest beside it.
+    does() {
+      return {
+        row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 2 },
+        main: {
+          flex: 1.7,
+          height: 46,
+          paddingHorizontal: 4,
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 14
+        }
+      }
     },
     // Over what a row opened: the way back, its name, and a line under them.
     head() {
@@ -419,28 +435,29 @@ export default {
   // is used along the bottom edge.
   composer: {
     frame() {
-      return { backgroundColor: colors.panel, paddingTop: 8 }
+      return { backgroundColor: colors.panel }
     },
     // Along its top edge, brighter while you type.
     rule(focused: boolean) {
       return { height: 1, backgroundColor: focused ? colors.edge : colors.line }
     },
-    // The count and the cross, in the input's top right corner.
-    corner() {
-      return {
-        position: 'absolute',
-        top: 0,
-        right: 6,
-        flexDirection: 'row',
-        alignItems: 'center'
-      }
+    // Send, and what goes over it in a taller box, or `beside` it in one that
+    // stays a line.
+    end(beside: boolean) {
+      return beside
+        ? { flexDirection: 'row', alignItems: 'center', gap: 8 }
+        : { alignItems: 'flex-end' }
+    },
+    // The count and the cross.
+    corner(on: boolean) {
+      return { display: on ? 'flex' : 'none', flexDirection: 'row', alignItems: 'center' }
     },
     // The cross: small to look at, with room around it for a thumb.
     clear(on: boolean) {
       return {
         display: on ? 'flex' : 'none',
         width: 34,
-        height: 34,
+        height: 30,
         alignItems: 'center',
         justifyContent: 'center',
         transform: [{ scale: 0.7 }],
@@ -464,9 +481,17 @@ export default {
         line: { color: colors.text, fontSize: 15 }
       }
     },
-    // The text's line; without options the text keeps to the edge's margin.
+    // The one line; without options the text keeps to the edge's margin. The
+    // options and send stay by its end as it grows.
     line(options: boolean) {
-      return { flexDirection: 'row', paddingLeft: options ? 0 : 10 }
+      return {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        paddingLeft: options ? 0 : 10,
+        paddingRight: 10,
+        paddingVertical: 8,
+        gap: 4
+      }
     },
     // The options, at the start of the text's line: lit while one is on.
     options(on: boolean) {
@@ -482,29 +507,10 @@ export default {
         color: on ? colors.irc : colors.soft
       }
     },
-    // The row along the bottom: how it goes, and send.
-    tools() {
-      return {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingLeft: 12,
-        paddingRight: 12,
-        paddingTop: 4,
-        paddingBottom: 12,
-        gap: 8
-      }
-    },
-    // How it goes: a plain row, no box, so it reads as a note, not an action.
-    route() {
-      return {
-        box: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, cursor: 'pointer' },
-        word: { fontSize: 12 }
-      }
-    },
     // Who can read what's sent, once asked for: marked in its lock's colour.
     told() {
       return {
-        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 6 },
+        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 12 },
         path: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: 'bold' },
         words: { color: colors.soft, fontSize: 13, lineHeight: 19 }
       }
@@ -530,7 +536,7 @@ export default {
         word: word.toUpperCase(),
         box: {
           height: 40,
-          paddingHorizontal: 18,
+          paddingHorizontal: 16,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: ready ? color : colors.faint,

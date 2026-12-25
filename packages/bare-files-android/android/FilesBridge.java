@@ -17,6 +17,7 @@ import android.webkit.MimeTypeMap;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import org.json.JSONException;
@@ -50,6 +51,16 @@ public class FilesBridge {
     app.startActivity(intent);
   }
 
+  // The same for photos the user has, as many as they like: each comes back
+  // with `id`, then -1 once there are no more.
+  public static void photos(int id) {
+    Intent intent = new Intent(app, PhotosActivity.class);
+    intent.putExtra("id", id);
+    intent.putExtra("run", RUN);
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    app.startActivity(intent);
+  }
+
   // The same for a photo taken now, in the phone's camera app.
   public static void take(int id) {
     Intent intent = new Intent(app, TakeActivity.class);
@@ -79,6 +90,11 @@ public class FilesBridge {
     Opened file = open(context, uri);
     if (file == null) done(id, -2, null, -1);
     else done(id, file.fd, file.name, file.size);
+  }
+
+  static void pickedAll(Context context, int id, List<Uri> uris) {
+    for (Uri uri : uris) picked(context, id, uri);
+    done(id, -1, null, -1);
   }
 
   // A file open for reading, its name and size as its owner says; `size` is
