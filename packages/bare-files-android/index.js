@@ -15,6 +15,13 @@ exports.pick = function pick() {
   return ask(binding.pick)
 }
 
+// Ask the user for photos they have, with the phone's photo picker: several at
+// once. Resolves with them open for reading, none if they cancelled, and how
+// many couldn't be opened.
+exports.photos = function photos() {
+  return ask(binding.photos, { files: [], left: 0 })
+}
+
 // Have the user take a photo in the phone's camera app. Resolves as `pick`
 // does; rejects with NO_CAMERA when no app here takes one, or NO_PHOTO if
 // what it took couldn't be read. If the system ended this app meanwhile, the
@@ -23,7 +30,15 @@ exports.take = function take() {
   return ask(binding.take)
 }
 
-function ask(open) {
+// Have the user pick a folder on this phone, to write to from now on, also
+// after a restart: its address, or null if they cancelled. Rejects with
+// NOT_HERE for one that isn't on it.
+exports.folder = function folder() {
+  return ask(binding.folder)
+}
+
+// `all`: where the answers gather, when more than one can come.
+function ask(open, all = null) {
   if (!ready) {
     ready = true
     binding.init((id, fd, name, size) => {
@@ -32,17 +47,24 @@ function ask(open) {
         if (fd >= 0) binding.close(fd)
         return
       }
+      if (pending.all !== null && fd !== -1) {
+        if (fd < 0) pending.all.left++
+        else pending.all.files.push(file(fd, name, size))
+        return
+      }
       waiting.delete(id)
-      if (fd === -1) pending.resolve(null)
+      if (fd === -1) pending.resolve(pending.all)
       else if (fd === -3) pending.reject(new Error('NO_CAMERA'))
       else if (fd === -4) pending.reject(new Error('NO_PHOTO'))
+      else if (fd === -5) pending.reject(new Error('NOT_HERE'))
+      else if (fd === -6) pending.resolve({ uri: name })
       else if (fd < 0) pending.reject(new Error("Couldn't open the file"))
-      else pending.resolve({ fd, name, size: size < 0 ? null : size })
+      else pending.resolve(file(fd, name, size))
     })
   }
   const id = ++last
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject })
+    waiting.set(id, { resolve, reject, all })
     try {
       open(id)
     } catch (err) {
@@ -50,6 +72,10 @@ function ask(open) {
       reject(err)
     }
   })
+}
+
+function file(fd, name, size) {
+  return { fd, name, size: size < 0 ? null : size }
 }
 
 // What another app shared with this one (ShareActivity), once: null if
@@ -65,7 +91,11 @@ exports.shared = function shared() {
 exports.onshared = binding.onshared
 
 exports.create = binding.create
+exports.createIn = binding.createIn
+exports.read = binding.read
 exports.write = binding.write
 exports.commit = binding.commit
 exports.discard = binding.discard
+exports.remove = binding.remove
+exports.release = binding.release
 exports.open = binding.open

@@ -1,3 +1,5 @@
+import { opens } from './backup.ts'
+
 // The saved state's top-level parts, checked for their shape before anything
 // reads them: a part of the wrong shape (a damaged or hand-edited file, or a
 // bug in an older version) is dropped and named, so the feature it belongs
@@ -8,6 +10,7 @@ type Check = (value: any) => boolean
 
 const object: Check = (v) => typeof v === 'object' && !Array.isArray(v)
 const array: Check = (v) => Array.isArray(v)
+const filled: Check = (v) => v !== null && object(v)
 const string: Check = (v) => typeof v === 'string'
 // What a machine was told (lib/machines.ts).
 const told: Check = (t) =>
@@ -119,6 +122,36 @@ const parts: Record<string, Check> = {
     ),
   geo: string,
   ble: string,
+  // Backups saved to a folder by themselves (lib/backup-folder.ts).
+  backups: (v) =>
+    object(v) &&
+    (v.on === null ||
+      (object(v.on) &&
+        filled(v.on.folder) &&
+        string(v.on.folder.uri) &&
+        string(v.on.folder.name) &&
+        filled(v.on.lock) &&
+        /^[0-9a-f]{32}$/.test(v.on.lock.salt) &&
+        /^[0-9a-f]{64}$/.test(v.on.lock.public) &&
+        opens(v.on.lock) &&
+        (v.on.secrets === null ||
+          (filled(v.on.secrets) &&
+            string(v.on.secrets.public) &&
+            /^([0-9a-f]{2})+$/.test(v.on.secrets.locked))))) &&
+    array(v.files) &&
+    v.files.every(
+      (f: any) =>
+        filled(f) &&
+        string(f.ref) &&
+        Number.isInteger(f.at) &&
+        (f.secrets === null || string(f.secrets))
+    ) &&
+    array(v.writing) &&
+    v.writing.every(string) &&
+    time(v.saved) &&
+    time(v.byHand) &&
+    (v.failed === null ||
+      (filled(v.failed) && string(v.failed.why) && Number.isInteger(v.failed.at))),
   radio: (v) =>
     object(v) && [v.ble, v.node, v.usb].every((s) => s === null || string(s)) && string(v.name),
   logs: object,

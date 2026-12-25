@@ -268,10 +268,39 @@ bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
   return with_id(env, info, "pick");
 }
 
+// photos(id)
+static js_value_t *
+bare_files_android_photos(js_env_t *env, js_callback_info_t *info) {
+  return with_id(env, info, "photos");
+}
+
 // take(id)
 static js_value_t *
 bare_files_android_take(js_env_t *env, js_callback_info_t *info) {
   return with_id(env, info, "take");
+}
+
+// folder(id)
+static js_value_t *
+bare_files_android_folder(js_env_t *env, js_callback_info_t *info) {
+  return with_id(env, info, "folder");
+}
+
+// An address one of the bridge's methods gave, freed here, or its exception.
+static js_value_t *
+address(js_env_t *env, JNIEnv *jni, jstring uri) {
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  char *utf8 = to_utf8(jni, uri);
+  jni->DeleteLocalRef(uri);
+  js_value_t *result;
+  int err = js_create_string_utf8(env, (const utf8_t *) utf8, strlen(utf8), &result);
+  assert(err == 0);
+  free(utf8);
+  return result;
 }
 
 // create(name): its address.
@@ -290,18 +319,28 @@ bare_files_android_create(js_env_t *env, js_callback_info_t *info) {
   jmethodID create = jni->GetStaticMethodID(bridge_class_ref, "create", "(Ljava/lang/String;)Ljava/lang/String;");
   jstring uri = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, create, name);
   jni->DeleteLocalRef(name);
-  if (jni->ExceptionCheck()) {
-    rethrow(env, jni);
-    return NULL;
-  }
+  return address(env, jni, uri);
+}
 
-  char *utf8 = to_utf8(jni, uri);
-  jni->DeleteLocalRef(uri);
-  js_value_t *result;
-  err = js_create_string_utf8(env, (const utf8_t *) utf8, strlen(utf8), &result);
+// createIn(folder, name): its address.
+static js_value_t *
+bare_files_android_create_in(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 2;
+  js_value_t *argv[2];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
-  free(utf8);
-  return result;
+
+  WITH_JNI
+
+  jstring folder = to_java(env, jni, argv[0]);
+  jstring name = to_java(env, jni, argv[1]);
+  jmethodID create = jni->GetStaticMethodID(bridge_class_ref, "createIn", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  jstring uri = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, create, folder, name);
+  jni->DeleteLocalRef(folder);
+  jni->DeleteLocalRef(name);
+  return address(env, jni, uri);
 }
 
 // shared(): what another app shared, as JSON, or null.
@@ -332,9 +371,10 @@ bare_files_android_shared(js_env_t *env, js_callback_info_t *info) {
   return result;
 }
 
-// write(uri): it open, as a file descriptor.
+// Call one of the bridge's methods that takes an address and gives the file
+// open, as a file descriptor.
 static js_value_t *
-bare_files_android_write(js_env_t *env, js_callback_info_t *info) {
+with_fd(js_env_t *env, js_callback_info_t *info, const char *method) {
   int err;
 
   size_t argc = 1;
@@ -345,8 +385,8 @@ bare_files_android_write(js_env_t *env, js_callback_info_t *info) {
   WITH_JNI
 
   jstring uri = to_java(env, jni, argv[0]);
-  jmethodID write = jni->GetStaticMethodID(bridge_class_ref, "write", "(Ljava/lang/String;)I");
-  jint fd = jni->CallStaticIntMethod(bridge_class_ref, write, uri);
+  jmethodID open = jni->GetStaticMethodID(bridge_class_ref, method, "(Ljava/lang/String;)I");
+  jint fd = jni->CallStaticIntMethod(bridge_class_ref, open, uri);
   jni->DeleteLocalRef(uri);
   if (jni->ExceptionCheck()) {
     rethrow(env, jni);
@@ -357,6 +397,16 @@ bare_files_android_write(js_env_t *env, js_callback_info_t *info) {
   err = js_create_int32(env, fd, &result);
   assert(err == 0);
   return result;
+}
+
+static js_value_t *
+bare_files_android_write(js_env_t *env, js_callback_info_t *info) {
+  return with_fd(env, info, "write");
+}
+
+static js_value_t *
+bare_files_android_read(js_env_t *env, js_callback_info_t *info) {
+  return with_fd(env, info, "read");
 }
 
 // Call one of the bridge's methods that takes an address and gives nothing.
@@ -409,6 +459,16 @@ bare_files_android_discard(js_env_t *env, js_callback_info_t *info) {
 }
 
 static js_value_t *
+bare_files_android_remove(js_env_t *env, js_callback_info_t *info) {
+  return with_uri(env, info, "remove");
+}
+
+static js_value_t *
+bare_files_android_release(js_env_t *env, js_callback_info_t *info) {
+  return with_uri(env, info, "release");
+}
+
+static js_value_t *
 bare_files_android_open(js_env_t *env, js_callback_info_t *info) {
   return with_uri(env, info, "open");
 }
@@ -456,7 +516,13 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_files_android_init)
   V("pick", bare_files_android_pick)
+  V("photos", bare_files_android_photos)
   V("take", bare_files_android_take)
+  V("folder", bare_files_android_folder)
+  V("createIn", bare_files_android_create_in)
+  V("read", bare_files_android_read)
+  V("remove", bare_files_android_remove)
+  V("release", bare_files_android_release)
   V("shared", bare_files_android_shared)
   V("onshared", bare_files_android_onshared)
   V("create", bare_files_android_create)

@@ -1,0 +1,33 @@
+{
+  "onboarded": true,
+  "backups": {
+    "on": {
+      "folder": {
+        "uri": "content://com.android.externalstorage.documents/tree/primary%3ABackups",
+        "name": "Backups",
+        "here": true
+      },
+      "lock": {
+        "salt": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+        "ops": 4,
+        "memory": 134217728,
+        "public": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+      },
+      "secrets": null
+    },
+    "files": [
+      {
+        "ref": "content://com.android.externalstorage.documents/tree/primary%3ABackups/document/primary%3ABackups%2Fa.ekho",
+        "at": 1766000000000,
+        "secrets": null
+      }
+    ],
+    "writing": [],
+    "saved": 1766000000000,
+    "byHand": null,
+    "failed": {
+      "why": "NO_FOLDER",
+      "at": 1766600000000
+    }
+  }
+}

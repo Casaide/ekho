@@ -1200,6 +1200,22 @@ test('a room with a lot in it opens on its first controls, and the rest follow',
   t.ok(shown().length < 30, 'opened with ' + shown().length)
   await until(() => shown().length === 30)
   t.deepStrictEqual(shown(), names)
+
+  // From a tap, its page comes before any of it: another room's is never seen.
+  const other = messenger.addFleet('b'.repeat(64), 'the shed')
+  const controls = ui._controls as any
+  const covered = () => controls._cover.style.display !== 'none'
+  ui.back()
+  ui.pick(other)
+  t.ok(covered())
+  t.ok(texts(controls.root).includes('the shed'))
+  await until(() => !covered())
+  t.equal(shown().length, 0, 'nothing of the first one')
+  ui.back()
+  ui.pick(contact)
+  t.ok(covered())
+  await until(() => !covered())
+  await until(() => shown().length === 30)
 })
 
 test('a room added by its key: its controls, what asks first, and the line on reset', async (t) => {

@@ -46,9 +46,12 @@ add_dex(
   bare_files_android_classes
   SOURCES
     android/FilesBridge.java
+    android/FolderActivity.java
     android/OpenActivity.java
+    android/PhotosActivity.java
     android/Plain.java
     android/ShareActivity.java
+    android/Spinner.java
     android/Shared.java
     android/TakeActivity.java
     android/Taken.java

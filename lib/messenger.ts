@@ -687,6 +687,12 @@ export default class Messenger extends EventEmitter {
     if (news) this.emit('status')
   }
 
+  // Called every few seconds while the app runs: one not heard for a while
+  // changes how messages go too, with nothing arriving to say so.
+  checkHeard(): void {
+    if (this.heard.lapsed()) this.emit('status')
+  }
+
   // Attach a connected radio. A previous one, after a reconnect, is let go.
   setRadio(radio: Radio): void {
     if (this._unradio !== null) this._unradio()

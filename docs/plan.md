@@ -181,7 +181,9 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 
 - [x] Notes on a page of their own, in the backup, copied to a relay of yours if you pick one
 - [ ] Tried on a phone: copied to a private relay, and all back after restoring an old backup
-- [ ] Secrets among them, behind the phone's fingerprint or screen lock
+- [x] Secrets among them, behind the phone's fingerprint or screen lock
+- [ ] Secrets tried on a phone: set up, backed up, and opened again after a restore
+- [ ] New keys for notes and secrets after losing a phone (#322)
 - [ ] On a linked Mac, and a way to add one from a command
 
 ## Telling people about updates

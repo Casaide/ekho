@@ -1,11 +1,12 @@
 # bare-files-android
 
-Pick any file with Android's file picker, take a photo with its camera app, save files to Downloads and open them, and take what other apps share, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
+Pick any file with Android's file picker, or photos with its photo picker, take a photo with its camera app, save files to Downloads and open them, and take what other apps share, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
 
-The app's manifest declares the activity that asks for the file:
+The app's manifest declares the activities that ask for them:
 
 ```xml
 <activity android:name="bare.files.android.OpenActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+<activity android:name="bare.files.android.PhotosActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 ```
 
 To be in the share menu of other apps, it declares this too. It opens what was shared, then the app:
@@ -28,6 +29,12 @@ To take a photo, it declares the activity that opens the camera app, and where t
 <provider android:name="bare.files.android.Taken" android:authorities="${identifier}.taken" android:exported="false" android:grantUriPermissions="true" />
 ```
 
+To have the user pick a folder to write to, it declares this one. Only folders in Android's own storage are taken: others may be online, where writing would wait.
+
+```xml
+<activity android:name="bare.files.android.FolderActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="..." />
+```
+
 ## Usage
 
 ```js
@@ -35,6 +42,10 @@ const files = require('bare-files-android')
 
 // Open for reading, or null if cancelled. Close `fd` when done.
 const { fd, name, size } = await files.pick()
+
+// Photos they have, as many as they like, in one go: none if cancelled. The
+// app sees only those, and needs no permission. `left`: how many wouldn't open.
+const { files: photos, left } = await files.photos()
 
 // A photo taken now, the same way. Rejects with NO_CAMERA or NO_PHOTO. If
 // Android ended the app behind the camera, the photo comes through `shared`.
@@ -46,6 +57,14 @@ const out = files.write(uri)
 // ... write to `out` with bare-fs, sync and close it ...
 files.commit(uri)
 files.open(uri)
+
+// A folder to write to from now on, also after a restart, or null if
+// cancelled. Rejects with NOT_HERE for one that isn't on this phone.
+const { uri: folder } = await files.folder()
+const file = files.createIn(folder, 'backup.bin')
+const fd2 = files.write(file) // and files.read(file)
+files.remove(file)
+files.release(folder)
 
 // What another app shared, once, or null: ask on starting, and when told
 // something was (`files.onshared(fn)`).

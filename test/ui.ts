@@ -60,7 +60,8 @@ import os from 'bare-os'
 import path from 'bare-path'
 import fs from 'bare-fs'
 import Backups from '../lib/backups.ts'
-import { Folder, pickedAt } from '../lib/downloads.ts'
+import BackupFolder from '../lib/backup-folder.ts'
+import { Folder, Shelf, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
@@ -1397,6 +1398,9 @@ test('someone added in person is reached over bluetooth first, and their info sa
     shown().indexOf('bluetooth') !== -1 && shown().indexOf('bluetooth') < shown().indexOf('nostr')
   )
   t.ok(shown().includes("when you're close by"))
+  const direct = shown().indexOf('direct')
+  t.ok(direct > shown().indexOf('bluetooth') && direct < shown().indexOf('nostr'))
+  t.equal(shown()[direct + 2], 'phone to phone', 'messages go that way too')
 
   linked = [phone]
   ui.render()
@@ -2299,6 +2303,81 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   ui.render()
   t.equal(thread._built.get(thread._key(ivan, messenger.thread(ivan).at(-2)!)), before, 'reused')
   t.equal(shown().at(-1)!.text, 'one more')
+})
+
+test('a tapped chat shows its page first, and its messages once they fill it', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const hear = (from: string, name: string, words: string) =>
+    radio.emit('message', { from, name, text: words, snr: 1, rssi: -90, hops: 0, direct: true })
+  for (let i = 0; i < 60; i++) hear('!a1b2c3d4', 'ivan', 'message ' + i)
+  hear('!0b0b0b0b', 'bo', 'just one')
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  const bo = messenger.contacts.byNode('!0b0b0b0b')!
+  const nobody = messenger.addContact({ alias: 'ana', nicks: ['ana'] })
+  const thread = ui._thread as any
+  const covered = () => thread._cover.style.display !== 'none'
+  const shown = () => texts(thread._list)
+
+  ui.pick(bo)
+  t.equal(ui.page, 'thread')
+  t.ok(texts(thread.root).includes('bo'), 'whose it is, at once')
+  t.ok(covered(), 'with nothing in it yet')
+  t.notOk(shown().includes('just one'), 'not waited for')
+  ui.render()
+  t.notOk(shown().includes('just one'), 'a redraw meanwhile waits for it too')
+  await until(() => !covered())
+  t.ok(shown().includes('just one'))
+
+  // Over the last chat, which is neither seen nor tapped.
+  ui.back()
+  ui.pick(ivan)
+  t.ok(texts(thread.root).includes('ivan'))
+  t.ok(covered())
+  await until(() => !covered())
+  t.ok(shown().includes('message 59'), 'the latest')
+  t.ok(thread._views.size >= thread._screenful(ivan, messenger.thread(ivan)), 'a screenful')
+  t.notOk(shown().includes('just one'))
+  await until(() => thread._views.size === 40)
+
+  // The one last here is still drawn.
+  ui.back()
+  ui.pick(ivan)
+  t.notOk(covered(), 'nothing to wait for')
+  t.ok(shown().includes('message 59'))
+
+  // Left before it came, and back to it; then gone to from a notification.
+  ui.back()
+  ui.pick(bo)
+  ui.back()
+  ui.pick(bo)
+  await until(() => !covered())
+  t.ok(shown().includes('just one'))
+  ui.pick(ivan)
+  ui.arrive(ivan)
+  t.notOk(covered(), 'all there at once from a notification')
+  t.ok(shown().includes('message 59'))
+
+  // One of its messages gone to before any of it came.
+  ui.back()
+  ui.pick(bo)
+  ui.pick(ivan)
+  thread.goTo(messenger.thread(ivan)[2])
+  t.notOk(covered())
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  t.ok(shown().includes('message 2'), 'it, not the end')
+
+  ui.back()
+  ui.pick(nobody)
+  await until(() => !covered())
+  t.equal(thread._views.size, 0, 'one with nothing in it')
 })
 
 test('a chat gone to from a notification is there at once, and one tapped slides in', (t) => {
@@ -3694,10 +3773,11 @@ test('a place shows by its town and its code', (t) => {
   const shown = texts(ui.root)
   const named = shown.indexOf('near Bansko')
   t.deepStrictEqual(
-    shown.slice(named, named + 4),
-    ['near Bansko', '#sx2ty', '·', 'bitchat'],
+    shown.slice(named, named + 2),
+    ['near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
+  t.notOk(shown.includes('bitchat'), 'which keeps the room for its name')
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -3871,9 +3951,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   window.show()
   t.teardown(() => window.hide())
 
-  // How it goes is by the message box, which a topic, a feed, has none of.
+  // How it goes is at the top, but for a topic, a feed, which has no message box.
   const kinds: [string, string, string | null, string | null, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
+    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'goes over bitchat', ['bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
     ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
   ]
@@ -3882,8 +3962,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    // After its name, and a place's code.
-    t.equal(rows[rows.indexOf('·', rows.indexOf(name)) + 1], tag, id + ': its mark in chats')
+    // After its name: for a place, its code.
+    const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
+    t.equal(after, tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -4004,7 +4085,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   ui.select(sofia)
   const shown = texts(ui.root)
-  t.ok(shown.includes('not private'), 'said by the message box')
+  t.ok(shown.includes('not private'), 'said at the top')
   t.notOk(
     shown.some((v) => v.includes('🔓') || v.includes('🔒')),
     "with ekho's own lock, not an emoji"
@@ -4338,17 +4419,17 @@ test('a radio chat says private when both radios have keys, and only a new key i
   const ana = messenger.contacts.byNode(node)!
   const ui = new Ui(messenger, actions(), { compact: true })
   ui.select(ana)
-  t.equal(ui._thread._route.text, "can't tell yet", 'our radio has not said of itself')
+  t.equal(ui._thread._reads._word.text, "can't tell yet", 'our radio has not said of itself')
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: null as never })
   radio.emit('keys')
   ui.render()
-  t.equal(ui._thread._route.text, 'not private')
+  t.equal(ui._thread._reads._word.text, 'not private')
   t.ok(told(ui._thread).some((line) => line.includes('your radio has no key')))
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
-  t.equal(ui._thread._route.text, 'private')
+  t.equal(ui._thread._reads._word.text, 'private')
   t.ok(told(ui._thread)[1].startsWith('only you and Ana can read it'))
   t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
@@ -4596,11 +4677,14 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
-  const row = composer._send.parent
-  t.ok(
-    texts(row).some((v: string) => v === "can't tell yet"),
-    'how it goes sits in the row with send, not on a line of its own'
-  )
+  t.notOk(texts(composer.root).includes("can't tell yet"), 'only what is needed to write')
+  t.ok(texts(ui.root).includes("can't tell yet"), 'how it goes is at the top')
+  const wait = () => new Promise((r) => setTimeout(r, 50))
+  for (let i = 0; i < 100 && !(composer.root.measure().height > 0); i++) await wait()
+  const box = thread._input.measure()
+  const send = composer._send.measure()
+  t.ok(composer.root.measure().height < 65, 'one line')
+  t.ok(box.width > 200 && box.pageX + box.width <= send.pageX, 'the text has the room, then send')
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
@@ -4612,7 +4696,7 @@ test('the message box: send lights once there is something to send, the cross cl
   )
 
   const cross = composer._clear
-  t.equal(cross.style.display, 'flex', 'a cross to clear it, in the corner of the text')
+  t.equal(cross.style.display, 'flex', 'a cross to clear it')
   cross.emit('pointerdown', { x: 5, y: 5 })
   cross.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
@@ -5340,7 +5424,7 @@ test('an open message in a private chat, and a reaction of ours that failed, are
 
   ui.select(tomas)
   thread._toggle(theirs(tomas, 'irc'))
-  t.notOk(sheet().includes('not private'), 'the message box says it of an open chat')
+  t.notOk(sheet().includes('not private'), 'the top of the chat says it of an open one')
 })
 
 test('long details stay where they were scrolled to as lines come in', async (t) => {
@@ -5861,16 +5945,12 @@ test('a chat has a lock when every way it has is private', (t) => {
   lena.nicks = ['lena']
   t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
 
-  // By their name inside the chat too.
   const ui = new Ui(messenger, actions(), { compact: true })
-  const shown = () => ui._thread._private.style.display === 'flex'
   ui.select(lena)
-  t.notOk(shown())
   lena.nicks = []
   ui.render()
-  t.ok(shown())
-  t.equal(ui._thread._route.text, 'private', 'nostr is off, and still the only way to them')
-  t.ok(told(ui._thread)[0].endsWith('nostr'), 'so the message box says the same')
+  t.equal(ui._thread._reads._word.text, 'private', 'nostr is off, and still the only way to them')
+  t.ok(told(ui._thread)[0].endsWith('nostr'), 'and so say the words for it')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -6722,7 +6802,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   const reading = thread._reading(100)
   // On a slow machine the page and its layout take longer: waited for.
   const back = () => thread._reading(thread._list.contentOffset.y)
-  const there = () => thread._views.size === 80 && back().id === reading.id
+  const kept = () => back().id === reading.id && Math.abs(back().from - reading.from) < 2
+  const there = () => thread._views.size === 80 && kept()
   for (let i = 0; i < 100 && !there(); i++) await wait(50)
   t.equal(thread._views.size, 80, 'near the top, a page more')
   t.equal(back().id, reading.id, 'at the same message')
@@ -6918,7 +6999,7 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
   stream.serve(':lena!u@h PRIVMSG #hills :hi\r\n')
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
-  const window = new Window(380, 800)
+  const window = new Window(480, 800)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
@@ -7148,21 +7229,21 @@ function twoWays(t: any) {
   return { messenger, ui, nostr, stream, thread, lena, tomas, type, relays, later, said }
 }
 
-test('the message box and send say private or not, before it goes', (t) => {
+test('the lock at the top and send say private or not, before it goes', (t) => {
   const { ui, thread, tomas, type, relays } = twoWays(t)
   const send = () => thread._composer._send.style.backgroundColor
   type('hi')
-  t.equal(thread._route.text, 'private')
+  t.equal(thread._reads._word.text, 'private')
   t.equal(send(), colors.accent)
   relays(false)
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(send(), colors.irc)
   relays(true)
   t.equal(send(), colors.accent)
 
   ui.select(tomas)
   type('hi')
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(send(), colors.irc)
   t.deepStrictEqual(
     told(thread),
@@ -7263,6 +7344,23 @@ test('send shows the message at once, drawn a single time, and the list follows 
   thread._reach = reach
   t.equal(waits.length, 1, 'tried again')
   t.ok(waits[0] <= 16, 'within a frame, not after ' + waits[0] + ' ms')
+})
+
+test('a yes to what was typed is none to what is shared into it since', (t) => {
+  const { ui, thread, type, relays, later, said, lena } = twoWays(t)
+  type('see you at 7')
+  relays(false)
+  thread._send()
+  later()
+  ui.incoming = { text: 'the door code is 4821', files: [] }
+  ui.shareWith(lena)
+  t.equal(thread._input.value, 'see you at 7 the door code is 4821')
+  thread._send()
+  t.deepStrictEqual(said(), [], 'asked again')
+  t.ok(thread._noteText.text.startsWith('not private any more'))
+  later()
+  thread._send()
+  t.deepStrictEqual(said(), [['see you at 7 the door code is 4821', 'irc']])
 })
 
 test('typed while private and private no more: send asks once, then goes', (t) => {
@@ -7418,9 +7516,9 @@ test('a private message is not quoted where others can read it, nor retried ther
 test('what the screen last said counts, though the way has changed since', (t) => {
   const { thread, type, nostr, messenger, lena, said } = twoWays(t)
   nostr.relay(false)
-  t.equal(thread._route.text, 'private', 'not drawn again yet')
+  t.equal(thread._reads._word.text, 'private', 'not drawn again yet')
   type('the door code is 4821')
-  t.equal(thread._route.text, 'not private', 'typing draws it')
+  t.equal(thread._reads._word.text, 'not private', 'typing draws it')
   thread._send()
   t.deepStrictEqual(said(), [], 'and it was typed as private')
 
@@ -7438,11 +7536,11 @@ test('what the screen last said counts, though the way has changed since', (t) =
 test('/msg is over irc wherever it is typed, and the box says so', (t) => {
   const { thread, type } = twoWays(t)
   type('/msg lena hi')
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(thread._composer._send.style.backgroundColor, colors.irc)
   t.ok(told(thread).some((line) => line.includes('/msg always goes over irc')))
   thread._clearDraft()
-  t.equal(thread._route.text, 'private')
+  t.equal(thread._reads._word.text, 'private')
 })
 
 test('a private reply sent over irc after all loses the words it answers', (t) => {
@@ -7514,10 +7612,12 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
   const dir = path.join(os.tmpdir(), 'ekho-test-ui-backup-' + Math.random().toString(16).slice(2))
   const downloads = path.join(dir, 'downloads')
   const quits: boolean[] = []
-  const ui = new Ui(new Messenger(), actions({ quit: () => void quits.push(true) }), {
-    compact: true,
-    ...opts
-  })
+  const covers: boolean[] = []
+  const did = {
+    quit: () => void quits.push(true),
+    cover: (on: boolean) => void covers.push(on)
+  }
+  const ui = new Ui(new Messenger(), actions(did), { compact: true, ...opts })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -7542,38 +7642,155 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
     }
     return false
   }
-  return { ui, tap, shows, quits }
+  return { ui, tap, shows, quits, covers }
 }
 
-test('backing up from settings: words to keep, a file in downloads, and it comes back', async (t) => {
-  const { ui, tap, shows, quits } = withBackups(t)
+test('backing up from settings: words to keep, and a file in downloads', async (t) => {
+  const { ui, tap, shows, covers } = withBackups(t)
   ui.open('settings')
   tap('backup')
-  t.equal(await shows('your contacts, chats, settings and keys'), true)
+  const go = async (label: string) => {
+    tap(label)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  t.equal(await shows('your contacts, chats, notes, settings and keys'), true)
   const words = ui._backup._words
   const suggested = words.value
   t.equal(suggested.split(' ').length, 8)
+  const times = (said: string) =>
+    texts(ui.root).filter((line) => line.includes(said)).length + (words.parent !== null ? 1 : 0)
+  t.equal(await shows('anyone who sees them can open it too'), true)
+  t.equal(covers.at(-1), true, 'kept out of screenshots')
+  t.equal(times(suggested), 0, 'not before they are asked for')
+  t.notOk(texts(ui.root).includes('back up'), 'never made with words nobody saw')
+  await go('show the words')
+  t.equal(times(suggested), 1)
+  ui.away()
+  t.equal(times(suggested), 0, 'hidden off screen')
+  await go('show the words')
+  ui.open('settings')
+  t.equal(covers.at(-1), false)
+  await go('backup')
+  t.equal(times(suggested), 0, 'and once left')
 
+  await go('show the words')
   words.value = 'short'
-  tap('back up')
+  await go('back up')
   t.equal(await shows('use at least 12 characters'), true)
   words.value = suggested
-  tap('back up')
+  await go('back up')
   t.equal(await shows('saved in your downloads: ekho-backup-'), true)
-  tap('other words')
-  await new Promise((r) => setTimeout(r, 50))
-  t.notEqual(words.value, suggested)
-  t.equal(await shows('it opens with: ' + suggested), true, 'said still, whatever is typed')
+  t.equal(times(suggested), 0)
+  await go('show the words')
+  t.equal(times(suggested), 1, 'once, in one place')
+  await go('hide')
+  t.equal(times(suggested), 0)
   ui.setTheme('lumen')
   t.teardown(() => ui.setTheme('phosphor'))
-  t.equal(await shows('it opens with: ' + suggested), true)
+  await go('make another')
+  await go('show the words')
+  await go('other words')
+  t.notEqual(ui._backup._words.value, suggested)
+  await go('the last one you made')
+  await go('show the words')
+  t.equal(times(suggested), 1, 'the words of the one made are still there')
+  ui.away()
+  t.equal(await shows('saved in your downloads: ekho-backup-'), true, 'back from moving it')
+  ui.open('settings')
+  await go('backup')
+  t.notOk(
+    texts(ui.root).some((line) => line.includes('saved in your')),
+    'opened again, it is for making one'
+  )
+  ui.setTheme('phosphor')
+  t.equal(await shows('some words open it'), true, 'in another look too')
+  await go('show the words')
+  t.ok(texts(ui.root).includes('back up'))
+})
 
+test('backups saved by themselves: a folder, words typed back from paper, and how old the last is', async (t) => {
+  const { ui, tap, shows } = withBackups(t)
+  const dir = path.join(os.tmpdir(), 'ekho-test-ui-folder-' + Math.random().toString(16).slice(2))
+  let now = Date.now()
+  let works = true
+  const shelf = new Shelf(dir)
+  const { create } = shelf
+  shelf.create = (name) =>
+    works ? create.call(shelf, name) : Promise.reject(new Error('NO_FOLDER'))
+  const folder = new BackupFolder({
+    shelves: {
+      pick: async () => ({ uri: dir, name: 'Backups/ekho', here: true }),
+      at: () => shelf,
+      release: () => {}
+    },
+    saved: () => ({ files: { 'state.json': {} }, done: () => {} }),
+    save: () => true,
+    now: () => now
+  })
+  ui.backupFolder = folder
+  folder.on('update', () => ui.schedule())
+  ui.open('backup')
+  t.equal(await shows('no backup yet'), true)
+  tap('pick a folder')
+  t.equal(await shows('in Backups/ekho'), true)
+  t.equal(await shows('this folder is on this phone'), true)
+  const form = ui._backup.folder
+  const words = form._words.value
+  t.equal(words.split(' ').length, 8)
+  t.equal(form._words.parent, null, 'not shown before they are asked for')
+  tap('show the words')
+  t.equal(await shows("can't show them again"), true)
+  tap('i have them on paper')
+  t.equal(await shows('type them from your paper'), true)
+  form._typed.value = 'something else'
+  tap('turn on')
+  t.equal(await shows("those aren't the same words"), true)
+  t.equal(folder.folder, null)
+  form._typed.value = words
+  tap('turn on')
+  t.equal(await shows('last backup: just now'), true)
+  t.equal(await shows('save one now'), true)
+  t.equal(fs.readdirSync(dir).length, 1)
+
+  tap('check my words')
+  await shows('the words you wrote down')
+  form._typed.value = 'not these'
+  tap('check them')
+  t.equal(await shows("those words don't open them"), true)
+  form._typed.value = words
+  tap('check them')
+  t.equal(await shows('those words open them'), true)
+
+  works = false
+  now += 8 * 24 * 60 * 60_000
+  await folder.check()
+  t.equal(await shows("the folder isn't there any more"), true)
+  ui.open('chats')
+  t.equal(await shows('no backup for 8 days'), true, 'and over the chats after a week')
+  ui.open('settings')
+  t.equal(await shows('last one'), true)
+
+  ui.open('backup')
+  tap('new words')
+  await shows('some words open your backups')
+  ui.open('settings')
+  ui.open('backup')
+  t.equal(await shows('turn off'), true, 'left halfway, it stays as it was')
+  tap('turn off')
+  t.equal(await shows('pick a folder'), true)
+})
+
+test('a backup made in settings comes back there', async (t) => {
+  const { ui, tap, shows, quits } = withBackups(t)
+  const words = 'amber otter pebble lagoon'
+  await ui.backups!.make(words)
+  ui.open('backup')
   tap('choose the file')
   t.equal(await shows('this replaces the contacts'), true)
   ui._backup.form._words.value = 'not these words'
   tap('replace and restore')
   t.equal(await shows("that passphrase doesn't open it, or"), true)
-  ui._backup.form._words.value = suggested
+  ui._backup.form._words.value = words
   tap('replace and restore')
   t.equal(await shows('close ekho and open it again'), true)
   t.notOk(texts(ui.root).includes('back up'), 'nothing else to do meanwhile')
@@ -7587,7 +7804,7 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
 })
 
 test('a backup is offered on the first page of the first run', async (t) => {
-  const { ui, tap, shows } = withBackups(t, { onboarded: false })
+  const { ui, tap, shows, covers } = withBackups(t, { onboarded: false })
   await ui.backups!.make('amber otter pebble lagoon')
   ui.render()
   tap('restore it ›')
@@ -7598,6 +7815,7 @@ test('a backup is offered on the first page of the first run', async (t) => {
   await shows('restore a backup')
   tap('choose the file')
   t.equal(await shows('remove ekho from the old one first'), true)
+  t.equal(covers.at(-1), true)
   t.notOk(
     texts(ui.root).some((line) => line.includes('this replaces')),
     'there is nothing yet'
@@ -7717,7 +7935,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   t.notOk(says('✓'))
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
-  t.notOk(says('connect directly'))
+  t.notOk(says('straight to each other'))
   t.ok(says(shortNpub('8'.repeat(64))), 'it may still ask about your key')
   now('told')
   t.ok(says('say yes there'))

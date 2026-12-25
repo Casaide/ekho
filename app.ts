@@ -22,12 +22,24 @@ import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import type { Chosen } from './lib/attachments.ts'
 import Photos, { setAside } from './lib/photos.ts'
 import Backups from './lib/backups.ts'
+import BackupFolder from './lib/backup-folder.ts'
+import type { BackupFolderJSON, Shelves } from './lib/backup-folder.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
 import { shared } from './lib/shared.ts'
-import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
+import {
+  AndroidShelf,
+  Downloads,
+  Folder,
+  Shelf,
+  folderAt,
+  free,
+  pickedAt,
+  pickedFrom
+} from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import PublicProfiles from './lib/public-profiles.ts'
@@ -38,6 +50,7 @@ import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import Notes, { backedUp } from './lib/notes.ts'
+import Secrets from './lib/secrets.ts'
 import { NewerError, PICTURE, PICTURE_SIZE, isMachineKey } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -131,6 +144,7 @@ let shownUi: Ui | null = null
 // in person reads your name from it.
 let profiling: Profiling | null = null
 let sharing: Sharing | null = null
+let backupFolder: BackupFolder | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -983,6 +997,7 @@ function state() {
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
     machines: machines?.toJSON() ?? saved?.machines ?? null,
+    backups: backupFolder ?? saved?.backups ?? null,
     fleets: fleets === null ? (saved?.fleets ?? null) : fleets.toJSON()
   }
 }
@@ -1445,6 +1460,7 @@ function want(link: 'radio' | 'irc', on: boolean) {
 // Lines that waited while the phone slept arrive together once it wakes:
 // never judged as someone writing fast (lib/spam.ts).
 setInterval(() => messenger.shield.tick(), 5_000)
+setInterval(() => messenger.checkHeard(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
@@ -1727,6 +1743,7 @@ const ui = new Ui(
 
     addRelay: useRelay,
     copyNotes,
+    cover,
 
     removeRelay(url: string) {
       guard('public profile', () => publics?.leave(url))
@@ -1930,6 +1947,7 @@ try {
   // Saved by a newer ekho: kept as it is, for when that one's back.
   if (!(err instanceof NewerError)) {
     try {
+      Store.aside = true
       fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
     } catch {}
   }
@@ -1953,9 +1971,13 @@ function saveProfiles() {
 interface Saved {
   place: Place
   pick: (() => Promise<Picked | null>) | null
+  // Photos the user has, apart from files: a Mac's dialog has both.
+  choose: (() => Promise<Chosen>) | null
   // A photo taken now: only a phone has a camera app to ask.
   take: (() => Promise<Picked | null>) | null
   open: (ref: string) => void
+  // Folders to back up to by itself.
+  shelves: Shelves | null
 }
 async function saving(): Promise<Saved> {
   if (Bare.platform === 'android') {
@@ -1965,8 +1987,20 @@ async function saving(): Promise<Saved> {
     return {
       place: new Downloads(android),
       pick: async () => opened(await android.pick()),
+      choose: async () => {
+        const { files, left } = await android.photos()
+        return { files: files.map((file) => opened(file)!), left }
+      },
       take: async () => opened(await android.take()),
-      open: android.open
+      open: android.open,
+      shelves: {
+        pick: async () => {
+          const folder = await android.folder()
+          return folder === null ? null : folderAt(folder.uri)
+        },
+        at: (uri) => new AndroidShelf(android, uri),
+        release: (uri) => guard('backup folder', () => android.release(uri))
+      }
     }
   }
   const place = new Folder(path.join(os.homedir(), 'Downloads'))
@@ -1976,7 +2010,19 @@ async function saving(): Promise<Saved> {
   if (Bare.platform !== 'darwin') {
     // `--pick=<file>`: that file wherever one is picked, to try it on Linux.
     const file = Bare.argv.map((a) => /^--pick=(.+)$/.exec(a)).find((m) => m !== null)
-    return { place, pick: file ? async () => pickedAt(file[1]) : null, take: null, open }
+    // `--folder=<path>`: the same for a folder.
+    const at = Bare.argv.map((a) => /^--folder=(.+)$/.exec(a)).find((m) => m !== null)
+    const shelves = !at
+      ? null
+      : {
+          pick: async () => ({ uri: at[1], name: path.basename(at[1]), here: true }),
+          at: (uri: string) => new Shelf(uri),
+          release: () => {}
+        }
+    if (!file) return { place, pick: null, choose: null, take: null, open, shelves }
+    const picked = async () => pickedAt(file[1])
+    const choose = async () => ({ files: [await picked()], left: 0 })
+    return { place, pick: picked, choose, take: null, open, shelves }
   }
   const pick = (await import('bare-pick-file-darwin')).default
   return {
@@ -1985,8 +2031,10 @@ async function saving(): Promise<Saved> {
       const file = await pick()
       return file === null ? null : pickedAt(file)
     },
+    choose: null,
     take: null,
-    open
+    open,
+    shelves: null
   }
 }
 
@@ -2036,6 +2084,7 @@ function makeSharing(profiles: Profiling['profiles']): Sharing {
     return new Sharing(profiles, nostrSecret, { saved: rooms })
   } catch (err) {
     if (!(err instanceof NewerError)) {
+      Store.aside = true
       fs.renameSync(roomsStore.file, roomsStore.file + '.broken-' + Date.now())
     }
     throw err
@@ -2074,6 +2123,17 @@ let notesTimer: ReturnType<typeof setTimeout> | null = null
 let notesDue = Infinity
 let notesFailed = false
 let notesNamed: string | null = null
+let notesHeld: string | null = null
+let secrets: Secrets | null = null
+// The screen lock they open with, on Android.
+const secretLock =
+  Bare.platform === 'android'
+    ? await starts.wait(
+        'secrets',
+        async () => (await import('bare-secret-lock-android')).default,
+        null
+      )
+    : null
 if (!linkedAtStart) startNotes()
 function startNotes() {
   notes = starts.run('notes', makeNotes, null)
@@ -2082,6 +2142,20 @@ function startNotes() {
   // Only what the relay has: it says so note by note, and it can be asked again.
   notes.on('update', () => saveNotes(3000))
   ui.setNotes(notes)
+  if (secretLock === null) return
+  secrets = starts.run('secrets', () => new Secrets(notes!, secretLock), null)
+  if (secrets === null) return
+  ui.setSecrets(secrets)
+  // Come from a backup, their key is on the disk as it is until it's locked:
+  // asked for at each start until it is.
+  guard('secrets', () => secrets!.check())
+  if (secrets.standing === 'restored') setTimeout(lockSecrets, 2000)
+}
+function lockSecrets() {
+  let restored = false
+  guard('secrets', () => (restored = secrets!.standing === 'restored'))
+  if (!ui.visible || !restored) return
+  secrets!.setUp().catch((err) => console.warn('secrets: ' + (err as Error).message))
 }
 function makeNotes(): Notes {
   let saved = notesStore.load()
@@ -2134,6 +2208,10 @@ function saveNotesNow() {
 Bare.on('suspend', saveNotesNow)
 Bare.on('exit', () => guard('notes', saveNotesNow))
 setInterval(() => guard('notes', () => notes?.check()), 60_000)
+Bare.on('suspend', () => guard('secrets', () => ui.away()))
+function cover(on: boolean) {
+  if (secretLock !== null) guard('secrets', () => secretLock.hide((ui.root as any)._native, on))
+}
 function copyNotes(url: string | null) {
   notes!.setRelay(url)
   if (url !== null && relayLinks.get(url)?.state === 'on') notes!.attach(url, relaySockets.get(url))
@@ -2254,7 +2332,7 @@ wireDirect()
 // it's here (lib/files.ts).
 let photos: Photos | null = null
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
-function wireFiles({ place, pick, take, open }: Saved) {
+function wireFiles({ place, pick, choose, take, open }: Saved) {
   const folder = path.join(DATA, 'files')
   fs.mkdirSync(folder, { recursive: true })
   const list = new Store(path.join(folder, 'files.json'), { sync: true })
@@ -2273,7 +2351,14 @@ function wireFiles({ place, pick, take, open }: Saved) {
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
   photos = starts.run('photos', makePhotos, null)
-  known = new Attachments(messenger, files, { pick, take, open, near, photos })
+  known = new Attachments(messenger, files, {
+    pick,
+    choose,
+    take,
+    open,
+    near,
+    photos
+  })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
   const link = (conn: unknown, by: unknown, kind: LinkKind) =>
@@ -2314,16 +2399,79 @@ if (downloads) {
   const { place, pick } = downloads
   ui.backups = starts.run(
     'backups',
-    () => new Backups({ dir: DATA, saved: toBackUp, here: leaving, place, pick }),
+    () =>
+      new Backups({
+        dir: DATA,
+        saved: toBackUp,
+        here: leaving,
+        place,
+        pick,
+        strong: () => notes?.guarded === true,
+        lacks: () => (notes?.vault ?? null) !== null && notesHeld === null
+      }),
     null
   )
+  // Saved by themselves too, to a folder of the user's.
+  const { shelves } = downloads
+  const inFolder = (state: BackupFolderJSON | null) =>
+    new BackupFolder({
+      state,
+      shelves,
+      saved: () => {
+        const named = notes?.relay ?? null
+        return {
+          files: whatToSave(notes?.vault?.open ?? null),
+          done: (held) => notes?.setBacked(named, held)
+        }
+      },
+      secrets: () => notes?.vault?.public ?? null,
+      key: secretKey,
+      save: () => saveNow({ sync: true }),
+      // A linked device's chats are its phone's to back up.
+      // It takes a moment, so while nobody looks, if that comes.
+      allowed: () =>
+        !linker.linked &&
+        ui.backups?.restoring !== 'ready' &&
+        (!ui.visible || backupFolder?.late === true)
+    })
+  backupFolder = part(
+    'backup folder',
+    () => inFolder(saved?.backups ?? null),
+    () => inFolder(null)
+  )
+  ui.backupFolder = backupFolder
+  backupFolder.on('update', () => ui.schedule())
+  if (Store.aside) backupFolder.forget()
+  ui.backups?.on('made', () => backupFolder?.madeByHand())
+  setTimeout(() => void backupFolder?.check(), 60_000)
+  setInterval(() => void backupFolder?.check(), 15 * 60_000)
+  // It has the key they're locked with. Never on an update: one that fails has
+  // read the key too, and nothing would hold it.
+  ui.backups?.on('made', () => notes?.setBacked(notesNamed, notesHeld))
   ui.backups?.on('update', () => {
-    // It has the key they're locked with.
-    if (ui.backups!.made !== null) notes?.setBacked(notesNamed)
     ui.schedule()
     // A restore called off: what waited for it comes in.
     void machines?.sync()
   })
+}
+// What opens your secrets, in hex, which only a backup may hold: null when
+// there are none, or it can't be had, which the backup's page then says.
+async function secretKey(): Promise<string | null> {
+  const { open = null } = notes?.vault ?? {}
+  if (open !== null || secrets === null || notes!.vault === null) return open
+  secrets.check()
+  if (secrets.standing === 'gone') return null
+  let key: Uint8Array | null = null
+  try {
+    key = await secrets.key('Put your secrets in the backup')
+  } catch (err) {
+    console.warn('secrets: ' + (err as Error).message)
+    return null
+  }
+  if (key === null) throw new Error('SECRETS_LOCKED')
+  const hex = b4a.toString(key, 'hex')
+  key.fill(0)
+  return hex
 }
 // This install's push address is still with whatever wakes it: undone by the
 // restored ekho, which wouldn't know of it.
@@ -2339,13 +2487,20 @@ function leaving() {
 function keepMachines() {
   return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
-function toBackUp() {
+async function toBackUp() {
+  // Asked for first: what's saved is as it is after.
+  const open = await secretKey()
   notesNamed = notes?.relay ?? null
+  notesHeld = open === null ? null : notes!.vault!.public
+  return whatToSave(open)
+}
+// `open`: the key to the secrets, if it's to be in there.
+function whatToSave(open: string | null): Record<string, unknown> {
   return {
     'state.json': portable(state()),
     'profiles.json': profiling ?? profilesStore.load(),
     'rooms.json': sharing ?? roomsStore.load(),
-    'notes.json': notes === null ? notesStore.load() : backedUp(notes.toJSON())
+    'notes.json': notes === null ? notesStore.load() : backedUp(notes.toJSON(), open)
   }
 }
 // Whatever couldn't be said yet, when it's time to try again.
@@ -2654,6 +2809,7 @@ messenger.on('contacts', () => {
 linker.on('joined', () => {
   guard('rooms', () => sharing?.close())
   guard('profiles', () => profiling?.profiles.leaveGiven())
+  guard('backup folder', () => backupFolder?.forget())
 })
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
