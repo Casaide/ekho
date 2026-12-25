@@ -271,7 +271,7 @@ shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
 shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'
