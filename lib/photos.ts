@@ -36,6 +36,8 @@ const SMALL = { size: 640, max: 200 * 1024 }
 const MOST = 100 * 1024 * 1024
 
 const KINDS = /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i
+// Beside the others: the user cleared this one's copies, so none are made again.
+const CLEARED = /^((?:in|out)-[0-9a-f]{32})\.cleared$/
 const NAME = /^((?:in|out)-[0-9a-f]{32})-(\d+)x(\d+)\.jpg$/
 
 // Whether a file is a photo, by how its name ends.
@@ -60,6 +62,7 @@ export default class Photos {
   _shrink: Shrink | null
   _free: () => Promise<number>
   _known: Map<string, Photo>
+  _cleared: Set<string>
   // Tried this run, whatever came of it.
   _tried: Set<string>
   // Being copied as they're read, by file name.
@@ -73,6 +76,7 @@ export default class Photos {
     this._shrink = shrink
     this._free = opts.free ?? (async () => Infinity)
     this._known = new Map()
+    this._cleared = new Set()
     this._tried = new Set()
     this._copies = new Set()
     this._making = Promise.resolve()
@@ -80,6 +84,8 @@ export default class Photos {
     fs.mkdirSync(dir, { recursive: true })
     const names = new Set(fs.readdirSync(dir) as string[])
     for (const name of names) {
+      const cleared = CLEARED.exec(name)?.[1]
+      if (cleared !== undefined) this._cleared.add(cleared)
       const [, key, width, height] = NAME.exec(name) ?? []
       if (key !== undefined && names.has(key + '.jpg')) {
         this._known.set(key, this._photo(key, Number(width), Number(height)))
@@ -94,7 +100,7 @@ export default class Photos {
   // Whether a file's photo could be made and hasn't been tried.
   wants({ way, id, name, size }: FileRecord): boolean {
     const key = way + '-' + id
-    if (this._shrink === null) return false
+    if (this._shrink === null || this._cleared.has(key)) return false
     return isPhoto(name) && size <= MOST && !this._known.has(key) && !this._tried.has(key)
   }
 
@@ -173,6 +179,24 @@ export default class Photos {
     }
   }
 
+  // Deletes the copies of these, by `<way>-<id>`, for good: they're files like
+  // any other from now on.
+  clear(keys: string[]): Promise<void> {
+    const clearing = this._making.then(async () => {
+      for (const key of keys) {
+        const photo = this._known.get(key)
+        if (photo === undefined) continue
+        await fs.promises.writeFile(path.join(this.dir, key + '.cleared'), '')
+        this._cleared.add(key)
+        this._known.delete(key)
+        await remove(photo.file)
+        await remove(photo.large)
+      }
+    })
+    this._making = clearing.catch(noop)
+    return clearing
+  }
+
   // Deletes all but what `wanted` says, by `<way>-<id>`: their lines are gone.
   async keep(wanted: () => Set<string>): Promise<void> {
     this._forget(wanted())
@@ -182,6 +206,7 @@ export default class Photos {
       this._forget(wanted())
       for (const name of (await fs.promises.readdir(this.dir)) as string[]) {
         if (this._copies.has(name)) continue
+        if (this._cleared.has(CLEARED.exec(name)?.[1] ?? '')) continue
         const key = NAME.exec(name)?.[1] ?? name.slice(0, -'.jpg'.length)
         if (!this._known.has(key)) await remove(path.join(this.dir, name))
       }
@@ -191,7 +216,9 @@ export default class Photos {
   }
 
   _forget(keys: Set<string>): void {
-    for (const key of this._known.keys()) if (!keys.has(key)) this._known.delete(key)
+    for (const known of [this._known, this._cleared]) {
+      for (const key of known.keys()) if (!keys.has(key)) known.delete(key)
+    }
   }
 
   // Whether a file that big can be here twice: it's sent from a copy too, and

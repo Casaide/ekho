@@ -4,6 +4,9 @@ import path from 'bare-path'
 // The most room the pictures of link previews may take.
 const MAX = 200 * 1024 * 1024
 
+// How new one is that may not be written down as anyone's yet.
+const JUST = 60 * 60 * 1000
+
 // The pictures of link previews, a file each: the system's image views read
 // files. Kept for good, but for the oldest once there are too many.
 export default class Pictures {
@@ -37,6 +40,20 @@ export default class Pictures {
     }
   }
 
+  // Only those named, and any just saved.
+  async prune(names: Set<string>): Promise<void> {
+    await this._trimmed
+    const now = Date.now()
+    for (const { name, at } of await this._files()) {
+      if (!names.has(name) && now - at > JUST) await fs.promises.unlink(path.join(this.dir, name))
+    }
+  }
+
+  async remove(names: string[]): Promise<void> {
+    await this._trimmed
+    for (const name of names) await fs.promises.rm(path.join(this.dir, name), { force: true })
+  }
+
   // The oldest gone, until the rest fit.
   trim(): Promise<void> {
     const trimming = this._trim()
@@ -45,18 +62,22 @@ export default class Pictures {
   }
 
   async _trim(): Promise<void> {
-    await fs.promises.mkdir(this.dir, { recursive: true })
-    const files: { file: string; size: number; at: number }[] = []
-    for (const name of await fs.promises.readdir(this.dir)) {
-      const file = path.join(this.dir, name as string)
-      const { size, mtimeMs } = await fs.promises.stat(file)
-      files.push({ file, size, at: mtimeMs })
-    }
+    const files = await this._files()
     files.sort((a, b) => b.at - a.at)
     let left = this.max
-    for (const { file, size } of files) {
+    for (const { name, size } of files) {
       left -= size
-      if (left < 0) await fs.promises.unlink(file)
+      if (left < 0) await fs.promises.unlink(path.join(this.dir, name))
     }
+  }
+
+  async _files(): Promise<{ name: string; size: number; at: number }[]> {
+    await fs.promises.mkdir(this.dir, { recursive: true })
+    const files: { name: string; size: number; at: number }[] = []
+    for (const name of (await fs.promises.readdir(this.dir)) as string[]) {
+      const { size, mtimeMs } = await fs.promises.stat(path.join(this.dir, name))
+      files.push({ name, size, at: mtimeMs })
+    }
+    return files
   }
 }

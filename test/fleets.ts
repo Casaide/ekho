@@ -1174,6 +1174,34 @@ test('many buttons for one part all fit on a phone', async (t) => {
   )
 })
 
+test('a room with a lot in it opens on its first controls, and the rest follow', async (t) => {
+  const { fleets, key, say, describe } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  fleets.use([key])
+  const window = new Window(360, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  await until(() => fleets.things(key).length === 1)
+  const names = Array.from({ length: 30 }, (_, i) => 'light ' + i)
+  say(
+    'subsystem',
+    describe({ caps: JSON.stringify({ commands: names.map((name) => ({ name })) }) })
+  )
+  await until(() => fleets.things(key)[0].about.commands.length === 30)
+  const shown = () => {
+    const all = texts(ui._screenFor(ui.page).root)
+    return names.filter((name) => all.includes(name))
+  }
+  ui.select(contact)
+  t.ok(shown().length < 30, 'opened with ' + shown().length)
+  await until(() => shown().length === 30)
+  t.deepStrictEqual(shown(), names)
+})
+
 test('a room added by its key: its controls, what asks first, and the line on reset', async (t) => {
   const { fleets, key, thing, at, asked, say, puzzle } = await room(t)
   at.state = { playing: true, moves: 86, hints: false }

@@ -128,7 +128,7 @@ test('two private channels of one name are two chats', (t) => {
   t.deepStrictEqual(texts('radio:private:hikers:2'), ['theirs'])
 })
 
-test('joining the irc channel of its name takes what it said along', (t) => {
+test('joining the irc channel of its name takes what it said along, and leaving gives it back', (t) => {
   const { messenger, say, texts } = setup()
   say(2, 'before')
   messenger.addChannel('#valley')
@@ -137,7 +137,7 @@ test('joining the irc channel of its name takes what it said along', (t) => {
   t.equal(texts('radio:valley'), null)
   messenger.removeChannel('#valley')
   say(2, 'alone again')
-  t.deepStrictEqual(texts('radio:valley'), ['alone again'])
+  t.deepStrictEqual(texts('radio:valley'), ['before', 'after', 'alone again'])
 })
 
 test('they are there after a restart, before the radio is', (t) => {

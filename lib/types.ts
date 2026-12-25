@@ -493,6 +493,9 @@ export type Command =
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }
+  // The messages of a chat left, gone now rather than in a week: only as it was
+  // left then, `at`, null for one from before that was written down.
+  | { type: 'drop'; contact: string; at: number | null }
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
   // `geo`: who they are in Bitchat places.

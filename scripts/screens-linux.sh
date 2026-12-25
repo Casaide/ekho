@@ -169,6 +169,14 @@ shot() {
       ;;
   esac
   case $state in *--link* | *--shared* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
+  # As much on the disk as months of use: photos, previews and a language.
+  case $state in *--left*)
+    mkdir -p "$home/.ekho/models/bg-en" "$home/.ekho/previews"
+    for photo in "$home"/.ekho/photos/*.jpg; do head -c 1300000 /dev/zero >> "$photo"; done
+    head -c 9600000 /dev/zero > "$home/.ekho/previews/1.jpg"
+    head -c 31000000 /dev/zero > "$home/.ekho/models/bg-en/model.bin"
+    ;;
+  esac
   Xvfb $display -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -252,6 +260,8 @@ shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:ju
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
+# What ekho takes on this device, and a chat's part of it.
+shot docs/screenshots/phone-storage.png 390x844 '332,32 scroll 150,620' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
 shot docs/screenshots/phone-message.png 390x844 '110,340' '#hiking' "$translations"

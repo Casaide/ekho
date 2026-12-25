@@ -439,7 +439,7 @@ test('lines the phone hides in a public chat show as hidden on a linked device',
   const late = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   hub.snapshot()
   await settle()
-  const feed = hub.feed
+  const feed = hub.feed!
   const mirror = new Mirror(late, feed, new FakeLog<Command>(), { applied: feed.length - 1 })
   await mirror.update()
   t.equal(late.hidden(late.contacts.get('#bulgaria')!).length, 2)
