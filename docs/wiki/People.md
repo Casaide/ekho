@@ -111,7 +111,7 @@ Joining is only your word for it, so it isn't a check of who they are.
 
 ## Who is this nick?
 
-In a person's info, tap **Whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle. Typing `/whois nick` does the same (see [[IRC commands]]).
+In a person's info, tap **Whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle, and anything else it says, such as how a radio is heard. Typing `/whois nick` does the same (see [[IRC commands]]).
 
 If the nick belongs to someone's radio, shown on IRC by a gateway, ekho asks by itself when you open their info. When IRC says which radio it is, **Add radio** puts it in their info with one tap, and you reach them both ways. ekho never adds it for you, as anyone can take a nick, and doesn't offer a radio that someone you know already has. If that radio is a relay that takes no messages, it says so instead.
 
