@@ -2355,9 +2355,10 @@ if (downloads) {
       }),
     null
   )
+  // It has the key they're locked with. Never on an update: one that fails has
+  // read the key too, and nothing would hold it.
+  ui.backups?.on('made', () => notes?.setBacked(notesNamed, notesHeld))
   ui.backups?.on('update', () => {
-    // It has the key they're locked with.
-    if (ui.backups!.made !== null) notes?.setBacked(notesNamed, notesHeld)
     ui.schedule()
     // A restore called off: what waited for it comes in.
     void machines?.sync()

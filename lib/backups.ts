@@ -37,7 +37,7 @@ const STRONG = 12
 // is copied in first: it's read again for each try at its passphrase, and
 // may be somewhere that gives it only once.
 //
-// Events: update.
+// Events: update; made, once one is saved whole, and only then.
 export default class Backups extends EventEmitter {
   making: boolean
   // A passphrase to use, the same until another is asked for.
@@ -120,6 +120,7 @@ export default class Backups extends EventEmitter {
       this.lacking = this._opts.lacks?.() ?? false
       this.made = name
       this.opens = normal(passphrase)
+      this.emit('made')
     } catch (err) {
       this.failed = (err as Error).message
       if (saving !== null) await discard(place, saving)

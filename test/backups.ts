@@ -118,6 +118,27 @@ test("one that can't be saved says so and leaves nothing", async (t) => {
   t.deepStrictEqual(fs.readdirSync(downloads), [])
 })
 
+test('one that fails after another says nothing was made, and the first stays', async (t) => {
+  const downloads = folder()
+  let full = false
+  const { backups } = ekho(downloads, {
+    get 'state.json'() {
+      if (full) throw new Error('ENOSPC')
+      return {}
+    }
+  })
+  let made = 0
+  backups.on('made', () => made++)
+  await backups.make(WORDS)
+  t.equal(made, 1)
+  full = true
+  await backups.make('other words than those')
+  t.equal(backups.failed, 'ENOSPC')
+  t.equal(made, 1)
+  t.equal(backups.made, NAME)
+  t.equal(backups.opens, WORDS)
+})
+
 test('a backup whose secrets were not unlocked is not begun, and one with them asks for more words', async (t) => {
   const downloads = folder()
   let strong = false

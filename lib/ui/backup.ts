@@ -202,6 +202,15 @@ export default class BackupScreen {
     this._saw = null
   }
 
+  // Which one is done with, to build it again in another look.
+  kept(): string | null {
+    return this.ui.page === 'backup' ? this._past : (this._saw ?? this._past)
+  }
+
+  restore(past: string | null): void {
+    this._past = past
+  }
+
   // The key to the secrets isn't there to put in one.
   _lost(): boolean {
     return this.ui.secrets?.standing === 'gone'

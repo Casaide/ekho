@@ -967,6 +967,7 @@ export default class Ui extends EventEmitter {
     const requests = this._chats.requests
     const drafts = this._thread.drafts()
     const settings = this._settings.at
+    const past = this._backup.kept()
     const first = this._onboarding.kept()
     const login = this.form.kept()
     const writing = this._notes.kept()
@@ -988,6 +989,7 @@ export default class Ui extends EventEmitter {
     this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
     this._settings.at = settings
+    this._backup.restore(past)
     this.render()
   }
 

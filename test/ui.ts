@@ -7581,6 +7581,8 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
     texts(ui.root).some((line) => line.includes('saved in your')),
     'opened again, it is for making one'
   )
+  ui.setTheme('phosphor')
+  t.equal(await shows('some words open it'), true, 'in another look too')
   await go('show the words')
   t.ok(texts(ui.root).includes('back up'))
 
