@@ -169,6 +169,13 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Conversations met in person go on both ways after a restore
 - [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after; then the steps go in the wiki
 
+## Storage and clean-up
+
+- [x] Nothing written that nobody reads, and what it took given back
+- [x] What nothing needs any more goes by itself; chats you left after a week
+- [x] A page that says what ekho takes, and clears it
+- [ ] A linked device's logs, up to what every device has read
+
 ## Telling people about updates
 
 - [x] A line in chats when a newer ekho is out, told over Nostr, and what's new after updating

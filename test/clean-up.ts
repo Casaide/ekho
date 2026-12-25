@@ -1,0 +1,242 @@
+import tap from 'bare-tap'
+import fs from 'bare-fs'
+import os from 'bare-os'
+import path from 'bare-path'
+import b4a from 'b4a'
+import Corestore from 'corestore'
+import Irc from '../lib/irc.ts'
+import Messenger, { PARTED } from '../lib/messenger.ts'
+import Cleaner from '../lib/cleaner.ts'
+import Kept from '../lib/kept.ts'
+import Pictures from '../lib/pictures.ts'
+import Previews from '../lib/previews.ts'
+import type { KeptPreview } from '../lib/previews.ts'
+import { dropAside, dropDrawn } from '../lib/leftovers.ts'
+import { wanted } from '../lib/wanted.ts'
+import { goes } from '../lib/ui/left.ts'
+import { FakeStream } from './helpers.ts'
+
+const { test } = tap
+
+const DAY = 24 * 60 * 60 * 1000
+
+function dir(t: any): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ekho-clean-up-'))
+  t.teardown(() => fs.rmSync(root, { recursive: true, force: true }))
+  return root
+}
+
+function inHiking(opts = {}) {
+  const clock = { at: Date.now() }
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hiking'], now: () => clock.at, ...opts })
+  messenger.setIrc(new Irc(stream as never, { nick: 'kai' }))
+  stream.serve(':irc.example.net 001 kai :Welcome\r\n')
+  stream.serve(':ana!u@h PRIVMSG #hiking :the hut has power https://example.com/hut\r\n')
+  return { clock, stream, messenger }
+}
+
+test('a channel joined again within a week has all it had', (t) => {
+  const { clock, messenger } = inHiking()
+  const hiking = messenger.contacts.get('#hiking')!
+  messenger.setNotify(hiking, 'all')
+  messenger.removeChannel('#hiking')
+  t.equal(messenger.contacts.get('#hiking'), null)
+  t.deepStrictEqual(
+    messenger.parted().map(({ id, messages }) => [id, messages]),
+    [['#hiking', 1]]
+  )
+
+  clock.at += PARTED - 1000
+  messenger.dropOld()
+  const back = messenger.addChannel('#hiking')
+  t.equal(messenger.thread(back).length, 1)
+  t.equal(back.notify, 'all')
+  t.deepStrictEqual(messenger.parted(), [])
+
+  // Left no longer: nothing goes, however long after.
+  clock.at += PARTED * 2
+  messenger.dropOld()
+  t.equal(messenger.thread(back).length, 1)
+})
+
+test('a week after a channel is left its messages go, ekho closed meanwhile or not', (t) => {
+  const { clock, messenger } = inHiking()
+  messenger.removeChannel('#hiking')
+  const saved = JSON.parse(JSON.stringify(messenger))
+
+  const later = new Messenger({ state: saved, now: () => clock.at })
+  t.equal(later.parted().length, 1)
+  clock.at += PARTED
+  later.dropOld()
+  t.deepStrictEqual(later.parted(), [])
+  t.deepStrictEqual(later.toJSON().threads, {})
+})
+
+test('one saved wrong costs no chat, and is never gone by itself', (t) => {
+  const { clock, messenger } = inHiking()
+  messenger.removeChannel('#hiking')
+  const saved = JSON.parse(JSON.stringify(messenger))
+  for (const parted of [{ '#hiking': null }, { '#hiking': { at: 'then' } }, 5, null]) {
+    const state = JSON.parse(JSON.stringify({ ...saved, parted }))
+    const later = new Messenger({ state, now: () => clock.at + PARTED * 2 })
+    later.dropOld()
+    t.deepStrictEqual(
+      later.strays().map(({ id }) => id),
+      ['#hiking']
+    )
+  }
+})
+
+test('a chat kept, and one with nothing in it, are never counted as left', (t) => {
+  const { clock, messenger } = inHiking()
+  messenger.addChannel('#quiet')
+  messenger.removeChannel('#quiet')
+  t.deepStrictEqual(messenger.parted(), [])
+  clock.at += PARTED * 5
+  messenger.dropOld()
+  t.equal(messenger.thread(messenger.contacts.get('#hiking')!).length, 1)
+})
+
+test('a linked device lets go of what was left on the phone, and has it back', (t) => {
+  const { clock, messenger: phone } = inHiking()
+  const mac = new Messenger({ now: () => clock.at })
+  mac.adopt(JSON.parse(JSON.stringify(phone)))
+  let again = 0
+  phone.on('linked', () => again++)
+
+  phone.removeChannel('#hiking')
+  mac.setContacts(JSON.parse(JSON.stringify(phone.contacts.all())))
+  t.equal(mac.parted().length, 1)
+  clock.at += PARTED
+  mac.dropOld()
+  t.deepStrictEqual(mac.toJSON().threads, {})
+
+  phone.addChannel('#hiking')
+  t.equal(again, 1, 'the whole state is sent again')
+  mac.adopt(JSON.parse(JSON.stringify(phone)))
+  t.equal(mac.thread(mac.contacts.get('#hiking')!).length, 1)
+})
+
+test('it says when the messages go', (t) => {
+  const left = { at: 0, name: '#hiking', alias: null, notify: null }
+  t.equal(goes(left, 60_000), 'in a week')
+  t.equal(goes(left, 2 * DAY + 60_000), 'in 5 days')
+  t.equal(goes(left, 6 * DAY + 60_000), 'today')
+})
+
+test('previews and pictures stay while a chat has the link, one you left too', async (t) => {
+  const root = dir(t)
+  const store = new Corestore(path.join(root, 'store'))
+  t.teardown(() => store.close())
+  const kept = new Kept<KeptPreview>(store.get({ name: 'previews' }))
+  const pictures = new Pictures(path.join(root, 'pictures'))
+  const previews = new Previews(() => Promise.reject(new Error('offline')), { kept })
+  const old = Date.now() - 30 * DAY
+  const entry = (url: string, more = {}): KeptPreview => ({
+    at: old,
+    preview: {
+      url,
+      site: 'example.com',
+      title: 'x',
+      description: null,
+      imageUrl: null,
+      image: null
+    },
+    file: null,
+    ...more
+  })
+  const keep = async (url: string, file: string, at = old) => {
+    await kept.put(url, entry(url, { file, at }))
+    fs.utimesSync(await pictures.save(file, b4a.from('p')), old / 1000, old / 1000)
+  }
+  await keep('https://example.com/hut', 'hut.png')
+  await keep('https://example.com/gone', 'gone.png')
+  await keep('https://example.com/new', 'new.png', Date.now())
+
+  const { messenger } = inHiking()
+  messenger.removeChannel('#hiking')
+  const { links, pictures: named } = wanted(messenger.everything())
+  await pictures.prune(await previews.prune(links, named))
+
+  t.ok(await kept.get('https://example.com/hut'))
+  t.equal(await kept.get('https://example.com/gone'), null)
+  t.ok(await kept.get('https://example.com/new'), 'its message may have come since')
+  t.deepStrictEqual(fs.readdirSync(pictures.dir).sort(), ['hut.png', 'new.png'])
+})
+
+test('what was pruned or written over takes no room, and the rest can be read', async (t) => {
+  const store = new Corestore(dir(t))
+  t.teardown(() => store.close())
+  const core = store.get({ name: 'kept' })
+  const kept = new Kept<string>(core)
+  for (let i = 0; i < 50; i++) await kept.put('k' + (i % 10), 'v' + i)
+  await kept.prune((key) => key === 'k3')
+
+  t.equal(await kept.get('k3'), 'v43')
+  t.equal(await kept.get('k4'), null)
+  let blocks = 0
+  for (let i = 0; i < core.length; i++) if (await core.has(i)) blocks++
+  t.ok(blocks < 10, blocks + ' blocks left')
+  await kept.put('k4', 'again')
+  t.equal(await kept.get('k4'), 'again')
+  t.deepStrictEqual(await new Kept(store.get({ name: 'none' })).prune(() => true), [])
+})
+
+test('drawn pictures go after a week, copies put aside after a month, and nothing else', async (t) => {
+  const root = dir(t)
+  const now = Date.now()
+  const put = (name: string, at = now) => {
+    fs.writeFileSync(path.join(root, name), 'x')
+    fs.utimesSync(path.join(root, name), at / 1000, at / 1000)
+  }
+  const old = now - 40 * DAY
+  put('signal-a.bmp', old)
+  put('code-b.bmp', old)
+  put('signal-c.bmp')
+  put('mine.bmp', old)
+  put('state.json', old)
+  put('state.json.damaged-' + old, old)
+  put('state.json.dropped-' + (now - 2 * DAY))
+  fs.mkdirSync(path.join(root, 'photos.damaged-' + old))
+  put(path.join('photos.damaged-' + old, 'p.jpg'))
+
+  await dropDrawn(root, now)
+  await dropAside(root, now)
+  t.deepStrictEqual(
+    fs.readdirSync(root).sort(),
+    ['mine.bmp', 'signal-c.bmp', 'state.json', 'state.json.dropped-' + (now - 2 * DAY)].sort()
+  )
+  await dropAside(path.join(root, 'nowhere'), now)
+})
+
+test('one kind that can’t be cleaned costs only that, and one asked for meanwhile runs after', async (t) => {
+  const ran: string[] = []
+  const failed: string[] = []
+  const cleaner: Cleaner = new Cleaner({
+    broken() {
+      throw new Error('no')
+    },
+    async fine() {
+      ran.push('fine')
+      if (ran.length === 1) cleaner.run()
+    }
+  })
+  cleaner.on('failed', (name: any) => failed.push(name))
+  await cleaner.run()
+  t.deepStrictEqual(ran, ['fine', 'fine'])
+  t.deepStrictEqual(failed, ['broken', 'broken'])
+  await cleaner.close()
+})
+
+test('it runs a while after start, then again and again until closed', async (t) => {
+  let runs = 0
+  const cleaner = new Cleaner({ count: () => runs++ }, { first: 10, every: 10 })
+  cleaner.start()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  t.ok(runs > 1)
+  await cleaner.close()
+  const then = runs
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  t.equal(runs, then)
+})

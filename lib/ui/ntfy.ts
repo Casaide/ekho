@@ -2,6 +2,7 @@ import type Ui from './index.ts'
 import { topic } from '../setup.ts'
 import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
+import { inPlace, leftRow } from './left.ts'
 import style from './style.ts'
 
 // `~/settings/ntfy`: the ntfy topics you follow, each a feed of alerts. None is
@@ -12,10 +13,13 @@ export default class NtfyScreen {
 
   _back: any
   _body: any
+  // What's listed, in order: what you follow, and what you left lately.
+  _rows: string[]
   _topic: any
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._rows = []
     this._back = back(() => this.ui.back())
     this._topic = input('+ follow a topic (https://…/topic)')
     this._topic.returnKeyType = 'done'
@@ -42,8 +46,11 @@ export default class NtfyScreen {
     )
 
     const topics = this.ui.setup.ntfy
+    const left = new Map(this.ui.messenger.parted().map((one) => [one.id, one]))
+    const gone = [...left.keys()].filter((id) => /^https?:/.test(id))
+    this._rows = inPlace(this._rows, [...topics, ...gone])
     content.appendChild(label('topics'))
-    if (topics.length === 0) {
+    if (this._rows.length === 0) {
       content.appendChild(
         text(style.say('follow a topic to get it here'), {
           color: colors.muted,
@@ -52,7 +59,11 @@ export default class NtfyScreen {
         })
       )
     }
-    for (const url of topics) {
+    for (const url of this._rows) {
+      if (!topics.includes(url)) {
+        content.appendChild(leftRow(this.ui, left.get(url)!))
+        continue
+      }
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           text(url, { color: colors.ntfy, fontSize: 12, flex: 1 }, 1),

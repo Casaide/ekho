@@ -74,6 +74,10 @@ import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
+import Storage from './lib/storage.ts'
+import Cleaner from './lib/cleaner.ts'
+import { dropAside, dropDrawn } from './lib/leftovers.ts'
+import { wanted as wantedBy } from './lib/wanted.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import Machines from './lib/machines.ts'
@@ -866,9 +870,12 @@ function translatorFor(from: string, to: string, opts = {}) {
 }
 // Translations are kept between sessions, like previews, so each is done
 // once. With the store closed (it couldn't open), only for this session.
+const translations: Kept<string>[] = []
 function keptTranslations(pair: string): Kept<string> | null {
   try {
-    return new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+    const kept = new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+    translations.push(kept)
+    return kept
   } catch (err) {
     log.warn('translations ' + pair + ': not kept: ' + (err as Error).message)
     return null
@@ -925,6 +932,8 @@ function state() {
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
+    uncarded: [...previews.cleared],
+    storage: ui.storage?.sizes ?? saved?.storage ?? null,
     phone: linker.linked ? ui.phoneNow() : null,
     seen: linker.linked ? presence.toJSON() : null,
     link: linker.devices.saved,
@@ -1435,6 +1444,15 @@ function ask(command: Command): void {
 const pictures = new Pictures(path.join(DATA, 'previews'))
 pictures.trim().catch((err: Error) => log.warn('previews: ' + err.message))
 
+// Kept between sessions in a Hyperbee of their own, beside the linking cores.
+const previews = new Previews(fetch, {
+  kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
+  save: (name, bytes) => pictures.save(name, bytes),
+  read: (name) => pictures.read(name),
+  cleared: saved?.uncarded ?? []
+})
+previews.on('cleared', () => save())
+
 const ui = new Ui(
   messenger,
   {
@@ -1751,13 +1769,7 @@ const ui = new Ui(
     before,
     developer,
     version: pkg.version,
-    // Kept between sessions in a Hyperbee of their own, beside the linking
-    // cores.
-    previews: new Previews(fetch, {
-      kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
-      save: (name, bytes) => pictures.save(name, bytes),
-      read: (name) => pictures.read(name)
-    })
+    previews
   }
 )
 
@@ -2085,6 +2097,7 @@ wireDirect()
 // Files in private chats: kept apart from the rest of the saved state, as
 // what's written about one has to be on the disk before the other side hears
 // it's here (lib/files.ts).
+let photos: Photos | null = null
 const downloads = await starts.wait('files', saving)
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
 function wireFiles({ place, pick, take, open }: Saved) {
@@ -2105,7 +2118,7 @@ function wireFiles({ place, pick, take, open }: Saved) {
   // Some of them wrong: left out, with all of it kept aside.
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
-  const photos = starts.run('photos', makePhotos, null)
+  photos = starts.run('photos', makePhotos, null)
   known = new Attachments(messenger, files, { pick, take, open, near, photos })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
@@ -2575,6 +2588,67 @@ Bare.on('exit', () => {
   translator.close()
   languages.close()
 })
+
+// What ekho takes on the disk, for its page in settings.
+ui.storage = starts.run(
+  'storage',
+  () =>
+    new Storage(DATA, {
+      messenger,
+      previews,
+      pictures,
+      photos: () => photos,
+      free: () => free(DATA),
+      sizes: saved?.storage ?? null,
+      stop: stopTranslating
+    }),
+  null
+)
+ui.storage?.on('change', () => {
+  save()
+  ui.schedule()
+})
+// Its model goes: nothing is fetched again until someone asks for it.
+async function stopTranslating(pair: string): Promise<void> {
+  if (pair === 'bg-en') {
+    translate = false
+    await translator.stop()
+  } else {
+    const code = pair.slice('en-'.length)
+    for (const [id, to] of Object.entries(ui.writesIn)) if (to === code) delete ui.writesIn[id]
+    await languages.to(code).stop()
+  }
+  save()
+}
+
+// What nobody needs any more goes by itself (docs/design.md, Clean-up and storage). With
+// chats that couldn't be read, nothing: what they need isn't known.
+const cleaner = new Cleaner({
+  'chats left': () => messenger.dropOld(),
+  previews: async () => {
+    const { links, pictures: named } = wantedBy(messenger.everything())
+    await pictures.prune(await previews.prune(links, named))
+  },
+  translations: async () => {
+    const { words } = wantedBy(messenger.everything())
+    for (const kept of translations) await kept.prune((text) => words.has(text))
+  },
+  'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),
+  'copies put aside': async () => {
+    await dropAside(DATA)
+    await dropAside(path.join(DATA, 'files'))
+  },
+  // Last, so its page opens on what's left.
+  storage: () => ui.storage?.count()
+})
+cleaner.on('failed', (name: string, err: Error) =>
+  log.warn('clean-up: ' + name + ': ' + err.message)
+)
+if (!chatsLost) {
+  cleaner.start()
+  messenger.on('forgotten', () => cleaner.run())
+}
+Bare.on('exit', () => cleaner.close())
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it

@@ -97,7 +97,7 @@ export default class Setup {
     content.appendChild(
       text(
         style.say(
-          '"radio" means your radio has it too: one conversation for both. private radio channels never show here.',
+          '"radio" means your radio has it too: one conversation for both. private radio channels never show here. one you leave keeps its messages for a week, in case you join it again.',
           ['"radio"']
         ),
         { color: colors.muted, fontSize: 11, lineHeight: 16 }

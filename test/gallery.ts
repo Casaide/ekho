@@ -65,6 +65,7 @@ function chat(t: any, { compact = true } = {}) {
       asked.add(url)
       return known.get(url) ?? null
     },
+    cleared: new Set(),
     held: (url: string) => known.get(url),
     tried: (url: string) => known.has(url),
     on() {}

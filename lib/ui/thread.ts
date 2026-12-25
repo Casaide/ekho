@@ -2313,6 +2313,7 @@ export default class Thread {
             'show link',
             () => {
               this._unlocked.add(msg.id)
+              for (const url of urls) this.ui.previews?.again(url)
               this.render()
             },
             look.quiet
@@ -2985,14 +2986,13 @@ export default class Thread {
   }
 
   // Whether a line's links show as words, until opened up: anyone's, with
-  // loading them turned off. A radio's link opens no page, so there's nothing
-  // to hold back.
+  // loading them turned off, and one whose preview the user cleared. A radio's
+  // link opens no page, so there's nothing to hold back.
   _plain(contact: Contact, msg: Message): boolean {
-    return (
-      !this._unlocked.has(msg.id) &&
-      links(msg.text).some((url) => !opensHere(url)) &&
-      !(this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg))
-    )
+    const urls = links(msg.text).filter((url) => !opensHere(url))
+    if (this._unlocked.has(msg.id) || urls.length === 0) return false
+    const loads = this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg)
+    return !loads || urls.some((url) => this.ui.previews?.cleared.has(url))
   }
 
   // What the card of a line asking to connect says, '' for any other line.

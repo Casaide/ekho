@@ -22,6 +22,8 @@ import {
   press
 } from './kit.ts'
 import { Echo } from './echo.ts'
+import { size } from '../sizes.ts'
+import type Storage from '../storage.ts'
 import style from './style.ts'
 import { says } from './whats-new.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
@@ -176,6 +178,7 @@ export default class Settings {
       ...(this.ui.backups !== null && linking.role !== 'linked'
         ? [to('backup', 'keep a copy, or bring one back')]
         : []),
+      ...(this.ui.storage === null ? [] : [this._storage(this.ui.storage)]),
       to(
         'messages',
         this.ui.translator === null
@@ -188,6 +191,11 @@ export default class Settings {
         out === null ? 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy' : says(out)
       )
     ]
+  }
+
+  _storage({ sizes }: Storage): any {
+    const detail = sizes === null ? 'what ekho takes on this device' : size(sizes.total)
+    return pathRow('storage', detail, '›', colors.text, () => this.ui.showStorage())
   }
 
   // Linked to a phone, one path: the phone, which holds the rest.

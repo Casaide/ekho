@@ -139,6 +139,17 @@ export interface SavedState {
   always?: Sender[]
   // Your own keys as last told to the people you met; missing in older state.
   mine?: Mine
+  // Channels, places and topics left, by id: their messages go a while
+  // after. Missing in older state.
+  parted?: Record<string, Parted>
+}
+
+// A chat you left: when, what it was called, and what you had chosen for it.
+export interface Parted {
+  at: number
+  name: string
+  alias: string | null
+  notify: Contact['notify']
 }
 
 export interface Sender {
@@ -180,6 +191,10 @@ const REACTION_BACK = DAY
 // Ways that seal and sign each message before it goes, in JavaScript: slow
 // enough on a phone to be felt.
 const SLOW = ['nostr', 'ntfy-private']
+
+// How long the messages of a channel, place or topic you left are kept, to have
+// them back by joining again.
+export const PARTED = 7 * DAY
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -255,7 +270,8 @@ export type AskStands = 'yes' | 'waiting' | 'open'
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
 // for data from a saved contact, left (contact) when you no longer keep to one
 // relay with them, and what's there may go unread, came (incoming, contact) for anything over
-// Nostr from someone known, before it's taken.
+// Nostr from someone known, before it's taken, parted (id) when a channel, place
+// or topic with messages is left.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
   heard: Heard
@@ -277,6 +293,7 @@ export default class Messenger extends EventEmitter {
   rechecked: number
 
   _threads: Map<string, Message[]>
+  _parted: Map<string, Parted>
   _read: Map<string, number>
   _radioChannels: Map<string, number>
   // What the radio last said its channels are.
@@ -410,6 +427,7 @@ export default class Messenger extends EventEmitter {
     this._unsent = []
     this._later = opts.later ?? ((fn) => fn())
     this._threads = new Map()
+    this._parted = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
     this._channels = []
@@ -1797,7 +1815,8 @@ export default class Messenger extends EventEmitter {
       muted: senders(this._muted),
       always: senders(this._always),
       heard: this.heard.toJSON(),
-      mine: this._mine
+      mine: this._mine,
+      parted: Object.fromEntries(this._parted)
     }
   }
 
@@ -2497,6 +2516,7 @@ export default class Messenger extends EventEmitter {
     // A radio channel of its name is one conversation with it.
     this._pair()
     this.emit('contacts')
+    this._rejoined(contact)
     return contact
   }
 
@@ -2507,6 +2527,7 @@ export default class Messenger extends EventEmitter {
       this.contacts.add({ id: url, name: url.slice(url.lastIndexOf('/') + 1), channel: true })
     this.ntfy?.follow(url)
     this.emit('contacts')
+    this._rejoined(contact)
     return contact
   }
 
@@ -2526,13 +2547,14 @@ export default class Messenger extends EventEmitter {
     else if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
     this.emit('contacts')
+    if (linked === null) this._rejoined(contact)
     return contact
   }
 
   unfollowPlace(cell: string): void {
     this.geo?.unfollow(cell)
     const contact = this.contacts.get(PLACE + cell)
-    if (contact !== null) this.contacts.remove(contact)
+    if (contact !== null) this._part(contact)
     const channel = this._linkedTo(cell)
     if (channel !== null) {
       channel.places = channel.places.filter((c) => c !== cell)
@@ -2640,7 +2662,7 @@ export default class Messenger extends EventEmitter {
   unfollowTopic(url: string): void {
     this.ntfy?.unfollow(url)
     const contact = this.contacts.get(url)
-    if (contact !== null) this.contacts.remove(contact)
+    if (contact !== null) this._part(contact)
     this.emit('contacts')
   }
 
@@ -2649,9 +2671,89 @@ export default class Messenger extends EventEmitter {
     if (contact === null || contact === this.channel) return
     // Its places go back to being chats of their own.
     for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
-    this.contacts.remove(contact)
+    this._part(contact)
     this._pair()
     this.emit('contacts')
+  }
+
+  // A channel, place or topic left: what was said there stays a while, out of
+  // sight.
+  _part(contact: Contact): void {
+    this.contacts.remove(contact)
+    if (this.thread(contact).length === 0) return
+    const { id, name, alias, notify } = contact
+    this._parted.set(id, { at: this.now(), name, alias, notify })
+    this.emit('parted', id)
+  }
+
+  // Joined again in time: everything is as it was.
+  _rejoined(contact: Contact): void {
+    const was = this._parted.get(contact.id)
+    if (was === undefined) return
+    this._parted.delete(contact.id)
+    contact.alias ??= was.alias
+    contact.notify ??= was.notify
+    this.emit('contacts')
+    // Linked devices may have let go of it: they take the whole state again.
+    this.emit('linked')
+  }
+
+  // Every chat's messages by its id, those of chats you left too.
+  threads(): Map<string, Message[]> {
+    return new Map(this._threads)
+  }
+
+  // Every message here, with its chat's id: the hidden ones and those of chats
+  // you left too, as they may come back.
+  *everything(): Generator<[string, Message]> {
+    for (const chats of [this._threads, this._hidden]) {
+      for (const [id, thread] of chats) for (const msg of thread) yield [id, msg]
+    }
+  }
+
+  // The chats left whose messages are still here, the latest first.
+  parted(): (Parted & { id: string; messages: number })[] {
+    return [...this._parted]
+      .filter(([id]) => this.contacts.get(id) === null)
+      .map(([id, was]) => ({ ...was, id, messages: this._threads.get(id)?.length ?? 0 }))
+      .sort((a, b) => b.at - a.at)
+  }
+
+  // Channels, places and topics from before ekho wrote down when you left:
+  // never gone by themselves, as nothing says you did.
+  strays(): { id: string; name: string }[] {
+    const known = new Set([this._meshIrc, ...this.hiddenRooms, ...this._parted.keys()])
+    return [...this._threads]
+      .filter(([id, thread]) => thread.length > 0 && !known.has(id))
+      .filter(([id]) => this.contacts.get(id) === null && /^(#|geo:|https?:)/.test(id))
+      .map(([id]) => ({ id, name: this._nameOf(id) }))
+  }
+
+  _nameOf(id: string): string {
+    if (id.startsWith(PLACE)) return this._town(id.slice(PLACE.length))
+    return id.startsWith('#') ? id : id.slice(id.lastIndexOf('/') + 1)
+  }
+
+  // The messages of a chat you left, gone now.
+  dropParted(id: string): void {
+    if (this.contacts.get(id) !== null) return
+    this._parted.delete(id)
+    this.emit('forgotten', id)
+    this._threads.delete(id)
+    this._blocks.delete(id)
+    this._read.delete(id)
+    this._hidden.delete(id)
+    this.emit('contacts')
+  }
+
+  // The same for each left long enough ago.
+  dropOld(): void {
+    const now = this.now()
+    for (const [id, was] of [...this._parted]) {
+      // A clock put back since: counted from now.
+      if (was.at > now) was.at = now
+      else if (now - was.at >= PARTED) this.dropParted(id)
+    }
   }
 
   // Try a failed message again on LoRa; one sent privately, only a private
@@ -2740,6 +2842,7 @@ export default class Messenger extends EventEmitter {
       this._threads.set(id, thread)
     }
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
+    this._parted = savedParted(state.parted)
     this._senders(state)
     this._keepChannel()
     for (const [id] of later) {
@@ -2791,8 +2894,11 @@ export default class Messenger extends EventEmitter {
 
   setContacts(contacts: Contact[]): void {
     this.mirrored = true
+    const rooms = this.contacts.all().filter((c) => c.channel && !isRadioRoom(c))
     this._replace(contacts)
     this._keepChannel()
+    // Left on the phone.
+    for (const room of rooms) if (this.contacts.get(room.id) === null) this._part(room)
     this.emit('contacts')
   }
 
@@ -3819,6 +3925,7 @@ export default class Messenger extends EventEmitter {
     // send a packet, and its node list doesn't say when it last heard each.
     this.heard.load(state.heard ?? {})
     if (state.mine !== undefined) this._mine = state.mine
+    this._parted = savedParted(state.parted)
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {
@@ -4412,4 +4519,15 @@ export function lastKnown(thread: Message[]): number | null {
 function wayOr(contact: Contact, route: Via): Via {
   const ways = contact.channel ? [] : waysTo(contact)
   return ways.length === 0 || ways.includes(route) ? route : ways[0]
+}
+
+// The chats left, as saved. One that doesn't read right counts as left from
+// before that was written down (`strays`): never a reason to lose the rest.
+function savedParted(saved: unknown): Map<string, Parted> {
+  if (saved === null || typeof saved !== 'object') return new Map()
+  return new Map(
+    Object.entries(saved).filter(
+      ([, left]) => left && Number.isFinite(left.at) && typeof left.name === 'string'
+    )
+  )
 }

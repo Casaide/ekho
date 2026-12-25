@@ -37,6 +37,7 @@ const READY = 'ready'
 export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
+  state.storage = null
   state.wakeups = null
   state.shown = []
   state.phone = null

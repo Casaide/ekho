@@ -31,6 +31,7 @@ import { Echo } from './echo.ts'
 import { icon, glyph, networkMark } from './icons.ts'
 import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
+import { calledLeft, leftWords } from './left.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 import { newsLine } from './whats-new.ts'
@@ -73,7 +74,7 @@ export default class Chats {
   swiped: Others
   // How far down the list is.
   _top: number
-  // What was just swiped off, to put it back; said for a while.
+  // What was just swiped off or left, to put it back; said for a while.
   _removed: any
   _forget: ReturnType<typeof setTimeout> | null
   _empty: any
@@ -538,6 +539,21 @@ export default class Chats {
     // another was meanwhile.
     const open = !this.ui.compact && this.ui.selected?.id === contact.id
     this.ui.clear(contact)
+    this._tell('removed ' + name + '. nothing in it is deleted.', name, () => {
+      this.ui.putBack(contact, was)
+      if (open && this.ui.selected === null) this.ui.select(contact)
+    })
+  }
+
+  // A channel, place or topic left just now.
+  left(id: string): void {
+    const left = this.ui.messenger.parted().find((one) => one.id === id)!
+    const said = leftWords(left, this.ui.messenger.now())
+    this._tell(said, calledLeft(left), () => this.ui.rejoin(id))
+  }
+
+  // Under the list for a while, with a way back.
+  _tell(said: string, name: string, undo: () => void): void {
     clear(this._removed)
     this._removed.style = {
       flexDirection: 'row',
@@ -547,18 +563,16 @@ export default class Chats {
       paddingVertical: 8,
       backgroundColor: colors.panel
     }
-    const said = 'removed ' + name + '. nothing in it is deleted.'
     const words = text(style.say(said, [name]), { color: colors.soft, fontSize: 13, flex: 1 }, 2)
-    const undo = link(
+    const tap = link(
       'undo',
       () => {
         this._removed.style = { display: 'none' }
-        this.ui.putBack(contact, was)
-        if (open && this.ui.selected === null) this.ui.select(contact)
+        undo()
       },
       { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
     )
-    for (const node of [words, undo]) this._removed.appendChild(node)
+    for (const node of [words, tap]) this._removed.appendChild(node)
     if (this._forget !== null) clearTimeout(this._forget)
     this._forget = setTimeout(() => {
       this._forget = null

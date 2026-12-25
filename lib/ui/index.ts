@@ -67,6 +67,7 @@ import LookSettings from './look-settings.ts'
 import About from './about.ts'
 import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
+import StorageScreen from './storage.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
@@ -98,6 +99,7 @@ import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
 import type Backups from '../backups.ts'
+import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
@@ -232,6 +234,7 @@ const PAGES = [
   'radio',
   'devices',
   'backup',
+  'storage',
   'messages',
   'look',
   'about',
@@ -383,6 +386,8 @@ export default class Ui extends EventEmitter {
   looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
+  // What ekho takes on the disk; the app sets it once it starts.
+  storage: Storage | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -505,6 +510,7 @@ export default class Ui extends EventEmitter {
   _radio!: RadioScreen
   _devices!: Devices
   _backup!: BackupScreen
+  _storage!: StorageScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
@@ -594,6 +600,7 @@ export default class Ui extends EventEmitter {
     this.attachments = null
     this.looking = null
     this.backups = null
+    this.storage = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -691,6 +698,7 @@ export default class Ui extends EventEmitter {
       if (this.reading === from) this.reading = to
     })
     messenger.on('forgotten', (id: string) => this._thread.forget(id))
+    messenger.on('parted', (id: string) => this._chats.left(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -736,6 +744,7 @@ export default class Ui extends EventEmitter {
       this._thread.invalidate(url)
       this.schedule()
     })
+    this.previews?.on('cleared', () => this.schedule())
     this.previews?.on('held', () => {
       if (this.page === 'gallery') this.schedule()
     })
@@ -778,6 +787,7 @@ export default class Ui extends EventEmitter {
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._backup = new BackupScreen(this)
+    this._storage = new StorageScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
@@ -1014,6 +1024,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'machines') this.adding = this.addingFleet = null
     if (this.page === 'controls' && this._controls.asking) {
       this._controls.cancel()
+      return true
+    }
+    if (this.page === 'storage' && this._storage.chat !== null) {
+      this._storage.look(null)
       return true
     }
     if (this.page === 'share') this._unshare()
@@ -1454,6 +1468,19 @@ export default class Ui extends EventEmitter {
     if (on) delete this.cleared[contact.id]
     this.emit('pin', contact)
     this.render()
+  }
+
+  // A channel, place or topic you left, joined again: its messages are back.
+  rejoin(id: string): void {
+    if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
+    else if (id.startsWith('#')) this.actions.toggleChannel(id)
+    else this.actions.followTopic(id)
+  }
+
+  // What ekho takes on the disk, counted anew.
+  showStorage(): void {
+    this._storage.opened()
+    this.open('storage')
   }
 
   // The language what you type in a chat goes out in; null as typed.
@@ -2386,6 +2413,7 @@ export default class Ui extends EventEmitter {
       this._radio,
       this._devices,
       this._backup,
+      this._storage,
       this._nostr,
       this._ntfy,
       this._machines,
@@ -2419,6 +2447,7 @@ export default class Ui extends EventEmitter {
       radio: this._radio,
       devices: this._devices,
       backup: this._backup,
+      storage: this._storage,
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,

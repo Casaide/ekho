@@ -1283,6 +1283,12 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   small('what was shared')
   ui.showInfo(messenger.contacts.get('#hills')!)
   small('a channel')
+  const taken = { photos: 5_000_000, previews: 2_000_000, messages: 90_000 }
+  ui.storage = sized({ [lena.id]: taken }) as never
+  ui.showStorage()
+  small('storage')
+  ui._storage.look(lena.id)
+  small('what a chat takes')
   for (const page of [
     'radio',
     'setup',
@@ -1854,6 +1860,116 @@ test('a chat swiped off the list can be put back', async (t) => {
   t.ok(listed())
   t.equal(saved, 2, 'and saved both times')
   t.equal(ui._chats._removed.style.display, 'none')
+})
+
+// What ekho takes, counted already, and what was asked of it.
+function sized(chats: object) {
+  const did: string[] = []
+  return {
+    did,
+    sizes: {
+      total: 64_000_000,
+      free: 12_000_000_000,
+      photos: 20_000_000,
+      pictured: 12,
+      previews: 9_000_000,
+      languages: { 'bg-en': 31_000_000 },
+      files: 0,
+      chats
+    },
+    count: async () => {},
+    clearPreviews: async () => void did.push('previews'),
+    clearChat: async (id: string) => void did.push('chat ' + id),
+    removeLanguage: async (pair: string) => void did.push('language ' + pair),
+    dropChat: async (id: string) => void did.push('drop ' + id)
+  }
+}
+
+test('storage says what ekho takes, chat by chat, and clears only what is tapped', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hut'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const ana = messenger.contacts.add({ nick: 'ana', name: 'ana', saved: true })
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('storage'), 'nothing to say yet')
+
+  const small = { photos: 0, previews: 0, messages: 900 }
+  const storage = sized({
+    [ana.id]: { photos: 20_000_000, previews: 1_000_000, messages: 40_000 },
+    '#hut': small
+  })
+  ui.storage = storage as never
+  ui.render()
+  t.ok(texts(ui.root).includes('64 MB'))
+  ui.showStorage()
+  const shown = texts(ui._storage.root)
+  for (const words of ['64 MB', '12 GB free on this device', '12 photos', 'Bulgarian to English']) {
+    t.ok(shown.includes(words), words)
+  }
+  t.ok(shown.includes('ana'))
+  t.notOk(shown.includes('#hut'), 'not worth listing')
+  await tapped(pressable(ui._storage.root, 'clear'))
+  await tapped(pressable(ui._storage.root, 'remove'))
+  t.deepStrictEqual(storage.did, ['previews', 'language bg-en'])
+
+  // Yours to say twice: photos you sent are nowhere else.
+  await tapped(pressable(ui._storage._body, 'ana'))
+  t.ok(texts(ui._storage.root).includes('21 MB'))
+  await tapped(pressable(ui._storage.root, 'clear photos and previews'))
+  t.equal(storage.did.length, 2)
+  await tapped(pressable(ui._storage.root, 'yes, clear them'))
+  t.equal(storage.did.at(-1), 'chat ' + ana.id)
+
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'storage')
+  t.ok(texts(ui._storage.root).includes('64 MB'), 'back to all of it')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
+})
+
+test('a topic you left stays where it was in the list, to undo, and in storage to delete', async (t) => {
+  const ntfy = new FakeNtfy()
+  const [alerts, builds] = ['https://ntfy.example.org/alerts', 'https://ntfy.example.org/builds']
+  const setup = { ...fresh(), ntfy: [alerts, builds] }
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [alerts, builds] })
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      unfollowTopic(url: string) {
+        setup.ntfy = setup.ntfy.filter((one) => one !== url)
+        messenger.unfollowTopic(url)
+        ui.render()
+      },
+      followTopic(url: string) {
+        messenger.followTopic(url)
+        setup.ntfy = [...setup.ntfy, url]
+        ui.render()
+      }
+    }),
+    { compact: true, setup }
+  )
+  t.teardown(() => clearTimeout(ui._chats._forget!))
+  ntfy.hear(alerts, 'front door: opened')
+  ui.open('ntfy')
+
+  await tapped(pressable(ui._ntfy._body, 'unfollow'))
+  const left = 'you left alerts. its messages go in a week.'
+  const listed = () =>
+    texts(ui._ntfy._body).filter((words) => [left, alerts, builds].includes(words))
+  t.deepStrictEqual(listed(), [left, builds])
+  t.ok(texts(ui._chats._removed).includes(left), 'said under chats too')
+
+  const storage = sized({})
+  ui.storage = storage
+  ui.showStorage()
+  await tapped(pressable(ui._storage.root, 'delete now'))
+  t.deepStrictEqual(storage.did, [])
+  await tapped(pressable(ui._storage.root, 'yes, delete'))
+  t.deepStrictEqual(storage.did, ['drop ' + alerts])
+
+  ui.open('ntfy')
+  await tapped(pressable(ui._ntfy._body, 'undo'))
+  t.deepStrictEqual(listed(), [alerts, builds])
+  t.equal(messenger.thread(messenger.contacts.get(alerts)!).length, 1)
 })
 
 test('a request swiped open and dragged shut stays shut', async (t) => {
@@ -4260,6 +4376,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }
@@ -4578,6 +4695,7 @@ test('with loading links off, even your own contacts wait for a tap', async (t) 
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }
@@ -4800,7 +4918,12 @@ test('options by the text pick the language a chat goes out in, shown before it 
 test('a page still being fetched shows the shape of its preview', (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   let preview: any = null
-  const previews = { get: () => preview, tried: () => preview !== null, on() {} }
+  const previews = {
+    get: () => preview,
+    cleared: new Set(),
+    tried: () => preview !== null,
+    on() {}
+  }
   const ui = new Ui(messenger, actions({}), { compact: true, previews: previews as never })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -4840,6 +4963,7 @@ test('a photo taken with the camera turned is stood upright in its preview', (t)
       image: '/nowhere/' + url.split('/').pop(),
       turn: turns[url.split('/').pop()!]
     }),
+    cleared: new Set(),
     tried: () => true,
     on() {}
   }
@@ -4875,6 +4999,7 @@ test('a message that is only a link shows how to react and reply, and holding it
   const opened: string[] = []
   const previews = {
     get: () => ({ site: 'example.test', title: 'A hut', description: null, image: null }),
+    cleared: new Set(),
     tried: () => true,
     on() {}
   }
@@ -5188,6 +5313,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   const known = new Map<string, any>()
   const previews = {
     get: (url: string) => known.get(url) ?? null,
+    cleared: new Set(),
     tried: (url: string) => known.has(url),
     on() {}
   }
@@ -5293,7 +5419,7 @@ test('a card stands in for its link, once there is something to show', async (t)
 
 test("a contact's videos show without a tap, a stranger's or an open one's do not", (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
-  const previews = { get: () => null, tried: () => true, on() {} }
+  const previews = { get: () => null, cleared: new Set(), tried: () => true, on() {} }
   const ui = new Ui(messenger, actions(), { compact: true, previews: previews as never })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -6765,6 +6891,7 @@ test("a stranger's direct message loads nothing until its link is asked for", (t
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }

@@ -32,6 +32,7 @@ export type Read = (name: string) => Promise<{ file: string; bytes: Uint8Array }
 export interface Kept {
   get(url: string): Promise<KeptPreview | null>
   put(url: string, value: KeptPreview): Promise<unknown>
+  prune(stays: (url: string, value: KeptPreview) => boolean): Promise<[string, KeptPreview][]>
 }
 
 export interface KeptPreview {
@@ -51,6 +52,9 @@ export interface KeptPreview {
 // to v0.89, when a site in trouble counted as that.
 const FRESH = 7 * 24 * 60 * 60 * 1000
 const FRESH_NONE = 24 * 60 * 60 * 1000
+
+// How new one kept is that no chat may seem to have yet.
+const JUST = 60 * 60 * 1000
 
 // The most read of a page, for its tags, and of an image; and how long to
 // wait for each.
@@ -93,12 +97,16 @@ const TYPES: Record<string, string> = {
 //
 // Events: preview (url), once a link has been tried: get says what it got.
 // held (url), once what's kept has been looked at: held says what's there.
+// cleared, when `cleared` changed.
 export default class Previews extends EventEmitter {
   fetch: Fetch
   save: Save | null
   read: Read | null
   kept: Kept | null
   now: () => number
+  // Cleared by the user: shown plain, and asked for again only at a tap
+  // (`again`). Saved with ekho's state.
+  cleared: Set<string>
   _known: Map<string, Preview | null>
   _pending: Set<string>
   // What's kept of links only looked up, never asked for.
@@ -114,7 +122,13 @@ export default class Previews extends EventEmitter {
   // session.
   constructor(
     fetch: Fetch,
-    opts: { save?: Save; read?: Read; kept?: Kept; now?: () => number } = {}
+    opts: {
+      save?: Save
+      read?: Read
+      kept?: Kept
+      cleared?: string[]
+      now?: () => number
+    } = {}
   ) {
     super()
     this.fetch = fetch
@@ -122,6 +136,7 @@ export default class Previews extends EventEmitter {
     this.read = opts.read ?? null
     this.kept = opts.kept ?? null
     this.now = opts.now ?? Date.now
+    this.cleared = new Set(opts.cleared ?? [])
     this._known = new Map()
     this._pending = new Set()
     this._held = new Map()
@@ -134,11 +149,12 @@ export default class Previews extends EventEmitter {
   // Whether a link's preview has been tried: then `get` says what it is,
   // a preview or none.
   tried(url: string): boolean {
-    return this._known.has(url)
+    return this._known.has(url) || this.cleared.has(url)
   }
 
   // The preview if it's ready; null otherwise, starting to fetch it.
   get(url: string): Preview | null {
+    if (this.cleared.has(url)) return null
     const known = this._known.get(url)
     if (known !== undefined) return known
     if (!this._pending.has(url)) this._load(url, HOPS)
@@ -148,11 +164,63 @@ export default class Previews extends EventEmitter {
   // What's already here of a link, however old, asking no site for anything:
   // null for nothing, undefined while that's looked up.
   held(url: string): Preview | null | undefined {
+    if (this.cleared.has(url)) return null
     const known = this._known.get(url)
     if (known) return known
     const held = this._held.get(url)
     if (held === undefined && !this._looking.has(url)) this._look(url)
     return held
+  }
+
+  // The files of these links' pictures, those that have one.
+  async files(urls: Iterable<string>): Promise<Map<string, string>> {
+    const files = new Map<string, string>()
+    for (const url of urls) {
+      const file = (await this.kept!.get(url))?.file
+      if (file) files.set(url, file)
+    }
+    return files
+  }
+
+  // Nothing kept of these links, or of any: they show plain until `again`.
+  // Gives the names of the files nothing needs now.
+  async clear(urls: Set<string> | null): Promise<string[]> {
+    const files: string[] = []
+    await this.kept!.prune((key, { file }) => {
+      if (urls !== null && !urls.has(key)) return true
+      this.cleared.add(key)
+      this._known.delete(key)
+      this._held.delete(key)
+      if (file) files.push(file)
+      return false
+    })
+    this.emit('cleared')
+    return files
+  }
+
+  // One cleared, wanted after all.
+  again(url: string): void {
+    if (!this.cleared.delete(url)) return
+    this.emit('cleared')
+    this.get(url)
+  }
+
+  // Only what's kept of these links, and of the pictures strangers name at
+  // `pictures`: the rest are in no chat any more. Gives the names of the files
+  // still wanted.
+  async prune(urls: Iterable<string>, pictures: Iterable<string>): Promise<Set<string>> {
+    const wanted = new Set([...urls, ...[...pictures].map((url) => PICTURE + url)])
+    // One kept just now may be of a message that came since.
+    const from = this.now() - JUST
+    const left = await this.kept!.prune((key, { at }) => wanted.has(key) || at > from)
+    for (const key of this.cleared) if (!wanted.has(key)) this.cleared.delete(key)
+    const files = new Set<string>()
+    for (const [key, { file, picture, ext }] of left) {
+      if (file) files.add(file)
+      // Written out again each time it's shown.
+      else if (picture) files.add(name(key.replace(PICTURE, '')) + '.' + ext)
+    }
+    return files
   }
 
   async _look(url: string): Promise<void> {
@@ -174,6 +242,7 @@ export default class Previews extends EventEmitter {
   // and nowhere it sends us on to. Kept apart, so a page one names as a picture
   // still has its preview.
   picture(url: string): Preview | null {
+    if (this.cleared.has(PICTURE + url)) return null
     const known = this._known.get(PICTURE + url)
     if (known !== undefined) return known
     if (!this._pending.has(PICTURE + url)) this._load(url, 0)
