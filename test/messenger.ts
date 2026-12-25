@@ -3,7 +3,7 @@ import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
 import { canTakeOff } from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
-import { FakeRadio, FakeStream, clock } from './helpers.ts'
+import { FakeRadio, FakeStream, clock, typing } from './helpers.ts'
 
 const { test } = tap
 
@@ -249,6 +249,37 @@ test('state survives a restart, and unanswered sends come back failed', (t) => {
   t.equal(thread[1].state, 'failed')
   t.equal(thread[1].reason, 'INTERRUPTED')
   t.equal(restarted.channel!.nicks[0], '#sofiamesh')
+})
+
+test('a chat with one person is saved whole; a channel and a request not answered, their newest', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({
+    mesh: true,
+    ircChannel: '#sofiamesh',
+    keep: 3,
+    now: typing()
+  })
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+
+  for (let i = 1; i <= 5; i++) {
+    stream.serve(':ivanp!u@h PRIVMSG dom :' + i + '\r\n')
+    stream.serve(':stranger!u@h PRIVMSG dom :' + i + '\r\n')
+    stream.serve(':ivanp!u@h PRIVMSG #sofiamesh :' + i + '\r\n')
+  }
+  messenger.send(messenger.contacts.byNick('ivanp')!, 'got them all')
+
+  const restarted = new Messenger({
+    mesh: true,
+    ircChannel: '#sofiamesh',
+    keep: 3,
+    state: JSON.parse(JSON.stringify(messenger))
+  })
+  const words = (nick: string) =>
+    restarted.thread(restarted.contacts.byNick(nick)!).map((m) => m.text)
+  t.deepStrictEqual(words('ivanp'), ['1', '2', '3', '4', '5', 'got them all'])
+  t.deepStrictEqual(words('stranger'), ['3', '4', '5'])
+  t.deepStrictEqual(words('#sofiamesh'), ['3', '4', '5'])
 })
 
 test('a replaced radio is let go', (t) => {

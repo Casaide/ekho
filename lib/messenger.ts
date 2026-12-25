@@ -1810,9 +1810,27 @@ export default class Messenger extends EventEmitter {
     return packetOf(msg)
   }
 
+  // All of it, to save: a chat with one person whole, however long, and the
+  // newest `keep` of any other.
   toJSON(): SavedState {
+    return this._state((id) => (this._keepsAll(id) ? Infinity : this.keep))
+  }
+
+  // The same with the newest `keep` of every chat, for a linked device.
+  recent(): SavedState {
+    return this._state(() => this.keep)
+  }
+
+  // Nobody else may have what two people wrote. Public chats lose their old
+  // lines on purpose, and someone new who writes on must not fill the disk.
+  _keepsAll(id: string): boolean {
+    const contact = this.contacts.get(id)
+    return contact !== null && !contact.channel && !this.isRequest(contact)
+  }
+
+  _state(most: (id: string) => number): SavedState {
     const threads: Record<string, Message[]> = {}
-    for (const [id, thread] of this._threads) threads[id] = thread.slice(-this.keep)
+    for (const [id, thread] of this._threads) threads[id] = thread.slice(-most(id))
     return {
       contacts: this.contacts.all(),
       threads,

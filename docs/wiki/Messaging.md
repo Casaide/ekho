@@ -182,6 +182,8 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 
 A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
+Private chats are kept whole, until you delete them. Channels, places, ntfy topics and message requests you haven't answered keep their newest 500 messages.
+
 ## Tidy up
 
 A lit dot on the corner of a picture in chats means that person is online now (their radio heard lately, their nick on IRC, or their phone close by), or that room is live (a path that carries it is up). No dot: offline, and messages wait or go the slower way.
