@@ -287,6 +287,17 @@ test('a tapped feed shows its page first, then its alerts', async (t: any) => {
   t.equal(_thread._opening, null, 'and the chat')
   t.equal(_thread._page, 40)
 
+  // Left with only some of it brought in, for a feed, and back.
+  const bo = messenger.addContact({ alias: 'bo', nicks: ['bo'] })
+  ui.back()
+  ui.pick(bo)
+  _thread._page = 3
+  ui.back()
+  ui.pick(alerts)
+  ui.back()
+  ui.pick(bo)
+  t.equal(_thread._page, 40, 'not the few there were')
+
   // The last feed's list still moving under a finger as another opens.
   const other = messenger.followTopic('https://ntfy.example.org/other')
   for (let i = 0; i < 90; i++) ntfy.hear(other.id, 'more ' + i, Date.now() - (90 - i) * 1000)

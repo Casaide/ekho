@@ -1381,8 +1381,8 @@ export default class Thread {
     this.offers.reset()
     const here = this.shows(contact)
     const drawn = here && this._opening === null
-    // Left before any of it was seen, and now wanted at once.
-    if (here && !drawn && !soon) this._page = 0
+    // Left before any of it was seen: from its start again.
+    if (this._opening !== null && !soon) this._page = 0
     // The one last here is still drawn, and used again.
     if (drawn) this._page = Math.min(PAGE, this._page)
     this._opening = soon && !drawn ? contact.id : null
