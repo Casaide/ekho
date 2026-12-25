@@ -71,6 +71,8 @@ Tap a message in a channel, then **Details**. If it's from one of your contacts 
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **Open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
+Someone on the radio goes by their radio's full name, the one they gave it, as they do in the Meshtastic app's list. Until your radio has heard it, ekho shows the short one (up to 4 characters), or the radio's ID; what they said before is renamed too once it has. A name too long for the line is cut; the message's **Details** have all of it.
+
 ## The icon after a name
 
 Some IRC servers have a gateway that brings in people from other networks, and ends their nicks with where they're from: `Rowan|mt`, `Rowan|mc`. ekho shows the name alone, with a small icon after it:
@@ -109,7 +111,7 @@ Joining is only your word for it, so it isn't a check of who they are.
 
 ## Who is this nick?
 
-In a person's info, tap **Whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle. Typing `/whois nick` does the same (see [[IRC commands]]).
+In a person's info, tap **Whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle, and anything else it says, such as how a radio is heard. Typing `/whois nick` does the same (see [[IRC commands]]).
 
 If the nick belongs to someone's radio, shown on IRC by a gateway, ekho asks by itself when you open their info. When IRC says which radio it is, **Add radio** puts it in their info with one tap, and you reach them both ways. ekho never adds it for you, as anyone can take a nick, and doesn't offer a radio that someone you know already has. If that radio is a relay that takes no messages, it says so instead.
 

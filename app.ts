@@ -1352,8 +1352,14 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     )
     presence.self.node = client.id
     where.own = client.id
-    for (const node of state.nodes.values()) presence.node(nodeOf(node))
-    client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
+    const nodes = [...state.nodes.values()].map(nodeOf)
+    messenger.nameRadios(nodes)
+    for (const node of nodes) presence.node(node)
+    client.on('node', (heard: { num: number; user: any }) => {
+      const node = nodeOf(heard)
+      messenger.nameRadios([node])
+      presence.node(node)
+    })
 
     const logBattery = (battery: Battery) => {
       const line = batteryLog.line(battery)
@@ -2667,6 +2673,7 @@ setInterval(tellWhere, 15 * 60_000)
 // As the Mac: the same, from the phone.
 linker.on('around', (around: Around) => {
   if (ui.phone !== null) ui.phone.near = []
+  messenger.nameRadios(around.nodes)
   presence.load(around)
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server

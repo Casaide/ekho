@@ -4,7 +4,7 @@ import path from 'bare-path'
 import fs from 'bare-fs'
 import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
-import type { Core } from './file-core.ts'
+import type { Core, Stream } from './file-core.ts'
 import { SPARE } from './sizes.ts'
 import type { LinkKind } from './types.ts'
 
@@ -153,7 +153,8 @@ interface Run {
 // screen, and what's out of date is answered with how it is, so whatever got
 // lost sorts itself out. An ending is never answered.
 //
-// Events: offered (record) for a new one, either way; update; moving when
+// Events: offered (record) for a new one, either way; got (record) when they
+// have all of ours; update; moving when
 // whether anything does may have changed; wake (contact) when the other side
 // is there now for one that's not over; warning (err).
 export default class Files extends EventEmitter {
@@ -516,6 +517,7 @@ export default class Files extends EventEmitter {
       const no = record.state === 'offered' ? 'refused' : 'stopped'
       this._end(record, is === 'got' ? 'done' : no)
       record.told = true
+      if (is === 'got') this.emit('got', record)
       return
     }
     if (record.state === 'offered') {
@@ -650,7 +652,32 @@ export default class Files extends EventEmitter {
   // Let them get it, for as long as it isn't stopped.
   async _give(run: Run, core: Core): Promise<void> {
     const { record } = run
-    core.on('upload', (index) => this._across(run, Math.min((index + 1) * BLOCK, record.size)))
+    // Counted once it's off this phone, not when it's handed over: all of a
+    // photo is at once, and the count would then stand still while it goes. It
+    // moves a batch at a time, as each connection says all it had is gone:
+    // here, what each was handed since it was last asked.
+    const handed = new Map<Stream, number>()
+    let gone = record.have
+    let least = 0
+    const count = async (stream: Stream) => {
+      for (let bytes = handed.get(stream)!; bytes > 0; bytes = handed.get(stream)!) {
+        handed.set(stream, 0)
+        if (!(await stream.flush()) || run.stopped) break
+        gone = Math.max(gone + bytes, least)
+        this._across(run, Math.min(gone, record.size))
+      }
+      handed.delete(stream)
+    }
+    core.on('upload', (index, bytes, { stream }) => {
+      run.moved = this._now()
+      // They ask for no more than this ahead of what they have, over whichever
+      // link: all that says how far they are once ekho was closed halfway.
+      least = Math.max(least, (index - WINDOW.direct) * BLOCK)
+      const counting = handed.has(stream)
+      handed.set(stream, (handed.get(stream) ?? 0) + bytes)
+      // Once this one is written, which Hypercore does right after saying so.
+      if (!counting) queueMicrotask(() => count(stream))
+    })
     const closed = new Promise<void>((resolve) => (core as any).once('close', resolve))
     for (const link of this._links) {
       if (link.contact === record.contact) core.replicate(link.conn)
@@ -680,8 +707,13 @@ export default class Files extends EventEmitter {
     }
     core.on('append', check)
     check()
+    // Those asked for now come in any order: all here before that, some of them
+    // from before a link dropped, and how many came since.
+    let before = 0
+    let came = 0
     core.on('download', () => {
       run.moved = this._now()
+      this._across(run, Math.min((before + ++came) * BLOCK, record.size))
     })
     let checked = -1
     let linked = false
@@ -701,6 +733,11 @@ export default class Files extends EventEmitter {
         core.replicate(link.conn)
       }
       const end = Math.min(start + window, blocks)
+      came = 0
+      before = start
+      for (let i = start; i < end; i++) if (await core.has(i)) before++
+      if (run.stopped) return false
+      if (wrong) break
       // False when it's closed: never taken as having arrived.
       const arrived = await core.download({ start, end }).done()
       if (run.stopped) return false

@@ -1,5 +1,6 @@
 import tap from 'bare-tap'
-import Irc from '../lib/irc.ts'
+import Irc, { isWhois } from '../lib/irc.ts'
+import { whoisText } from '../lib/ui/whois.ts'
 import { FakeStream } from './helpers.ts'
 
 const { test } = tap
@@ -297,6 +298,33 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
   t.equal(destroyed!.message, 'the server stopped answering')
   t.deepStrictEqual(errors, ['the server stopped answering'])
   irc.quit()
+})
+
+test('whois keeps every other line the server has, in its words', (t) => {
+  const { stream, irc } = client()
+  const answers: any[] = []
+  irc.on('whois', (_nick: string, info: unknown) => answers.push(info))
+
+  irc.whois('Hill|mt')
+  stream.serve(':s 311 dom Hill|mt ~h mesh.example * :Hill\r\n')
+  stream.serve(':s 320 dom Hill|mt :signal \x0304-7.5 dB\x03, \x02direct\x02\r\n')
+  stream.serve(':s 337 dom Hill|mt gateway :Old Mill\r\n')
+  stream.serve(':s 320 dom kit :of someone else\r\n')
+  stream.serve(':s 320 dom Hill|mt :\x02\r\n')
+  stream.serve(':s 318 dom Hill|mt :End of /WHOIS list.\r\n')
+  stream.serve(':s 320 dom Hill|mt :too late\r\n')
+  t.deepStrictEqual(answers[0].more, ['signal -7.5 dB, direct', 'gateway Old Mill'])
+  t.ok(whoisText('Hill|mt', answers[0]).endsWith('\nsignal -7.5 dB, direct\ngateway Old Mill'))
+  t.ok(isWhois(JSON.parse(JSON.stringify(answers[0]))), 'taken from another device')
+  const { more, ...older } = answers[0]
+  t.ok(isWhois(older), 'and from an older one')
+  t.notOk(isWhois({ ...older, more: [7] }))
+
+  irc.whois('kit')
+  for (let i = 0; i < 50; i++) stream.serve(':s 320 dom kit :' + 'a'.repeat(400) + '\r\n')
+  stream.serve(':s 318 dom kit :End of /WHOIS list.\r\n')
+  t.equal(answers[1].more.length, 20, 'as many as are worth showing')
+  t.equal(answers[1].more[0].length, 250)
 })
 
 test('whois gathers its answer, and says when there is no such nick', (t) => {

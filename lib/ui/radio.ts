@@ -10,16 +10,16 @@ import {
   text,
   scroll,
   press,
-  clear,
-  detach,
   label,
   link,
   fitOnApple,
   back,
   topBar,
   titled,
-  crumbs
+  crumbs,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import style from './style.ts'
 
 const { Clipboard, Image } = native
@@ -53,16 +53,15 @@ export default class RadioScreen {
   }
 
   render(): void {
-    const info = this.ui.radioInfo
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    // Built once and kept: out before the rest is cleared away.
-    detach(this.ui.device.root)
-    clear(content)
+    redraw(this._body.content, [this.ui.device.root], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
+    const info = this.ui.radioInfo
     content.appendChild(this.ui.device.root)
-    this._share()
+    this._share(content)
 
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
@@ -133,11 +132,10 @@ export default class RadioScreen {
 
   // Your radio's own link, for someone to add it: a code to scan, or the
   // link to send. Only once the radio has said who it is.
-  _share(): void {
+  _share(content: Content): void {
     const { radio } = this.ui.messenger
     const user = radio?.users?.get(radio.id)
     if (user === undefined) return
-    const { content } = this._body
     if (!this._sharing) {
       content.appendChild(link('share your radio', () => this._toggle(true)))
       return

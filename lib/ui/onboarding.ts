@@ -7,15 +7,15 @@ import {
   button,
   chip,
   primary,
-  clear,
-  detach,
   label,
   back,
   link,
   press,
   phones,
-  input
+  input,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
@@ -185,17 +185,18 @@ export default class Onboarding {
   }
 
   render(): void {
-    const content = this._body.content
     // Nothing new: left alone, so typing the passphrase isn't cut short.
     const shown = this.step === 'restore' ? this.ui.backups!.shown : null
     if (shown !== null && shown === this._shown) return
     this._shown = shown
-    detach(this.ui.device.root)
-    detach(this.ui.form.root)
-    detach(this._profile.root)
-    detach(this._code)
-    detach(this._restore.root)
-    clear(content)
+    redraw(
+      this._body.content,
+      [this.ui.device.root, this.ui.form.root, this._profile.root, this._code, this._restore.root],
+      (content) => this._draw(content)
+    )
+  }
+
+  _draw(content: Content): void {
     if (this._profile.pick.show(this._body)) return
 
     const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
@@ -222,7 +223,7 @@ export default class Onboarding {
     else this._nearby(content)
   }
 
-  _welcome(content: any): void {
+  _welcome(content: Content): void {
     content.appendChild(view({ height: 120 }))
     content.appendChild(view({ flexDirection: 'row' }, [mark(48)]))
     content.appendChild(text('ekho', { color: colors.text, fontSize: 30, fontWeight: 'bold' }))
@@ -249,7 +250,7 @@ export default class Onboarding {
   }
 
   // The look and the colour, each put on as it's tapped.
-  _look(content: any): void {
+  _look(content: Content): void {
     content.appendChild(title('how should ekho look?'))
     content.appendChild(lookPicker(this.ui))
     content.appendChild(note('You can change this later in settings.'))
@@ -259,7 +260,7 @@ export default class Onboarding {
 
   // Everything as it was on another phone, or before ekho was removed: none
   // of the rest is asked.
-  _bringBack(content: any): void {
+  _bringBack(content: Content): void {
     content.appendChild(title('restore a backup'))
     this._restore.render(this.ui.backups!)
     content.appendChild(this._restore.root)
@@ -267,7 +268,7 @@ export default class Onboarding {
 
   // Linking to a device that has ekho set up: its code, typed here. Once
   // linked, setup is done; everything goes through that device.
-  _link(content: any): void {
+  _link(content: Content): void {
     const { linking } = this.ui
     content.appendChild(title('link to your other device'))
     content.appendChild(
@@ -297,7 +298,7 @@ export default class Onboarding {
   }
 
   // How your saved contacts and private channels see you: a picture and a name.
-  _you(content: any): void {
+  _you(content: Content): void {
     content.appendChild(title('you'))
     this._profile.render()
     content.appendChild(this._profile.root)
@@ -317,7 +318,7 @@ export default class Onboarding {
 
   // Every way to reach people on one page: those that need nothing set up
   // switch on and off; the radio and IRC open their own step.
-  _ways(content: any): void {
+  _ways(content: Content): void {
     const { setup, messenger, nearby } = this.ui
     content.appendChild(title('ways to reach people'))
     if (messenger.nostr !== null) {
@@ -378,7 +379,7 @@ export default class Onboarding {
     content.appendChild(wide(button('next', () => this.next(), primary())))
   }
 
-  _radio(content: any): void {
+  _radio(content: Content): void {
     const on = this.ui.radio.state === 'on'
     content.appendChild(title('radio'))
     content.appendChild(
@@ -392,7 +393,7 @@ export default class Onboarding {
     content.appendChild(wide(button('turn off', () => this.turnOff('lora'), chip(colors.muted))))
   }
 
-  _irc(content: any): void {
+  _irc(content: Content): void {
     const on = this.ui.irc.state === 'on'
     content.appendChild(title('irc'))
     content.appendChild(this.ui.form.root)
@@ -408,7 +409,7 @@ export default class Onboarding {
     content.appendChild(wide(button('turn off', () => this.turnOff('irc'), chip(colors.muted))))
   }
 
-  _channels(content: any): void {
+  _channels(content: Content): void {
     content.appendChild(title('channels'))
     content.appendChild(note('Public. Join only the ones you want; you can skip this.'))
     content.appendChild(this.ui.channelChips())
@@ -425,7 +426,7 @@ export default class Onboarding {
   }
 
   // Adding a friend now, phone to phone, if they're next to you.
-  _nearby(content: any): void {
+  _nearby(content: Content): void {
     content.appendChild(view({ height: 60 }))
     content.appendChild(phones())
     content.appendChild(title('add a friend', 'center'))

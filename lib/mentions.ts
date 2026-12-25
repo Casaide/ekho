@@ -74,7 +74,7 @@ export function mentionable(
     if (messenger.isMuted(msg)) continue
     if (msg.via === 'lora') {
       const node = msg.address!
-      // A line has their short name, or only their node.
+      // A line can have only their short name, or their node.
       const name = presence.nodeName(node) ?? msg.from
       add({ node, nick: nickOf.get(node), name }, messenger.sender(msg))
     } else {
