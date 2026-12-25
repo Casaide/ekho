@@ -86,6 +86,7 @@ import Where from './lib/where.ts'
 import { positionLink } from './lib/position.ts'
 import type { Position } from './lib/position.ts'
 import type { Spot } from './lib/where.ts'
+import Pictures from './lib/pictures.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
@@ -1438,6 +1439,9 @@ function ask(command: Command): void {
   messenger.relay!(command)
 }
 
+const pictures = new Pictures(path.join(DATA, 'previews'))
+pictures.trim().catch((err: Error) => log.warn('previews: ' + err.message))
+
 const ui = new Ui(
   messenger,
   {
@@ -1736,9 +1740,6 @@ const ui = new Ui(
     choice,
     irc: ircLink,
     presence,
-    // Preview images go in a cache folder: the image view reads files.
-    // Previews are kept between sessions in a Hyperbee of their own, beside
-    // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
     writesIn: saved?.writesIn ?? {},
@@ -1759,15 +1760,12 @@ const ui = new Ui(
     before,
     developer,
     version: pkg.version,
+    // Kept between sessions in a Hyperbee of their own, beside the linking
+    // cores.
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
-      async save(name: string, bytes: Uint8Array) {
-        const dir = path.join(DATA, 'previews')
-        await fs.promises.mkdir(dir, { recursive: true })
-        const file = path.join(dir, name)
-        await fs.promises.writeFile(file, bytes)
-        return file
-      }
+      save: (name, bytes) => pictures.save(name, bytes),
+      read: (name) => pictures.read(name)
     })
   }
 )
@@ -2051,7 +2049,7 @@ function saveNotesNow() {
   }
 }
 Bare.on('suspend', saveNotesNow)
-Bare.on('exit', saveNotesNow)
+Bare.on('exit', () => guard('notes', saveNotesNow))
 setInterval(() => guard('notes', () => notes?.check()), 60_000)
 function copyNotes(url: string | null) {
   notes!.setRelay(url)

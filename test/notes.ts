@@ -305,10 +305,12 @@ test('notes: a relay is offered once there is a backup, and only your own', asyn
   ui.render()
   t.ok(shown(ui).includes('relay.example.test'))
   t.notOk(shown(ui).includes('nos.lol'))
+  notes.add('one')
+  ui._notes.render()
   await press(ui, 'relay.example.test')
   t.equal(notes.relay, URL)
   ui.back()
-  t.ok(shown(ui).includes('Copied to your relay'))
+  t.ok(shown(ui).includes('Copying to your relay'), 'not copied until it is')
 })
 
 test('notes: words shared from another app go in the box', (t) => {
@@ -341,6 +343,7 @@ test('notes: a backup from before the relay asks for it, and brings them back', 
   const restored = new Notes({ saved: backup })
   phone.ui.setNotes(restored)
   phone.ui.showNotes()
+  t.ok(/copied to a relay before/i.test(texts(phone.ui._notes._list).at(-3)!), 'last, as it opens')
   t.ok(/copied to a relay before/i.test(shown(phone.ui)))
   restored.setRelay(URL)
   restored.attach(URL, relay.connect())
@@ -395,4 +398,12 @@ test('notes: one of control characters is measured as it is kept', (t) => {
   t.ok(length(words) <= LONGEST)
   notes.add(words)
   t.deepStrictEqual(said(notes), [words])
+})
+
+test('notes: a relay no longer in the settings is named, to add again', (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  notes.setRelay(URL)
+  ui.open('notes-info')
+  t.ok(shown(ui).includes(URL))
 })

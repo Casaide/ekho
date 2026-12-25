@@ -88,8 +88,12 @@ export default class NotesInfo {
     if (notes.astray) {
       add(words('were your notes copied to a relay before? pick the same one to get them back.'))
     }
+    const lost = notes.relay !== null && !own.includes(notes.relay)
+    if (lost) {
+      add(words('they are copied to ' + notes.relay + '. add it to nostr again to go on.'))
+    }
     if (own.length === 0) {
-      add(words('add a relay of your own to nostr, then pick it here.'))
+      if (!lost) add(words('add a relay of your own to nostr, then pick it here.'))
       add(button('open nostr', () => this.ui.open('nostr'), chip(colors.accent)))
     } else if (!notes.backed) {
       add(words('make a backup first. only a backup can open the copy.'))

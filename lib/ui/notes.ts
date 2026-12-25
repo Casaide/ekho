@@ -69,9 +69,9 @@ export default class NotesScreen {
   _viewHeight: number
   _tries: number
   _timer: ReturnType<typeof setTimeout> | null
-  // Since when the relay has lacked some, and whether it had them all before.
+  // Since when the relay has lacked some, and which one had them all before.
   _late: number | null
-  _copied: boolean
+  _copied: string | null
   _undo: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
@@ -101,7 +101,7 @@ export default class NotesScreen {
     this._tries = 0
     this._timer = null
     this._late = null
-    this._copied = false
+    this._copied = null
     this._undo = null
 
     this._input = input('write a note', { multiline: true })
@@ -240,12 +240,13 @@ export default class NotesScreen {
     if (found.length === 0) {
       row('none' + (words !== ''), () => empty(words === '' ? NONE : 'nothing found'))
     }
-    if (notes.astray) row('astray', () => this._astray())
     for (const note of found.slice(-this._page)) {
       const open = note.id === this._open
       const time = said(note, now)
       row([note.id, note.text, time, open].join('\u0000'), () => this._note(note, time, open))
     }
+    // At the end, where the page opens.
+    if (notes.astray && !this.searching) row('astray', () => this._astray())
     this._rows = rows
     const more = found.length > this._page
     this._place([...(more ? [this._more] : []), ...rows.values()])
@@ -258,15 +259,15 @@ export default class NotesScreen {
     const waiting = notes!.waiting
     if (waiting === 0) {
       this._late = null
-      this._copied = true
+      this._copied = notes!.relay
     }
     if (waiting > 0 && this._late === null) {
       this._late = Date.now()
       setTimeout(() => this.ui.schedule(), PATIENCE)
     }
     const late = this._late !== null && Date.now() - this._late >= PATIENCE
-    if (late) this._copied = false
-    let where = this._copied ? 'copied to your relay' : 'copying to your relay'
+    if (late) this._copied = null
+    let where = this._copied === notes!.relay ? 'copied to your relay' : 'copying to your relay'
     if (late) where = waiting + ' waiting for your relay'
     if (waiting > 0 && notes!.refusal !== null) where = "your relay won't take them"
     if (notes!.relay === null) where = 'only on this ' + device()
