@@ -1,4 +1,3 @@
-import native from 'bare-native'
 import type Ui from './index.ts'
 import type Backups from '../backups.ts'
 import { SHORTEST, normal } from '../backup.ts'
@@ -19,9 +18,8 @@ import {
   lines
 } from './kit.ts'
 import style from './style.ts'
+import FolderForm from './backup-folder.ts'
 import { titleBar } from './radio.ts'
-
-const { Clipboard } = native
 
 // Why it didn't work, in words. The rest is the disk's or Android's.
 const WHY: Record<string, string> = {
@@ -30,6 +28,10 @@ const WHY: Record<string, string> = {
   WRONG_PASSPHRASE: "that passphrase doesn't open it, or the file is damaged. nothing was changed.",
   NO_KEY: 'this backup has no key to your secrets. try another.',
   SECRETS_LOCKED: 'your secrets go in it too, so it needs your fingerprint or screen lock.',
+  NOT_HERE: 'pick a folder on this phone.',
+  NO_FOLDER: "the folder isn't there any more, or ekho may not write to it. pick it again.",
+  NOT_WHOLE: "it wasn't whole once saved. the ones before are still there.",
+  NOT_SAVED: "ekho couldn't save its settings, so it isn't on. try again.",
   DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
 }
 
@@ -43,6 +45,7 @@ export default class BackupScreen {
   ui: Ui
   root: any
   form: RestoreForm
+  folder: FolderForm
 
   _back: any
   _body: any
@@ -65,6 +68,7 @@ export default class BackupScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this.form = new RestoreForm(ui)
+    this.folder = new FolderForm(ui)
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
     this._words = phrase('a passphrase')
@@ -84,16 +88,26 @@ export default class BackupScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
     const older = this.ui.secrets?.older === true
-    const now = [this._seen, this._short, this._copied, this._past, this._lost(), older]
-    const shown = [backups.shown, ...now, this._least()].join()
+    const now = [this._seen, this._short, this._copied, this._past, keyless(this.ui), older]
+    const folder = this.ui.backupFolder === null ? null : this.folder
+    const shown = [backups.shown, ...now, least(this.ui), folder?.shown].join()
     if (shown === this._shown) return
     this._shown = shown
     detach(this._words)
     detach(this.form.root)
+    detach(this.folder.root)
     clear(content)
 
     // One that's ready is all there is to do.
-    if (backups.restoring !== 'ready') this._make(content, backups)
+    if (backups.restoring !== 'ready') {
+      if (folder !== null) {
+        folder.render()
+        content.appendChild(folder.root)
+        if (folder.asking) return
+        content.appendChild(label('back up now'))
+      }
+      this._make(content, backups)
+    }
     if (!backups.picks) return
     content.appendChild(label('restore a backup'))
     this.form.render(backups)
@@ -132,7 +146,7 @@ export default class BackupScreen {
     if (backups.making) add(note('backing up…', colors.muted))
     else if (this._seen) add(button('back up', () => this.make(), primary()))
     else add(button('show the words', () => this._show(true), primary()))
-    if (this._short) add(note('use at least ' + this._least() + ' characters.', colors.failed))
+    if (this._short) add(note('use at least ' + least(this.ui) + ' characters.', colors.failed))
     else if (backups.failed !== null) {
       add(note("couldn't back up: " + why(backups.failed), colors.failed))
     }
@@ -147,7 +161,7 @@ export default class BackupScreen {
     add(note('saved in your downloads: ' + made, colors.accent, [made]))
     add(note('move it somewhere other than this phone, such as your computer.'))
     this._lacking(add)
-    if (backups.lacking && !this._lost()) add(note(NOT_NOW))
+    if (backups.lacking && !keyless(this.ui)) add(note(NOT_NOW))
     if (this._seen) {
       add(label('the words that open it'))
       add(text(backups.opens!, { ...style.group.box(), padding: 14, color: colors.text }))
@@ -173,7 +187,7 @@ export default class BackupScreen {
 
   // What this one can't open.
   _lacking(add: (node: any) => void): void {
-    if (this._lost()) add(note(LACKS))
+    if (keyless(this.ui)) add(note(LACKS))
     else if (this.ui.secrets?.older === true) add(note(OLDER))
   }
 
@@ -192,12 +206,14 @@ export default class BackupScreen {
   hide(): void {
     this._seen = false
     this._copied = false
+    this.folder.hide()
   }
 
   // Off the page: whoever comes back is here to make one, as after setting up
   // secrets or picking a relay.
   left(): void {
     this.hide()
+    this.folder.left()
     if (this._saw !== null) this._past = this._saw
     this._saw = null
   }
@@ -211,20 +227,8 @@ export default class BackupScreen {
     this._past = past
   }
 
-  // The key to the secrets isn't there to put in one.
-  _lost(): boolean {
-    return this.ui.secrets?.standing === 'gone'
-  }
-
-  // Of a passphrase of their own: one that guards secrets is to be longer.
-  _least(): number {
-    return this.ui.notes?.guarded === true ? LONGER : SHORTEST
-  }
-
-  // As a secret is where there's a way to, as it opens them all.
   _copy(said: string): void {
-    if (this.ui.secrets === null) Clipboard.setString(said)
-    else this.ui.secrets.copy(said)
+    this.ui.copyWords(said)
     this._copied = true
     setTimeout(() => {
       this._copied = false
@@ -234,7 +238,7 @@ export default class BackupScreen {
   }
 
   make(): void {
-    this._short = normal(this._words.value).length < this._least()
+    this._short = normal(this._words.value).length < least(this.ui)
     if (!this._short) {
       this.hide()
       void this.ui.backups!.make(this._words.value)
@@ -246,9 +250,22 @@ export default class BackupScreen {
 // The fewest characters of a passphrase over secrets.
 const LONGER = 24
 
-const SEEN = 'anyone who sees them can open it too, so check that nobody can see your screen first.'
+// Of a passphrase of their own: one that guards secrets is to be longer.
+export function least(ui: Ui): number {
+  return ui.notes?.guarded === true ? LONGER : SHORTEST
+}
 
-const COPIED = 'copied. ekho clears it in a minute.'
+// The key to the secrets isn't there to put in one.
+export function keyless(ui: Ui): boolean {
+  // No lock on this phone to have it from, or it's lost.
+  if (ui.secrets === null) return ui.notes?.vault?.open === null
+  return ui.secrets.standing === 'gone'
+}
+
+export const SEEN =
+  'anyone who sees them can open it too, so check that nobody can see your screen first.'
+
+export const COPIED = 'copied. ekho clears it in a minute.'
 
 const LACKS =
   "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."
@@ -342,6 +359,6 @@ export function phrase(placeholder: string): any {
   return field
 }
 
-function note(value: string, color = colors.soft, names: string[] = []): any {
+export function note(value: string, color = colors.soft, names: string[] = []): any {
   return text(style.say(value, names), { color, fontSize: 12, lineHeight: 18 })
 }

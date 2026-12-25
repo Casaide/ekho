@@ -60,7 +60,8 @@ import os from 'bare-os'
 import path from 'bare-path'
 import fs from 'bare-fs'
 import Backups from '../lib/backups.ts'
-import { Folder, pickedAt } from '../lib/downloads.ts'
+import BackupFolder from '../lib/backup-folder.ts'
+import { Folder, Shelf, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
@@ -7705,6 +7706,78 @@ test('backing up from settings: words to keep, and a file in downloads', async (
   t.equal(await shows('some words open it'), true, 'in another look too')
   await go('show the words')
   t.ok(texts(ui.root).includes('back up'))
+})
+
+test('backups saved by themselves: a folder, words typed back from paper, and how old the last is', async (t) => {
+  const { ui, tap, shows } = withBackups(t)
+  const dir = path.join(os.tmpdir(), 'ekho-test-ui-folder-' + Math.random().toString(16).slice(2))
+  let now = Date.now()
+  let works = true
+  const shelf = new Shelf(dir)
+  const { create } = shelf
+  shelf.create = (name) =>
+    works ? create.call(shelf, name) : Promise.reject(new Error('NO_FOLDER'))
+  const folder = new BackupFolder({
+    shelves: {
+      pick: async () => ({ uri: dir, name: 'Backups/ekho', here: true }),
+      at: () => shelf,
+      release: () => {}
+    },
+    saved: () => ({ files: { 'state.json': {} }, done: () => {} }),
+    save: () => true,
+    now: () => now
+  })
+  ui.backupFolder = folder
+  folder.on('update', () => ui.schedule())
+  ui.open('backup')
+  t.equal(await shows('no backup yet'), true)
+  tap('pick a folder')
+  t.equal(await shows('in Backups/ekho'), true)
+  t.equal(await shows('this folder is on this phone'), true)
+  const form = ui._backup.folder
+  const words = form._words.value
+  t.equal(words.split(' ').length, 8)
+  t.equal(form._words.parent, null, 'not shown before they are asked for')
+  tap('show the words')
+  t.equal(await shows("can't show them again"), true)
+  tap('i have them on paper')
+  t.equal(await shows('type them from your paper'), true)
+  form._typed.value = 'something else'
+  tap('turn on')
+  t.equal(await shows("those aren't the same words"), true)
+  t.equal(folder.folder, null)
+  form._typed.value = words
+  tap('turn on')
+  t.equal(await shows('last backup: just now'), true)
+  t.equal(await shows('save one now'), true)
+  t.equal(fs.readdirSync(dir).length, 1)
+
+  tap('check my words')
+  await shows('the words you wrote down')
+  form._typed.value = 'not these'
+  tap('check them')
+  t.equal(await shows("those words don't open them"), true)
+  form._typed.value = words
+  tap('check them')
+  t.equal(await shows('those words open them'), true)
+
+  works = false
+  now += 8 * 24 * 60 * 60_000
+  await folder.check()
+  t.equal(await shows("the folder isn't there any more"), true)
+  ui.open('chats')
+  t.equal(await shows('no backup for 8 days'), true, 'and over the chats after a week')
+  ui.open('settings')
+  t.equal(await shows('last one'), true)
+
+  ui.open('backup')
+  tap('new words')
+  await shows('some words open your backups')
+  ui.open('settings')
+  ui.open('backup')
+  t.equal(await shows('turn off'), true, 'left halfway, it stays as it was')
+  tap('turn off')
+  t.equal(await shows('pick a folder'), true)
 })
 
 test('a backup made in settings comes back there', async (t) => {

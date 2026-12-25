@@ -6,6 +6,7 @@ import { find } from '../theme.ts'
 import type Ui from './index.ts'
 import type { Page } from './index.ts'
 import {
+  ago,
   colors,
   view,
   scroll,
@@ -176,7 +177,7 @@ export default class Settings {
       to('devices', this._devices(), linking.devices),
       // A linked device shows its phone's: that's the one to back up.
       ...(this.ui.backups !== null && linking.role !== 'linked'
-        ? [to('backup', 'keep a copy, or bring one back')]
+        ? [to('backup', this._backup())]
         : []),
       ...(this.ui.storage === null ? [] : [this._storage(this.ui.storage)]),
       to(
@@ -191,6 +192,12 @@ export default class Settings {
         out === null ? 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy' : says(out)
       )
     ]
+  }
+
+  _backup(): string {
+    const newest = this.ui.backupFolder?.newest ?? null
+    if (newest === null) return 'keep a copy, or bring one back'
+    return 'last one ' + ago(Math.max(0, Date.now() - newest))
   }
 
   _storage({ sizes }: Storage): any {

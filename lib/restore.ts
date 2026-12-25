@@ -1,6 +1,8 @@
 import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
+import sodium from 'sodium-universal'
+import { isVault } from './notes.ts'
 import { restored } from './only-relay.ts'
 import type { Part } from './backup.ts'
 
@@ -12,6 +14,9 @@ import type { Part } from './backup.ts'
 // translations and the map are made or fetched again.
 const FILES = ['state.json', 'profiles.json', 'rooms.json', 'notes.json']
 const LEFT = ['p2p', 'files']
+// The key to the secrets, in a backup ekho saved by itself
+// (lib/backup-folder.ts), before the notes it belongs in.
+export const SECRETS = 'secrets.key'
 
 // Where a restore waits for the next start, and what it replaced.
 const WAITING = 'restoring'
@@ -38,6 +43,8 @@ export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
   state.storage = null
+  // Where it saves backups by itself is this install's to write to.
+  state.backups = null
   // Restored long after, a chat left just before would go at once: its messages
   // stay instead, until deleted by hand.
   delete state.messenger.parted
@@ -77,6 +84,17 @@ export function* partsOf(saved: Record<string, unknown>): Generator<Part> {
   }
 }
 
+// A backup's parts with the key to the secrets where the notes have it when one
+// is made by hand: only if it's the key to these.
+export async function* whole(parts: AsyncIterable<Part>): AsyncGenerator<Part> {
+  let key: Uint8Array | null = null
+  for await (const part of parts) {
+    if (part.name === SECRETS) key = part.bytes
+    else if (part.name === 'notes.json' && key !== null) yield withKey(part, key)
+    else yield part
+  }
+}
+
 // Write a backup's parts beside what's there, to take its place at the next
 // start. Nothing that's there changes, and if this fails nothing will.
 // `here` goes over what the state says: what this install has yet to do.
@@ -92,7 +110,7 @@ export async function stage(
   fs.mkdirSync(to, { recursive: true })
   try {
     const names: string[] = []
-    for await (const { name, bytes } of parts) {
+    for await (const { name, bytes } of whole(parts)) {
       // One a newer ekho put in, or a name that leads elsewhere.
       if (!FILES.includes(name)) continue
       if (!isObject(bytes)) throw new Error('DAMAGED')
@@ -155,6 +173,16 @@ function waiting(ready: string): string[] | null {
   } catch {
     return null
   }
+}
+
+function withKey(notes: Part, key: Uint8Array): Part {
+  if (!isObject(notes.bytes) || key.byteLength !== sodium.crypto_box_SECRETKEYBYTES) return notes
+  const saved = JSON.parse(b4a.toString(notes.bytes))
+  const mine = b4a.alloc(sodium.crypto_box_PUBLICKEYBYTES)
+  sodium.crypto_scalarmult_base(mine, key)
+  if (!isVault(saved.vault) || saved.vault.public !== b4a.toString(mine, 'hex')) return notes
+  const vault = { ...saved.vault, open: b4a.toString(key, 'hex'), backed: true }
+  return { ...notes, bytes: b4a.from(JSON.stringify({ ...saved, vault })) }
 }
 
 function withThis(bytes: Uint8Array, here: Record<string, unknown>): Uint8Array {

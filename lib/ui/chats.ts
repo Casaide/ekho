@@ -36,6 +36,7 @@ import { calledLeft, leftWords } from './left.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 import { newsLine } from './whats-new.ts'
+import { staleLine } from './backup-folder.ts'
 
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
@@ -279,12 +280,15 @@ export default class Chats {
   // Only rebuilt when it says something else, as everything here.
   _renderNews(): void {
     const notice = this.searching ? null : (this.ui.updates?.notice ?? null)
-    const key = notice === null ? '' : Object.values(notice).join()
+    // One at a time: a backup that's old can wait for the other.
+    const stale = this.searching || notice !== null ? null : (this.ui.backupFolder?.stale ?? null)
+    const key = [...Object.values(notice ?? {}), stale].join()
     if (key === this._newsKey) return
     this._newsKey = key
     clear(this._news)
-    this._news.style = notice === null ? { display: 'none' } : { paddingTop: 12 }
+    this._news.style = notice === null && stale === null ? { display: 'none' } : { paddingTop: 12 }
     if (notice !== null) this._news.appendChild(newsLine(this.ui, notice))
+    else if (stale !== null) this._news.appendChild(staleLine(this.ui, stale))
   }
 
   _renderList(): void {
