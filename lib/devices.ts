@@ -65,8 +65,6 @@ export interface Device {
   fresh?: number
 }
 
-export type OldFeed = { name?: string; key?: string; encryption: string }
-
 // What's kept between runs. Keys are hex.
 export interface Saved {
   // Bumped when what's saved, or the cores it names, change shape: an older
@@ -81,13 +79,18 @@ export interface Saved {
   history?: string
   // The feed is named for its key, as one started afresh is.
   named?: boolean
+  // The feed has nothing the chats are missing (lib/recover.ts): it was read
+  // for that, or written since private chats are kept whole.
+  recovered?: boolean
+  // A feed nobody reads any more that hasn't been read for that yet: deleted
+  // only then.
+  unread?: { name: string; encryption: string }
   // Where linked devices find this one, hex, when it isn't by its feed: one
   // started afresh since they were linked.
   topic?: string
-  // Feeds read no more, this device's by name and copies of a hub's by key,
-  // that may still hold messages nobody has elsewhere: deleted once those are
-  // taken out.
-  old?: OldFeed[]
+  // As a linked device: copies of a hub's feed read no more, which may hold
+  // messages the chats here are missing. Deleted once those are taken out.
+  copies?: Remote[]
   // Names of cores nobody reads any more, still to be deleted.
   gone?: string[]
   // Keys of copies of another device's cores, the same.
@@ -591,7 +594,7 @@ export default class Devices extends EventEmitter {
     }
     // The same hub again, whose feed is about to be read once more.
     this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
-    this.saved.old = this.saved.old?.filter((old) => old.key !== feed.key)
+    this.saved.copies = this.saved.copies?.filter((copy) => copy.key !== feed.key)
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this._needLinks()
@@ -649,21 +652,45 @@ export default class Devices extends EventEmitter {
   }
 
   // A new, empty feed for the next device linked, which reads it from its
-  // start. The one before is an old one.
+  // start. The one before is deleted once nothing in it is missing.
   freshFeed(): void {
     const { feed, named, devices } = this.saved
     if (devices.length > 0) this.saved.topic = b4a.toString(this._topic(), 'hex')
     else delete this.saved.topic
     const name = named ? ownName('feed', feed) : 'feed-' + VERSION
-    if (this.feed.length > 0) this._put({ name, encryption: feed })
-    else this._leave(name)
+    if (this.saved.recovered) this._leave(name)
+    else this.saved.unread = { name, encryption: feed }
     this.saved.feed = random()
     this.saved.named = true
+    this.saved.recovered = true
     this.feed = this._own('feed', this.saved.feed)
     this.emit('change')
   }
 
-  // The same for this device's own history.
+  // The feed to read for messages the chats have lost, or null: done, or there
+  // never was one.
+  unread(): (Log<Entry> & { ready(): Promise<void> }) | null {
+    const { unread, recovered } = this.saved
+    if (unread !== undefined) {
+      return this.store.get({
+        name: unread.name,
+        valueEncoding: 'json',
+        encryption: { key: b4a.from(unread.encryption, 'hex') }
+      })
+    }
+    return recovered ? null : (this.feed as never)
+  }
+
+  // It was read, or its messages aren't wanted: one nobody else reads goes with
+  // the next `sweep`.
+  recovered(): void {
+    if (this.saved.unread !== undefined) this._leave(this.saved.unread.name)
+    delete this.saved.unread
+    this.saved.recovered = true
+    this.emit('change')
+  }
+
+  // The same as `freshFeed`, for this device's own history.
   freshHistory(): void {
     this._leave(ownName('history', this.saved.history!))
     this.saved.history = random()
@@ -676,36 +703,26 @@ export default class Devices extends EventEmitter {
   leaveCopy(): void {
     const hub = this.saved.hub!
     hub.live = true
-    this._put({ key: hub.key, encryption: hub.encryption })
+    this.saved.copies = [...(this.saved.copies ?? []), pick(hub)]
     this.hubFeed = null
     this.emit('change')
   }
 
-  _put(old: OldFeed): void {
-    this.saved.old = [...(this.saved.old ?? []), old]
-  }
-
-  // A feed read no more, with only what's here of it.
-  async oldFeed(old: OldFeed): Promise<Log<Entry | null>> {
-    const { name, key, encryption } = old
-    const core = this.store.get({
-      ...(name === undefined ? { key: b4a.from(key!, 'hex') } : { name }),
-      valueEncoding: 'json',
-      encryption: { key: b4a.from(encryption, 'hex') }
-    })
+  // What's here of such a copy, as nobody brings the rest.
+  async copy(of: Remote): Promise<Log<Entry>> {
+    const core = this.store.get(open(of))
     await core.ready()
     return {
       length: core.length,
       get: (index: number) => core.get(index, { wait: false })
-    } as Log<Entry | null>
+    } as Log<Entry>
   }
 
-  // Nothing in it is needed any more: it goes with the next `sweep`.
-  leaveOld(old: OldFeed): void {
-    this.saved.old = this.saved.old!.filter((o) => o !== old)
-    if (this.saved.old.length === 0) delete this.saved.old
-    if (old.name !== undefined) this._leave(old.name)
-    else this.saved.goneKeys = [...(this.saved.goneKeys ?? []), old.key!]
+  // Nothing in it is missing any more: it goes with the next `sweep`.
+  copied(of: Remote): void {
+    this.saved.copies = this.saved.copies!.filter((copy) => copy !== of)
+    if (this.saved.copies.length === 0) delete this.saved.copies
+    this.saved.goneKeys = [...(this.saved.goneKeys ?? []), of.key]
     this.emit('change')
   }
 
@@ -1008,6 +1025,7 @@ function fresh(): Saved {
     // One of its own even where a state was lost and the store wasn't: written
     // again from its start, an old feed forks for whoever has it.
     named: true,
+    recovered: true,
     outbox: random(),
     devices: [],
     hub: null

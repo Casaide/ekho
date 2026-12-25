@@ -117,7 +117,7 @@ export default class Mirror extends EventEmitter {
   // What came over a connection. A whole state is applied at once or not at all,
   // and what comes after it waits for it.
   hear(connection: unknown, entry: Entry): void {
-    if (connection !== this._hearing) return
+    if (connection !== this._hearing || !isEntry(entry)) return
     this._heard.push(entry)
     if (!this._taking) this._take().catch(unlessClosed)
   }
@@ -139,7 +139,11 @@ export default class Mirror extends EventEmitter {
         const unread = await this._unread(entry.done ?? 0)
         // Another is followed by now, with a state of its own to come.
         if (connection !== this._hearing) continue
-        this._takeState(entry, unread)
+        try {
+          this._takeState(entry, unread)
+        } catch (err) {
+          console.error('linked device: the chats could not be applied', err)
+        }
       }
     } finally {
       this._taking = false
@@ -168,7 +172,7 @@ export default class Mirror extends EventEmitter {
     }
     this.feed = null
     this.format = told.format ?? FORMAT
-    this._applyState(told, { cut: told.cut, unread, first: !this.synced })
+    this._applyState(told, { unread, first: !this.synced })
     this.chats = chats ?? null
     this.emit('taken', this.chats)
   }
@@ -178,8 +182,12 @@ export default class Mirror extends EventEmitter {
   async _unread(done: number): Promise<Set<number>> {
     const unread = new Set<number>()
     for (; done < this.outbox.length; done++) {
-      const command = await this.outbox.get(done)
-      if (command?.type === 'send') unread.add(command.local)
+      try {
+        const command = await this.outbox.get(done)
+        if (command?.type === 'send') unread.add(command.local)
+      } catch {
+        // One that can't be read asks for nothing: the hub passes over it too.
+      }
     }
     for (const local of this._asking) unread.add(local)
     return unread
@@ -261,6 +269,8 @@ export default class Mirror extends EventEmitter {
       if (contact === null) return
       if (entry.type === 'read') messenger.readTo(contact, entry.id)
       else messenger.setHidden(contact, entry.lines)
+    } else if (entry.type === 'refused') {
+      messenger.refused(entry.local)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
     } else if (entry.type === 'profile') {
@@ -283,6 +293,18 @@ export default class Mirror extends EventEmitter {
     this.synced = true
     this.emit('synced')
   }
+}
+
+// What came over a connection: a state has chats in it, or nothing is touched.
+function isEntry(entry: any): boolean {
+  if (entry.type !== 'state') return typeof entry.type === 'string'
+  const { state } = entry
+  return (
+    Array.isArray(state?.contacts) &&
+    typeof state.threads === 'object' &&
+    state.threads !== null &&
+    Object.values(state.threads).every(Array.isArray)
+  )
 }
 
 // The feed format a phone needs to do a command: 6 brought everything but

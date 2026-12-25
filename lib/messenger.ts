@@ -14,6 +14,7 @@ import Contacts, {
   waysTo,
   onlyInPlaces,
   isPassing,
+  isPerson,
   type Address,
   type ContactEntry,
   type Named
@@ -148,12 +149,13 @@ export interface SavedState {
   // Which chats these are, by an id made with the first of them; missing in
   // older state. A phone that couldn't read its chats has others.
   chats?: string
+  // Chats whose oldest messages aren't here, or aren't in this: a linked device
+  // keeps those it has. Missing in older state.
+  cut?: string[]
 }
 
 // How a linked device takes a whole state (`adopt`).
 export interface Adopting {
-  // Chats that came without their older messages: what's here of those stays.
-  cut?: string[]
   // Sent here and not read by the phone yet, by their numbers here. Missing
   // from a phone that doesn't say how far it read.
   unread?: Set<number>
@@ -298,6 +300,11 @@ export default class Messenger extends EventEmitter {
   radio: Radio | null
   irc: Irc | null
   chats: string
+  // Those whose oldest messages were let go of.
+  _cut: Set<string>
+  // On a linked device: people joined on the phone, and places linked into a
+  // channel there, by their old id, until all their messages come.
+  _became: Map<string, string>
   // The mesh channel, while the radio's channels show.
   channel: Contact | null
   keep: number
@@ -565,6 +572,8 @@ export default class Messenger extends EventEmitter {
     this._unirc = null
 
     this.chats = opts.state?.chats ?? b4a.toString(crypto.randomBytes(16), 'hex')
+    this._cut = new Set()
+    this._became = new Map()
     if (opts.state) this._restore(opts.state, opts.linked === true)
     if (opts.logs) this.setLogs(opts.logs)
 
@@ -1124,6 +1133,7 @@ export default class Messenger extends EventEmitter {
       .sort((a, b) => a.time - b.time)
     this._threads.set(contact.id, thread)
     this._threads.delete(other.id)
+    if (this._cut.delete(other.id)) this._cut.add(contact.id)
     this._blocks.delete(other.id)
     this._read.delete(other.id)
 
@@ -1829,9 +1839,92 @@ export default class Messenger extends EventEmitter {
     return packetOf(msg)
   }
 
+  // All of it, to save: a chat with one person whole, however long, and the
+  // newest `keep` of any other.
   toJSON(): SavedState {
+    return this._state((id) => (this._keepsAll(id) ? Infinity : this.keep))
+  }
+
+  // The same with the newest `keep` of every chat, for a linked device; and of
+  // one kept whole, all after `since`, the newest it has, by its number.
+  recent(since = 0): SavedState {
+    return this._state((id) => {
+      if (since === 0 || !this._keepsAll(id)) return this.keep
+      const thread = this._threads.get(id)!
+      const at = thread.findIndex((m) => m.ref! > since)
+      return at === -1 ? this.keep : Math.max(this.keep, thread.length - at)
+    })
+  }
+
+  // The number of the newest message here that the phone gave one.
+  newest(): number {
+    let newest = 0
+    for (const thread of this._threads.values()) {
+      for (const msg of thread) if (msg.ref! > newest) newest = msg.ref!
+    }
+    return newest
+  }
+
+  // Nobody else may have what two people wrote. Public chats lose their old
+  // lines on purpose, and a machine or someone new who writes on must not fill
+  // the disk.
+  _keepsAll(id: string): boolean {
+    const contact = this.contacts.get(id)
+    return contact !== null && isPerson(contact) && !this.isRequest(contact)
+  }
+
+  // Messages of a chat kept whole that were dropped from it, in the order they
+  // came (lib/recover.ts), back before the rest, or by date where two
+  // chats were `joined` in it, as each had its own dropped. Only one that was
+  // ever full had any dropped. Says how many it didn't have.
+  bringBack(contact: Contact, lines: Message[], joined = false): number {
+    const thread = this.thread(contact)
+    if (thread.length < this.keep || !isPerson(contact)) return 0
+    // Your answers may be among them, without which it looks like a request.
+    const answered = lines.some((m) => m.state !== 'received')
+    if (!answered && !this._keepsAll(contact.id)) return 0
+    // By its sender's name for it too: one that came twice, as after a run that
+    // ended before it was saved, has two numbers.
+    const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
+    const back: Message[] = []
+    for (const m of lines) {
+      const name = nameOf(m)
+      if (here.has(m.ref) || (name !== undefined && here.has(name))) continue
+      here.add(name)
+      back.push(m)
+    }
+    if (back.length === 0) return 0
+    for (const m of back) {
+      m.contact = contact.id
+      delete m.unseen
+      delete m.later
+      // What it waited for ended with the run it was sent in.
+      if (m.state === 'sending') {
+        m.state = 'failed'
+        m.reason = 'INTERRUPTED'
+      }
+      for (const r of m.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
+    }
+    // They go in among what was read, and what was here keeps its order: a late
+    // one is dated before those it came after.
+    const read = thread.findIndex((m) => m.id === this._read.get(contact.id)) + 1
+    const seen = [...back, ...thread.slice(0, read)]
+    if (joined) seen.sort((a, b) => a.time - b.time)
+    this._threads.set(contact.id, [...seen, ...thread.slice(read)])
+    this._blocks.delete(contact.id)
+    this._read.set(contact.id, seen.at(-1)!.id)
+    this.emit('contacts')
+    return back.length
+  }
+
+  _state(most: (id: string) => number): SavedState {
     const threads: Record<string, Message[]> = {}
-    for (const [id, thread] of this._threads) threads[id] = thread.slice(-this.keep)
+    const cut: string[] = []
+    for (const [id, thread] of this._threads) {
+      const last = most(id)
+      threads[id] = thread.slice(-last)
+      if (thread.length > last || this._cut.has(id)) cut.push(id)
+    }
     return {
       contacts: this.contacts.all(),
       threads,
@@ -1841,7 +1934,8 @@ export default class Messenger extends EventEmitter {
       heard: this.heard.toJSON(),
       mine: this._mine,
       parted: this.savedParted(),
-      chats: this.chats
+      chats: this.chats,
+      cut
     }
   }
 
@@ -2147,6 +2241,7 @@ export default class Messenger extends EventEmitter {
     if (moved.length > 0) this._threads.set(to, all)
     if (read !== undefined) this._read.set(to, read.id)
     this._threads.delete(from)
+    if (this._cut.delete(from)) this._cut.add(to)
     this._blocks.delete(from)
     this._read.delete(from)
   }
@@ -2206,6 +2301,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.remove(contact)
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
+    this._cut.delete(contact.id)
     this._blocks.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
@@ -2789,6 +2885,7 @@ export default class Messenger extends EventEmitter {
     this._parted.delete(id)
     this.emit('forgotten', id)
     this._threads.delete(id)
+    this._cut.delete(id)
     this._blocks.delete(id)
     this._read.delete(id)
     this._hidden.delete(id)
@@ -2874,6 +2971,8 @@ export default class Messenger extends EventEmitter {
     msg.state = 'sending'
     msg.reason = null
     const contact = this._of(msg)
+    const answered =
+      msg.reply === undefined || via === 'irc' ? null : this._byPacket(contact, msg.reply.packet)
     const again: Command = {
       type: 'send',
       local: msg.id,
@@ -2881,6 +2980,7 @@ export default class Messenger extends EventEmitter {
       text: msg.action ?? msg.text,
       via: via ?? this._pinned(contact, msg.via),
       ...(msg.action === undefined ? {} : { action: true }),
+      ...(answered?.ref === undefined ? {} : { reply: answered.ref }),
       ...(msg.answers === undefined ? {} : { answers: msg.answers }),
       ...(msg.wrote === undefined ? {} : { wrote: msg.wrote }),
       ...(this.sealed(msg) ? { sealed: true as const } : {})
@@ -2893,8 +2993,13 @@ export default class Messenger extends EventEmitter {
   // IRC (lib/feed.ts): its whole state, then each message, change, contact
   // list and status as they come.
 
-  adopt(state: SavedState, { cut = [], unread, first = false }: Adopting = {}): void {
+  adopt(state: SavedState, { unread, first = false }: Adopting = {}): void {
     this.mirrored = true
+    // The phone it was linked to before, as after linking the same one again.
+    const known = !first || (state.chats !== undefined && state.chats === this.chats)
+    const cut = known ? (state.cut ?? []) : []
+    this.chats = state.chats ?? this.chats
+    this._cut = new Set(cut)
     const before = this._threads
     // Ours, by the phone's number for each, or by our own where it never said
     // one. They stay the same objects, so what's on screen does too.
@@ -2914,7 +3019,9 @@ export default class Messenger extends EventEmitter {
     this._hidden.clear()
     this._read.clear()
     const people = new Map(this.contacts.all().map((c) => [c.id, c]))
-    const into = this._replace(state.contacts)
+    this._replace(state.contacts)
+    const into = this._became
+    this._became = new Map()
     this._senders(state)
 
     this._threads = new Map()
@@ -2929,41 +3036,51 @@ export default class Messenger extends EventEmitter {
           return msg
         }
         taken.add(had)
-        return become(had, msg)
+        return become(had, msg, known && unread !== undefined)
       })
       this._threads.set(id, lines)
     }
 
+    const joined = new Set(into.values())
     for (const [id, thread] of before) {
-      const to = into.get(id) ?? id
+      let to = id
+      while (into.has(to)) to = into.get(to)!
       const now = this._threads.get(to) ?? []
       // Above the first message both have, what the phone didn't send again.
-      if (cut.includes(to) && !first) {
+      if (cut.includes(to)) {
         const met = thread.findIndex((m) => taken.has(m))
         const older = thread
           .slice(0, met === -1 ? thread.length : met)
           .filter((m) => m.ref !== undefined && !this.isMuted(m))
-        const all = to === id ? [...older, ...now] : [...older, ...now].sort(byTime)
-        this._threads.set(to, all)
+        const all = [...older, ...now]
+        this._threads.set(to, joined.has(to) ? all.sort(byTime) : all)
       }
       if (unread === undefined) continue
       // What the phone hasn't read yet goes on waiting. What it read and has no
       // message for was never sent.
-      const waits = thread.filter(
+      let waits = thread.filter(
         (m) =>
           unsent.get(m.id) === m &&
           !taken.has(m) &&
           (unread.has(m.id) || (!first && (m.state === 'sending' || m.state === 'failed')))
       )
+      const gone = this.contacts.get(to) === null
+      // Deleted there: only for what's still to be asked of the phone, as with
+      // someone new here.
+      if (gone) waits = people.has(id) ? waits.filter((m) => unread.has(m.id)) : []
       if (waits.length === 0) continue
       for (const msg of waits) {
         if (msg.state !== 'sending' || unread.has(msg.id)) continue
         msg.state = 'failed'
         msg.reason = 'INTERRUPTED'
       }
-      if (this.contacts.get(to) === null) this.contacts.add(people.get(id)!)
-      for (const msg of waits) msg.contact = to
-      this._threads.set(to, [...(this._threads.get(to) ?? []), ...waits])
+      if (gone) this.contacts.add(people.get(id)!)
+      const all = [...(this._threads.get(to) ?? [])]
+      for (const msg of waits) {
+        msg.contact = to
+        all.splice(all.findLastIndex((m) => m.time <= msg.time) + 1, 0, msg)
+      }
+      this._threads.set(to, all)
     }
 
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
@@ -2985,8 +3102,9 @@ export default class Messenger extends EventEmitter {
       const contact = this.contacts.get(id)
       if (contact === null) continue
       const read = thread.findLastIndex((m) => m.id === this._read.get(id))
-      for (const msg of thread.slice(read + 1)) {
-        if (fresh.has(msg) && msg.state === 'received') this.emit('message', msg, contact)
+      for (const [i, msg] of thread.entries()) {
+        const missed = i > read || msg.unseen === true
+        if (missed && fresh.has(msg) && msg.state === 'received') this.emit('message', msg, contact)
       }
     }
   }
@@ -3011,6 +3129,18 @@ export default class Messenger extends EventEmitter {
     if (ours === undefined) return this._push(known, msg)
     take(ours, msg)
     this.emit('update', ours)
+  }
+
+  // Sent here, and refused by the phone.
+  refused(local: number): void {
+    for (const thread of this._threads.values()) {
+      const msg = thread.find((m) => m.id === local && m.ref === undefined)
+      if (msg === undefined) continue
+      msg.state = 'failed'
+      msg.reason = 'REFUSED'
+      this.emit('update', msg)
+      return
+    }
   }
 
   // A change to a message: its state, mostly.
@@ -3050,20 +3180,27 @@ export default class Messenger extends EventEmitter {
   }
 
   // The phone's contacts for ours. One that's gone while someone else has
-  // its address was joined into them there: by its old id, theirs.
-  _replace(contacts: Contact[]): Map<string, string> {
-    const into = new Map<string, string>()
+  // its address was joined into them there, and a place into its channel.
+  _replace(contacts: Contact[]): void {
     const before = this.contacts.all()
     for (const contact of before) this.contacts.remove(contact)
     for (const contact of contacts) this.contacts.add(migrate(contact))
     for (const old of before) {
-      if (old.channel || this.contacts.get(old.id) !== null) continue
+      if (this.contacts.get(old.id) !== null) continue
+      const room = isPlace(old) ? this._linkedTo(old.id.slice(PLACE.length)) : null
+      if (room !== null) this._becomes(old.id, room.id)
+      if (old.channel) continue
       const now = this.contacts.all().find((c) => !c.channel && shares(c, old))
       if (now === undefined) continue
-      into.set(old.id, now.id)
+      this._becomes(old.id, now.id)
       this.emit('merged', old.id, now.id)
     }
-    return into
+  }
+
+  _becomes(id: string, now: string): void {
+    this._became.set(id, now)
+    // It's there, so stands for itself again.
+    this._became.delete(now)
   }
 
   setRemote(status: Status | null): void {
@@ -4099,6 +4236,9 @@ export default class Messenger extends EventEmitter {
         for (const r of msg.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
       }
       this._threads.set(id, thread)
+      // Before that was written down, one this long may have been.
+      const cut = state.cut?.includes(id) ?? thread.length >= this.keep
+      if (cut) this._cut.add(id)
     }
   }
 
@@ -4453,10 +4593,13 @@ function packetOf(msg: Message): number | null {
   return msg.via === 'lora' ? msg.id || null : null
 }
 
-// Ours, made the same as the phone's.
-function become(ours: Message, msg: Message): Message {
+// Ours, made the same as the phone's; `seen`: but read already if it is here.
+function become(ours: Message, msg: Message, seen: boolean): Message {
+  const { unseen } = ours
   for (const key of Object.keys(ours)) if (!(key in msg)) delete (ours as any)[key]
-  return Object.assign(ours, msg)
+  Object.assign(ours, msg)
+  if (seen && unseen === undefined) delete ours.unseen
+  return ours
 }
 
 function byTime(a: Message, b: Message): number {

@@ -3,6 +3,8 @@ import Protomux from 'protomux'
 import b4a from 'b4a'
 import c from 'compact-encoding'
 
+const PROTOCOL = 'ekho/live/1'
+
 // What one message may be, and a whole state: more is refused unread.
 const MESSAGE = 4 * 1024 * 1024
 const STATE = 64 * 1024 * 1024
@@ -15,10 +17,11 @@ const PIECE = 256 * 1024
 const WAITING = 4 * 1024 * 1024
 
 // What a linked device says once it follows a connection: how far its outbox
-// goes, which the phone reads first, and the version of each profile it has
-// ('' for yours).
+// goes, which the phone reads first, the version of each profile it has ('' for
+// yours), and the number of the newest message, if it has the phone's.
 export interface Hello {
   outbox: number
+  since?: number
   profiles: Record<string, number>
 }
 
@@ -30,8 +33,7 @@ export interface Hello {
 //
 // Events: open and close; hello (hello); state (state), only once all of it is
 // here; entry (entry); have, once the other end has saved a state; behind, when
-// a slow connection caught up after changes for it were let go of; big (size),
-// for a state too big to take.
+// a slow connection caught up after changes for it were let go of.
 export default class Live extends EventEmitter {
   // The other end's swarm key, hex.
   key: string
@@ -51,6 +53,12 @@ export default class Live extends EventEmitter {
   _waiting: number
   _behind: boolean
 
+  // On the phone: once the other end opens one on this connection, whenever
+  // that is, for ours to answer it.
+  static await(conn: any, opening: () => void): void {
+    Protomux.from(conn).pair({ protocol: PROTOCOL }, opening)
+  }
+
   constructor(conn: any, key: string) {
     super()
     this.key = key
@@ -63,7 +71,7 @@ export default class Live extends EventEmitter {
     this._behind = false
 
     this._channel = Protomux.from(conn).createChannel({
-      protocol: 'ekho/live/1',
+      protocol: PROTOCOL,
       onopen: () => {
         this.opened = true
         this.emit('open')
@@ -89,15 +97,18 @@ export default class Live extends EventEmitter {
     this._hello.send(bytes(hello))
   }
 
-  // The whole state: whatever was let go of before is in it.
-  state(state: unknown): void {
+  // The whole state: whatever was let go of before is in it. False if it's more
+  // than the other end takes.
+  state(state: unknown): boolean {
     const data = bytes(state)
+    if (data.byteLength > STATE) return false
     this._behind = false
     this._waiting = 0
     this._size.send(data.byteLength)
     for (let at = 0; at < data.byteLength; at += PIECE) {
       this._piece.send(data.subarray(at, at + PIECE))
     }
+    return true
   }
 
   // An entry, as the bytes of its JSON.
@@ -126,7 +137,6 @@ export default class Live extends EventEmitter {
     this._pieces = []
     this._got = 0
     this._wanted = size > STATE ? 0 : size
-    if (size > STATE) this.emit('big', size)
   }
 
   _onpiece(data: Uint8Array): void {
@@ -166,6 +176,7 @@ function hello(value: any): boolean {
   return (
     object(value) &&
     Number.isSafeInteger(value.outbox) &&
+    (value.since === undefined || Number.isSafeInteger(value.since)) &&
     object(value.profiles) &&
     Object.values(value.profiles).every(Number.isSafeInteger)
   )

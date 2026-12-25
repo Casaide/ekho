@@ -24,8 +24,12 @@ import type { Profile, SavedProfile } from './profiles.ts'
 export const HIDDEN_SENT = 20
 
 // How long what's to be told over live connections gathers, in milliseconds:
-// all of it takes one save.
+// all of it takes one save; and how long after one the next may be.
 const GATHER = 100
+const APART = 1000
+
+// How long after a save that failed, as on a full disk, it's tried again.
+const AGAIN = 10_000
 
 // How long a linked device waits for what it asked for to be done first, in
 // milliseconds, when that doesn't come.
@@ -97,10 +101,8 @@ export type Entry = { format?: number; next?: number } & (
       status: Status
       // Lines hidden in public chats, by chat: never in the saved state.
       hidden?: Record<string, Message[]>
-      // Only over a live connection: how far this device's outbox was read, and
-      // the chats sent without their older messages.
+      // Only over a live connection: how far this device's outbox was read.
       done?: number
-      cut?: string[]
     }
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
@@ -124,7 +126,13 @@ export type Entry = { format?: number; next?: number } & (
   // version is written once; a device linking later reads them from the
   // start of the feed like everything else.
   | { type: 'profile'; key: string | null; profile: SavedProfile }
+  // Only over a live connection: the one sent with this number there isn't sent,
+  // as it can't be.
+  | { type: 'refused'; local: number }
 )
+
+// A linked device told over a live connection.
+type Told = { live: Live; profiles: Map<string, number>; since: number }
 
 // On the device holding the radio and IRC: linked devices are told everything the
 // Messenger does over their live connections (lib/live.ts), and what they ask
@@ -141,14 +149,17 @@ export default class Hub extends EventEmitter {
   // Null while no linked device reads one: then nothing is written.
   feed: Log<Entry> | null
   // The linked devices told over a live connection, by swarm key, each over the
-  // one it last said hello on, with the version of each profile it has.
-  lives: Map<string, { live: Live; profiles: Map<string, number> }>
+  // one it last said hello on, with the version of each profile it has and the
+  // newest message.
+  lives: Map<string, Told>
   // At most one `around` per this many milliseconds: IRC joins and parts in
   // a busy channel would otherwise fill the feed.
   every: number
   // Yours and your contacts', written as each changes.
   profiles: Profiles | null
 
+  // Those to be told all of it, once it could be saved.
+  _behind: Set<string>
   // How far each device's outbox was read, and those waiting on theirs to be.
   _done: Map<string, number>
   _greeting: Map<
@@ -157,12 +168,14 @@ export default class Hub extends EventEmitter {
   >
   // Kept with what's saved, so no number is given twice.
   _numbers: { next?: number }
-  // Saves what the Messenger has.
-  _save: () => unknown
+  // Saves what the Messenger has, `lasting` on the disk for good. Says whether
+  // it could.
+  _save: (lasting: boolean) => boolean
   // Told once saved: a phone that stopped before that would tell the device
   // later that it never happened, and what came would be gone from both.
   _out: Uint8Array[]
   _outTimer: ReturnType<typeof setTimeout> | null
+  _outAt: number
   _unsaved: boolean
   // The linked device's own number for the message being sent for it.
   _local: number | null
@@ -196,7 +209,7 @@ export default class Hub extends EventEmitter {
       profiles?: Profiles | null
       feedKey?: string
       numbers?: { next?: number }
-      save?: () => unknown
+      save?: (lasting: boolean) => boolean
     } = {}
   ) {
     super()
@@ -207,14 +220,16 @@ export default class Hub extends EventEmitter {
     if (opts.feedKey !== undefined) this.profiles?.feed(opts.feedKey)
 
     this.lives = new Map()
+    this._behind = new Set()
     this._done = new Map()
     this._greeting = new Map()
     // From the clock: past any number given before the last save was lost.
     this._numbers = opts.numbers ?? {}
     this._numbers.next = Math.max(this._numbers.next ?? 1, Date.now() * 1000)
-    this._save = opts.save ?? (() => {})
+    this._save = opts.save ?? (() => true)
     this._out = []
     this._outTimer = null
+    this._outAt = 0
     this._unsaved = false
     this._local = null
     this._status = ''
@@ -239,6 +254,7 @@ export default class Hub extends EventEmitter {
           const local = this._local
           this._number(msg)
           if (local !== null) msg.local = local
+          this._local = null
           this._append({ type: 'message', contact, msg: { ...msg } })
         }
       ],
@@ -297,18 +313,21 @@ export default class Hub extends EventEmitter {
 
   // A linked device says hello: told over this connection from now on, once
   // what it asked for before is done, so what it's told has that in it. If its
-  // outbox doesn't come, it's told all the same.
-  hello(key: string, live: Live, hello: Hello): void {
+  // outbox doesn't come, it's told all the same. `done`: how far that was read
+  // before.
+  hello(key: string, live: Live, hello: Hello, done = 0): void {
     this.bye(key, live)
     this.lives.delete(key)
+    if (!this._done.has(key)) this._done.set(key, done)
     const profiles = new Map(Object.entries(hello.profiles))
     const start = () => {
       this._greeted(key)
+      // What gathered is for those told until now: all of it is in the state.
       this._flush()
-      this.lives.set(key, { live, profiles })
-      this._tellAll(key)
+      this.lives.set(key, { live, profiles, since: hello.since ?? 0 })
+      this.retell(key)
     }
-    if ((this._done.get(key) ?? 0) >= hello.outbox) return start()
+    if (this._done.get(key)! >= hello.outbox) return start()
     this._greeting.set(key, { live, upTo: hello.outbox, start, timer: setTimeout(start, UNREAD) })
   }
 
@@ -330,20 +349,18 @@ export default class Hub extends EventEmitter {
   }
 
   // All there is, to a device that just said hello, or whose connection couldn't
-  // keep up.
+  // keep up. Every change until then is in it.
   retell(key: string): void {
+    if (this.lives.has(key)) this._behind.add(key)
     this._flush()
-    if (this.lives.has(key)) this._tellAll(key)
   }
 
   _tellAll(key: string): void {
-    const { live } = this.lives.get(key)!
-    const entry = this._state()
-    this._save()
-    const cut = Object.entries(entry.state.threads)
-      .filter(([, thread]) => thread.length >= this.messenger.keep)
-      .map(([id]) => id)
-    live.state(this._told({ ...entry, done: this._done.get(key) ?? 0, cut }))
+    const { live, since } = this.lives.get(key)!
+    const state = (from: number) =>
+      live.state(this._told({ ...this._state(from), done: this._done.get(key) }))
+    // Away for so long that all it missed is too much: the newest of it.
+    if (!state(since)) state(0)
     if (this._around !== null) {
       const around = {
         ...this._around,
@@ -431,12 +448,13 @@ export default class Hub extends EventEmitter {
   // written when the feed starts, when a device that reads it links, and when
   // one asks.
   snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
-    if (this.lives.size > 0) {
-      this._flush()
-      for (const key of this.lives.keys()) this._tellAll(key)
-    }
+    for (const key of this.lives.keys()) this._behind.add(key)
+    if (this._behind.size > 0) this._flush()
     if (this.feed === null) return
-    this._write(this._state())
+    const entry = this._state()
+    this._status = JSON.stringify(entry.status)
+    this._hidden.clear()
+    this._write(entry)
     if (this._where !== null) this._appendWhere()
     else if (this._around !== null) this._append({ type: 'around', around: this._around })
     this._appendRelease()
@@ -446,23 +464,16 @@ export default class Hub extends EventEmitter {
     for (const entry of this.profiles?.all() ?? []) this._appendProfile(entry.key, entry.profile)
   }
 
-  // Numbered first, all of it.
-  _state(): Extract<Entry, { type: 'state' }> {
+  // Numbered first, all of it. `since`: the newest message a device has.
+  _state(since = 0): Extract<Entry, { type: 'state' }> {
     const { messenger } = this
     const hidden: Record<string, Message[]> = {}
     for (const contact of messenger.contacts.all()) {
       const lines = messenger.hidden(contact)
       if (lines.length > 0) hidden[contact.id] = lines.slice(-HIDDEN_SENT)
     }
-    const state = messenger.toJSON()
-    for (const [id, thread] of Object.entries(state.threads)) {
-      state.threads[id] = thread.slice(-messenger.keep)
-      for (const msg of state.threads[id]) this._number(msg)
-    }
-    const status = messenger.status()
-    this._status = JSON.stringify(status)
-    this._hidden.clear()
-    return { type: 'state', state, status, hidden }
+    this._numberAll()
+    return { type: 'state', state: messenger.recent(since), status: messenger.status(), hidden }
   }
 
   flushed(): Promise<unknown> {
@@ -479,6 +490,7 @@ export default class Hub extends EventEmitter {
   ): () => void {
     let reading = false
     let stopped = false
+    let again: ReturnType<typeof setTimeout> | null = null
     const read = async () => {
       if (reading) return
       reading = true
@@ -495,17 +507,22 @@ export default class Hub extends EventEmitter {
         if (stopped) return
         done++
         this._done.set(key, done)
-        // Saved as done before it goes out: a phone that stops meanwhile sends
-        // it never rather than twice, and the device is told it failed.
         this.emit('done', key, done)
+        // Saved as done before it goes out: a phone that stops meanwhile sends
+        // it never rather than twice, and the device is told it failed. If that
+        // can't be saved, it waits.
+        if (goesOut(command) && !this._save(true)) {
+          done--
+          this._done.set(key, done)
+          this.emit('done', key, done)
+          again = setTimeout(read, AGAIN)
+          break
+        }
         // One that fails is passed over, or nothing after it is ever read.
         try {
-          if (goesOut(command)) this._save()
           if (command !== null) this.run(readCommand(command))
         } catch (err) {
           console.error('linked device: a request failed', err)
-        } finally {
-          this._local = null
         }
         this._greet(key)
       }
@@ -517,14 +534,26 @@ export default class Hub extends EventEmitter {
     read()
     return () => {
       stopped = true
+      if (again !== null) clearTimeout(again)
       this._done.delete(key)
       outbox.off('append', read)
     }
   }
 
   // A linked device's request. From another device's core, so checked:
-  // anything that isn't one is skipped.
+  // anything that isn't one is skipped. The one sending is told if nothing came
+  // of it.
   run(command: Command): void {
+    this._local = command?.type === 'send' && Number.isInteger(command.local) ? command.local : null
+    try {
+      this._run(command)
+    } finally {
+      if (this._local !== null) this._tell({ type: 'refused', local: this._local })
+      this._local = null
+    }
+  }
+
+  _run(command: Command): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
     if (command.type === 'channel') {
@@ -640,14 +669,12 @@ export default class Hub extends EventEmitter {
     if (command.type === 'send') {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
-      this._local = command.local
       const answered = command.reply === undefined ? null : this._find(command.reply)
       if (answered !== null && answered.contact === contact.id) {
         messenger.reply(answered, command.text, {
           ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
           ...(command.sealed === true ? { sealed: true } : {})
         })
-        this._local = null
         return
       }
       messenger.send(contact, command.text, {
@@ -657,7 +684,6 @@ export default class Hub extends EventEmitter {
         ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
         ...(command.sealed === true ? { sealed: true } : {})
       })
-      this._local = null
       return
     }
     const msg = this._find(command.ref)
@@ -677,6 +703,12 @@ export default class Hub extends EventEmitter {
       if (msg !== undefined) return msg
     }
     return null
+  }
+
+  _numberAll(): void {
+    for (const thread of this.messenger.threads().values()) {
+      for (const msg of thread) this._number(msg)
+    }
   }
 
   _number(msg: Message): void {
@@ -769,20 +801,40 @@ export default class Hub extends EventEmitter {
   // To every linked device, whichever way it's told.
   _append(entry: Entry): void {
     this._write(entry)
+    this._tell(entry)
+  }
+
+  // To those told over a live connection.
+  _tell(entry: Entry): void {
     if (this.lives.size === 0) return
     this._out.push(bytes(this._told(entry)))
     this._unsaved ||= ['message', 'update', 'contacts'].includes(entry.type)
-    this._outTimer ??= setTimeout(() => this._flush(), GATHER)
+    this._outTimer ??= setTimeout(
+      () => this._flush(),
+      Math.max(GATHER, this._outAt + APART - Date.now())
+    )
   }
 
-  // What gathered, saved first.
+  // What gathered, saved first; and all there is to whoever needs that instead.
+  // While it can't be saved nobody is told, and it's tried again.
   _flush(): void {
     if (this._outTimer !== null) clearTimeout(this._outTimer)
     this._outTimer = null
-    const out = this._out.splice(0)
-    if (this._unsaved) this._save()
+    this._outAt = Date.now()
+    if (this._behind.size > 0) {
+      this._numberAll()
+      this._unsaved = true
+    }
+    if (this._unsaved && !this._save(false)) {
+      this._outTimer = setTimeout(() => this._flush(), AGAIN)
+      return
+    }
     this._unsaved = false
+    const out = this._out.splice(0)
     for (const data of out) for (const { live } of this.lives.values()) live.entry(data)
+    const behind = [...this._behind]
+    this._behind.clear()
+    for (const key of behind) if (this.lives.has(key)) this._tellAll(key)
   }
 
   // Into the feed, in order: each append waits for the one before.

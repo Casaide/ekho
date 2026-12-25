@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
+import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
 import Irc from '../lib/irc.ts'
@@ -45,16 +46,17 @@ async function device(t: any, name: string, pairing: any, opts: any = {}) {
     mesh: true,
     ircChannel: '#mesh',
     keep: opts.keep,
+    ircChannels: opts.channels,
     // Slowly enough that no two lines are one paste.
     now: typing(),
     state: from?.messenger ?? null,
-    linked: from !== null && from.link.hub !== null
+    linked: from?.link.hub?.live === true
   })
   const linker = new Linker(messenger, where, from?.link ?? null, {
     name,
     bootstrap: [],
-    recover: opts.recover ?? (async () => {}),
     save: () => {
+      if (opts.full?.() === true) return false
       disk = copy({ messenger: messenger.toJSON(), link: linker.devices.saved })
       return true
     }
@@ -357,55 +359,245 @@ test(
   'linked by an older ekho, the logs go once told live, and once taken out of',
   lots,
   async (t) => {
-    const taken: string[] = []
-    const recover = (name: string) => async (feed: any) => {
-      for (let i = 0; i < feed.length; i++) taken.push(name + ' ' + (await feed.get(i)).type)
-    }
-    const { phone, mac, say, conn } = await linked(t, {
-      phone: { recover: recover('phone') },
-      mac: { recover: recover('mac') }
-    })
-    // As the older ones left it: a feed, read on the other end.
+    const { phone, mac, say, conn } = await linked(t, { phone: { keep: 5 }, mac: { keep: 5 } })
+    // As the older ones left it: a feed, read on the other end, and only the
+    // newest of the chat.
     const [device] = phone.linker.devices.saved.devices
     const { hub } = mac.linker.devices.saved
+    phone.messenger.save(phone.messenger.contacts.byNick('ana')!, true)
     await apart(conn, mac)
     delete device.live
-    delete hub!.live
-    delete mac.linker.devices.saved.old
-    delete mac.linker.devices.saved.goneKeys
     await (phone.linker as any)._open(phone.linker.hub)
-    say('two')
-    phone.save()
-    mac.save()
-    const newer = await phone.again()
-    online(newer)
+    for (let i = 0; i < 8; i++) say('line ' + i)
+    await phone.linker.hub!.flushed()
+    const feed: any = phone.linker.devices.feed
+    const copy: any = mac.linker.devices.store.get({
+      key: feed.key,
+      valueEncoding: 'json',
+      encryption: { key: b4a.from(phone.linker.devices.saved.feed, 'hex') }
+    })
+    await copy.ready()
+    const all = copy.download({ start: 0, end: feed.length })
+    const one = phone.linker.devices.store.replicate(true)
+    one.pipe(mac.linker.devices.store.replicate(false)).pipe(one)
+    await all.done()
+    one.destroy()
+    Object.assign(hub!, { key: b4a.toString(feed.key, 'hex'), applied: feed.length })
+    hub!.encryption = phone.linker.devices.saved.feed
+    await mac.stop()
+    delete hub!.live
+    delete mac.linker.devices.saved.copies
+    delete mac.linker.devices.saved.goneKeys
+    const cut = (on: Running) => {
+      const state = JSON.parse(JSON.stringify(on.messenger.toJSON()))
+      delete state.cut
+      for (const id in state.threads) state.threads[id] = state.threads[id].slice(-5)
+      return { messenger: state, link: JSON.parse(JSON.stringify(on.linker.devices.saved)) }
+    }
+    const newer = await phone.again({ from: cut(phone) })
     t.ok(newer.feed() > 0)
-    const upgraded = await mac.again()
+    const upgraded = await mac.again({ from: { ...cut(newer), link: cut(mac).link } })
+    t.equal(lines(upgraded).length, 5)
 
     connect(newer.linker.devices, upgraded.linker.devices)
     t.ok(await until(() => newer.linker.devices.saved.devices[0].live))
     t.ok(await until(() => newer.feed() === 0))
-    t.deepStrictEqual(lines(upgraded), ['one', 'two'])
-    t.ok(await until(() => taken.includes('phone state')))
-    t.ok(await until(() => newer.linker.devices.saved.old === undefined))
     t.ok(await until(() => newer.linker.devices.saved.gone === undefined), 'deleted')
+    t.ok(await until(() => lines(upgraded).length === 9), 'and all of it back')
+    t.deepStrictEqual(lines(upgraded).slice(0, 2), ['one', 'line 0'])
+    t.ok(await until(() => upgraded.linker.devices.saved.copies === undefined))
     t.ok(await until(() => upgraded.linker.devices.saved.goneKeys === undefined))
   }
 )
 
-test('a log nothing was taken out of is kept', lots, async (t) => {
-  const { phone } = await linked(t, {
-    phone: {
-      recover: async () => {
-        throw new Error('no')
-      }
-    }
-  })
+test('a log not read for lost messages yet is kept', lots, async (t) => {
+  const { phone } = await linked(t)
   await (phone.linker as any)._open(phone.linker.hub)
   t.ok(phone.feed() > 0)
+  delete phone.linker.devices.saved.recovered
   phone.linker.forget('mac')
   await wait(500)
   t.equal(phone.feed(), 0, 'a new one for the next')
-  t.equal(phone.linker.devices.saved.old!.length, 1)
+  t.ok(phone.linker.devices.saved.unread)
   t.equal(phone.linker.devices.saved.gone, undefined)
+})
+
+test('told over the very connection it was linked on', lots, async (t) => {
+  const pairing = new FakePairing()
+  const phone = await device(t, 'phone', pairing)
+  const stream = online(phone)
+  stream.serve(':ana!u@h PRIVMSG kai :one\r\n')
+  const mac = await device(t, 'mac', pairing)
+  phone.linker.open()
+  mac.linker.devices.need('join')
+  connect(phone.linker.devices, mac.linker.devices)
+  await until(() => mac.linker.devices.swarm.connections.size === 1)
+  await mac.linker.join(parse(phone.linker.code!)!)
+  t.ok(await until(() => lines(mac).length === 1, 3000))
+  t.ok(mac.linker.online)
+})
+
+test('someone deleted, with a message to them that never went', lots, async (t) => {
+  const { phone, mac, say } = await linked(t)
+  const to = mac.messenger.contacts.byNick('ana')!
+  const long = mac.messenger.send(to, 'x'.repeat(1001))
+  t.ok(await until(() => long.state === 'failed'), 'refused, and said while connected')
+  t.equal(long.reason, 'REFUSED')
+  phone.messenger.forget(phone.messenger.contacts.byNick('ana')!)
+  t.ok(await until(() => mac.messenger.contacts.byNick('ana') === null))
+  phone.linker.hub!.snapshot()
+  say('hi', 'bob')
+  t.ok(await until(() => lines(mac, 'bob').length === 1))
+  t.equal(mac.messenger.contacts.byNick('ana'), null)
+})
+
+test('what never went stays where it was written', lots, async (t) => {
+  const { phone, mac, say } = await linked(t)
+  const long = mac.messenger.send(mac.messenger.contacts.byNick('ana')!, 'x'.repeat(1001))
+  await until(() => long.state === 'failed')
+  long.time = phone.messenger.thread(phone.messenger.contacts.byNick('ana')!)[0].time + 1
+  say('two')
+  await until(() => lines(mac).length === 3)
+  phone.linker.hub!.snapshot()
+  await wait(1500)
+  t.deepStrictEqual(
+    lines(mac).map((l) => l.slice(0, 3)),
+    ['one', 'xxx', 'two']
+  )
+})
+
+test('a phone that can save nothing sends nothing and tells nothing', lots, async (t) => {
+  let full = false
+  const { phone, mac, stream, say } = await linked(t, { phone: { full: () => full } })
+  await wait(1200)
+  full = true
+  const msg = mac.messenger.send(mac.messenger.contacts.byNick('ana')!, 'hello')
+  say('two')
+  await wait(1500)
+  t.equal(stream.lines.filter((l) => l.includes('hello')).length, 0)
+  t.deepStrictEqual(lines(mac), ['one', 'hello'])
+  t.equal(msg.state, 'sending')
+  full = false
+  t.ok(await until(() => lines(mac).includes('two'), 15_000))
+  t.ok(await until(() => msg.state === 'sent', 15_000))
+  t.equal(stream.lines.filter((l) => l.includes('hello')).length, 1)
+  t.equal(phone.linker.devices.saved.devices[0].done, 1)
+})
+
+test('two people joined on the phone while connected keep all they said', lots, async (t) => {
+  const { phone, mac, say } = await linked(t, { phone: { keep: 5 } })
+  for (let i = 0; i < 6; i++) say('ana ' + i)
+  for (let i = 0; i < 2; i++) say('bob ' + i, 'bob')
+  t.ok(await until(() => lines(mac).length === 7 && lines(mac, 'bob').length === 2))
+  const { contacts } = phone.messenger
+  phone.messenger.join(contacts.byNick('bob')!, contacts.byNick('ana')!)
+  t.ok(await until(() => lines(mac, 'bob').length === 9))
+})
+
+test('someone muted on the phone takes only their lines', lots, async (t) => {
+  const { phone, mac, stream } = await linked(t, { phone: { keep: 5 } })
+  const room = phone.messenger.addChannel('#x')
+  const say = (who: string, text: string) => stream.serve(`:${who}!u@h PRIVMSG #x :${text}\r\n`)
+  for (let i = 0; i < 6; i++) say('ana' + i, 'line ' + i)
+  say('spam', 'buy now')
+  const there = () => {
+    const contact = mac.messenger.contacts.get(room.id)
+    return contact === null ? 0 : mac.messenger.thread(contact).length
+  }
+  t.ok(await until(() => there() === 7))
+  const newer = await phone.again({ channels: ['#x'] })
+  online(newer)
+  connect(newer.linker.devices, mac.linker.devices)
+  await until(() => mac.linker.online)
+  newer.messenger.muteSender('irc:spam', 'spam')
+  t.ok(await until(() => there() === 6))
+  await wait(300)
+  t.equal(there(), 6)
+})
+
+test('linked to the same phone again, the older messages stay', lots, async (t) => {
+  const { phone, mac, stream } = await linked(t, { phone: { keep: 5 } })
+  const room = phone.messenger.addChannel('#x')
+  for (let i = 0; i < 9; i++) stream.serve(`:a${i}!u@h PRIVMSG #x :line ${i}\r\n`)
+  const there = () => {
+    const contact = mac.messenger.contacts.get(room.id)
+    return contact === null ? 0 : mac.messenger.thread(contact).length
+  }
+  t.ok(await until(() => there() === 9))
+  await mac.linker.unlink()
+  phone.linker.forget('mac')
+  phone.linker.open()
+  await mac.linker.join(parse(phone.linker.code!)!)
+  connect(phone.linker.devices, mac.linker.devices)
+  t.ok(await until(() => mac.linker.devices.saved.hub!.live))
+  t.equal(there(), 9)
+})
+
+test('away for longer than the phone sends of a chat, nothing is missing', lots, async (t) => {
+  const { phone, mac, say, conn } = await linked(t, { phone: { keep: 5 } })
+  phone.messenger.save(phone.messenger.contacts.byNick('ana')!, true)
+  await wait(1200)
+  await apart(conn, mac)
+  for (let i = 0; i < 12; i++) say('line ' + i)
+  connect(phone.linker.devices, mac.linker.devices)
+  t.ok(await until(() => lines(mac).length === 13))
+})
+
+test('unlinked while all of it is being taken', lots, async (t) => {
+  const { phone, mac } = await linked(t)
+  const mirror: any = mac.linker.mirror
+  const unread = mirror._unread.bind(mirror)
+  let asked = false
+  mirror._unread = async (done: number) => {
+    asked = true
+    await wait(300)
+    return unread(done)
+  }
+  phone.linker.hub!.snapshot()
+  await until(() => asked)
+  await mac.linker.unlink()
+  await wait(500)
+  t.equal(mac.messenger.remote, null)
+  t.equal(mac.messenger.mirrored, false)
+})
+
+test('a late line read on the Mac stays read', lots, async (t) => {
+  const { phone, mac, say, conn } = await linked(t)
+  say('two')
+  await until(() => lines(mac).length === 2)
+  const ana = phone.messenger.contacts.byNick('ana')!
+  phone.messenger.markRead(ana)
+  phone.messenger.thread(ana)[0].unseen = true
+  mac.messenger.markRead(mac.messenger.contacts.byNick('ana')!)
+  await wait(1200)
+  await apart(conn, mac)
+  phone.messenger.thread(ana)[0].unseen = true
+  connect(phone.linker.devices, mac.linker.devices)
+  await until(() => mac.linker.online)
+  await wait(500)
+  t.equal(mac.messenger.unread(mac.messenger.contacts.byNick('ana')!), 0)
+})
+
+test('what is not a state changes nothing', lots, async (t) => {
+  const { phone, mac, say } = await linked(t)
+  const [{ live }] = [...phone.linker.hub!.lives.values()]
+  for (const bad of [{ type: 'state' }, { type: 'state', state: { contacts: 1 } }, {}]) {
+    live.state(bad)
+    live.entry(bytes(bad))
+  }
+  say('two')
+  t.ok(await until(() => lines(mac).length === 2))
+})
+
+test('a busy chat is not saved for each line', lots, async (t) => {
+  let saves = 0
+  const { say, mac } = await linked(t, { phone: { full: () => (saves++, false) } })
+  await wait(1200)
+  saves = 0
+  for (let i = 0; i < 20; i++) {
+    say('line ' + i)
+    await wait(100)
+  }
+  t.ok(saves <= 4, saves + ' saves in two seconds')
+  t.ok(await until(() => lines(mac).length === 21))
 })
