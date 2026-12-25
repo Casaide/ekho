@@ -5009,6 +5009,8 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
     sheet().indexOf(what)
   )
   t.ok(retry < irc && irc < reply, 'the other way beside it, answering after')
+  const outlined = nodes(thread._detail, (node) => node.style?.borderColor === colors.irc)
+  t.ok(outlined.flatMap(texts).includes('send via irc'), 'in the colour of what others can read')
 
   msg.via = 'irc'
   again()
