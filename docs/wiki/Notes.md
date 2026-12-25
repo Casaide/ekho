@@ -33,10 +33,12 @@ If you take the phone's screen lock off, the key to your secrets goes with it. S
 
 On your phone. Tap the **i** at the top of notes for the rest:
 
-- **Backup.** The key that opens your notes is only on your phone and in your ekho [[Backup]]. Make one after picking your relay, and it's enough for the copy there, however old it gets. With one from before, add the same relay again on the new phone and pick it. Without a copy, a backup holds the notes as they were when you made it.
-- **A copy on your relay.** If you run a Nostr relay of your own, add it in **Settings** › **Nostr**, make a backup, pick the relay here, then make a new backup so it knows where your notes are. From then on each note goes there as you write it, locked. On a new phone, restore your backup and your notes come back from the relay.
+- **A copy on your relay.** If you run a Nostr relay of your own, add it in **Settings** › **Nostr**, pick it here, then make a backup. Copying starts once the backup is made: the copy is locked, and only your phone and the backup have the key. From then on each note goes there as you write it. On a new phone, restore your backup and your notes come back from the relay.
+- **Backup.** One made after picking your relay is enough for the copy there, however old it gets. One from before opens the copy too: add the same relay again on the new phone and pick it. Without a copy, a backup holds the notes as they were when you made it.
 
 Only relays you added yourself are offered, not the public ones ekho starts with. The relay sees your internet address, how many notes there are, their size and when they change, and can tell they're yours if your messages use it too. It never sees what they say.
+
+A relay that others can reach gives the locked copy to anyone who asks for it. They can't open it, but one only you can reach, at home for example, keeps even that to yourself. [Secrets](#secrets) go there with your notes, locked once more with a key the relay never gets. Neither ever goes from device to device.
 
 Turn the copy off and what's already on the relay stays there, locked.
 

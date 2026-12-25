@@ -1362,9 +1362,12 @@ export default class Ui extends EventEmitter {
   // ekho is off the screen.
   away(): void {
     this._secrets.away()
+    this._backup.left()
+    if (this.page === 'backup') this.render()
   }
 
-  // Out of screenshots and the list of recent apps while secrets are shown.
+  // Out of screenshots and the list of recent apps: secrets, and the words that
+  // open a backup.
   _cover(on: boolean): void {
     if (on === this._covered) return
     this._covered = on
@@ -2461,9 +2464,8 @@ export default class Ui extends EventEmitter {
       this.page = this.tab
     }
     if (this.page !== 'secrets') this._secrets.left()
-    // The words of a backup with secrets in it are one too.
-    const words = this.page === 'backup' && this.notes?.guarded === true
-    this._cover(this.page === 'secrets' || words)
+    if (this.page !== 'backup') this._backup.left()
+    this._cover(this.page === 'secrets' || this.page === 'backup' || this._restoring())
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 

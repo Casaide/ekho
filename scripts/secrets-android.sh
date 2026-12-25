@@ -174,13 +174,18 @@ check 'setup: made' "$(shows '^make a backup$')"
 check 'setup: only the locked key is saved' "$([ "$(vault open)" = None ] && echo 1 || echo 0)"
 
 press text '^make a backup$'
+press text '^show the words$'
 press text '^back up$'
 decline
 check 'backup: declined, and why' "$(shows 'needs your fingerprint or screen lock')"
+check 'backup: its words are hidden again' "$(shows '^show the words$')"
+press text '^show the words$'
 press text '^back up$'
 unlock
 check 'backup: made' "$(shows '^saved in your downloads')"
-words=$(adb shell cat /sdcard/ui.xml | grep -o 'it opens with: [^"]*' | head -1 | sed 's/it opens with: //')
+press text '^show the words$'
+shows '^hide$' > /dev/null
+words=$(adb shell cat /sdcard/ui.xml | grep -oE 'text="([a-z]+ ){11}[a-z]+"' | head -1 | cut -d'"' -f2)
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 

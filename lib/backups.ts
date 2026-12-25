@@ -129,6 +129,13 @@ export default class Backups extends EventEmitter {
     this.emit('update')
   }
 
+  // Done with the last one: another can be made.
+  again(): void {
+    this.made = this.opens = null
+    this.lacking = false
+    this.emit('update')
+  }
+
   // Have the user pick a backup to restore, or only to take the key from.
   async choose(opts: { forKey?: boolean } = {}): Promise<void> {
     if (this.restoring === 'copying' || this.restoring === 'opening') return

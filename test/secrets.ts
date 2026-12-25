@@ -2,13 +2,14 @@ import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import native from 'bare-native'
 import b4a from 'b4a'
+import Hub from '../lib/hub.ts'
 import Messenger from '../lib/messenger.ts'
 import Notes, { backedUp, newId } from '../lib/notes.ts'
 import Secrets, { LONGEST } from '../lib/secrets.ts'
 import type { Lock } from '../lib/secrets.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
-import { press, settle, texts } from './helpers.ts'
+import { FakeLog, FakeRelay, press, settle, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -136,6 +137,41 @@ test('secrets: neither they nor their key are in what is saved, and they are not
   const later = new Secrets(again, phone)
   t.equal(later.standing, 'open')
   t.equal(await later.read(later.list()[0].id), 'open sesame')
+})
+
+test('secrets: nothing of them goes to a linked device, and only locked to the relay', async (t) => {
+  const { ui, notes, secrets } = await screen(t)
+  ui.setSecrets(secrets)
+  const feed = new FakeLog()
+  const hub = new Hub(ui.messenger, feed as never)
+  const note = notes.add('the hut wifi')
+  secrets.add('garage', 'sesame')
+  const lena = ui.messenger.addContact({ name: 'Lena', nicks: ['lena'] })
+  hub.snapshot()
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  await ui._secrets._ask(secrets.list()[0].id)
+  t.notOk(/share/i.test(shown(ui)), 'there is no way to share one')
+  ui.swap('notes')
+  ui._notes._share(note)
+  ui.shareWith(lena)
+  hub.snapshot()
+  await settle()
+  const { public: key, sealed } = notes.vault!
+  const fed = JSON.stringify(feed.values)
+  t.ok(fed.includes('Lena'))
+  const { secret } = notes.toJSON()
+  for (const it of ['the hut wifi', 'garage', 'sesame', key, sealed!, secret]) {
+    t.notOk(fed.includes(it))
+  }
+
+  const relay = new FakeRelay()
+  notes.setRelay('wss://relay.example.test')
+  notes.attach('wss://relay.example.test', relay.connect())
+  for (let i = 0; i < 20 && notes.waiting > 0; i++) await settle()
+  t.equal(relay.events.length, 2)
+  const kept = JSON.stringify(relay.events)
+  for (const it of ['wifi', 'garage', 'sesame', key, sealed!, secret]) t.notOk(kept.includes(it))
 })
 
 test('secrets: a backup opens them on another phone, once locked there', async (t) => {
@@ -468,6 +504,7 @@ test('secrets: a passphrase that guards them is longer, and copied as one is', a
   ui._backup._words.value = 'my own passphrase'
   ui.render()
   t.equal(ui._backup._words.value, 'my own passphrase')
+  await press(ui, 'Show the words')
   ui._backup.make()
   t.deepStrictEqual(made, [])
   t.ok(/at least 24/.test(shown(ui)))

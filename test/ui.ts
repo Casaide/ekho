@@ -7491,7 +7491,7 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
   const dir = path.join(os.tmpdir(), 'ekho-test-ui-backup-' + Math.random().toString(16).slice(2))
   const downloads = path.join(dir, 'downloads')
   const quits: boolean[] = []
-  const ui = new Ui(new Messenger(), actions({ quit: () => void quits.push(true) }), {
+  const ui = new Ui(new Messenger(), actions({ quit: () => void quits.push(true), cover() {} }), {
     compact: true,
     ...opts
   })
@@ -7526,24 +7526,46 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   const { ui, tap, shows, quits } = withBackups(t)
   ui.open('settings')
   tap('backup')
-  t.equal(await shows('your contacts, chats, settings and keys'), true)
+  const go = async (label: string) => {
+    tap(label)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  t.equal(await shows('your contacts, chats, notes, settings and keys'), true)
   const words = ui._backup._words
   const suggested = words.value
   t.equal(suggested.split(' ').length, 8)
+  const times = (said: string) =>
+    texts(ui.root).filter((line) => line.includes(said)).length + (words.parent !== null ? 1 : 0)
+  t.equal(await shows('anyone who sees them can open it too'), true)
+  t.equal(times(suggested), 0, 'not before they are asked for')
+  t.notOk(texts(ui.root).includes('back up'), 'never made with words nobody saw')
+  await go('show the words')
+  t.equal(times(suggested), 1)
+  ui.away()
+  t.equal(times(suggested), 0, 'hidden off screen')
+  await go('show the words')
+  ui.open('settings')
+  await go('backup')
+  t.equal(times(suggested), 0, 'and once left')
 
+  await go('show the words')
   words.value = 'short'
-  tap('back up')
+  await go('back up')
   t.equal(await shows('use at least 12 characters'), true)
   words.value = suggested
-  tap('back up')
+  await go('back up')
   t.equal(await shows('saved in your downloads: ekho-backup-'), true)
-  tap('other words')
-  await new Promise((r) => setTimeout(r, 50))
-  t.notEqual(words.value, suggested)
-  t.equal(await shows('it opens with: ' + suggested), true, 'said still, whatever is typed')
+  t.equal(times(suggested), 0)
+  await go('show the words')
+  t.equal(times(suggested), 1, 'once, in one place')
+  await go('hide')
+  t.equal(times(suggested), 0)
   ui.setTheme('lumen')
   t.teardown(() => ui.setTheme('phosphor'))
-  t.equal(await shows('it opens with: ' + suggested), true)
+  await go('make another')
+  await go('show the words')
+  await go('other words')
+  t.notEqual(ui._backup._words.value, suggested)
 
   tap('choose the file')
   t.equal(await shows('this replaces the contacts'), true)

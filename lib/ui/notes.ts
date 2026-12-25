@@ -266,7 +266,7 @@ export default class NotesScreen {
     const waiting = notes!.waiting
     if (waiting === 0) {
       this._late = null
-      this._copied = notes!.relay
+      this._copied = notes!.backed ? notes!.relay : null
     }
     if (waiting > 0 && this._late === null) {
       this._late = Date.now()
@@ -277,7 +277,7 @@ export default class NotesScreen {
     let where = this._copied === notes!.relay ? 'copied to your relay' : 'copying to your relay'
     if (late) where = waiting + ' waiting for your relay'
     if (waiting > 0 && notes!.refusal !== null) where = "your relay won't take them"
-    if (notes!.relay === null) where = 'only on this ' + device()
+    if (notes!.relay === null || !notes!.backed) where = 'only on this ' + device()
     else if (!this.ui.setup.relays.includes(notes!.relay)) {
       where = 'not copied now: the relay was removed'
     }

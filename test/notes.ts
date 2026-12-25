@@ -1,5 +1,4 @@
 import tap from 'bare-tap'
-import EventEmitter from 'bare-events'
 import native from 'bare-native'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
@@ -8,59 +7,13 @@ import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, newChannel } from '../lib/channel-link.ts'
 import first from './notes-saved.ts'
-import { FakeStream, clock, press, settle, texts } from './helpers.ts'
+import { FakeRelay, FakeStream, clock, press, settle, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
 
 const URL = 'wss://relay.example.test'
 const OTHER = 'wss://other.example.test'
-
-// A relay that keeps the newest under each name, and its socket.
-class Relay extends EventEmitter {
-  events: any[]
-  sockets: Set<any>
-  refuse: string | null
-
-  constructor() {
-    super()
-    this.events = []
-    this.sockets = new Set()
-    this.refuse = null
-  }
-
-  connect(): any {
-    const socket = new EventEmitter() as any
-    const say = (frame: unknown) =>
-      queueMicrotask(() => {
-        if (this.sockets.has(socket)) socket.emit('data', JSON.stringify(frame))
-      })
-    this.sockets.add(socket)
-    socket.write = (data: string) => {
-      const [type, a, b] = JSON.parse(data)
-      if (type === 'REQ') {
-        for (const event of this.events) {
-          if (b.authors.includes(event.pubkey) && event.created_at >= (b.since ?? 0)) {
-            say(['EVENT', a, event])
-          }
-        }
-        say(['EOSE', a])
-      }
-      if (type === 'EVENT' && this.refuse !== null) say(['OK', a.id, false, this.refuse])
-      else if (type === 'EVENT') {
-        const name = (e: any) => e.pubkey + e.tags[0][1]
-        this.events = this.events.filter((e) => name(e) !== name(a))
-        this.events.push(a)
-        say(['OK', a.id, true, ''])
-      }
-    }
-    socket.close = () => {
-      this.sockets.delete(socket)
-      socket.emit('close')
-    }
-    return socket
-  }
-}
 
 const again = (notes: Notes, now: () => number) =>
   new Notes({ now, saved: JSON.parse(JSON.stringify(notes)) })
@@ -114,8 +67,9 @@ test('notes: copied to the relay picked, and to no other', async (t) => {
   const notes = new Notes({ now: c.now })
   notes.add('before')
   t.equal(notes.waiting, 0, 'nothing waits for a relay that is not there')
-  const relay = new Relay()
-  const other = new Relay()
+  const relay = new FakeRelay()
+  const other = new FakeRelay()
+  notes.setBacked(null)
   notes.attach(OTHER, other.connect())
   notes.setRelay(URL)
   t.equal(notes.waiting, 1)
@@ -148,6 +102,35 @@ test('notes: copied to the relay picked, and to no other', async (t) => {
   t.equal(later.waiting, 0)
 })
 
+test('notes: nothing goes to a relay until a backup has the key, and one has both', async (t) => {
+  const notes = new Notes()
+  const relay = new FakeRelay()
+  notes.setRelay(URL)
+  notes.add('first')
+  notes.attach(URL, relay.connect())
+  await settle()
+  t.equal(relay.events.length, 0)
+  t.equal(notes.waiting, 0)
+  t.equal(backedUp(notes.toJSON()).named, URL)
+  notes.setBacked(URL)
+  t.equal(notes.waiting, 1)
+  for (let i = 0; i < 20 && notes.waiting > 0; i++) await settle()
+  t.equal(relay.events.length, 1, 'over the connection that was there')
+
+  const away = new Notes()
+  const socket = relay.connect()
+  away.setRelay(URL)
+  away.attach(URL, socket)
+  socket.close()
+  away.detach(URL)
+  away.setBacked(URL)
+  away.add('second')
+  t.equal(away.waiting, 1)
+  away.attach(URL, relay.connect())
+  for (let i = 0; i < 20 && away.waiting > 0; i++) await settle()
+  t.equal(relay.events.length, 2)
+})
+
 test('notes: a backup is enough, however old, to have them all back from the relay', async (t) => {
   const c = clock(Date.now())
   const notes = new Notes({ now: c.now })
@@ -157,7 +140,7 @@ test('notes: a backup is enough, however old, to have them all back from the rel
   t.notOk(notes.backed, 'not until it is made')
   notes.setBacked(URL)
 
-  const relay = new Relay()
+  const relay = new FakeRelay()
   notes.attach(URL, relay.connect())
   c.tick(90 * 24 * 60 * 60 * 1000)
   notes.edit(first.id, 'first, changed')
@@ -197,10 +180,11 @@ test('notes: those the first ekho to have them saved open, and change in place',
 test('notes: a start with the clock behind undoes nothing on the relay', async (t) => {
   const c = clock(Date.now())
   const notes = new Notes({ now: c.now })
+  notes.setBacked(null)
   notes.setRelay(URL)
   const stove = notes.add('v1')
   const loft = notes.add('to delete')
-  const relay = new Relay()
+  const relay = new FakeRelay()
   const socket = relay.connect()
   notes.attach(URL, socket)
   for (let i = 0; i < 10 && notes.waiting > 0; i++) await settle()
@@ -354,23 +338,27 @@ test('notes: many are shown some at a time, and search looks through all', async
   t.notOk(shown(ui).includes('note number 5'))
 })
 
-test('notes: a relay is offered once there is a backup, and only your own', async (t) => {
+test('notes: a relay of your own is picked first, then one backup starts the copy', async (t) => {
   const { ui, notes } = screen(t, ['wss://nos.lol', URL])
   ui.setNotes(notes)
   ui.backups = { on() {}, cancel() {}, shown: '' } as never
   ui.showNotes()
   t.ok(shown(ui).includes('Only on this device'))
   ui.open('notes-info')
-  t.ok(/make a backup first/i.test(shown(ui)))
-  t.notOk(shown(ui).includes('relay.example.test'))
-  notes.setBacked(null)
-  ui.render()
   t.ok(shown(ui).includes('relay.example.test'))
   t.notOk(shown(ui).includes('nos.lol'))
   notes.add('one')
   ui._notes.render()
   await press(ui, 'relay.example.test')
   t.equal(notes.relay, URL)
+  t.ok(/copying starts once you have made a backup/i.test(shown(ui)))
+  t.ok(/one backup takes the key and which relay/i.test(shown(ui)))
+  ui.back()
+  t.ok(shown(ui).includes('Only on this device'))
+  notes.setBacked(URL)
+  ui.open('notes-info')
+  t.ok(/you have made one\./i.test(shown(ui)))
+  t.notOk(/make a new one, so/i.test(shown(ui)), 'and no second')
   ui.back()
   t.ok(shown(ui).includes('Copying to your relay'), 'not copied until it is')
 })
@@ -396,7 +384,7 @@ test('notes: a backup from before the relay asks for it, and brings them back', 
   notes.setRelay(URL)
   ui.open('notes-info')
   t.ok(/make a new one, so it knows where/i.test(shown(ui)), 'a new one is suggested')
-  const relay = new Relay()
+  const relay = new FakeRelay()
   notes.attach(URL, relay.connect())
   notes.add('second')
   for (let i = 0; i < 20 && notes.waiting > 0; i++) await settle()
@@ -425,7 +413,7 @@ test('notes: a relay that takes none is said, with its reason', async (t) => {
   notes.setBacked(null)
   notes.setRelay(URL)
   notes.add('one')
-  const relay = new Relay()
+  const relay = new FakeRelay()
   relay.refuse = 'blocked: not on the list'
   notes.attach(URL, relay.connect())
   for (let i = 0; i < 20 && notes.refusal === null; i++) await settle()
@@ -465,6 +453,7 @@ test('notes: one of control characters is measured as it is kept', (t) => {
 test('notes: a relay no longer in the settings is named, to add again', (t) => {
   const { ui, notes } = screen(t)
   ui.setNotes(notes)
+  notes.setBacked(null)
   notes.setRelay(URL)
   ui.showNotes()
   t.ok(/not copied now: the relay was removed/i.test(shown(ui)))

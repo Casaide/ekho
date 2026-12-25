@@ -51,6 +51,8 @@ export default class BackupScreen {
   // The words we put there, to change while nobody has.
   _given: string
   _short: boolean
+  // The words are shown: only once asked for, as whoever sees them can open it.
+  _seen: boolean
   // They're on the clipboard for a minute, as a secret is.
   _copied: boolean
   // What's on it, as `Backups.shown` says.
@@ -64,6 +66,7 @@ export default class BackupScreen {
     this._words = phrase('a passphrase')
     this._given = ''
     this._short = false
+    this._seen = false
     this._copied = false
     this._shown = null
     this.root = view({ flex: 1 }, [titleBar(this._back, 'backup'), this._body])
@@ -75,7 +78,7 @@ export default class BackupScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
     const older = this.ui.secrets?.older === true
-    const now = [this._short, this._copied, this._lost(), older, this._least()]
+    const now = [this._seen, this._short, this._copied, this._lost(), older, this._least()]
     const shown = [backups.shown, ...now].join()
     if (shown === this._shown) return
     this._shown = shown
@@ -92,41 +95,90 @@ export default class BackupScreen {
   }
 
   _make(content: any, backups: Backups): void {
-    content.appendChild(
+    const add = (node: any) => content.appendChild(node)
+    if (backups.made !== null) return this._made(add, backups)
+    add(
       note(
-        'your contacts, chats, settings and keys in one locked file. keep a copy somewhere other than this phone.'
+        'your contacts, chats, notes, settings and keys in one locked file, for another phone or after removing ekho.'
       )
     )
-    content.appendChild(label('passphrase'))
-    content.appendChild(this._words)
-    content.appendChild(
-      view({ flexDirection: 'row', gap: 18 }, [
-        link('copy', () => this._copy(this._words.value)),
-        link('other words', () => {
-          backups.another()
-          this._words.value = this._given = backups.suggested
-        })
-      ])
-    )
-    if (this._copied) content.appendChild(note('copied. ekho clears it in a minute.'))
-    content.appendChild(
-      note('write these words down, or use your own. without them nobody can open the backup.')
-    )
-    if (this._lost()) content.appendChild(note(LACKS))
-    else if (this.ui.secrets?.older === true) content.appendChild(note(OLDER))
-    if (backups.making) content.appendChild(note('backing up…', colors.muted))
-    else content.appendChild(button('back up', () => this.make(), primary()))
-    if (this._short) {
-      content.appendChild(note('use at least ' + this._least() + ' characters.', colors.failed))
-    } else if (backups.failed !== null) {
-      content.appendChild(note("couldn't back up: " + why(backups.failed), colors.failed))
-    } else if (backups.made !== null) {
-      content.appendChild(
-        note('saved in your downloads: ' + backups.made, colors.accent, [backups.made])
+    if (this._seen) {
+      add(label('the words that open it'))
+      add(this._words)
+      add(
+        this._beside([
+          link('other words', () => {
+            backups.another()
+            this._words.value = this._given = backups.suggested
+          })
+        ])
       )
-      content.appendChild(note('it opens with: ' + backups.opens, colors.text, [backups.opens!]))
-      if (backups.lacking && !this._lost()) content.appendChild(note(NOT_NOW))
+      if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
+      add(
+        note(
+          'write them down, or type your own. without them nobody can open the backup, and nobody can reset them.'
+        )
+      )
+    } else {
+      add(note('some words open it. ' + SEEN))
     }
+    this._lacking(add)
+    if (backups.making) add(note('backing up…', colors.muted))
+    else if (this._seen) add(button('back up', () => this.make(), primary()))
+    else add(button('show the words', () => this._show(true), primary()))
+    if (this._short) add(note('use at least ' + this._least() + ' characters.', colors.failed))
+    else if (backups.failed !== null) {
+      add(note("couldn't back up: " + why(backups.failed), colors.failed))
+    }
+  }
+
+  // One made: where it is, and its words for whoever hasn't written them down.
+  _made(add: (node: any) => void, backups: Backups): void {
+    const made = backups.made!
+    add(note('saved in your downloads: ' + made, colors.accent, [made]))
+    add(note('move it somewhere other than this phone, such as your computer.'))
+    this._lacking(add)
+    if (backups.lacking && !this._lost()) add(note(NOT_NOW))
+    if (this._seen) {
+      add(label('the words that open it'))
+      add(text(backups.opens!, { ...style.group.box(), padding: 14, color: colors.text }))
+      add(this._beside([]))
+      if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
+    } else {
+      add(
+        note("the words you just saw open it. if you haven't written them down, do it now. " + SEEN)
+      )
+      add(button('show the words', () => this._show(true), chip(colors.accent)))
+    }
+    add(link('make another', () => backups.again()))
+  }
+
+  // What can be done with the words, under them.
+  _beside(more: any[]): any {
+    const { made, opens } = this.ui.backups!
+    return view({ flexDirection: 'row', gap: 18 }, [
+      link('copy', () => this._copy(made === null ? this._words.value : opens!)),
+      ...more,
+      link('hide', () => this._show(false))
+    ])
+  }
+
+  // What this one can't open.
+  _lacking(add: (node: any) => void): void {
+    if (this._lost()) add(note(LACKS))
+    else if (this.ui.secrets?.older === true) add(note(OLDER))
+  }
+
+  _show(on: boolean): void {
+    this._seen = on
+    this._copied = false
+    this.render()
+  }
+
+  // Off the page or the screen: the words are hidden again.
+  left(): void {
+    this._seen = false
+    this._copied = false
   }
 
   // The key to the secrets isn't there to put in one.
@@ -141,8 +193,8 @@ export default class BackupScreen {
 
   // As a secret is where there's a way to, as it opens them all.
   _copy(said: string): void {
-    if (this.ui.secrets === null) return Clipboard.setString(said)
-    this.ui.secrets.copy(said)
+    if (this.ui.secrets === null) Clipboard.setString(said)
+    else this.ui.secrets.copy(said)
     this._copied = true
     setTimeout(() => {
       this._copied = false
@@ -152,15 +204,21 @@ export default class BackupScreen {
   }
 
   make(): void {
-    this._copied = false
     this._short = normal(this._words.value).length < this._least()
-    if (!this._short) void this.ui.backups!.make(this._words.value)
+    if (!this._short) {
+      this.left()
+      void this.ui.backups!.make(this._words.value)
+    }
     this.ui.render()
   }
 }
 
 // The fewest characters of a passphrase over secrets.
 const LONGER = 24
+
+const SEEN = 'anyone who sees them can open it too, so check that nobody can see your screen first.'
+
+const COPIED = 'copied. ekho clears it in a minute.'
 
 const LACKS =
   "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."

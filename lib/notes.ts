@@ -242,8 +242,9 @@ export default class Notes extends EventEmitter {
     this.emit('change')
   }
 
-  // Copied to this relay from now on, or to none. What was copied to another
-  // stays there, sealed.
+  // Copied to this relay from now on, or to none: once a backup has the key,
+  // as nothing else could open the copy. What was copied to another stays
+  // there, sealed.
   setRelay(url: string | null): void {
     if (url === this.relay) return
     this._detach()
@@ -267,8 +268,11 @@ export default class Notes extends EventEmitter {
     const locks = vault !== null && !vault.backed && vault.public === held
     if (this.backed && this.named === named && !locks) return
     if (locks) this.vault = { ...vault, backed: true }
-    this.backed = true
     this.named = named
+    if (!this.backed) {
+      this.backed = true
+      if (this._socket !== null) this._relays.attach(this.relay!, this._socket)
+    }
     this.emit('update')
   }
 
@@ -277,7 +281,7 @@ export default class Notes extends EventEmitter {
     if (url !== this.relay) return
     this._detach()
     this._socket = socket
-    this._relays.attach(url, socket)
+    if (this.backed) this._relays.attach(url, socket)
   }
 
   detach(url: string): void {
@@ -289,9 +293,10 @@ export default class Notes extends EventEmitter {
     this._relays.check()
   }
 
-  // How many notes the relay isn't known to hold as they are now.
+  // How many notes the relay isn't known to hold as they are now: none are on
+  // their way until there's a backup.
   get waiting(): number {
-    if (this.relay === null) return 0
+    if (this.relay === null || !this.backed) return 0
     this._waiting ??= this._rooms
       .events(ROOM)
       .filter((event) => this._relays.stored(event) === 0).length
@@ -316,7 +321,7 @@ export default class Notes extends EventEmitter {
   _detach(): void {
     if (this._socket === null) return
     this._socket = null
-    this._relays.detach(this.relay!)
+    if (this.backed) this._relays.detach(this.relay!)
   }
 }
 

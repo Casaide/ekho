@@ -212,8 +212,8 @@ shot docs/screenshots/phone-notes.png 390x844 "272,28 150,770 type:Hut_stove:_op
 # One tapped, and who could read it in each chat it could go to.
 shot docs/screenshots/phone-notes-note.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
 shot docs/screenshots/phone-notes-share.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
-# Where they're kept, with a relay to copy them to.
-shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28' ''
+# Where they're kept, with a relay picked to copy them to.
+shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28 195,224' ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
