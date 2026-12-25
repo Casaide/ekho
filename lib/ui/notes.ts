@@ -6,6 +6,7 @@ import { links, parts, site } from '../links.ts'
 import Composer from './composer.ts'
 import { icon } from './icons.ts'
 import { wrapped } from './thread.ts'
+import { halves } from './secrets.ts'
 import style from './style.ts'
 import {
   colors,
@@ -48,6 +49,7 @@ export default class NotesScreen {
   root: any
   searching: boolean
 
+  _halves: any
   _where: any
   _find: any
   _finding: any
@@ -133,6 +135,8 @@ export default class NotesScreen {
     )
 
     this._list.on('layout', ({ height }: { height: number }) => (this._viewHeight = height))
+    // Secrets are only where a screen lock keeps them.
+    this._halves = view({ display: ui.secrets === null ? 'none' : 'flex' }, [halves(ui, 'notes')])
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.goBack()),
@@ -140,6 +144,7 @@ export default class NotesScreen {
         icon('search', () => this.search(!this.searching)),
         icon('info', () => this.ui.open('notes-info'))
       ]),
+      this._halves,
       this._finding,
       this._list,
       this._said,
@@ -230,6 +235,7 @@ export default class NotesScreen {
   render(): void {
     const { notes } = this.ui
     if (notes === null) return
+    this._halves.style = { display: this.ui.secrets === null ? 'none' : 'flex' }
     this._renderWhere()
     const words = this._find.value.trim()
     const found = this.searching && words !== '' ? notes.find(words) : notes.list()

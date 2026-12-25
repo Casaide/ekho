@@ -38,6 +38,7 @@ import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import Notes, { backedUp } from './lib/notes.ts'
+import Secrets from './lib/secrets.ts'
 import { NewerError, PICTURE, PICTURE_SIZE, isMachineKey } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -1639,6 +1640,7 @@ const ui = new Ui(
 
     addRelay: useRelay,
     copyNotes,
+    cover,
 
     removeRelay(url: string) {
       guard('public profile', () => publics?.leave(url))
@@ -1991,6 +1993,17 @@ let notesTimer: ReturnType<typeof setTimeout> | null = null
 let notesDue = Infinity
 let notesFailed = false
 let notesNamed: string | null = null
+let notesHeld: string | null = null
+let secrets: Secrets | null = null
+// The screen lock they open with, on Android.
+const secretLock =
+  Bare.platform === 'android'
+    ? await starts.wait(
+        'secrets',
+        async () => (await import('bare-secret-lock-android')).default,
+        null
+      )
+    : null
 if (!linkedAtStart) startNotes()
 function startNotes() {
   notes = starts.run('notes', makeNotes, null)
@@ -1999,6 +2012,9 @@ function startNotes() {
   // Only what the relay has: it says so note by note, and it can be asked again.
   notes.on('update', () => saveNotes(3000))
   ui.setNotes(notes)
+  if (secretLock === null) return
+  secrets = starts.run('secrets', () => new Secrets(notes!, secretLock), null)
+  if (secrets !== null) ui.setSecrets(secrets)
 }
 function makeNotes(): Notes {
   let saved = notesStore.load()
@@ -2051,6 +2067,10 @@ function saveNotesNow() {
 Bare.on('suspend', saveNotesNow)
 Bare.on('exit', () => guard('notes', saveNotesNow))
 setInterval(() => guard('notes', () => notes?.check()), 60_000)
+Bare.on('suspend', () => guard('secrets', () => ui.away()))
+function cover(on: boolean) {
+  if (secretLock !== null) guard('secrets', () => secretLock.hide((ui.root as any)._native, on))
+}
 function copyNotes(url: string | null) {
   notes!.setRelay(url)
   if (url !== null && relayLinks.get(url)?.state === 'on') notes!.attach(url, relaySockets.get(url))
@@ -2226,16 +2246,40 @@ if (downloads) {
   const { place, pick } = downloads
   ui.backups = starts.run(
     'backups',
-    () => new Backups({ dir: DATA, saved: toBackUp, here: leaving, place, pick }),
+    () =>
+      new Backups({
+        dir: DATA,
+        saved: toBackUp,
+        here: leaving,
+        place,
+        pick,
+        strong: () => (notes?.vault ?? null) !== null
+      }),
     null
   )
   ui.backups?.on('update', () => {
     // It has the key they're locked with.
-    if (ui.backups!.made !== null) notes?.setBacked(notesNamed)
+    if (ui.backups!.made !== null) notes?.setBacked(notesNamed, notesHeld)
     ui.schedule()
     // A restore called off: what waited for it comes in.
     void machines?.sync()
   })
+}
+// What opens your secrets, in hex, which only a backup may hold: null when
+// there are none, or the phone lost it.
+async function secretKey(): Promise<string | null> {
+  if (secrets === null || notes!.vault === null || secrets.standing === 'gone') return null
+  let key: Uint8Array | null = null
+  try {
+    key = await secrets.key('Put your secrets in the backup')
+  } catch (err) {
+    if ((err as { code?: string }).code === 'GONE') return null
+    throw err
+  }
+  if (key === null) throw new Error('SECRETS_LOCKED')
+  const hex = b4a.toString(key, 'hex')
+  key.fill(0)
+  return hex
 }
 // This install's push address is still with whatever wakes it: undone by the
 // restored ekho, which wouldn't know of it.
@@ -2251,13 +2295,16 @@ function leaving() {
 function keepMachines() {
   return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
-function toBackUp() {
+async function toBackUp() {
+  // Asked for first: what's saved is as it is after.
+  const open = await secretKey()
   notesNamed = notes?.relay ?? null
+  notesHeld = open === null ? null : notes!.vault!.public
   return {
     'state.json': portable(state()),
     'profiles.json': profiling ?? profilesStore.load(),
     'rooms.json': sharing ?? roomsStore.load(),
-    'notes.json': notes === null ? notesStore.load() : backedUp(notes.toJSON())
+    'notes.json': notes === null ? notesStore.load() : backedUp(notes.toJSON(), open)
   }
 }
 // Whatever couldn't be said yet, when it's time to try again.

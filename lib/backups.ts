@@ -11,11 +11,13 @@ export interface BackupsOptions {
   // ekho's folder.
   dir: string
   // Each file of it to back up, as it would be saved now (lib/restore.ts).
-  saved: () => Record<string, unknown>
+  saved: () => Record<string, unknown> | Promise<Record<string, unknown>>
   // Where a backup is saved to.
   place: Place
   // Ask the user for a backup: null where there's no picker.
   pick: (() => Promise<Picked | null>) | null
+  // Whether what's in one asks for a longer passphrase: secrets do.
+  strong?: () => boolean
   // What the restored state has to say about this install (`stage`).
   here?: () => Record<string, unknown>
   now?: () => Date
@@ -24,6 +26,9 @@ export interface BackupsOptions {
 // `asking`: a file is picked and waits for its passphrase. `ready`: it takes
 // over once ekho is opened again.
 export type Restoring = 'none' | 'copying' | 'asking' | 'opening' | 'ready'
+
+// How many words guard a backup with secrets in it: 72 bits.
+const STRONG = 12
 
 // Making a backup and restoring one, as the screens show it. A picked file
 // is copied in first: it's read again for each try at its passphrase, and
@@ -79,8 +84,14 @@ export default class Backups extends EventEmitter {
     return JSON.stringify([making, made, failed, restoring, picked, wrong])
   }
 
+  // The words to begin with: more of them once there are secrets.
+  suggestion(): string {
+    if (this._opts.strong?.() && this.suggested.split(' ').length < STRONG) this.another()
+    return this.suggested
+  }
+
   another(): void {
-    this.suggested = suggest()
+    this.suggested = suggest(this._opts.strong?.() ? STRONG : undefined)
   }
 
   async make(passphrase: string): Promise<void> {
@@ -92,8 +103,10 @@ export default class Backups extends EventEmitter {
     const name = 'ekho-backup-' + stamp(now()) + '.ekho'
     let saving: Saving | null = null
     try {
+      // It may ask for the fingerprint first: no file is begun until it has.
+      const parts = partsOf(await saved())
       saving = await place.create(name)
-      for await (const piece of seal(partsOf(saved()), passphrase)) await saving.write(piece)
+      for await (const piece of seal(parts, passphrase)) await saving.write(piece)
       await saving.commit()
       this.made = name
       this.opens = normal(passphrase)

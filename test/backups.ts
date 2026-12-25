@@ -117,3 +117,25 @@ test("one that can't be saved says so and leaves nothing", async (t) => {
   t.equal(backups.making, false)
   t.deepStrictEqual(fs.readdirSync(downloads), [])
 })
+
+test('a backup whose secrets were not unlocked is not begun, and one with them asks for more words', async (t) => {
+  const downloads = folder()
+  let strong = false
+  const backups = new Backups({
+    dir: folder(),
+    saved: async () => {
+      throw new Error('SECRETS_LOCKED')
+    },
+    place: new Folder(downloads),
+    pick: null,
+    strong: () => strong
+  })
+  await backups.make(WORDS)
+  t.equal(backups.failed, 'SECRETS_LOCKED')
+  t.deepStrictEqual(fs.readdirSync(downloads), [])
+  t.equal(backups.suggestion().split(' ').length, 8)
+  strong = true
+  const words = backups.suggestion()
+  t.equal(words.split(' ').length, 12)
+  t.equal(backups.suggestion(), words, 'the same until another is asked for')
+})

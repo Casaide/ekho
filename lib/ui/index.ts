@@ -99,6 +99,8 @@ import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
 import NotesScreen from './notes.ts'
 import NotesInfo from './notes-info.ts'
+import SecretsScreen from './secrets.ts'
+import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
 import type Backups from '../backups.ts'
 import type { FileRecord, Picked } from '../files.ts'
@@ -151,6 +153,8 @@ export interface UiActions {
   setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
+  // Keep what's on screen out of screenshots, or let it be in them again.
+  cover(on: boolean): void
   // Your notes, copied to this relay from now on, or to none.
   copyNotes(url: string | null): void
   removeRelay(url: string): void
@@ -249,6 +253,7 @@ const PAGES = [
   'photo',
   'gallery',
   'notes',
+  'secrets',
   'notes-info',
   'places',
   'map',
@@ -274,7 +279,7 @@ const CHAT: Page[] = ['thread', 'controls']
 // Every screen about whoever is selected.
 const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
 
-const NOTES: Page[] = ['notes', 'notes-info']
+const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
 
 // Where being moved to the new look is said (`_placeMoved`).
 const MOVED_ON: Page[] = [...TABS, ...CHAT]
@@ -394,6 +399,8 @@ export default class Ui extends EventEmitter {
   backups: Backups | null
   // Your notes, once they've loaded; null on a linked device.
   notes: Notes | null
+  // Those behind the screen lock; null where there's none to keep them.
+  secrets: Secrets | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -525,6 +532,8 @@ export default class Ui extends EventEmitter {
   _gallery!: GalleryScreen
   _notes!: NotesScreen
   _notesInfo!: NotesInfo
+  _secrets!: SecretsScreen
+  _covered: boolean
   _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
@@ -608,6 +617,8 @@ export default class Ui extends EventEmitter {
     this.looking = null
     this.backups = null
     this.notes = null
+    this.secrets = null
+    this._covered = false
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -802,6 +813,7 @@ export default class Ui extends EventEmitter {
     this._gallery = new GalleryScreen(this)
     this._notes = new NotesScreen(this)
     this._notesInfo = new NotesInfo(this)
+    this._secrets = new SecretsScreen(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
@@ -948,6 +960,7 @@ export default class Ui extends EventEmitter {
     this._thread.close()
     this._feed.close()
     this._notes.close()
+    this._secrets.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
@@ -1055,6 +1068,7 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'thread' && this._thread.dismiss()) return true
     if (this.page === 'notes' && this._notes.dismiss()) return true
+    if (this.page === 'secrets' && this._secrets.dismiss()) return true
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -1311,6 +1325,30 @@ export default class Ui extends EventEmitter {
     notes.on('change', changed)
     notes.on('update', changed)
     this.schedule()
+  }
+
+  setSecrets(secrets: Secrets): void {
+    this.secrets = secrets
+    secrets.on('update', () => this.schedule())
+    this.schedule()
+  }
+
+  // ekho is off the screen.
+  away(): void {
+    this._secrets.away()
+  }
+
+  // Out of screenshots and the list of recent apps while secrets are shown.
+  _cover(on: boolean): void {
+    if (on === this._covered) return
+    this._covered = on
+    this.actions.cover(on)
+  }
+
+  // This page in place of the one shown, with the same way back.
+  swap(page: Page): void {
+    this.page = page
+    this.render()
   }
 
   // A linked device has none: the phone's stay on the phone.
@@ -2357,6 +2395,8 @@ export default class Ui extends EventEmitter {
     if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     // Linked to a phone since: its notes stay on it.
     if (NOTES.includes(this.page) && !this.keepsNotes) this.page = this.tab
+    if (this.page !== 'secrets') this._secrets.left()
+    this._cover(this.page === 'secrets')
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
@@ -2450,6 +2490,7 @@ export default class Ui extends EventEmitter {
       this._gallery,
       this._notes,
       this._notesInfo,
+      this._secrets,
       this._channel,
       this._places,
       this._map,
@@ -2485,6 +2526,7 @@ export default class Ui extends EventEmitter {
       gallery: this._gallery,
       notes: this._notes,
       'notes-info': this._notesInfo,
+      secrets: this._secrets,
       channel: this._channel,
       places: this._places,
       map: this._map,

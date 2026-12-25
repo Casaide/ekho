@@ -26,6 +26,7 @@ npx bare-build app.ts \
   --defer bare-hold-touch-android \
   --defer bare-open-url-android \
   --defer bare-pick-image-android \
+  --defer bare-secret-lock-android \
   --defer bare-files-android \
   --defer bare-play-update-android \
   --defer bare-unifiedpush-android \

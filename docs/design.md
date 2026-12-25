@@ -545,7 +545,17 @@ Something to remember goes in ekho as easily as a message, and stays private. It
 - **A copy on one relay**, off until it's picked. Only relays the user added are offered: the public ones ekho starts with may drop what they hold, and are read by anyone. It needs a backup first, as without the key the copy opens for nobody. The relay sees an address, and the notes' number, sizes and dates, and that they come over the same connection as the user's messages. A backup from before the relay was picked opens the copy but doesn't say where it is: the page suggests a new one, and a phone restored from the old one asks for the relay. No other path carries them.
 - **Only the phone has them.** A linked device shows no way in, and the always-on device is never given any.
 - **On screen** (`lib/ui/notes.ts`, `lib/ui/notes-info.ts`): opened from an icon at the top of chats rather than a row in the list, so the list never shows what's in them. Links are underlined and open from a button, with no preview fetched.
-- **Secrets** (passwords, codes) come later, under a second key the phone's fingerprint or screen lock releases. Until then notes are as safe as ekho's other files: in its own folder, which other apps can't read.
+- **Notes are as safe as ekho's other files**: in its own folder, which other apps can't read.
+
+### Secrets
+
+Passwords and codes, the other half of the notes page, on Android only (`lib/secrets.ts`, `lib/ui/secrets.ts`).
+
+- **Locked to a key pair of their own.** Each is a record among the notes, so it's copied, backed up and deleted as one, with what it says locked once more to the public half. The other half is locked by a key in the phone's own hardware (`packages/bare-secret-lock-android`), which works once each time the fingerprint or screen lock is given. So writing one asks for nothing and reading one always asks. The relay and `notes.json` hold only what's locked.
+- **A name is a note's equal**: readable without the lock, to find one by. The form says so. Secrets are never in notes, their search, a notification or the log.
+- **A backup first.** Taking the screen lock off the phone destroys its key, so none can be written until a backup has the other half. Making one then asks for the lock, and suggests twelve words, not eight. A restored phone has that half as it is until its own lock takes it: the page asks for that first.
+- **Shown for half a minute**, and shut as ekho leaves the screen. The page is kept out of screenshots and recent apps, a copied one isn't shown and leaves the clipboard after a minute, and it's typed in a password field, which keyboards don't learn from.
+- **The key lost** (the screen lock was off since), the page says so, and that a backup has it. Starting with a new key leaves the old ones where they are, shut.
 
 ## Backup and restore
 

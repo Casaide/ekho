@@ -1,0 +1,272 @@
+import tap from 'bare-tap'
+import native from 'bare-native'
+import b4a from 'b4a'
+import Messenger from '../lib/messenger.ts'
+import Notes, { backedUp } from '../lib/notes.ts'
+import Secrets, { LONGEST } from '../lib/secrets.ts'
+import type { Lock } from '../lib/secrets.ts'
+import { fresh } from '../lib/setup.ts'
+import Ui from '../lib/ui/index.ts'
+import { press, settle, texts } from './helpers.ts'
+
+const { test } = tap
+const { Window } = native
+
+// A phone's screen lock: it seals by keeping, and forgets as Android does.
+class Phone implements Lock {
+  keys: Map<string, Uint8Array>
+  locked: boolean
+  // Whether they give their finger.
+  willing: boolean
+  asked: string[]
+  copied: string | null
+
+  constructor() {
+    this.keys = new Map()
+    this.locked = true
+    this.willing = true
+    this.asked = []
+    this.copied = null
+  }
+
+  ready() {
+    return this.locked
+  }
+
+  async seal(name: string, data: Uint8Array, title: string) {
+    await settle()
+    this.asked.push(title)
+    if (!this.willing) return null
+    this.keys.set(name, b4a.from(data))
+    return b4a.from(name)
+  }
+
+  async open(name: string, sealed: Uint8Array, title: string) {
+    await settle()
+    this.asked.push(title)
+    const key = this.keys.get(name)
+    if (key === undefined) throw Object.assign(new Error('gone'), { code: 'GONE' })
+    if (!this.willing) return null
+    if (b4a.toString(sealed) !== name) throw new Error('not what was sealed')
+    return b4a.from(key)
+  }
+
+  forget(name: string) {
+    this.keys.delete(name)
+  }
+
+  copy(words: string) {
+    this.copied = words
+  }
+}
+
+const saved = (value: unknown) => JSON.parse(JSON.stringify(value))
+
+// What app.ts does for a backup.
+async function backUp(notes: Notes, secrets: Secrets): Promise<any> {
+  const key = await secrets.key('backup')
+  const file = saved(backedUp(notes.toJSON(), b4a.toString(key!, 'hex')))
+  notes.setBacked(notes.relay, notes.vault!.public)
+  return file
+}
+
+async function ready() {
+  const phone = new Phone()
+  const notes = new Notes()
+  const secrets = new Secrets(notes, phone)
+  await secrets.setUp()
+  const file = await backUp(notes, secrets)
+  return { phone, notes, secrets, file }
+}
+
+test('secrets: a screen lock, a key and a backup, then they open one at a time', async (t) => {
+  const phone = new Phone()
+  const notes = new Notes()
+  const secrets = new Secrets(notes, phone)
+  phone.locked = false
+  t.equal(secrets.standing, 'lockless')
+  phone.locked = true
+  t.equal(secrets.standing, 'new')
+  phone.willing = false
+  t.notOk(await secrets.setUp(), 'not without their finger')
+  t.equal(secrets.standing, 'new')
+  phone.willing = true
+  t.ok(await secrets.setUp())
+  t.equal(secrets.standing, 'unbacked')
+  await backUp(notes, secrets)
+  t.equal(secrets.standing, 'open')
+
+  phone.asked = []
+  secrets.add('Garage door', '4471')
+  secrets.add('alarm', '0912')
+  t.deepStrictEqual(phone.asked, [], 'writing one asks for nothing')
+  const [alarm, garage] = secrets.list()
+  t.deepStrictEqual([alarm.name, garage.name], ['alarm', 'Garage door'])
+  t.equal(await secrets.read(garage.id), '4471')
+  t.deepStrictEqual(phone.asked, ['Open Garage door'])
+  phone.willing = false
+  t.equal(await secrets.read(garage.id), null)
+
+  phone.willing = true
+  secrets.edit(garage.id, 'Garage', '9000')
+  t.equal(await secrets.read(garage.id), '9000')
+  const gone = secrets.remove(garage.id)
+  t.equal(secrets.list().length, 1)
+  secrets.putBack(gone)
+  t.equal(await secrets.read(garage.id), '9000')
+})
+
+test('secrets: neither they nor their key are in what is saved, and they are not notes', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', 'open sesame')
+  const text = JSON.stringify(notes)
+  t.notOk(text.includes(file.vault.open))
+  t.notOk(text.includes('open sesame'))
+  t.deepStrictEqual(notes.list(), [])
+  t.deepStrictEqual(notes.find('garage'), [])
+  t.notOk(notes.bodies().some((body) => JSON.stringify(body).includes('open sesame')))
+
+  const again = new Notes({ saved: saved(notes) })
+  const later = new Secrets(again, phone)
+  t.equal(later.standing, 'open')
+  t.equal(await later.read(later.list()[0].id), 'open sesame')
+})
+
+test('secrets: a backup opens them on another phone, once locked there', async (t) => {
+  const { notes, secrets } = await ready()
+  secrets.add('garage', '4471')
+  const file = await backUp(notes, secrets)
+
+  const other = new Phone()
+  const there = new Notes({ saved: file })
+  const restored = new Secrets(there, other)
+  t.equal(restored.standing, 'restored')
+  t.ok(await restored.setUp())
+  t.equal(restored.standing, 'open', 'the backup it came from is one')
+  t.equal(there.vault!.open, null, 'and the key is off the disk')
+  t.equal(await restored.read(restored.list()[0].id), '4471')
+})
+
+test('secrets: a lock taken off loses the key, said, and a new one leaves the old', async (t) => {
+  const { notes, secrets, phone } = await ready()
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  const { id } = secrets.list()[0]
+  await t.rejects(secrets.read(id), /gone/)
+  t.equal(secrets.standing, 'gone')
+  t.ok(await secrets.setUp())
+  t.equal(secrets.standing, 'unbacked', 'a new key needs a backup of its own')
+  t.equal(secrets.list().length, 1, 'kept')
+  t.notOk(secrets.list()[0].opens)
+  t.notOk(notes.vault!.backed)
+})
+
+test('secrets: a backup of one key does not count for the next', async (t) => {
+  const { notes, secrets } = await ready()
+  const old = notes.vault!.public
+  secrets.gone = true
+  await secrets.setUp()
+  notes.setBacked(null, old)
+  t.equal(secrets.standing, 'unbacked')
+  notes.setBacked(null, notes.vault!.public)
+  t.equal(secrets.standing, 'open')
+})
+
+async function screen(t: any) {
+  const all = await ready()
+  const covered: boolean[] = []
+  const actions = { cover: (on: boolean) => covered.push(on), openUrl() {} }
+  const ui = new Ui(new Messenger(), actions as never, {
+    compact: true,
+    setup: fresh(),
+    look: 'calm'
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.setNotes(all.notes)
+  return { ...all, ui, covered }
+}
+
+const shown = (ui: Ui) => texts(ui.root).join('\n')
+
+function type(ui: Ui, name: string, words: string): void {
+  for (const [field, value] of [
+    [ui._secrets._name, name],
+    [ui._secrets._words, words]
+  ]) {
+    field.value = value
+    field.emit('change', value)
+  }
+}
+
+test('secrets: no way in without a screen lock to keep them', async (t) => {
+  const { ui, secrets } = await screen(t)
+  ui.showNotes()
+  t.equal(ui._notes._halves.style.display, 'none')
+  ui.setSecrets(secrets)
+  ui.render()
+  t.equal(ui._notes._halves.style.display, 'flex')
+})
+
+test('secrets: written, opened, shut on leaving, and out of screenshots', async (t) => {
+  const { ui, secrets, phone, covered } = await screen(t)
+  ui.setSecrets(secrets)
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.equal(ui.page, 'secrets')
+  t.deepStrictEqual(covered, [true])
+  await press(ui, 'Add a secret')
+  t.ok(ui._secrets._words.secureTextEntry, 'the keyboard learns nothing')
+  type(ui, 'garage', 'x'.repeat(LONGEST + 1))
+  t.ok(/too long/i.test(shown(ui)))
+  await press(ui, 'Save')
+  t.equal(secrets.list().length, 0)
+  type(ui, 'garage', 'sesame')
+  await press(ui, 'Save')
+  t.equal(ui._secrets._words.value, '')
+  t.ok(shown(ui).includes('garage'))
+  t.notOk(shown(ui).includes('sesame'))
+
+  const { id } = secrets.list()[0]
+  await ui._secrets._ask(id)
+  t.ok(shown(ui).includes('sesame'))
+  await press(ui, 'Copy')
+  t.equal(phone.copied, 'sesame')
+  ui.away()
+  t.notOk(shown(ui).includes('sesame'), 'shut as ekho goes off screen')
+
+  const asking = ui._secrets._ask(id)
+  ui.goBack()
+  await asking
+  t.equal(ui.page, 'chats', 'one way back from both halves')
+  t.deepStrictEqual(covered, [true, false])
+  ui.showNotes()
+  ui.swap('secrets')
+  t.notOk(shown(ui).includes('sesame'), 'asked for before leaving, not shown after')
+})
+
+test('secrets: changed, deleted and put back on the screen', async (t) => {
+  const { ui, secrets } = await screen(t)
+  ui.setSecrets(secrets)
+  secrets.add('garage', 'sesame')
+  ui.showNotes()
+  ui.swap('secrets')
+  await ui._secrets._ask(secrets.list()[0].id)
+  await press(ui, 'Edit')
+  t.equal(ui._secrets._words.value, 'sesame')
+  t.ok(ui.goBack(), 'back closes the form')
+  t.equal(ui.page, 'secrets')
+  t.equal(ui._secrets._words.value, '')
+  await ui._secrets._ask(secrets.list()[0].id)
+  await press(ui, 'Edit')
+  type(ui, 'garage', 'parsley')
+  await press(ui, 'Save')
+  t.equal(await secrets.read(secrets.list()[0].id), 'parsley')
+  await ui._secrets._ask(secrets.list()[0].id)
+  await press(ui, 'Delete')
+  t.equal(secrets.list().length, 0)
+  await press(ui, 'Undo')
+  t.equal(secrets.list().length, 1)
+})

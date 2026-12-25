@@ -28,6 +28,7 @@ const WHY: Record<string, string> = {
   NOT_A_BACKUP: "that file isn't an ekho backup.",
   NEWER: 'a newer ekho made this backup. update ekho, then try again.',
   WRONG_PASSPHRASE: "that passphrase doesn't open it, or the file is damaged. nothing was changed.",
+  SECRETS_LOCKED: 'your secrets go in it too, so it needs your fingerprint or screen lock.',
   DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
 }
 
@@ -65,7 +66,7 @@ export default class BackupScreen {
     const content = this._body.content
     const backups = this.ui.backups!
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
-    if (this._shown === null) this._words.value = backups.suggested
+    if (this._shown === null) this._words.value = backups.suggestion()
     const shown = backups.shown + this._short
     if (shown === this._shown) return
     this._shown = shown

@@ -13,6 +13,18 @@ Tap the page at the top of chats to open them.
 
 Nothing in notes can be sent to anyone, and they're kept until you delete them. The chats list never shows what's in them.
 
+## Secrets
+
+Passwords, codes and keys go in the other half of the page, on Android. Tap **Secrets** at the top.
+
+1. Tap **Lock them with my screen lock**, and give your fingerprint, face or PIN. The phone needs a screen lock for this.
+2. **Make a backup.** If you lose the phone, or take its screen lock off, only a backup opens them again.
+3. Tap **Add a secret**: a name to find it by, and the secret.
+
+Tap one to open it: it asks for your screen lock each time, and shuts by itself after half a minute or when you leave ekho. **Copy** takes it off the clipboard again after a minute. Screenshots don't work on this page.
+
+The name can be read without your screen lock, so don't put the secret in it.
+
 ## Where they're kept
 
 On your phone. Tap the **i** at the top of notes for the rest:
