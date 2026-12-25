@@ -24,8 +24,11 @@ export interface Response {
 // image view reads images from files.
 export type Save = (name: string, bytes: Uint8Array) => Promise<string>
 
+// One kept that way before, by its name; null if it's gone.
+export type Read = (name: string) => Promise<{ file: string; bytes: Uint8Array } | null>
+
 // Where previews are kept between sessions, by link (lib/kept.ts, a
-// Hyperbee): small, so a picture is kept only up to SMALL.
+// Hyperbee), but for their pictures, which are files (lib/pictures.ts).
 export interface Kept {
   get(url: string): Promise<KeptPreview | null>
   put(url: string, value: KeptPreview): Promise<unknown>
@@ -36,14 +39,16 @@ export interface KeptPreview {
   at: number
   // Null: the link had nothing to show.
   preview: Preview | null
-  // The picture, base64, with its file extension, if small enough to keep.
-  picture: string | null
-  ext: string | null
+  // The name of its picture's file. Not there in one kept up to v0.89, which
+  // held a small picture itself, base64, with its file extension.
+  file?: string | null
+  picture?: string | null
+  ext?: string | null
 }
 
-// The biggest picture kept, and how long a preview, or a link with none,
-// is kept before it's fetched again.
-const SMALL = 64 * 1024
+// A link's preview is kept for good. How long a picture a stranger names is,
+// as a camera's is another each time, and a link that had nothing to show up
+// to v0.89, when a site in trouble counted as that.
 const FRESH = 7 * 24 * 60 * 60 * 1000
 const FRESH_NONE = 24 * 60 * 60 * 1000
 
@@ -55,6 +60,12 @@ const TIMEOUT = 8000
 // The most memory a picture may take once drawn: Android can't draw one over
 // 104,857,600 bytes. A phone's 24 megapixel photo fits.
 const DRAWN = 104_000_000
+
+// Before the address of a picture a stranger names, where those are kept.
+const PICTURE = 'picture '
+
+// How many sites are asked at a time: a chat can open on forty links.
+const AT_ONCE = 3
 
 // The most times a link may send us on to another.
 const HOPS = 5
@@ -68,8 +79,8 @@ const TYPES: Record<string, string> = {
 }
 
 // Link previews: a page's title, description and image, or a linked image
-// itself. Fetched once each, and kept for the session; kept beyond it too,
-// with a small picture, when given `kept`. A page that has nothing to show is
+// itself. Fetched once each, and kept for the session; kept for good, with
+// its picture, when given `kept` and `read`. A page that has nothing to show is
 // remembered as null, and the link shows plain; one that can't be reached is
 // tried again next session.
 //
@@ -81,29 +92,42 @@ const TYPES: Record<string, string> = {
 // do.
 //
 // Events: preview (url), once a link has been tried: get says what it got.
+// held (url), once what's kept has been looked at: held says what's there.
 export default class Previews extends EventEmitter {
   fetch: Fetch
   save: Save | null
+  read: Read | null
   kept: Kept | null
   now: () => number
   _known: Map<string, Preview | null>
   _pending: Set<string>
-  // The picture of each preview fetched this session, to keep with it.
-  _pictures: Map<string, { bytes: Uint8Array; ext: string }>
+  // What's kept of links only looked up, never asked for.
+  _held: Map<string, Preview | null>
+  _looking: Set<string>
+  // How many sites are being asked, and those to ask next, the latest first.
+  _asking: number
+  _waiting: (() => void)[]
   // How far each picture's file is to be turned, and the memory it takes.
   _drawn: Map<string, { turn: number; bytes: number }>
 
   // Without `save`, previews have no images; without `kept`, they last the
   // session.
-  constructor(fetch: Fetch, opts: { save?: Save; kept?: Kept; now?: () => number } = {}) {
+  constructor(
+    fetch: Fetch,
+    opts: { save?: Save; read?: Read; kept?: Kept; now?: () => number } = {}
+  ) {
     super()
     this.fetch = fetch
     this.save = opts.save ?? null
+    this.read = opts.read ?? null
     this.kept = opts.kept ?? null
     this.now = opts.now ?? Date.now
     this._known = new Map()
     this._pending = new Set()
-    this._pictures = new Map()
+    this._held = new Map()
+    this._looking = new Set()
+    this._asking = 0
+    this._waiting = []
     this._drawn = new Map()
   }
 
@@ -121,36 +145,62 @@ export default class Previews extends EventEmitter {
     return null
   }
 
-  // The same for a picture a stranger names: only a picture, from that address
-  // and nowhere it sends us on to.
-  picture(url: string): Preview | null {
+  // What's already here of a link, however old, asking no site for anything:
+  // null for nothing, undefined while that's looked up.
+  held(url: string): Preview | null | undefined {
     const known = this._known.get(url)
+    if (known) return known
+    const held = this._held.get(url)
+    if (held === undefined && !this._looking.has(url)) this._look(url)
+    return held
+  }
+
+  async _look(url: string): Promise<void> {
+    this._looking.add(url)
+    let found: Preview | null = null
+    try {
+      const kept = (await this.kept?.get(url)) ?? null
+      if (kept !== null) found = await this._unpack(url, kept)
+    } catch {
+      // Not readable: as if it weren't there.
+    }
+    if (found?.image) Object.assign(found, this._drawn.get(found.image))
+    this._looking.delete(url)
+    this._held.set(url, found)
+    this.emit('held', url)
+  }
+
+  // The same for a picture a stranger names: only a picture, from that address
+  // and nowhere it sends us on to. Kept apart, so a page one names as a picture
+  // still has its preview.
+  picture(url: string): Preview | null {
+    const known = this._known.get(PICTURE + url)
     if (known !== undefined) return known
-    if (!this._pending.has(url)) this._load(url, 0)
+    if (!this._pending.has(PICTURE + url)) this._load(url, 0)
     return null
   }
 
   // With no `hops`, only a picture.
   async _load(url: string, hops: number): Promise<void> {
-    this._pending.add(url)
+    const key = hops === 0 ? PICTURE + url : url
+    this._pending.add(key)
     let result: Preview | null = null
     try {
-      const kept = await this._fromKept(url, hops)
+      const kept = await this._fromKept(key, url, hops)
       if (kept !== undefined) {
         result = kept
       } else {
         result = hops === 0 ? await this._pictured(url) : await this._preview(url)
-        await this._keepFor(url, result)
+        await this._keepFor(key, result)
       }
     } catch {
       // Unreachable, slow or refused: the link shows plain, and is tried
       // again next session.
     }
     if (result?.image) Object.assign(result, this._drawn.get(result.image))
-    // Only wanted for keeping it.
-    this._pictures.delete(result?.imageUrl ?? url)
-    this._pending.delete(url)
-    this._known.set(url, result)
+    this._pending.delete(key)
+    this._held.delete(key)
+    this._known.set(key, result)
     this.emit('preview', url)
   }
 
@@ -168,10 +218,17 @@ export default class Previews extends EventEmitter {
     const found = await this._get(url, headers, (res) => this._page(url, res))
     if (found === null || found.imageUrl === null || found.image !== null) return found
     // The page's image is a bonus: the preview shows without it if it fails.
-    try {
-      found.image = await this._image(found.imageUrl)
-    } catch {}
+    await this._illustrate(found)
     return found
+  }
+
+  // A page's picture, from where it says that is. One that can't be shown is
+  // never asked for again; one that couldn't be had is.
+  async _illustrate(found: Preview, hops = HOPS): Promise<void> {
+    try {
+      found.image = await this._image(found.imageUrl!, hops)
+      if (found.image === null && this.save !== null) found.imageUrl = null
+    } catch {}
   }
 
   async _pictured(url: string): Promise<Preview | null> {
@@ -210,43 +267,49 @@ export default class Previews extends EventEmitter {
       imageUrl: typeof about.thumbnail_url === 'string' ? about.thumbnail_url : null,
       image: null
     }
-    if (found.imageUrl === null) return found
-    try {
-      found.image = await this._image(found.imageUrl)
-    } catch {}
+    if (found.imageUrl !== null) await this._illustrate(found)
     return found
   }
 
-  // A preview kept from before, if fresh: its picture written back to a
-  // file to show. Undefined if there's none to use.
-  async _fromKept(url: string, hops: number): Promise<Preview | null | undefined> {
+  // A preview kept from before, with its picture. Undefined if there's none to
+  // use.
+  async _fromKept(key: string, url: string, hops: number): Promise<Preview | null | undefined> {
     if (this.kept === null) return undefined
-    const kept = await this.kept.get(url)
+    const kept = await this.kept.get(key)
     if (kept === null) return undefined
+    const good = hops > 0 && (kept.preview !== null || kept.file !== undefined)
     const age = this.now() - kept.at
-    if (age > (kept.preview === null ? FRESH_NONE : FRESH)) return undefined
-    if (kept.preview === null) return null
-    const found = { ...kept.preview, image: null as string | null }
-    if (kept.picture !== null && this.save !== null) {
-      found.image = await this._write(url, kept.ext!, b4a.from(kept.picture, 'base64'))
-    } else if (found.imageUrl !== null) {
-      // Too big to keep: fetched again.
-      try {
-        found.image = await this._image(found.imageUrl, hops)
-      } catch {}
+    if (!good && age > (kept.preview === null ? FRESH_NONE : FRESH)) return undefined
+    const found = await this._unpack(url, kept)
+    if (found === null) return null
+    // Not had then, or let go since.
+    if (found.image === null && found.imageUrl !== null) {
+      await this._illustrate(found, hops)
+      // Here to show, whether or not it could be kept.
+      await this._keepFor(key, found).catch(noop)
     }
     return found.title === null && found.image === null ? null : found
   }
 
-  async _keepFor(url: string, found: Preview | null): Promise<void> {
+  // One kept, with its picture if that's here too.
+  async _unpack(url: string, kept: KeptPreview): Promise<Preview | null> {
+    if (kept.preview === null) return null
+    const found = { ...kept.preview, image: null as string | null }
+    if (kept.file) {
+      const picture = this.read === null ? null : await this.read(kept.file)
+      if (picture !== null) found.image = this._measure(picture.file, picture.bytes)
+    } else if (kept.picture && this.save !== null) {
+      found.image = await this._write(url, kept.ext!, b4a.from(kept.picture, 'base64'))
+    }
+    return found
+  }
+
+  async _keepFor(key: string, found: Preview | null): Promise<void> {
     if (this.kept === null) return
-    const picture = this._pictures.get(found?.imageUrl ?? url) ?? null
-    const small = picture !== null && picture.bytes.byteLength <= SMALL
-    await this.kept.put(url, {
+    await this.kept.put(key, {
       at: this.now(),
       preview: found === null ? null : { ...found, image: null },
-      picture: small ? b4a.toString(picture.bytes, 'base64') : null,
-      ext: small ? picture.ext : null
+      file: found?.image?.split('/').at(-1) ?? null
     })
   }
 
@@ -258,6 +321,25 @@ export default class Previews extends EventEmitter {
     use: (res: Response) => Promise<T>,
     hops = HOPS
   ): Promise<T> {
+    if (this._asking === AT_ONCE) await new Promise<void>((resolve) => this._waiting.push(resolve))
+    else this._asking++
+    try {
+      return await this._follow(url, headers, use, hops)
+    } finally {
+      // Its turn goes to the latest that waits: the end of a chat is what's
+      // on show.
+      const next = this._waiting.pop()
+      if (next === undefined) this._asking--
+      else next()
+    }
+  }
+
+  async _follow<T>(
+    url: string,
+    headers: Record<string, string>,
+    use: (res: Response) => Promise<T>,
+    hops: number
+  ): Promise<T> {
     let at = url
     for (let hop = 0; hop <= hops; hop++) {
       if (!/^https:\/\//i.test(at)) throw new Error('not https')
@@ -266,6 +348,8 @@ export default class Previews extends EventEmitter {
       try {
         const res = await timed(asked)
         to = res.status >= 300 && res.status <= 399 ? res.headers.get('location') : null
+        // In trouble now: asked again next session.
+        if (res.status === 429 || res.status >= 500) throw new Error('not now')
         if (to === null) return await use(res)
       } finally {
         // One that answers after we've given up is closed too.
@@ -292,19 +376,28 @@ export default class Previews extends EventEmitter {
     // One byte over says it's too big.
     const bytes = await start(res, IMAGE + 1)
     if (bytes.byteLength > IMAGE) return null
-    this._pictures.set(url, { bytes, ext: TYPES[type] })
     return this._write(url, TYPES[type], bytes)
   }
 
   // A picture's file to show, and which way up it is: null for one too big to
   // draw, one kept from before too.
   async _write(url: string, ext: string, bytes: Uint8Array): Promise<string | null> {
-    const size = drawn(bytes)
-    if (size === null || size > DRAWN) return null
-    const file = await this.save!(name(url) + '.' + ext, bytes)
+    if (memory(bytes) === null) return null
+    return this._measure(await this.save!(name(url) + '.' + ext, bytes), bytes)
+  }
+
+  _measure(file: string, bytes: Uint8Array): string | null {
+    const size = memory(bytes)
+    if (size === null) return null
     this._drawn.set(file, { turn: jpegTurn(bytes), bytes: size })
     return file
   }
+}
+
+// What a picture takes once drawn; null for one too big to.
+function memory(bytes: Uint8Array): number | null {
+  const size = drawn(bytes)
+  return size === null || size > DRAWN ? null : size
 }
 
 // The start of what a site sends, up to `max` bytes: the rest is never read.
