@@ -3313,9 +3313,11 @@ export default class Thread {
     // Another app's words are never a command: `//` is a plain slash.
     const plain = words.startsWith('/') ? '/' + words : words
     const typed = draft?.text.trim() ?? ''
+    // A yes to what was typed isn't one to this: asked again.
+    const meant = draft?.meant ?? null
     drafts.set(contact.id, {
       text: typed === '' ? plain : (typed + ' ' + words).trim(),
-      meant: draft?.meant ?? null,
+      meant: meant === 'asked' ? 'private' : meant,
       answers: draft?.answers ?? null,
       files: [...(draft?.files ?? []), ...files]
     })

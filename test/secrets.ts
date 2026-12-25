@@ -215,14 +215,62 @@ test('secrets: a lock taken off loses the key, said, and a new one leaves the ol
 })
 
 test('secrets: a backup of one key does not count for the next', async (t) => {
-  const { notes, secrets } = await ready()
+  const { notes, secrets, phone } = await ready()
   const old = notes.vault!.public
-  secrets.gone = true
+  phone.keys.clear()
+  secrets.check()
   await secrets.setUp()
   notes.setBacked(null, old)
   t.equal(secrets.standing, 'unbacked')
   notes.setBacked(null, notes.vault!.public)
   t.equal(secrets.standing, 'open')
+})
+
+test('secrets: a key that only seemed lost is used again, never replaced', async (t) => {
+  const { notes, secrets, phone } = await ready()
+  secrets.add('garage', '4471')
+  const { keys } = phone
+  const before = notes.vault!
+  phone.keys = new Map()
+  secrets.check()
+  t.equal(secrets.standing, 'gone')
+  phone.keys = keys
+  t.ok(await secrets.setUp())
+  t.equal(secrets.standing, 'open')
+  t.equal(notes.vault, before)
+  t.equal(await secrets.read(secrets.list()[0].id), '4471')
+
+  phone.keys = new Map()
+  secrets.check()
+  phone.keys = keys
+  secrets.check()
+  t.equal(secrets.standing, 'open', 'found again by itself')
+})
+
+test('secrets: an older key never takes the place of one that only seemed lost', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  secrets.check()
+  await secrets.setUp()
+  secrets.add('new', '1')
+  const now = notes.vault!.public
+  const { keys } = phone
+  phone.keys = new Map()
+  secrets.check()
+  phone.keys = keys
+  await t.rejects(secrets.recover(file.vault), /UNBACKED/)
+  t.equal(notes.vault!.public, now)
+  t.deepStrictEqual(
+    secrets.list().map((s) => s.opens),
+    [false, true],
+    'nothing locked to a key no backup has'
+  )
+  await backUp(notes, secrets)
+  t.ok(await secrets.recover(file.vault))
+  t.equal(notes.vault!.public, now)
+  t.deepStrictEqual([...phone.keys.keys()], [notes.vault!.name])
+  for (const { id } of secrets.list()) t.ok(await secrets.read(id))
 })
 
 async function screen(t: any) {
@@ -394,6 +442,7 @@ test('secrets: one that is no secret stops nothing', async (t) => {
   phone.keys.clear()
   secrets.check()
   await secrets.setUp()
+  await backUp(notes, secrets)
   t.ok(secrets.older)
   t.ok(await secrets.recover(file.vault))
   t.equal(await secrets.read(good.id), '4471')
@@ -492,8 +541,30 @@ test('secrets: the page gets a lost key back from a backup, and nothing else of 
   t.ok(/the key is back/i.test(shown(ui)))
 })
 
+test('secrets: an older key is offered back only once a backup has the one in use', async (t) => {
+  const { ui, notes, secrets, phone, file } = await screen(t)
+  ui.setSecrets(secrets)
+  const backups = { picks: true, wrong: null, shown: '', cancel() {} }
+  ui.backups = Object.assign(new EventEmitter(), backups) as never
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  secrets.check()
+  await secrets.setUp()
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.ok(/make a backup now/i.test(shown(ui)))
+  t.notOk(/get an older key/i.test(shown(ui)))
+  await backUp(notes, secrets)
+  ui.render()
+  t.ok(/get an older key/i.test(shown(ui)))
+  Object.assign(ui.backups!, { key: async () => file.vault })
+  await ui._secrets._recover()
+  t.ok(/make a new backup, so it opens these too/i.test(shown(ui)))
+  t.ok(secrets.list()[0].opens)
+})
+
 test('secrets: a passphrase that guards them is longer, and copied as one is', async (t) => {
-  const { ui, secrets, phone } = await screen(t)
+  const { ui, notes, secrets, phone } = await screen(t)
   ui.setSecrets(secrets)
   let words = 'eight words'
   const made: string[] = []
@@ -533,6 +604,7 @@ test('secrets: a passphrase that guards them is longer, and copied as one is', a
   ui.render()
   t.ok(/locked with a key from before/i.test(shown(ui)))
   Object.assign(ui.backups!, { picks: true })
+  await backUp(notes, secrets)
   ui.showNotes()
   await press(ui, 'Secrets')
   t.ok(/get an older key from a backup/i.test(shown(ui)))

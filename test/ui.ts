@@ -7345,6 +7345,23 @@ test('send shows the message at once, drawn a single time, and the list follows 
   t.ok(waits[0] <= 16, 'within a frame, not after ' + waits[0] + ' ms')
 })
 
+test('a yes to what was typed is none to what is shared into it since', (t) => {
+  const { ui, thread, type, relays, later, said, lena } = twoWays(t)
+  type('see you at 7')
+  relays(false)
+  thread._send()
+  later()
+  ui.incoming = { text: 'the door code is 4821', files: [] }
+  ui.shareWith(lena)
+  t.equal(thread._input.value, 'see you at 7 the door code is 4821')
+  thread._send()
+  t.deepStrictEqual(said(), [], 'asked again')
+  t.ok(thread._noteText.text.startsWith('not private any more'))
+  later()
+  thread._send()
+  t.deepStrictEqual(said(), [['see you at 7 the door code is 4821', 'irc']])
+})
+
 test('typed while private and private no more: send asks once, then goes', (t) => {
   const { thread, type, relays, later, said, ui } = twoWays(t)
   type('the door code is 4821')

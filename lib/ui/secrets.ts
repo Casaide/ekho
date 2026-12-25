@@ -218,8 +218,8 @@ export default class SecretsScreen {
     const add = (node: any) => this._list.appendChild(node)
     if (all.length > 0 && found.length === 0) add(words('nothing found'))
     for (const secret of found) add(this._row(secret, standing === 'open'))
-    const usable = standing === 'open' || standing === 'unbacked'
-    if (usable && !picking && backups?.picks && secrets.older) {
+    // They're locked to the key in use then, so a backup has that one first.
+    if (standing === 'open' && !picking && backups?.picks && secrets.older) {
       add(link('get an older key from a backup', () => this._pick(), quiet()))
     }
   }
@@ -305,12 +305,14 @@ export default class SecretsScreen {
 
   async _recover(): Promise<void> {
     await this._waited(async () => {
-      const { secrets, backups } = this.ui
+      const { secrets, backups, notes } = this.ui
+      const held = notes!.vault?.public ?? null
       const key = await backups!.key(this._phrase.value)
       if (key === null || !(await secrets!.recover(key))) return
+      const older = held !== null && held !== key.public && notes!.vault!.public === held
       backups!.cancel()
       this._phrase.value = ''
-      this._say('the key is back')
+      this._say('the key is back.' + (older ? ' make a new backup, so it opens these too.' : ''))
     })
   }
 
@@ -476,7 +478,7 @@ export default class SecretsScreen {
         this._saidTimer()
         this.render()
       },
-      undo === null ? 4000 : 8000
+      undo === null && said.length < 50 ? 4000 : 8000
     )
     this.render()
   }
@@ -517,6 +519,7 @@ function words(value: string): any {
 const WHY: Record<string, string> = {
   FAILED: "your phone's lock didn't answer. try again.",
   DAMAGED: "this one doesn't open. it isn't as it was saved under this name.",
+  UNBACKED: 'make a backup first, so one has the key you use now. then get the older one.',
   OTHER_KEY: "that backup's key opens none of these. try another."
 }
 
