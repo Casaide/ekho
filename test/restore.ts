@@ -165,3 +165,18 @@ test("what's this phone's alone stays out of a backup", (t) => {
   const names = [...partsOf({ 'state.json': state, 'profiles.json': null })].map((p) => p.name)
   t.deepStrictEqual(names, ['state.json'])
 })
+
+test('notes are in a backup, and take their place when it is restored', async (t) => {
+  const dir = folder({ ...now, 'notes.json': '{"is":"now"}' })
+  const names = [...partsOf({ 'state.json': {}, 'notes.json': { is: 'then' } })].map((p) => p.name)
+  t.deepStrictEqual(names, ['state.json', 'notes.json'])
+  await stage(dir, parts({ 'state.json': '{}', 'notes.json': '{"is":"then"}' }))
+  takeOver(dir)
+  t.equal(said(dir, 'notes.json'), '{"is":"then"}')
+  t.equal(said(dir, 'replaced/notes.json'), '{"is":"now"}')
+
+  const older = folder({ ...now, 'notes.json': '{"is":"now"}' })
+  await stage(older, parts({ 'state.json': '{}' }))
+  takeOver(older)
+  t.equal(said(older, 'notes.json'), '{"is":"now"}', 'kept, with one from before there were notes')
+})

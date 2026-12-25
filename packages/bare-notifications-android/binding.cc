@@ -284,6 +284,26 @@ bare_notifications_android_cancel(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// tapped(): the notification that started the app, once, or -1.
+static js_value_t *
+bare_notifications_android_tapped(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID taken = jni->GetStaticMethodID(bridge_class_ref, "taken", "()I");
+  jint id = jni->CallStaticIntMethod(bridge_class_ref, taken);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return undefined(env);
+  }
+
+  js_value_t *result;
+  err = js_create_int32(env, (int32_t) id, &result);
+  assert(err == 0);
+  return result;
+}
+
 static js_value_t *
 bare_notifications_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -317,6 +337,7 @@ bare_notifications_android_exports(js_env_t *env, js_value_t *exports) {
   V("request", bare_notifications_android_request)
   V("show", bare_notifications_android_show)
   V("cancel", bare_notifications_android_cancel)
+  V("tapped", bare_notifications_android_tapped)
 #undef V
 
   return exports;

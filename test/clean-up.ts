@@ -363,6 +363,19 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   await dropAside(path.join(root, 'nowhere'), now)
 })
 
+test('a copy put aside of your notes is never let go', async (t) => {
+  const root = dir(t)
+  const now = Date.now()
+  const old = now - 400 * DAY
+  const notes = ['notes.json', 'notes.json.damaged-' + old]
+  for (const name of [...notes, 'state.json.damaged-' + old]) {
+    fs.writeFileSync(path.join(root, name), '{}')
+  }
+
+  await dropAside(root, now)
+  t.deepStrictEqual(fs.readdirSync(root).sort(), notes)
+})
+
 test('one kind that can’t be cleaned costs only that, and one asked for meanwhile runs after', async (t) => {
   const ran: string[] = []
   const failed: string[] = []

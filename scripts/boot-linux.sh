@@ -67,6 +67,11 @@ for state in "$states"/*; do
       mkdir -p "$home/.ekho/files"
       cp "$state" "$home/.ekho/files/files.json"
       ;;
+    # Notes, beside a state that's fine.
+    notes-*)
+      cp "$states/current.json" "$home/.ekho/state.json"
+      cp "$state" "$home/.ekho/notes.json"
+      ;;
     *) cp "$state" "$home/.ekho/state.json" ;;
   esac
   # A display each, named: two `xvfb-run -a` started together can pick the same.

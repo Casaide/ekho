@@ -47,3 +47,21 @@ test('keep copies the saved file aside before a part of it is dropped', (t) => {
     messenger: 'odd'
   })
 })
+
+test('a copy that could not be made is tried again, never taken as made', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ekho-store-'))
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }))
+  // A name with no room for the copy's own ending.
+  const store = new Store(path.join(dir, 'n'.repeat(250)))
+  store.save({ a: 1 })
+
+  for (const time of ['at first', 'again']) {
+    let failed = false
+    try {
+      store.keep('damaged')
+    } catch {
+      failed = true
+    }
+    t.ok(failed, time)
+  }
+})
