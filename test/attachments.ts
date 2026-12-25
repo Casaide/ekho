@@ -490,7 +490,10 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
   t.equal(ana.ui.page, 'photo')
   t.ok(showing(ana, large), 'the large one')
   t.ok(shows(ana).includes('you'))
-  t.ok(shows(ana).includes('trip.jpg'))
+  t.ok(
+    shows(ana).some((words: string) => / · trip\.jpg$/.test(words)),
+    'when, and its name'
+  )
   t.notOk(shows(ana).includes('open'), 'ours is not kept')
   ana.ui.goBack()
   t.equal(ana.ui.page, 'thread')

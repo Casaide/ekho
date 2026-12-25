@@ -54,7 +54,7 @@ Everything the two of you shared is in one place. In a private chat, tap their n
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-shared.png" width="230" alt="The photos shared in a chat, in a grid"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-shared-links.png" width="230" alt="The links shared in a chat, with their titles">
 
-- The latest is first. Tap a photo to see it large, a file you downloaded to open it, or a link to go to its page. Any other file takes you to its message.
+- The latest is first, photos by the day they came, each with its time. Tap a photo to see it large, a file you downloaded to open it, or a link to go to its page. Any other file takes you to its message.
 - The speech bubble beside a file or a link takes you to its message in the chat. For a photo, it's at the top once the photo is open, or hold the photo.
 - Links show the previews your chat already loaded. Opening this page loads nothing from any site.
 - Links from someone who isn't in your contacts take you to the chat, where you choose to show them.
@@ -64,7 +64,7 @@ A photo you haven't downloaded yet is under **Files**.
 ## How it travels
 
 - **Close by,** over Bluetooth. It's slow: fine for a photo, long for a film.
-- **Anywhere else,** straight over the internet. You'll each see the other's internet address, so ekho says so first, and sending or getting a file turns on **Connect directly** for that person. See [[People]] for what that means and how to turn it off.
+- **Anywhere else,** straight over the internet. You'll each see the other's internet address, so ekho says so first, and sending or getting a file turns on **Direct** for that person. See [[People]] for what that means and how to turn it off.
 - The two phones have to be running ekho at the same time. If one isn't, or the connection drops, it waits and goes on from where it was.
 - It keeps going if you leave ekho while it moves. If your phone stops ekho in the background, it goes on when you open it.
 - After a week with nothing moved, it's cancelled on both phones.

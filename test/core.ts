@@ -1,5 +1,6 @@
 // Everything but the screens: every test there adds to what GTK restyles, so
 // CI runs them apart, side by side.
+import './small.ts'
 import './always-on.ts'
 import './agreements.ts'
 import './only-relay.ts'

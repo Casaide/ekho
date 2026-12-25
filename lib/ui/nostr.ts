@@ -159,8 +159,7 @@ export default class NostrScreen {
     if (suggested.length === 0) return
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-        label('suggested · well-known public relays'),
-        view({ flex: 1 }),
+        view({ flex: 1 }, [label('suggested · well-known public relays')]),
         link('add all', () => this._addAll())
       ])
     )

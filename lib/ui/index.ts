@@ -416,6 +416,8 @@ export default class Ui extends EventEmitter {
   watching: Watching | null
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
+  // The window's, in points.
+  width: number
   compact: boolean
   // On screen: off while Android has the app paused.
   visible: boolean
@@ -632,6 +634,7 @@ export default class Ui extends EventEmitter {
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
+    this.width = 390
     this.compact = opts.compact ?? false
     this.visible = true
     this._returned = 0
@@ -1740,6 +1743,7 @@ export default class Ui extends EventEmitter {
   }
 
   setWidth(width: number): void {
+    this.width = width
     this.compact = width < COMPACT
     this.wide = width >= THREE_PANES
     this.render()

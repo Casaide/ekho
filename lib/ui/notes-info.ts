@@ -17,7 +17,7 @@ import {
   back,
   topBar,
   titled,
-  heading
+  crumbs
 } from './kit.ts'
 
 // Where your notes are kept: here, in a backup, and copied to a relay of yours
@@ -34,7 +34,7 @@ export default class NotesInfo {
     this._body = scroll({ padding: 18, gap: 12 })
     this._shown = ''
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), titled(heading('~/notes/', 'where notes are kept'))]),
+      topBar([back(() => this.ui.goBack()), titled(crumbs('~/notes/', 'where notes are kept'))]),
       this._body
     ])
   }

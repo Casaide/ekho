@@ -103,8 +103,10 @@ export default class PlacesScreen {
       const code = name === '#' + cell ? '' : ' · #' + cell + ' in bitchat'
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(name, { color: colors.geo, fontSize: 12 }),
-          text(style.say(across(cell) + code), { color: colors.muted, fontSize: 11, flex: 1 }),
+          view({ flex: 1, gap: 2 }, [
+            text(name, { color: colors.geo, fontSize: 13 }),
+            text(style.say(across(cell) + code), { color: colors.muted, fontSize: 11 })
+          ]),
           link('unfollow', () => this.ui.actions.unfollowPlace(cell))
         ])
       )

@@ -1397,6 +1397,9 @@ test('someone added in person is reached over bluetooth first, and their info sa
     shown().indexOf('bluetooth') !== -1 && shown().indexOf('bluetooth') < shown().indexOf('nostr')
   )
   t.ok(shown().includes("when you're close by"))
+  const direct = shown().indexOf('direct')
+  t.ok(direct > shown().indexOf('bluetooth') && direct < shown().indexOf('nostr'))
+  t.equal(shown()[direct + 2], 'phone to phone', 'messages go that way too')
 
   linked = [phone]
   ui.render()
@@ -3671,10 +3674,11 @@ test('a place shows by its town and its code', (t) => {
   const shown = texts(ui.root)
   const named = shown.indexOf('near Bansko')
   t.deepStrictEqual(
-    shown.slice(named, named + 4),
-    ['near Bansko', '#sx2ty', '·', 'bitchat'],
+    shown.slice(named, named + 2),
+    ['near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
+  t.notOk(shown.includes('bitchat'), 'which keeps the room for its name')
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -3850,7 +3854,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
 
   // How it goes is at the top, but for a topic, a feed, which has no message box.
   const kinds: [string, string, string | null, string | null, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
+    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'goes over bitchat', ['bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
     ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
   ]
@@ -3859,8 +3863,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    // After its name, and a place's code.
-    t.equal(rows[rows.indexOf('·', rows.indexOf(name)) + 1], tag, id + ': its mark in chats')
+    // After its name: for a place, its code.
+    const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
+    t.equal(after, tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -7742,7 +7747,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   t.notOk(says('✓'))
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
-  t.notOk(says('connect directly'))
+  t.notOk(says('straight to each other'))
   t.ok(says(shortNpub('8'.repeat(64))), 'it may still ask about your key')
   now('told')
   t.ok(says('say yes there'))

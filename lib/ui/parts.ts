@@ -52,7 +52,7 @@ export class DeviceCard {
     this._state = text('', { color: colors.muted, fontSize: 12 })
     this._wheel = spinner()
     this._details = view({ gap: 6 })
-    this._buttons = view({ flexDirection: 'row', gap: 8 })
+    this._buttons = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
 
     this.root = view(
       {
