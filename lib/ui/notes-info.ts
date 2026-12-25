@@ -51,7 +51,9 @@ export default class NotesInfo {
       notes.backed,
       setup.nostr,
       backups === null,
-      notes.waiting > 0
+      notes.named,
+      notes.astray,
+      notes.refusal
     ])
     if (shown === this._shown) return
     this._shown = shown
@@ -63,13 +65,29 @@ export default class NotesInfo {
     add(section('backup', 'the only way to open your notes on another ' + device() + '.'))
     if (backups === null) add(words("ekho can't make one here."))
     else if (notes.backed) {
-      add(words('you have made one. the notes on your relay open with it, however old it is.'))
-      add(button('make a new one', () => this.ui.open('backup'), chip(colors.accent)))
+      const unnamed = notes.relay !== null && notes.relay !== notes.named
+      add(
+        words(
+          unnamed
+            ? 'you have made one, from before you picked this relay. make a new one, so it knows where your notes are.'
+            : 'you have made one. the notes on your relay open with it, however old it is.'
+        )
+      )
+      add(
+        button(
+          'make a new one',
+          () => this.ui.open('backup'),
+          unnamed ? primary() : chip(colors.accent)
+        )
+      )
     } else {
       add(button('make a backup', () => this.ui.open('backup'), primary()))
     }
 
     add(section('a copy on your relay', 'kept up to date as you write, and locked.'))
+    if (notes.astray) {
+      add(words('were your notes copied to a relay before? pick the same one to get them back.'))
+    }
     if (own.length === 0) {
       add(words('add a relay of your own to nostr, then pick it here.'))
       add(button('open nostr', () => this.ui.open('nostr'), chip(colors.accent)))
@@ -97,10 +115,11 @@ export default class NotesInfo {
           })
         )
       )
+      if (notes.refusal !== null) add(words('it said: ' + notes.refusal.slice(0, 200)))
       if (!setup.nostr) add(words('nostr is off, so nothing is copied for now.'))
       add(
         words(
-          'the relay sees your internet address, how many notes there are, their size and when they change. it never sees what they say.'
+          'the relay sees your internet address, how many notes there are, their size and when they change, and can tell they are yours if your messages use it too. it never sees what they say.'
         )
       )
     }

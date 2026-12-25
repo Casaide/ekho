@@ -2,7 +2,7 @@ import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
-import Notes, { LONGEST, backedUp } from '../lib/notes.ts'
+import Notes, { LONGEST, backedUp, length } from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
 import { clock, press, settle, texts } from './helpers.ts'
@@ -17,11 +17,13 @@ const OTHER = 'wss://other.example.test'
 class Relay extends EventEmitter {
   events: any[]
   sockets: Set<any>
+  refuse: string | null
 
   constructor() {
     super()
     this.events = []
     this.sockets = new Set()
+    this.refuse = null
   }
 
   connect(): any {
@@ -41,7 +43,8 @@ class Relay extends EventEmitter {
         }
         say(['EOSE', a])
       }
-      if (type === 'EVENT') {
+      if (type === 'EVENT' && this.refuse !== null) say(['OK', a.id, false, this.refuse])
+      else if (type === 'EVENT') {
         const name = (e: any) => e.pubkey + e.tags[0][1]
         this.events = this.events.filter((e) => name(e) !== name(a))
         this.events.push(a)
@@ -149,7 +152,7 @@ test('notes: a backup is enough, however old, to have them all back from the rel
   const first = notes.add('first')
   const backup = JSON.parse(JSON.stringify(backedUp(notes.toJSON())))
   t.notOk(notes.backed, 'not until it is made')
-  notes.setBacked()
+  notes.setBacked(URL)
 
   const relay = new Relay()
   notes.attach(URL, relay.connect())
@@ -298,7 +301,7 @@ test('notes: a relay is offered once there is a backup, and only your own', asyn
   ui.open('notes-info')
   t.ok(/make a backup first/i.test(shown(ui)))
   t.notOk(shown(ui).includes('relay.example.test'))
-  notes.setBacked()
+  notes.setBacked(null)
   ui.render()
   t.ok(shown(ui).includes('relay.example.test'))
   t.notOk(shown(ui).includes('nos.lol'))
@@ -317,4 +320,79 @@ test('notes: words shared from another app go in the box', (t) => {
   t.equal(ui.page, 'notes')
   t.equal(ui._notes._input.value, 'from a page')
   t.equal(notes.list().length, 0, 'saved only with a tap')
+})
+
+test('notes: a backup from before the relay asks for it, and brings them back', async (t) => {
+  const { ui, notes } = screen(t, [URL])
+  ui.setNotes(notes)
+  ui.backups = { on() {}, cancel() {}, shown: '' } as never
+  notes.add('first')
+  const backup = JSON.parse(JSON.stringify(backedUp(notes.toJSON())))
+  notes.setBacked(null)
+  notes.setRelay(URL)
+  ui.open('notes-info')
+  t.ok(/make a new one, so it knows where/i.test(shown(ui)), 'a new one is suggested')
+  const relay = new Relay()
+  notes.attach(URL, relay.connect())
+  notes.add('second')
+  for (let i = 0; i < 20 && notes.waiting > 0; i++) await settle()
+
+  const phone = screen(t, [URL])
+  const restored = new Notes({ saved: backup })
+  phone.ui.setNotes(restored)
+  phone.ui.showNotes()
+  t.ok(/copied to a relay before/i.test(shown(phone.ui)))
+  restored.setRelay(URL)
+  restored.attach(URL, relay.connect())
+  for (let i = 0; i < 20 && restored.list().length < 2; i++) await settle()
+  t.deepStrictEqual(said(restored), ['first', 'second'])
+  phone.ui.render()
+  t.notOk(/copied to a relay before/i.test(shown(phone.ui)))
+
+  const never = new Notes({ saved: backup })
+  never.settle()
+  t.notOk(again(never, Date.now).astray, 'asked once')
+})
+
+test('notes: a relay that takes none is said, with its reason', async (t) => {
+  const { ui, notes } = screen(t, [URL])
+  ui.setNotes(notes)
+  notes.setBacked(null)
+  notes.setRelay(URL)
+  notes.add('one')
+  const relay = new Relay()
+  relay.refuse = 'blocked: not on the list'
+  notes.attach(URL, relay.connect())
+  for (let i = 0; i < 20 && notes.refusal === null; i++) await settle()
+  ui.showNotes()
+  ui.render()
+  t.ok(/your relay won't take them/i.test(shown(ui)))
+  ui.open('notes-info')
+  t.ok(shown(ui).includes('not on the list'))
+})
+
+test('notes: a new one half written waits while another is changed', (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  const note = notes.add('old')
+  ui.showNotes()
+  type(ui, 'half a')
+  ui._notes._edit(note)
+  t.equal(ui._notes._input.value, 'old')
+  ui._notes.addWords('from a page')
+  t.equal(ui._notes._input.value, 'old', 'shared words are not put in the old one')
+  ui.setLook('signal')
+  type(ui, 'old, changed')
+  ui._notes.save()
+  t.deepStrictEqual(said(notes), ['old, changed'])
+  t.equal(ui._notes._input.value, 'half a\nfrom a page')
+})
+
+test('notes: one of control characters is measured as it is kept', (t) => {
+  const notes = new Notes()
+  t.ok(length('\u001b'.repeat(LONGEST / 6 + 1)) > LONGEST)
+  const words = '\u001b'.repeat(Math.floor(LONGEST / 6))
+  t.ok(length(words) <= LONGEST)
+  notes.add(words)
+  t.deepStrictEqual(said(notes), [words])
 })

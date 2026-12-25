@@ -17,10 +17,10 @@ Nothing in notes can be sent to anyone, and they're kept until you delete them. 
 
 On your phone. Tap the **i** at the top of notes for the rest:
 
-- **Backup.** The key that opens your notes is only on your phone and in your ekho [[Backup]]. One backup is enough for the copy on your relay, however old it gets. Without a copy, a backup holds the notes as they were when you made it.
+- **Backup.** The key that opens your notes is only on your phone and in your ekho [[Backup]]. Make one after picking your relay, and it's enough for the copy there, however old it gets. With one from before, add the same relay again on the new phone and pick it. Without a copy, a backup holds the notes as they were when you made it.
 - **A copy on your relay.** If you run a Nostr relay of your own, add it in **Settings** › **Nostr**, make a backup, then pick the relay here. From then on each note goes there as you write it, locked. On a new phone, restore your backup and your notes come back from the relay.
 
-Only relays you added yourself are offered, not the public ones ekho starts with. The relay sees your internet address, how many notes there are, their size and when they change. It never sees what they say.
+Only relays you added yourself are offered, not the public ones ekho starts with. The relay sees your internet address, how many notes there are, their size and when they change, and can tell they're yours if your messages use it too. It never sees what they say.
 
 Turn the copy off and what's already on the relay stays there, locked.
 

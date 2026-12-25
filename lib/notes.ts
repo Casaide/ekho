@@ -26,8 +26,11 @@ export interface NotesJSON {
   secret: string
   // The relay they're copied to; null for none.
   relay: string | null
-  // Whether a backup holds the secret.
+  // Whether a backup holds the secret, and the relay the last one names.
   backed: boolean
+  named: string | null
+  // Come from a backup that names no relay, though they may be on one.
+  astray: boolean
   rooms: RoomsState
   relays: RelaysState
 }
@@ -35,7 +38,8 @@ export interface NotesJSON {
 // What `state` is in a backup: from then on there is one. What the relay
 // holds is asked for again, as a restored phone may be far behind.
 export function backedUp(saved: NotesJSON): NotesJSON {
-  return { ...saved, backed: true, relays: {} }
+  const { relay } = saved
+  return { ...saved, backed: true, named: relay, astray: relay === null, relays: {} }
 }
 
 // Notes to yourself: nobody else has the key, which only a backup of ekho
@@ -44,7 +48,8 @@ export function backedUp(saved: NotesJSON): NotesJSON {
 // deleted, whichever way it comes back.
 //
 // They can be copied to one relay, sealed, under a key made for them alone:
-// it sees how many there are, how big and when they changed, not whose.
+// it sees how many there are, how big and when they changed, and that they come
+// over the same connection as your messages, never what they say.
 //
 // Events: change, when a note is added, changed or taken away; update, when
 // what the relay holds is known better. Both are something to save.
@@ -52,6 +57,8 @@ export default class Notes extends EventEmitter {
   now: () => number
   relay: string | null
   backed: boolean
+  named: string | null
+  astray: boolean
 
   _secret: Uint8Array
   _rooms: Rooms
@@ -74,6 +81,8 @@ export default class Notes extends EventEmitter {
     this.now = opts.now ?? Date.now
     this.relay = saved?.relay ?? null
     this.backed = saved?.backed ?? false
+    this.named = saved?.named ?? null
+    this.astray = saved?.astray ?? false
 
     if (saved !== null && !/^[0-9a-f]{64}$/.test(saved.secret)) throw new Error('not saved notes')
     this._secret = saved === null ? random(32) : b4a.from(saved.secret, 'hex')
@@ -104,6 +113,8 @@ export default class Notes extends EventEmitter {
       secret: b4a.toString(this._secret, 'hex'),
       relay: this.relay,
       backed: this.backed,
+      named: this.named,
+      astray: this.astray,
       rooms: this._rooms.toJSON(),
       relays: this._relays.toJSON()
     }
@@ -164,15 +175,23 @@ export default class Notes extends EventEmitter {
     if (url === this.relay) return
     this._detach()
     this.relay = url
+    this.astray = false
     this._relays = this._copying({})
     this._waiting = null
     this.emit('update')
   }
 
-  // A backup was made with these in it.
-  setBacked(): void {
-    if (this.backed) return
+  // They were never on a relay: not asked again.
+  settle(): void {
+    this.astray = false
+    this.emit('update')
+  }
+
+  // A backup was made with these in it, copied to `named` then.
+  setBacked(named: string | null): void {
+    if (this.backed && this.named === named) return
     this.backed = true
+    this.named = named
     this.emit('update')
   }
 
@@ -202,6 +221,11 @@ export default class Notes extends EventEmitter {
     return this._waiting
   }
 
+  // Why the relay won't take or give them, in its own words, or null.
+  get refusal(): string | null {
+    return this.relay === null ? null : this._relays.refusal(this.relay)
+  }
+
   _put({ id, text, at, edited }: Note): void {
     const body = { v: 1, text, at, ...(edited === null ? {} : { edited }) }
     this._rooms.put(ROOM, id, b4a.from(JSON.stringify(body)))
@@ -224,9 +248,9 @@ export default class Notes extends EventEmitter {
   }
 }
 
-// How long a note is, as counted against `LONGEST`.
+// How long a note is as it's kept, counted against `LONGEST`.
 export function length(text: string): number {
-  return b4a.byteLength(text)
+  return b4a.byteLength(JSON.stringify(text)) - 2
 }
 
 // A note as kept, or null for one taken away, or that a newer ekho wrote.

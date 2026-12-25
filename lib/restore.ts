@@ -130,6 +130,9 @@ export function takeOver(dir: string): boolean {
     const next = path.join(from, name)
     // In place already, by a start that was cut short.
     if (names.includes(name) && !fs.existsSync(next)) continue
+    // A backup from before there were notes: these stay, as their key may be
+    // nowhere else.
+    if (name === 'notes.json' && !names.includes(name)) continue
     const now = path.join(dir, name)
     const aside = path.join(old, name)
     if (fs.existsSync(now) && !fs.existsSync(aside)) fs.renameSync(now, aside)

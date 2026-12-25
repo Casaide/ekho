@@ -178,5 +178,5 @@ test('notes are in a backup, and take their place when it is restored', async (t
   const older = folder({ ...now, 'notes.json': '{"is":"now"}' })
   await stage(older, parts({ 'state.json': '{}' }))
   takeOver(older)
-  t.equal(said(older, 'replaced/notes.json'), '{"is":"now"}', 'from before there were notes')
+  t.equal(said(older, 'notes.json'), '{"is":"now"}', 'kept, with one from before there were notes')
 })

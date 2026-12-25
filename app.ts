@@ -1988,16 +1988,33 @@ setInterval(() => {
 const notesStore = new Store(path.join(DATA, 'notes.json'), { sync: true })
 let notes: Notes | null = null
 let notesTimer: ReturnType<typeof setTimeout> | null = null
+// When they're saved next, in ms; whether the last try failed; and the relay
+// the backup being made names.
+let notesDue = Infinity
+let notesFailed = false
+let notesNamed: string | null = null
 if (!linkedAtStart) startNotes()
 function startNotes() {
   notes = starts.run('notes', makeNotes, null)
   if (notes === null) return
-  notes.on('change', () => saveNotes())
-  notes.on('update', () => saveNotes())
+  notes.on('change', () => saveNotes(200))
+  // Only what the relay has: it says so note by note, and it can be asked again.
+  notes.on('update', () => saveNotes(3000))
   ui.setNotes(notes)
 }
 function makeNotes(): Notes {
-  const saved = notesStore.load()
+  let saved = notesStore.load()
+  let made: Notes | null = null
+  try {
+    made = new Notes({ saved })
+  } catch (err) {
+    // A newer ekho's is left alone; anything else is kept aside.
+    if (saved.format > 1) throw err
+    notesStore.keep('damaged')
+    notesStore.damaged = true
+    saved = null
+    made = new Notes()
+  }
   if (notesStore.damaged) {
     starts.run(
       'notes',
@@ -2007,19 +2024,31 @@ function makeNotes(): Notes {
       undefined
     )
   }
-  const made = new Notes({ saved })
   // The key first: a backup made from now on opens whatever is written.
   if (saved === null) notesStore.save(made)
   return made
 }
-function saveNotes() {
-  notesTimer ??= setTimeout(saveNotesNow, 200)
+function saveNotes(wait: number) {
+  const due = Date.now() + wait
+  if (notesTimer !== null && notesDue <= due) return
+  if (notesTimer !== null) clearTimeout(notesTimer)
+  notesDue = due
+  notesTimer = setTimeout(saveNotesNow, wait)
 }
 function saveNotesNow() {
   if (notesTimer === null) return
   clearTimeout(notesTimer)
   notesTimer = null
-  guard('notes', () => notesStore.save(notes))
+  try {
+    notesStore.save(notes)
+    notesFailed = false
+  } catch (err) {
+    log.warn('notes: ' + String(err))
+    // Tried again until it works, and when ekho goes off screen.
+    saveNotes(10_000)
+    if (!notesFailed) ui.showError("your notes couldn't be saved. is the storage full?")
+    notesFailed = true
+  }
 }
 Bare.on('suspend', saveNotesNow)
 Bare.on('exit', saveNotesNow)
@@ -2204,7 +2233,7 @@ if (downloads) {
   )
   ui.backups?.on('update', () => {
     // It has the key they're locked with.
-    if (ui.backups!.made !== null) notes?.setBacked()
+    if (ui.backups!.made !== null) notes?.setBacked(notesNamed)
     ui.schedule()
     // A restore called off: what waited for it comes in.
     void machines?.sync()
@@ -2225,6 +2254,7 @@ function keepMachines() {
   return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
 function toBackUp() {
+  notesNamed = notes?.relay ?? null
   return {
     'state.json': portable(state()),
     'profiles.json': profiling ?? profilesStore.load(),

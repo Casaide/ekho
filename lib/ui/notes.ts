@@ -36,6 +36,8 @@ const { Clipboard, TextFragment } = native
 export interface Writing {
   text: string
   editing: string | null
+  // A new note put aside while another is changed.
+  aside: string
 }
 
 // `~/notes`: what you write to yourself, like a chat with nobody else in it,
@@ -58,6 +60,7 @@ export default class NotesScreen {
   _full: any
   // The note being changed, and the one tapped, by id.
   _editing: string | null
+  _aside: string
   _open: string | null
   _page: number
   // Each note's view by what it shows, reused so one saved draws its own only.
@@ -66,8 +69,9 @@ export default class NotesScreen {
   _viewHeight: number
   _tries: number
   _timer: ReturnType<typeof setTimeout> | null
-  // Since when the relay has lacked some.
+  // Since when the relay has lacked some, and whether it had them all before.
   _late: number | null
+  _copied: boolean
   _undo: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
@@ -88,6 +92,7 @@ export default class NotesScreen {
     })
     this._said = view({ display: 'none' })
     this._editing = null
+    this._aside = ''
     this._open = null
     this._page = PAGE
     this._rows = new Map()
@@ -96,6 +101,7 @@ export default class NotesScreen {
     this._tries = 0
     this._timer = null
     this._late = null
+    this._copied = false
     this._undo = null
 
     this._input = input('write a note', { multiline: true })
@@ -111,14 +117,14 @@ export default class NotesScreen {
     this._composer = new Composer(
       this._input,
       () => this.save(),
-      () => this._fill({ text: '', editing: null }),
+      () => this._done(),
       () => {},
       'save'
     )
     this._full = text('', { color: colors.failed, fontSize: 12 })
     this._above = view({ display: 'none' }, [
       text(style.say('changing a note'), { color: colors.soft, fontSize: 13, flex: 1 }),
-      link('cancel', () => this._fill({ text: '', editing: null }), { color: colors.accent })
+      link('cancel', () => this._done(), { color: colors.accent })
     ])
     this._composer.above.appendChild(this._above)
     this._composer.above.appendChild(this._full)
@@ -157,23 +163,28 @@ export default class NotesScreen {
   }
 
   kept(): Writing {
-    return { text: this._input.value, editing: this._editing }
+    return { text: this._input.value, editing: this._editing, aside: this._aside }
   }
 
   restore(writing: Writing): void {
-    this._fill(writing)
+    this._aside = writing.aside
+    this._fill(writing.text, writing.editing)
   }
 
-  // Words from another app, after what's being written.
+  // Words from another app, after the new note being written, never in one
+  // that's being changed.
   addWords(words: string): void {
-    const typed = this._input.value.trimEnd()
-    this._fill({ text: typed === '' ? words : typed + '\n' + words, editing: this._editing })
+    const typed = (this._editing === null ? this._input.value : this._aside).trimEnd()
+    const all = typed === '' ? words : typed + '\n' + words
+    if (this._editing === null) return this._fill(all, null)
+    this._aside = all
+    this._say('kept for after this change')
   }
 
   // Out of whatever is open on it: whether anything was.
   dismiss(): boolean {
     if (this._open !== null) this._open = null
-    else if (this._editing !== null) this._fill({ text: '', editing: null })
+    else if (this._editing !== null) this._done()
     else if (this.searching) this._searchable(false)
     else return false
     this.render()
@@ -209,7 +220,7 @@ export default class NotesScreen {
     }
     if (editing === null) notes.add(words)
     else if (editing.text !== words) notes.edit(editing.id, words)
-    this._fill({ text: '', editing: null })
+    this._done()
     this._open = null
     if (editing === null) this._searchable(false)
     this.render()
@@ -229,6 +240,7 @@ export default class NotesScreen {
     if (found.length === 0) {
       row('none' + (words !== ''), () => empty(words === '' ? NONE : 'nothing found'))
     }
+    if (notes.astray) row('astray', () => this._astray())
     for (const note of found.slice(-this._page)) {
       const open = note.id === this._open
       const time = said(note, now)
@@ -239,24 +251,37 @@ export default class NotesScreen {
     this._place([...(more ? [this._more] : []), ...rows.values()])
   }
 
-  // Where they are, in a few words. One just written isn't said to wait: it
+  // Where they are, in a few words. One just written doesn't change them: it
   // takes a moment to be copied.
   _renderWhere(): void {
     const { notes } = this.ui
     const waiting = notes!.waiting
-    if (waiting === 0) this._late = null
-    else if (this._late === null) {
+    if (waiting === 0) {
+      this._late = null
+      this._copied = true
+    }
+    if (waiting > 0 && this._late === null) {
       this._late = Date.now()
       setTimeout(() => this.ui.schedule(), PATIENCE)
     }
     const late = this._late !== null && Date.now() - this._late >= PATIENCE
-    this._where.text = style.say(
-      notes!.relay === null
-        ? 'only on this ' + device()
-        : late
-          ? waiting + ' waiting for your relay'
-          : 'copied to your relay'
-    )
+    if (late) this._copied = false
+    let where = this._copied ? 'copied to your relay' : 'copying to your relay'
+    if (late) where = waiting + ' waiting for your relay'
+    if (waiting > 0 && notes!.refusal !== null) where = "your relay won't take them"
+    if (notes!.relay === null) where = 'only on this ' + device()
+    this._where.text = style.say(where)
+  }
+
+  // Come from a backup made before a relay was picked: they may be there.
+  _astray(): any {
+    return view({ gap: 8 }, [
+      empty('were your notes copied to a relay before? pick the same one to get them back.'),
+      view({ flexDirection: 'row', gap: 18, alignItems: 'center' }, [
+        button('pick the relay', () => this.ui.open('notes-info'), primary()),
+        link('they were not', () => this.ui.notes!.settle(), { color: colors.accent, fontSize: 14 })
+      ])
+    ])
   }
 
   _note(note: Note, time: string, open: boolean): any {
@@ -314,7 +339,8 @@ export default class NotesScreen {
 
   _edit(note: Note): void {
     this._open = null
-    this._fill({ text: note.text, editing: note.id })
+    if (this._editing === null) this._aside = this._input.value
+    this._fill(note.text, note.id)
     this.render()
     this._input.focus()
   }
@@ -322,7 +348,7 @@ export default class NotesScreen {
   _remove(note: Note): void {
     const notes = this.ui.notes!
     this._open = null
-    if (this._editing === note.id) this._fill({ text: '', editing: null })
+    if (this._editing === note.id) this._done()
     const gone = notes.remove(note.id)
     this.render()
     this._say('note deleted', () => notes.putBack(gone))
@@ -362,7 +388,14 @@ export default class NotesScreen {
     this._undo = setTimeout(done, undo === null ? 2000 : UNDO)
   }
 
-  _fill({ text: words, editing }: Writing): void {
+  // Out of what was written or changed, back to the new note put aside.
+  _done(): void {
+    const aside = this._aside
+    this._aside = ''
+    this._fill(aside, null)
+  }
+
+  _fill(words: string, editing: string | null): void {
     this._editing = editing
     this._input.value = words
     this._above.style = {
