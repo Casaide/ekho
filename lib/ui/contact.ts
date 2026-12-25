@@ -822,9 +822,10 @@ export default class ContactScreen {
         contact.nostr.length +
         contact.nicks.length +
         (closeBy === null ? 0 : 1) +
+        (goesDirect(contact) ? 1 : 0) +
         (contact.fleet === null ? 0 : 1) +
         (contact.machine === null ? 0 : 1)
-    if (!placed && ways > 0) {
+    if (!placed && (ways > 0 || canDirect(contact))) {
       const first = ways > 1 ? ' · first that works' : ''
       content.appendChild(label('how ekho reaches ' + name + first, [name]))
     }
@@ -840,10 +841,11 @@ export default class ContactScreen {
       seen: string,
       color: string,
       end: any = null,
-      under: any = null
+      under: any = null,
+      counted = true
     ) => {
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        ...(ways > 1
+        ...(ways > 1 && counted
           ? [text(String(order++), { color: colors.muted, fontSize: 13, width: 10 })]
           : []),
         view({ flex: 1, gap: 3 }, [
@@ -921,6 +923,10 @@ export default class ContactScreen {
       if (closeBy !== null) {
         rows.push(row('bluetooth', style.say(closeBy), 'private', colors.ble))
       }
+      const direct = canDirect(contact) && !this._editing ? this._direct(contact, name) : null
+      if (direct !== null && goesDirect(contact)) {
+        rows.push(row('direct', style.say('phone to phone'), ...direct))
+      }
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
         rows.push(
@@ -970,6 +976,10 @@ export default class ContactScreen {
           )
         )
       }
+      // Not met in person, there's no log of messages for it to carry.
+      if (direct !== null && !goesDirect(contact)) {
+        rows.push(row('direct', style.say('for photos and files'), ...direct, false))
+      }
       listed()
       if (contact.machine !== null && contact.saved) {
         for (const part of machineStanding(this.ui, contact)) content.appendChild(part)
@@ -995,7 +1005,7 @@ export default class ContactScreen {
           content.appendChild(this._link)
         }
         if (!this._editing) {
-          const choices = [...this._direct(contact, name), ...this._onlyRelay(contact, name)]
+          const choices = this._onlyRelay(contact, name)
           if (choices.length > 0) content.appendChild(group(choices))
           this._proofs(contact, name)
         }
@@ -1291,23 +1301,22 @@ export default class ContactScreen {
     return now ? 'close by now' : (this.ui.bluetoothProblem() ?? "when you're close by")
   }
 
-  // Connecting directly over the internet, once they say yes too.
-  _direct(contact: Contact, name: string): any[] {
-    if (!contact.saved || contact.nostr.length + contact.ble.length === 0) return []
+  // Connecting directly over the internet, once they say yes too: how it
+  // stands, turning it on or off, and what it means.
+  _direct(contact: Contact, name: string): [string, string, any, any] {
     const { messenger, direct } = this.ui
+    const at = standing(contact)
     const on = contact.direct?.on === true
+    const connected = messenger.across.has(contact.id)
+    const failing = direct?.failing(contact.id) ?? false
+    const seen = at === 'asked' ? 'asked' : !on ? 'off' : connected ? 'connected now' : 'on'
+    const turn = on ? 'turn off' : at === 'asks' ? 'allow' : 'turn on'
     return [
-      switchRow(
-        'connect directly',
-        directly(contact, name, {
-          connected: messenger.across.has(contact.id),
-          failing: direct?.failing(contact.id) ?? false
-        }),
-        on,
-        () => messenger.setDirect(contact, !on),
-        [name]
-      )
-    ].map(bare)
+      seen,
+      colors.ble,
+      link(turn, () => messenger.setDirect(contact, !on), on ? {} : { color: colors.accent }),
+      says(directly(contact, name, { connected, failing }), [name])
+    ]
   }
 
   // Keeping your messages to a relay of your own, or the one they ask for:
@@ -1661,6 +1670,17 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
     : 'asked. waiting for ' + name + ' to say yes in ekho.' + wait
 }
 
+// Whether someone can be connected to directly, once both say yes.
+function canDirect(contact: Contact): boolean {
+  return contact.saved && contact.nostr.length + contact.ble.length > 0
+}
+
+// Whether messages go that way too, before the radio and Nostr: they have a
+// log, as someone added in person does.
+function goesDirect(contact: Contact): boolean {
+  return canDirect(contact) && contact.conversations.length > 0
+}
+
 // What a direct connection is and what it shows, before either says yes.
 export const EACH =
   "straight to each other over the internet, while you both have ekho open. you each see the other's internet address."
@@ -1681,8 +1701,8 @@ export function directly(
           name +
           " to say yes in ekho, where they only see it if you're in their contacts."
   }
-  if (now.connected) return 'connected now.'
+  if (now.connected) return 'straight to each other over the internet, with nothing in between.'
   return now.failing
     ? "couldn't connect. " + name + ' may not have ekho open, or one of your networks blocks it.'
-    : 'connects when you chat and you both have ekho open.'
+    : 'straight to each other over the internet, when you chat and you both have ekho open.'
 }

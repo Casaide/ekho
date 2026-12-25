@@ -24,7 +24,10 @@ import {
   topBar,
   titled,
   placeholder,
-  when
+  when,
+  clock,
+  dayLabel,
+  dayIndex
 } from './kit.ts'
 
 type Kind = 'photos' | 'files' | 'links'
@@ -181,24 +184,42 @@ export default class GalleryScreen {
     }
   }
 
-  // Squares, as many across as fit.
+  // Squares, as many across as fit, under the day they came, each with its
+  // time.
   _photos(photos: Shown['photos'], row: Row): void {
+    const now = this.ui.messenger.now()
     const across = Math.max(3, Math.floor(this._width / TILE))
-    const side = Math.floor((this._width - PADDING * 2 - GAP * (across - 1)) / across)
+    const side = Math.floor((this._width - PADDING * 2 - APART * (across - 1)) / across)
     let left = BUDGET
-    for (let i = 0; i < photos.length; i += across) {
-      const some = photos.slice(i, i + across)
+    let i = 0
+    while (i < photos.length) {
+      const { time } = photos[i].msg
+      const day = dayIndex(time)
+      if (i === 0 || dayIndex(photos[i - 1].msg.time) !== day) {
+        const named = dayLabel(time, now)
+        row(['day', day, named].join('\u0000'), () => dayHeading(named))
+      }
+      const some = photos.slice(i, i + across).filter(({ msg }) => dayIndex(msg.time) === day)
+      i += some.length
       for (const { photo } of some) left -= photo.width * photo.height * 4
       const drawn = left > 0
       row(['photos', side, drawn, ...some.map(({ photo }) => photo.file)].join('\u0000'), () =>
         view(
-          { flexDirection: 'row', gap: GAP },
+          { flexDirection: 'row', gap: APART, paddingBottom: APART },
           some.map(({ msg, photo }) =>
             press(
-              view({ cursor: 'pointer' }, [
-                drawn
-                  ? image(photo.file, 0, side, side, 'cover')
-                  : lead(glyph('camera', colors.soft), side)
+              view({ width: side, gap: 4, cursor: 'pointer' }, [
+                view({ width: side, height: side }, [
+                  drawn
+                    ? image(photo.file, 0, side, side, 'cover')
+                    : lead(glyph('camera', colors.soft), side),
+                  view({ ...EDGE, width: side, height: side, borderColor: colors.border })
+                ]),
+                text(
+                  style.say((msg.state === 'received' ? '' : 'you · ') + clock(msg.time)),
+                  { color: colors.muted, fontSize: 11 },
+                  1
+                )
               ]),
               () => this.ui.showPhoto(msg, photo),
               () => this.ui.showMessage(msg)
@@ -331,8 +352,18 @@ function note(words: string): any {
   return text(style.say(words), { color: colors.muted, fontSize: 13 })
 }
 
+// Over the photos of a day.
+function dayHeading(words: string): any {
+  const look = { color: colors.soft, fontSize: 13, fontWeight: 'bold', paddingVertical: 8 }
+  return text(style.say(words), look)
+}
+
 const PADDING = 18
 const GAP = 4
+// Between photos.
+const APART = 8
+// Round a photo, over it: a dark one, as of a screen, would run into the page.
+const EDGE = { position: 'absolute', left: 0, top: 0, borderWidth: 1, borderRadius: 4 }
 // About how wide a photo is, and how many of anything show at a time.
 const TILE = 130
 const PAGE = 30

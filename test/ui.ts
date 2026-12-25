@@ -1398,6 +1398,9 @@ test('someone added in person is reached over bluetooth first, and their info sa
     shown().indexOf('bluetooth') !== -1 && shown().indexOf('bluetooth') < shown().indexOf('nostr')
   )
   t.ok(shown().includes("when you're close by"))
+  const direct = shown().indexOf('direct')
+  t.ok(direct > shown().indexOf('bluetooth') && direct < shown().indexOf('nostr'))
+  t.equal(shown()[direct + 2], 'phone to phone', 'messages go that way too')
 
   linked = [phone]
   ui.render()
@@ -7697,7 +7700,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   t.notOk(says('✓'))
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
-  t.notOk(says('connect directly'))
+  t.notOk(says('straight to each other'))
   t.ok(says(shortNpub('8'.repeat(64))), 'it may still ask about your key')
   now('told')
   t.ok(says('say yes there'))

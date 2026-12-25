@@ -470,8 +470,18 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
 
   ui.open('contact')
   ui.render()
-  await press(ui, 'connect directly')
+  const way = texts(ui.root)
+  t.equal(way[way.indexOf('direct') + 1], 'off', 'in the list of how they are reached')
+  t.ok(way.includes('for photos and files'), 'no messages: they were not met in person')
+  t.ok(
+    way.some((words) => words.startsWith(EACH)),
+    'and what it means'
+  )
+  await press(ui, 'turn on')
   t.equal(standing(toBo), 'both')
+  const on = texts(ui.root)
+  t.equal(on[on.indexOf('direct') + 1], 'on')
+  t.ok(on.includes('turn off'))
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')
 })
 
@@ -490,7 +500,7 @@ test('how a direct connection stands, in words', (t) => {
   toBo.direct.sent = 5
   t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
   toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
-  t.ok(directly(toBo, 'bo', now).startsWith('connects when'))
+  t.ok(directly(toBo, 'bo', now).endsWith('when you chat and you both have ekho open.'))
   t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
-  t.equal(directly(toBo, 'bo', { ...now, connected: true }), 'connected now.')
+  t.ok(directly(toBo, 'bo', { ...now, connected: true }).startsWith('straight to each other'))
 })

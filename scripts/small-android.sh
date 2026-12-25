@@ -25,7 +25,7 @@ adb shell setprop sys.boot_completed 0
 adb shell stop
 adb shell start
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
-sleep 10
+sleep 60
 adb install -r "$apk"
 for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
   adb shell pm grant $app android.permission.$permission
@@ -77,12 +77,18 @@ for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.st
   sleep 4
 }
 
+# The screen's bottom, as Android has it: the bar's height and where ekho ends.
+adb_insets() {
+  adb shell dumpsys window displays | grep -m 3 -iE 'navigationBars|mStable|cur=' || true
+}
+
 # A phone: <name> <pixels> <density> <text size>.
 phone() {
   adb shell wm size "$2"
   adb shell wm density "$3"
   adb shell settings put system font_scale "$4"
   sleep 5
+  adb_insets
   for look in calm signal; do
     start --look=$look
     shot "$1-chats-$look"
@@ -100,7 +106,9 @@ phone() {
 
 # An emulator has keys of its own, so it's asked for the keyboard too.
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton
+# Only that one: with the gesture bar's on too, Android says the bar is lower
+# than it is.
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
 sleep 5
 
 phone usual 720x1480 320 1.0
