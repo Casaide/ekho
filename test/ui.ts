@@ -4938,7 +4938,7 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   const [msg] = messenger.thread(hills)
   ui._thread._toggle(msg)
   const sheet = () => texts(ui._thread._detail)
-  for (const what of ['👍', '🙏', '+', 'reply', 'copy', 'details ›', 'close']) {
+  for (const what of ['👍', '🙏', '+', 'reply', 'copy', 'details', 'close']) {
     t.ok(sheet().includes(what), what)
   }
   for (const what of ['when', 'path', 'state', 'mute ivo', '📡']) {
@@ -4948,28 +4948,32 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   for (let i = 0; i < 100 && !(ui._thread._detail.measure().height > 0); i++) {
     await new Promise((r) => setTimeout(r, 50))
   }
-  await tap('details ›')
+  await tap('details')
   for (const what of ['when', 'path', 'state', 'mute ivo', 'reply']) t.ok(sheet().includes(what))
+  t.ok(
+    sheet().indexOf('state') < sheet().indexOf('👍'),
+    'over the rest, which stay where they were'
+  )
   const height = () => ui._thread._detail.measure().height
   const short = height()
-  await tap('hide details')
+  await tap('details')
   t.notOk(sheet().includes('state'))
 
   // A long one's scroll, so the message box stays on the screen.
   msg.text = 'https://example.test/' + 'far/'.repeat(300)
-  await tap('details ›')
+  await tap('details')
   await new Promise((r) => setTimeout(r, 50))
   const long = height()
   t.ok(short > 200, 'as tall as they are: ' + short)
   t.ok(long > short && long < short + 200, 'little taller for a long one: ' + long)
   t.ok(sheet().includes('state'))
-  await tap('hide details')
+  await tap('details')
   msg.text = 'anyone up the hill?'
 
   await tap('+')
   t.ok(sheet().includes('📡'), 'every reaction')
   t.ok(ui._thread._emoji.parent !== null, 'and a field for any other')
-  await tap('details ›')
+  await tap('details')
   await tap('close')
   t.equal(ui._thread._open, null)
 
@@ -4979,6 +4983,86 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   await tap('👍')
   t.equal(ui._thread._open, null, 'one tap reacts, and puts it away')
   t.equal(ui._thread._reactions(msg)[0].emoji, '👍')
+})
+
+test('one thing to do with a message stands out, whatever its state', (t) => {
+  const { messenger, thread, lena } = twoWays(t)
+  messenger.contacts.link(lena, { node: '!a7c3e91f' })
+  // The words of what's filled in, as the message box's send can be.
+  const filled = [colors.accent, colors.irc]
+  const main = () =>
+    nodes(thread._detail, (node) => filled.includes(node.style?.backgroundColor)).flatMap(texts)
+  const sheet = () => texts(thread._detail)
+  messenger.send(lena, 'hi')
+  const msg = Object.assign(messenger.thread(lena).at(-1)!, { via: 'lora', state: 'delivered' })
+  const again = () => {
+    thread._open = null
+    thread._toggle(msg)
+  }
+  again()
+  t.deepStrictEqual(main(), ['reply'])
+
+  msg.state = 'failed'
+  again()
+  t.deepStrictEqual(main(), ['retry by radio'], 'sending it again comes first')
+  const [retry, irc, reply] = ['retry by radio', 'send via irc', 'reply'].map((what) =>
+    sheet().indexOf(what)
+  )
+  t.ok(retry < irc && irc < reply, 'the other way beside it, answering after')
+
+  msg.via = 'irc'
+  again()
+  t.deepStrictEqual(main(), ['retry via irc'], 'the way it was going')
+  t.ok(sheet().includes('retry by radio'))
+  lena.nodes = []
+  again()
+  t.notOk(sheet().includes('retry by radio'), 'they have no radio')
+  const line = () => texts(thread._list).find((s) => s.startsWith('failed'))
+  t.equal(line(), 'failed · tap to retry', 'the line offers no more than there is')
+
+  Object.assign(msg, { via: 'lora', reason: 'NO_NODE' })
+  again()
+  t.deepStrictEqual(main(), ['send via irc'], 'the only way left')
+  t.equal(line(), 'failed · tap to send via irc')
+
+  msg.text = 'far '.repeat(200)
+  again()
+  t.deepStrictEqual(main(), ['reply'], 'no way to send it again')
+
+  Object.assign(msg, { state: 'received', text: 'hi', from: 'lena' })
+  again()
+  t.deepStrictEqual(main(), ['reply'])
+  t.equal(sheet().at(-1), 'close', 'close is always the last')
+})
+
+test('a linked device offers the radio for what the phone sent by it', (t) => {
+  const { messenger, ui, hills } = hillside(t)
+  const msg = Object.assign(messenger.send(hills, 'hello')!, { via: 'lora', state: 'failed' })
+  // The phone's radio has a channel this device pairs with nothing.
+  Object.defineProperty(messenger, 'channelsKnown', { value: true })
+  const sheet = () => texts(ui._thread._detail)
+  ui._thread._toggle(msg)
+  t.notOk(sheet().includes('retry by radio'))
+  messenger.mirrored = true
+  ui.render()
+  t.ok(sheet().includes('retry by radio'))
+})
+
+test('opening what to do with a message puts the keyboard away', (t) => {
+  const { messenger, thread, lena } = twoWays(t)
+  messenger.send(lena, 'hi')
+  const [msg] = messenger.thread(lena)
+  let away = 0
+  const { Keyboard } = native
+  const { dismiss } = Keyboard
+  Keyboard.dismiss = () => void away++
+  t.teardown(() => (Keyboard.dismiss = dismiss))
+  thread._toggle(msg)
+  t.equal(away, 1)
+  thread._toggle(msg)
+  t.equal(away, 1, 'not on closing it')
+  thread._hold(msg)
+  t.equal(away, 2)
 })
 
 test('what is wrong with a message shows without its details', (t) => {
@@ -4994,6 +5078,7 @@ test('what is wrong with a message shows without its details', (t) => {
   ui._thread._toggle(msg)
   t.ok(sheet().includes(meaning(msg)), 'that it failed, and why')
   t.ok(sheet().includes('retry by radio'))
+  ui._thread._act(() => {})
 
   // Someone else's login, under the nick of a contact you met.
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
@@ -5043,7 +5128,7 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   const sheet = () => ui._thread._sheet
   await until(() => ui._thread._list.measure().height > 0)
   ui._thread._hold(messenger.thread(hills)[0])
-  await tap('details ›')
+  await tap('details')
   await until(() => sheet().box !== null)
   await until(() => {
     sheet().box.contentOffset = { y: 60 }
@@ -5099,8 +5184,8 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   shorter.contentOffset = { y: 5 }
   await until(() => sheet().box === shorter)
   t.equal(shorter.contentOffset.y, 5, 'where the reader went')
-  await tap('hide details')
-  await tap('details ›')
+  await tap('details')
+  await tap('details')
   await until(() => sheet().box !== null)
   t.equal(sheet().box.contentOffset.y, 0, 'from the top once opened again')
 })
