@@ -115,7 +115,9 @@ for (const look of ['calm', 'signal']) {
     await until(() => (ui._thread as any)._laying === null)
     await fits(look + ': someone with a long name')
     t.ok(texts(ui.root).includes(longName))
-    t.equal((ui._thread as any)._list.content.measure().height, tall, 'and nothing moved')
+    // An emoji's font can be a point taller than the words': a line more is ten.
+    const taller = (ui._thread as any)._list.content.measure().height - tall
+    t.ok(taller < 5, 'and takes no line more: ' + taller)
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
