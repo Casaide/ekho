@@ -218,7 +218,8 @@ export default class SecretsScreen {
     const add = (node: any) => this._list.appendChild(node)
     if (all.length > 0 && found.length === 0) add(words('nothing found'))
     for (const secret of found) add(this._row(secret, standing === 'open'))
-    if (standing === 'open' && !picking && backups?.picks && all.some(({ opens }) => !opens)) {
+    const usable = standing === 'open' || standing === 'unbacked'
+    if (usable && !picking && backups?.picks && secrets.older) {
       add(link('get an older key from a backup', () => this._pick(), quiet()))
     }
   }
@@ -337,8 +338,11 @@ export default class SecretsScreen {
           this.render()
         }
       ),
+      // One no key here opens can still go.
       ...(open === null
-        ? []
+        ? secret.opens
+          ? []
+          : [link('delete', () => this._remove(secret), { ...quiet(), alignSelf: 'flex-start' })]
         : [
             view({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
               button('copy', () => this._copy(open.words), primary()),

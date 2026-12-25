@@ -5,6 +5,7 @@ import b4a from 'b4a'
 import { isBackup, normal, open, seal, suggest } from './backup.ts'
 import { pickedAt } from './downloads.ts'
 import type { Picked, Place, Saving } from './files.ts'
+import { isVault } from './notes.ts'
 import { drop, partsOf, stage, unstage } from './restore.ts'
 
 export interface BackupsOptions {
@@ -173,11 +174,11 @@ export default class Backups extends EventEmitter {
     this._to('opening', null)
     const file = pickedAt(this._file)
     try {
-      let vault: { public: string; open: string | null } | null = null
+      let vault: unknown = null
       for await (const { name, bytes } of open(file.chunks, passphrase)) {
         if (name === 'notes.json') vault = JSON.parse(b4a.toString(bytes)).vault ?? null
       }
-      if (vault === null || vault.open === null) throw new Error('NO_KEY')
+      if (!isVault(vault) || vault.open === null) throw new Error('NO_KEY')
       this._to('asking', null)
       return this._off ? null : { public: vault.public, open: vault.open }
     } catch (err) {

@@ -2265,7 +2265,7 @@ if (downloads) {
         here: leaving,
         place,
         pick,
-        strong: () => (notes?.vault ?? null) !== null,
+        strong: () => notes?.guarded === true,
         lacks: () => (notes?.vault ?? null) !== null && notesHeld === null
       }),
     null

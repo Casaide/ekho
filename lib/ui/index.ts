@@ -2424,7 +2424,7 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'secrets') this._secrets.left()
     // The words of a backup with secrets in it are one too.
-    const words = this.page === 'backup' && (this.notes?.vault ?? null) !== null
+    const words = this.page === 'backup' && this.notes?.guarded === true
     this._cover(this.page === 'secrets' || words)
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'

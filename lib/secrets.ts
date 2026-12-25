@@ -143,7 +143,7 @@ export default class Secrets extends EventEmitter {
     const sealed = await this._lock.seal(name, pair.open, 'Lock your secrets')
     sodium.sodium_memzero(pair.open)
     if (sealed === null) {
-      this._lock.forget(name)
+      this._forget(name)
       return false
     }
     this._notes.setVault({
@@ -154,9 +154,18 @@ export default class Secrets extends EventEmitter {
       backed
     })
     this.gone = false
-    if (before !== null) this._lock.forget(before)
+    if (before !== null) this._forget(before)
     this.emit('update')
     return true
+  }
+
+  // One nothing needs any more. Left there, it does no harm.
+  _forget(name: string): void {
+    try {
+      this._lock.forget(name)
+    } catch (err) {
+      console.warn('secrets: ' + (err as Error).message)
+    }
   }
 
   add(name: string, words: string): void {

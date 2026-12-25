@@ -142,7 +142,13 @@ test('a backup whose secrets were not unlocked is not begun, and one with them a
 
 test('only the key to the secrets is taken from one, and said when it has none', async (t) => {
   const downloads = folder()
-  const vault = { public: 'ab', name: null, sealed: null, open: 'cd', backed: true }
+  const vault = {
+    public: 'ab'.repeat(32),
+    name: null,
+    sealed: null,
+    open: 'cd'.repeat(32),
+    backed: true
+  }
   await ekho(downloads, { 'state.json': {}, 'notes.json': { vault } }).backups.make(WORDS)
   const { dir, backups, picks } = ekho(downloads)
   picks(NAME)
@@ -150,11 +156,16 @@ test('only the key to the secrets is taken from one, and said when it has none',
   t.ok(backups.forKey)
   t.equal(await backups.key('something else'), null)
   t.equal(backups.wrong, 'WRONG_PASSPHRASE')
-  t.deepStrictEqual(await backups.key(WORDS), { public: 'ab', open: 'cd' })
+  t.deepStrictEqual(await backups.key(WORDS), { public: vault.public, open: vault.open })
   backups.cancel()
   t.deepStrictEqual(fs.readdirSync(dir), [], 'and nothing of it is left')
 
-  for (const notes of [{ vault: { ...vault, open: null } }, { vault: null }, {}]) {
+  for (const notes of [
+    { vault: { ...vault, open: null } },
+    { vault: { open: vault.open } },
+    { vault: null },
+    {}
+  ]) {
     const other = folder()
     await ekho(other, { 'state.json': {}, 'notes.json': notes }).backups.make(WORDS)
     const next = ekho(other)

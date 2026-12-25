@@ -365,6 +365,13 @@ test('secrets: no key is left on the phone that is not in use, and one in use st
   phone.willing = true
   t.ok(await secrets.setUp())
   t.deepStrictEqual([...phone.keys.keys()], [notes.vault!.name])
+
+  phone.forget = () => {
+    throw new Error('the keystore says no')
+  }
+  phone.keys.clear()
+  secrets.check()
+  t.ok(await secrets.setUp(), 'one left behind does no harm')
 })
 
 test('secrets: a vault a newer ekho wrote goes in a backup as it is', async (t) => {
@@ -372,6 +379,7 @@ test('secrets: a vault a newer ekho wrote goes in a backup as it is', async (t) 
   const vault = { v: 2, open: 'aa' }
   const again = new Notes({ saved: { ...saved(notes), vault } as never })
   t.deepStrictEqual(backedUp(again.toJSON()).vault as unknown, vault)
+  t.ok(again.guarded)
 })
 
 test('secrets: a vault that is not one is left out, and what is locked stays', async (t) => {
@@ -476,7 +484,14 @@ test('secrets: a passphrase that guards them is longer, and copied as one is', a
   await secrets.setUp()
   ui.render()
   t.ok(/locked with a key from before/i.test(shown(ui)))
-  secrets.remove(secrets.list()[0].id)
+  Object.assign(ui.backups!, { picks: true })
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.ok(/get an older key from a backup/i.test(shown(ui)))
+  await press(ui, 'Delete')
+  t.equal(secrets.list().length, 0, 'one nothing opens can go')
+  Object.assign(ui.backups!, { picks: false })
+  ui.open('backup')
   ui.render()
   t.notOk(/key from before/i.test(shown(ui)))
 })

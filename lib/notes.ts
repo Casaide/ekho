@@ -229,6 +229,11 @@ export default class Notes extends EventEmitter {
     this._rooms.put(ROOM, id, b4a.from(JSON.stringify(body)))
   }
 
+  // Whether it holds a key to secrets, one this ekho can read or not.
+  get guarded(): boolean {
+    return this.vault !== null || ((this._more as NotesJSON).vault ?? null) !== null
+  }
+
   setVault(vault: Vault): void {
     const { vault: before = null } = this._more as NotesJSON
     // It may be read yet, by a newer ekho or by hand.
@@ -332,7 +337,7 @@ function read({ slot, data }: RoomRecord): Body | null {
   }
 }
 
-function isVault(value: unknown): value is Vault {
+export function isVault(value: unknown): value is Vault {
   const { public: mine, name, sealed, open, backed } = (value ?? {}) as Vault
   const hex = (it: unknown) => typeof it === 'string' && /^([0-9a-f]{2})+$/.test(it)
   return (
