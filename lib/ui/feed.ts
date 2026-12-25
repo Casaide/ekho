@@ -175,6 +175,8 @@ export default class Feed {
   // A few alerts a turn, so the page slides in meanwhile, and seen once the
   // first of them are all there.
   _bring(contact: Contact): void {
+    // The last one's list may have moved since: this opens at its end.
+    this._stick = true
     this._page += BRING
     this._opening = this._page < Math.min(FIRST, this.ui.messenger.thread(contact).length)
     this._renderAlerts(contact, true)

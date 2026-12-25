@@ -1217,6 +1217,7 @@ export default class Thread {
   // A chat whose page a tap just opened: its latest messages, a few a turn so
   // the page slides in meanwhile, and seen once they fill the screen.
   _bring(contact: Contact): void {
+    this._reacted = this.ui.messenger.reactions(contact)
     const thread = this._lines(contact)
     this._page += BRING
     if (this._page >= this._screenful(contact, thread)) {
@@ -1226,7 +1227,6 @@ export default class Thread {
     this._saying.clear()
     this._alikes.clear()
     this._faces.clear()
-    this._reacted = this.ui.messenger.reactions(contact)
     this._renderLines(contact)
     if (this._opening !== null) return this._layLater(0)
     restyle(this._cover, { display: 'none' })
@@ -1416,6 +1416,8 @@ export default class Thread {
     // Gone since: only so many are kept.
     if (line === null) return
     const thread = this._lines(this.ui.selected!)
+    // Drawn now, if a tap on the chat had yet to.
+    this._opening = null
     this._drop()
     this._page = Math.max(PAGE, this._page)
     while (this._page < thread.length - thread.indexOf(line)) this._page += PAGE

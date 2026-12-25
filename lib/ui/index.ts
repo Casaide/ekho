@@ -1197,9 +1197,12 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened(contact, soon)
-    this._feed.opened(contact, soon)
-    this._controls.opened(contact, soon)
+    // Only the screen it's on has anything to wait for: what the others hold
+    // is still theirs.
+    const feed = isTopic(contact)
+    this._thread.opened(contact, soon && first === 'thread' && !feed)
+    if (feed) this._feed.opened(contact, soon)
+    if (first === 'controls') this._controls.opened(contact, soon)
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
