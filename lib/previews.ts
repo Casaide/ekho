@@ -27,6 +27,12 @@ export type Save = (name: string, bytes: Uint8Array) => Promise<string>
 // One kept that way before, by its name; null if it's gone.
 export type Read = (name: string) => Promise<{ file: string; bytes: Uint8Array } | null>
 
+// Links, and pictures strangers name.
+export interface Named {
+  links: Set<string>
+  pictures: Set<string>
+}
+
 // Where previews are kept between sessions, by link (lib/kept.ts, a
 // Hyperbee), but for their pictures, which are files (lib/pictures.ts).
 export interface Kept {
@@ -172,30 +178,35 @@ export default class Previews extends EventEmitter {
     return held
   }
 
-  // The files of these links' pictures, those that have one.
-  async files(urls: Iterable<string>): Promise<Map<string, string>> {
-    const files = new Map<string, string>()
-    for (const url of urls) {
-      const file = (await this.kept!.get(url))?.file
-      if (file) files.set(url, file)
+  // The files of these links' pictures, those that have one, and of the
+  // pictures strangers name.
+  async files({ links, pictures }: Named): Promise<Set<string>> {
+    const files = new Set<string>()
+    for (const key of keysOf(links, pictures)) {
+      const file = (await this.kept!.get(key))?.file
+      if (file) files.add(file)
     }
     return files
   }
 
-  // Nothing kept of these links, or of any: they show plain until `again`.
+  // Nothing kept of these, or of any. A link shows plain until `again`, in every
+  // chat that has it; a picture a stranger names loads again once it's shown.
   // Gives the names of the files nothing needs now.
-  async clear(urls: Set<string> | null): Promise<string[]> {
-    const files: string[] = []
-    await this.kept!.prune((key, { file }) => {
-      if (urls !== null && !urls.has(key)) return true
-      this.cleared.add(key)
+  async clear(named: Named | null): Promise<string[]> {
+    const wanted = named === null ? null : keysOf(named.links, named.pictures)
+    const files = new Set<string>()
+    const left = await this.kept!.prune((key, { file }) => {
+      if (wanted !== null && !wanted.has(key)) return true
+      if (!key.startsWith(PICTURE)) this.cleared.add(key)
       this._known.delete(key)
       this._held.delete(key)
-      if (file) files.push(file)
+      if (file) files.add(file)
       return false
     })
+    // Two pages may show one picture.
+    for (const [, { file }] of left) if (file) files.delete(file)
     this.emit('cleared')
-    return files
+    return [...files]
   }
 
   // One cleared, wanted after all.
@@ -209,7 +220,7 @@ export default class Previews extends EventEmitter {
   // `pictures`: the rest are in no chat any more. Gives the names of the files
   // still wanted.
   async prune(urls: Iterable<string>, pictures: Iterable<string>): Promise<Set<string>> {
-    const wanted = new Set([...urls, ...[...pictures].map((url) => PICTURE + url)])
+    const wanted = keysOf(urls, pictures)
     // One kept just now may be of a message that came since.
     const from = this.now() - JUST
     const left = await this.kept!.prune((key, { at }) => wanted.has(key) || at > from)
@@ -242,7 +253,6 @@ export default class Previews extends EventEmitter {
   // and nowhere it sends us on to. Kept apart, so a page one names as a picture
   // still has its preview.
   picture(url: string): Preview | null {
-    if (this.cleared.has(PICTURE + url)) return null
     const known = this._known.get(PICTURE + url)
     if (known !== undefined) return known
     if (!this._pending.has(PICTURE + url)) this._load(url, 0)
@@ -461,6 +471,11 @@ export default class Previews extends EventEmitter {
     this._drawn.set(file, { turn: jpegTurn(bytes), bytes: size })
     return file
   }
+}
+
+// What each is kept under.
+function keysOf(links: Iterable<string>, pictures: Iterable<string>): Set<string> {
+  return new Set([...links, ...[...pictures].map((url) => PICTURE + url)])
 }
 
 // What a picture takes once drawn; null for one too big to.

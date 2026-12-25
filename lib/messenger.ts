@@ -640,6 +640,7 @@ export default class Messenger extends EventEmitter {
         (this._meshIrc === null
           ? this.contacts.add({ id: MESH, name: this._channelName, channel: true })
           : this.contacts.add({ name: this._channelName, nick: this._meshIrc, channel: true }))
+      this._rejoined(this.channel)
     } else {
       if (this._meshIrc === null) this.contacts.remove(this.channel!)
       this.channel = null
@@ -1816,7 +1817,7 @@ export default class Messenger extends EventEmitter {
       always: senders(this._always),
       heard: this.heard.toJSON(),
       mine: this._mine,
-      parted: Object.fromEntries(this._parted)
+      parted: this.savedParted()
     }
   }
 
@@ -2671,8 +2672,17 @@ export default class Messenger extends EventEmitter {
     if (contact === null || contact === this.channel) return
     // Its places go back to being chats of their own.
     for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
-    this._part(contact)
+    // One conversation with a radio channel, which isn't left: it all stays, in
+    // that one's own once it's known which that is.
+    const heard = this.thread(contact).some((msg) => msg.via === 'lora')
+    if (heard) this.contacts.remove(contact)
+    else this._part(contact)
     this._pair()
+    const twin = this._channels.find(
+      (c) =>
+        c.role !== 0 && !c.private && c.name && '#' + c.name.toLowerCase() === name.toLowerCase()
+    )
+    if (heard && twin !== undefined) this._pour(contact.id, roomId(twin, this._channels))
     this.emit('contacts')
   }
 
@@ -2694,8 +2704,6 @@ export default class Messenger extends EventEmitter {
     contact.alias ??= was.alias
     contact.notify ??= was.notify
     this.emit('contacts')
-    // Linked devices may have let go of it: they take the whole state again.
-    this.emit('linked')
   }
 
   // Every chat's messages by its id, those of chats you left too.
@@ -2709,6 +2717,10 @@ export default class Messenger extends EventEmitter {
     for (const chats of [this._threads, this._hidden]) {
       for (const [id, thread] of chats) for (const msg of thread) yield [id, msg]
     }
+  }
+
+  savedParted(): Record<string, Parted> {
+    return Object.fromEntries(this._parted)
   }
 
   // The chats left whose messages are still here, the latest first.
@@ -2736,20 +2748,34 @@ export default class Messenger extends EventEmitter {
 
   // The messages of a chat you left, gone now.
   dropParted(id: string): void {
-    if (this.contacts.get(id) !== null) return
+    const left = this._parted.has(id) && this.contacts.get(id) === null
+    if (!left && !this.strays().some((stray) => stray.id === id)) return
+    this._lose(id)
+    this.emit('contacts')
+    // Nothing else tells linked devices of one never written down as left.
+    if (!left) this.emit('linked')
+    this._ask({ type: 'drop', contact: id })
+  }
+
+  _lose(id: string): void {
     this._parted.delete(id)
     this.emit('forgotten', id)
     this._threads.delete(id)
     this._blocks.delete(id)
     this._read.delete(id)
     this._hidden.delete(id)
-    this.emit('contacts')
   }
 
-  // The same for each left long enough ago.
+  // The same for each left long enough ago. A linked device waits for the phone
+  // to say so.
   dropOld(): void {
+    if (this.mirrored || this.relay !== null) return
     const now = this.now()
     for (const [id, was] of [...this._parted]) {
+      if (this.contacts.get(id) !== null) {
+        this._parted.delete(id)
+        continue
+      }
       // A clock put back since: counted from now.
       if (was.at > now) was.at = now
       else if (now - was.at >= PARTED) this.dropParted(id)
@@ -2842,7 +2868,7 @@ export default class Messenger extends EventEmitter {
       this._threads.set(id, thread)
     }
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
-    this._parted = savedParted(state.parted)
+    this._parted = readParted(state.parted)
     this._senders(state)
     this._keepChannel()
     for (const [id] of later) {
@@ -2892,13 +2918,24 @@ export default class Messenger extends EventEmitter {
     }
   }
 
-  setContacts(contacts: Contact[]): void {
+  // `parted`: what was left on the phone, by its word alone. A channel that's
+  // only missing from its list may be one it lost.
+  setContacts(contacts: Contact[], parted?: Record<string, Parted>): void {
     this.mirrored = true
-    const rooms = this.contacts.all().filter((c) => c.channel && !isRadioRoom(c))
     this._replace(contacts)
     this._keepChannel()
-    // Left on the phone.
-    for (const room of rooms) if (this.contacts.get(room.id) === null) this._part(room)
+    if (parted !== undefined) {
+      const before = this._parted
+      this._parted = readParted(parted)
+      for (const id of before.keys()) {
+        if (!this._parted.has(id) && this.contacts.get(id) === null) this._lose(id)
+      }
+      for (const [id, { at }] of this._parted) {
+        // Not one from while this device was off.
+        const now = !before.has(id) && this.now() - at < 60_000
+        if (now && this._threads.has(id) && this.contacts.get(id) === null) this.emit('parted', id)
+      }
+    }
     this.emit('contacts')
   }
 
@@ -3925,7 +3962,7 @@ export default class Messenger extends EventEmitter {
     // send a packet, and its node list doesn't say when it last heard each.
     this.heard.load(state.heard ?? {})
     if (state.mine !== undefined) this._mine = state.mine
-    this._parted = savedParted(state.parted)
+    this._parted = readParted(state.parted)
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {
@@ -4523,7 +4560,7 @@ function wayOr(contact: Contact, route: Via): Via {
 
 // The chats left, as saved. One that doesn't read right counts as left from
 // before that was written down (`strays`): never a reason to lose the rest.
-function savedParted(saved: unknown): Map<string, Parted> {
+function readParted(saved: unknown): Map<string, Parted> {
   if (saved === null || typeof saved !== 'object') return new Map()
   return new Map(
     Object.entries(saved).filter(

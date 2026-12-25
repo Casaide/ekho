@@ -113,6 +113,7 @@ export default class StorageScreen {
     } else {
       this._all(content, sizes)
     }
+    if (sizes !== null && this._failed) content.appendChild(note("that didn't work. try again"))
   }
 
   _all(content: any, sizes: Sizes): void {
@@ -263,6 +264,7 @@ export default class StorageScreen {
     if (this._busy) return
     this._busy = true
     this._sure = null
+    this._failed = false
     this.ui.render()
     try {
       await run()

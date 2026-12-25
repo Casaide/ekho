@@ -41,12 +41,12 @@ On Android: servers, scripts and home devices that message you, and that you can
 
 What ekho takes on this device, and what's left on it: photos in chats, link previews, translation, files being sent, then messages and the rest.
 
-- **Link previews:** tap **Clear** and the links show plain. Tap **Show link** to load one again.
+- **Link previews:** tap **Clear** and the links show plain. A picture in a topic's alerts loads again when you open the topic. Tap **Show link** to load one again.
 - **Translation:** tap **Remove** to take a language off this device. It downloads again if you translate with it.
 - **Biggest chats:** tap one to see what's in it and to clear its photos and previews. Its messages stay, and so does everything you saved to your downloads.
 - **Chats you left:** a channel, place or topic you leave keeps its messages for a week, then they go. Join it again before that and they're back. To have them gone at once, tap **Delete now**.
 
-ekho tidies up by itself once a day: chats you left a week ago, and previews, translations and drawn pictures nothing shows any more. It never deletes a chat you're in, a contact or anything in your downloads.
+ekho tidies up by itself once a day: chats you left a week ago, and previews, translations and drawn pictures nothing shows any more. When ekho finds something saved is damaged, it keeps a copy aside, and that goes after a month. It never deletes a chat you're in, a contact or anything in your downloads.
 
 <br clear="right">
 

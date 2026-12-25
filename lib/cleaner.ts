@@ -55,6 +55,8 @@ export default class Cleaner extends EventEmitter {
   }
 
   async _run(): Promise<void> {
+    // Said to be running before a job is, as one may ask for another run.
+    await null
     do {
       this._again = false
       for (const [name, job] of Object.entries(this.jobs)) {

@@ -110,10 +110,10 @@ export default class Storage extends EventEmitter {
       if (key !== null) copies.set(key, (copies.get(key) ?? 0) + bytes)
     }
     for (const [id, thread] of this._messenger.threads()) {
-      const files = await this._previews.files(wanted(thread.map((msg) => [id, msg])).links)
+      const files = await this._previews.files(await wanted(of(id, thread)))
       sizes.chats[id] = {
         photos: photoKeys(thread).reduce((all, key) => all + (copies.get(key) ?? 0), 0),
-        previews: [...new Set(files.values())].reduce((all, f) => all + (previews.get(f) ?? 0), 0),
+        previews: [...files].reduce((all, f) => all + (previews.get(f) ?? 0), 0),
         messages: b4a.byteLength(JSON.stringify(thread))
       }
       // The screen first: a long chat takes a moment.
@@ -133,8 +133,7 @@ export default class Storage extends EventEmitter {
   async clearChat(id: string): Promise<void> {
     const thread = this._messenger.threads().get(id) ?? []
     await this._photos()?.clear(photoKeys(thread))
-    const { links } = wanted(thread.map((msg) => [id, msg]))
-    await this._pictures.remove(await this._previews.clear(links))
+    await this._pictures.remove(await this._previews.clear(await wanted(of(id, thread))))
     await this._recount()
   }
 
@@ -169,6 +168,10 @@ export default class Storage extends EventEmitter {
     await walk(root)
     return files
   }
+}
+
+function of(id: string, thread: Message[]): [string, Message][] {
+  return thread.map((msg) => [id, msg])
 }
 
 function photoOf(name: string): string | null {

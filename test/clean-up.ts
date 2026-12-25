@@ -5,6 +5,9 @@ import path from 'bare-path'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import Irc from '../lib/irc.ts'
+import Hub from '../lib/hub.ts'
+import { signalFile } from '../lib/signal-image.ts'
+import type { Command } from '../lib/types.ts'
 import Messenger, { PARTED } from '../lib/messenger.ts'
 import Cleaner from '../lib/cleaner.ts'
 import Kept from '../lib/kept.ts'
@@ -102,20 +105,100 @@ test('a linked device lets go of what was left on the phone, and has it back', (
   const { clock, messenger: phone } = inHiking()
   const mac = new Messenger({ now: () => clock.at })
   mac.adopt(JSON.parse(JSON.stringify(phone)))
-  let again = 0
-  phone.on('linked', () => again++)
+  phone.followPlace('sx8dc')
+  const said: unknown[] = []
+  mac.on('parted', (id) => said.push(id))
+  // What the feed says (lib/hub.ts).
+  phone.on('contacts', () => {
+    const [contacts, parted] = [phone.contacts.all(), phone.savedParted()]
+    mac.setContacts(JSON.parse(JSON.stringify(contacts)), JSON.parse(JSON.stringify(parted)))
+  })
+
+  // A place that goes into a channel isn't left.
+  phone.addChannel('#huts')
+  phone.linkPlace(phone.contacts.get('#huts')!, 'sx8dc')
+  t.equal(mac.contacts.get('geo:sx8dc'), null)
+  t.deepStrictEqual(said, [])
 
   phone.removeChannel('#hiking')
-  mac.setContacts(JSON.parse(JSON.stringify(phone.contacts.all())))
   t.equal(mac.parted().length, 1)
+  t.deepStrictEqual(said, ['#hiking'])
+  phone.addChannel('#hiking')
+  t.deepStrictEqual(mac.parted(), [])
+  t.equal(mac.thread(mac.contacts.get('#hiking')!).length, 1)
+
+  phone.removeChannel('#hiking')
   clock.at += PARTED
   mac.dropOld()
+  t.equal(mac.parted().length, 1, 'the phone says when')
+  phone.dropOld()
+  t.deepStrictEqual(mac.toJSON().threads, {})
+})
+
+test('a channel only missing on the phone is not taken as left', (t) => {
+  const { clock, messenger: phone } = inHiking()
+  const mac = new Messenger({ now: () => clock.at })
+  mac.adopt(JSON.parse(JSON.stringify(phone)))
+  mac.setContacts([], {})
+  mac.setContacts([])
+  clock.at += PARTED * 2
+  mac.dropOld()
+  t.equal(mac.toJSON().threads['#hiking'].length, 1)
+})
+
+test('deleted now on a linked device, it goes on the phone too', (t) => {
+  const { messenger: phone } = inHiking()
+  phone.removeChannel('#hiking')
+  const mac = new Messenger()
+  const asked: Command[] = []
+  mac.relay = (command) => asked.push(command)
+  mac.adopt(JSON.parse(JSON.stringify(phone)))
+  mac.dropParted('#hiking')
+  t.deepStrictEqual(asked, [{ type: 'drop', contact: '#hiking' }])
   t.deepStrictEqual(mac.toJSON().threads, {})
 
+  const hub = new Hub(phone, null)
+  hub.run({ type: 'drop', contact: '#hiking' })
+  t.deepStrictEqual(phone.toJSON().threads, {})
+
+  // Only ever one that was left.
   phone.addChannel('#hiking')
-  t.equal(again, 1, 'the whole state is sent again')
-  mac.adopt(JSON.parse(JSON.stringify(phone)))
-  t.equal(mac.thread(mac.contacts.get('#hiking')!).length, 1)
+  hub.run({ type: 'drop', contact: '#hiking' })
+  t.ok(phone.contacts.get('#hiking'))
+})
+
+test('a mesh channel left, then shown again and used, is left no more', (t) => {
+  const clock = { at: Date.now() }
+  const opts = { ircChannel: '#meadow', now: () => clock.at }
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ...opts, mesh: false, ircChannels: ['#meadow'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'kai' }))
+  stream.serve(':irc.example.net 001 kai :Welcome\r\n')
+  stream.serve(':ana!u@h PRIVMSG #meadow :the hut has power\r\n')
+  messenger.removeChannel('#meadow')
+  t.equal(messenger.parted().length, 1)
+  messenger.setMesh(true)
+  t.deepStrictEqual(messenger.savedParted(), {})
+
+  clock.at += PARTED * 5
+  const state = JSON.parse(JSON.stringify(messenger))
+  const later = new Messenger({ ...opts, mesh: false, state })
+  later.dropOld()
+  t.equal(later.toJSON().threads['#meadow'].length, 1)
+})
+
+test('leaving a radio channel’s side on IRC deletes nothing heard by radio', (t) => {
+  const { clock, messenger } = inHiking({ mesh: true })
+  const hiking = messenger.contacts.get('#hiking')!
+  messenger.thread(hiking)[0].via = 'lora'
+  messenger.setRadioChannels([{ index: 1, name: 'Hiking', role: 2, private: false }])
+  messenger.removeChannel('#hiking')
+  t.deepStrictEqual(messenger.parted(), [])
+  clock.at += PARTED * 2
+  messenger.dropOld()
+  const room = messenger.contacts.all().find((c) => c.id.startsWith('radio:'))!
+  t.equal(messenger.thread(room).length, 1)
+  t.equal(messenger.thread(messenger.addChannel('#hiking')).length, 1, 'and back')
 })
 
 test('it says when the messages go', (t) => {
@@ -156,7 +239,7 @@ test('previews and pictures stay while a chat has the link, one you left too', a
 
   const { messenger } = inHiking()
   messenger.removeChannel('#hiking')
-  const { links, pictures: named } = wanted(messenger.everything())
+  const { links, pictures: named } = await wanted(messenger.everything())
   await pictures.prune(await previews.prune(links, named))
 
   t.ok(await kept.get('https://example.com/hut'))
@@ -195,6 +278,12 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   put('code-b.bmp', old)
   put('signal-c.bmp')
   put('mine.bmp', old)
+  const face = path.basename(signalFile(root, 'ana', '#ffffff', '#000000')!)
+  fs.utimesSync(path.join(root, face), old / 1000, old / 1000)
+  // The only key to someone's notes may be in it.
+  put('notes.json', old)
+  put('notes.json.damaged-' + old, old)
+  put('unheard.json.damaged-' + old, old)
   put('state.json', old)
   put('state.json.damaged-' + old, old)
   put('state.json.dropped-' + (now - 2 * DAY))
@@ -205,7 +294,16 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   await dropAside(root, now)
   t.deepStrictEqual(
     fs.readdirSync(root).sort(),
-    ['mine.bmp', 'signal-c.bmp', 'state.json', 'state.json.dropped-' + (now - 2 * DAY)].sort()
+    [
+      face,
+      'mine.bmp',
+      'notes.json',
+      'notes.json.damaged-' + old,
+      'signal-c.bmp',
+      'state.json',
+      'state.json.dropped-' + (now - 2 * DAY),
+      'unheard.json.damaged-' + old
+    ].sort()
   )
   await dropAside(path.join(root, 'nowhere'), now)
 })
@@ -239,6 +337,25 @@ test('one kind that can’t be cleaned costs only that, and one asked for meanwh
   await cleaner.run()
   t.deepStrictEqual(ran, ['fine', 'fine'])
   t.deepStrictEqual(failed, ['broken', 'broken'])
+  await cleaner.close()
+})
+
+test('a job that asks for another run never has two at once', async (t) => {
+  let running = 0
+  let runs = 0
+  const cleaner: Cleaner = new Cleaner({
+    asks() {
+      if (runs === 0) for (let i = 0; i < 3; i++) cleaner.run()
+    },
+    async slow() {
+      t.equal(++running, 1)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running--
+      runs++
+    }
+  })
+  await cleaner.run()
+  t.equal(runs, 2)
   await cleaner.close()
 })
 
