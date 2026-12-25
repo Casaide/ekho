@@ -114,7 +114,7 @@ sleep 2
 # In the background, left on the chats list.
 adb shell input keyevent KEYCODE_HOME
 sleep 5
-notice note-from-list 6
+notice note-from-list 9
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell input tap $(shows '#hiking')
