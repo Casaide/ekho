@@ -1362,7 +1362,7 @@ export default class Ui extends EventEmitter {
   // ekho is off the screen.
   away(): void {
     this._secrets.away()
-    this._backup.left()
+    this._backup.hide()
     if (this.page === 'backup') this.render()
   }
 

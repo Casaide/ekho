@@ -96,7 +96,9 @@ export default class NotesInfo {
               on
                 ? notes.backed
                   ? 'tap to stop copying. what is there stays, locked.'
-                  : 'copying starts once you have made a backup'
+                  : backups === null
+                    ? "not copied: ekho can't make a backup here, and only one opens the copy"
+                    : 'copying starts once you have made a backup'
                 : 'tap to copy your notes here',
               on ? (notes.backed ? 'on' : 'picked') : 'off',
               colors.text,

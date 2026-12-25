@@ -7491,10 +7491,12 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
   const dir = path.join(os.tmpdir(), 'ekho-test-ui-backup-' + Math.random().toString(16).slice(2))
   const downloads = path.join(dir, 'downloads')
   const quits: boolean[] = []
-  const ui = new Ui(new Messenger(), actions({ quit: () => void quits.push(true), cover() {} }), {
-    compact: true,
-    ...opts
-  })
+  const covers: boolean[] = []
+  const did = {
+    quit: () => void quits.push(true),
+    cover: (on: boolean) => void covers.push(on)
+  }
+  const ui = new Ui(new Messenger(), actions(did), { compact: true, ...opts })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -7519,11 +7521,11 @@ function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
     }
     return false
   }
-  return { ui, tap, shows, quits }
+  return { ui, tap, shows, quits, covers }
 }
 
 test('backing up from settings: words to keep, a file in downloads, and it comes back', async (t) => {
-  const { ui, tap, shows, quits } = withBackups(t)
+  const { ui, tap, shows, quits, covers } = withBackups(t)
   ui.open('settings')
   tap('backup')
   const go = async (label: string) => {
@@ -7537,6 +7539,7 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   const times = (said: string) =>
     texts(ui.root).filter((line) => line.includes(said)).length + (words.parent !== null ? 1 : 0)
   t.equal(await shows('anyone who sees them can open it too'), true)
+  t.equal(covers.at(-1), true, 'kept out of screenshots')
   t.equal(times(suggested), 0, 'not before they are asked for')
   t.notOk(texts(ui.root).includes('back up'), 'never made with words nobody saw')
   await go('show the words')
@@ -7545,6 +7548,7 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   t.equal(times(suggested), 0, 'hidden off screen')
   await go('show the words')
   ui.open('settings')
+  t.equal(covers.at(-1), false)
   await go('backup')
   t.equal(times(suggested), 0, 'and once left')
 
@@ -7566,6 +7570,19 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   await go('show the words')
   await go('other words')
   t.notEqual(ui._backup._words.value, suggested)
+  await go('the last one you made')
+  await go('show the words')
+  t.equal(times(suggested), 1, 'the words of the one made are still there')
+  ui.away()
+  t.equal(await shows('saved in your downloads: ekho-backup-'), true, 'back from moving it')
+  ui.open('settings')
+  await go('backup')
+  t.notOk(
+    texts(ui.root).some((line) => line.includes('saved in your')),
+    'opened again, it is for making one'
+  )
+  await go('show the words')
+  t.ok(texts(ui.root).includes('back up'))
 
   tap('choose the file')
   t.equal(await shows('this replaces the contacts'), true)
@@ -7586,7 +7603,7 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
 })
 
 test('a backup is offered on the first page of the first run', async (t) => {
-  const { ui, tap, shows } = withBackups(t, { onboarded: false })
+  const { ui, tap, shows, covers } = withBackups(t, { onboarded: false })
   await ui.backups!.make('amber otter pebble lagoon')
   ui.render()
   tap('restore it ›')
@@ -7597,6 +7614,7 @@ test('a backup is offered on the first page of the first run', async (t) => {
   await shows('restore a backup')
   tap('choose the file')
   t.equal(await shows('remove ekho from the old one first'), true)
+  t.equal(covers.at(-1), true)
   t.notOk(
     texts(ui.root).some((line) => line.includes('this replaces')),
     'there is nothing yet'

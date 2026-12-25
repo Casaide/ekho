@@ -42,7 +42,7 @@ export default class Backups extends EventEmitter {
   making: boolean
   // A passphrase to use, the same until another is asked for.
   suggested: string
-  // What the last one made is called.
+  // What the last one made is called, until there's another.
   made: string | null
   // The passphrase that opens it: said beside it, whatever's typed since.
   opens: string | null
@@ -106,8 +106,7 @@ export default class Backups extends EventEmitter {
   async make(passphrase: string): Promise<void> {
     if (this.making) return
     this.making = true
-    this.made = this.opens = this.failed = null
-    this.lacking = false
+    this.failed = null
     this.emit('update')
     const { place, saved, now = () => new Date() } = this._opts
     const name = 'ekho-backup-' + stamp(now()) + '.ekho'
@@ -126,13 +125,6 @@ export default class Backups extends EventEmitter {
       if (saving !== null) await discard(place, saving)
     }
     this.making = false
-    this.emit('update')
-  }
-
-  // Done with the last one: another can be made.
-  again(): void {
-    this.made = this.opens = null
-    this.lacking = false
     this.emit('update')
   }
 

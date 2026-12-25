@@ -1,3 +1,4 @@
+import fs from 'bare-fs'
 import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import native from 'bare-native'
@@ -139,7 +140,7 @@ test('secrets: neither they nor their key are in what is saved, and they are not
   t.equal(await later.read(later.list()[0].id), 'open sesame')
 })
 
-test('secrets: nothing of them goes to a linked device, and only locked to the relay', async (t) => {
+test('secrets: nothing of them is in the feed, and only locked on the relay', async (t) => {
   const { ui, notes, secrets } = await screen(t)
   ui.setSecrets(secrets)
   const feed = new FakeLog()
@@ -172,6 +173,16 @@ test('secrets: nothing of them goes to a linked device, and only locked to the r
   t.equal(relay.events.length, 2)
   const kept = JSON.stringify(relay.events)
   for (const it of ['wifi', 'garage', 'sesame', key, sealed!, secret]) t.notOk(kept.includes(it))
+})
+
+// AGENTS.md, decision 21: what sends to other devices never handles them.
+test('notes and secrets are out of reach of everything that sends device to device', (t) => {
+  const senders = ['hub', 'mirror', 'nearby', 'direct', 'files', 'file-core', 'rooms', 'logbook']
+  senders.push('devices', 'linker', 'keep', 'keeping', 'always-on', 'profiling', 'agreements')
+  for (const name of senders) {
+    const code = fs.readFileSync('lib/' + name + '.ts', 'utf8') as string
+    t.notOk(/from '\.\/(notes|secrets)\.ts'/.test(code), name)
+  }
 })
 
 test('secrets: a backup opens them on another phone, once locked there', async (t) => {

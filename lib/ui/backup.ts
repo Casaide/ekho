@@ -55,6 +55,10 @@ export default class BackupScreen {
   _seen: boolean
   // They're on the clipboard for a minute, as a secret is.
   _copied: boolean
+  // The one last shown as made, and the one that's done with: the page is for
+  // making another then.
+  _saw: string | null
+  _past: string | null
   // What's on it, as `Backups.shown` says.
   _shown: string | null
 
@@ -68,6 +72,8 @@ export default class BackupScreen {
     this._short = false
     this._seen = false
     this._copied = false
+    this._saw = null
+    this._past = null
     this._shown = null
     this.root = view({ flex: 1 }, [titleBar(this._back, 'backup'), this._body])
   }
@@ -78,8 +84,8 @@ export default class BackupScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
     const older = this.ui.secrets?.older === true
-    const now = [this._seen, this._short, this._copied, this._lost(), older, this._least()]
-    const shown = [backups.shown, ...now].join()
+    const now = [this._seen, this._short, this._copied, this._past, this._lost(), older]
+    const shown = [backups.shown, ...now, this._least()].join()
     if (shown === this._shown) return
     this._shown = shown
     detach(this._words)
@@ -96,7 +102,7 @@ export default class BackupScreen {
 
   _make(content: any, backups: Backups): void {
     const add = (node: any) => content.appendChild(node)
-    if (backups.made !== null) return this._made(add, backups)
+    if (backups.made !== this._past) return this._made(add, backups)
     add(
       note(
         'your contacts, chats, notes, settings and keys in one locked file, for another phone or after removing ekho.'
@@ -130,11 +136,14 @@ export default class BackupScreen {
     else if (backups.failed !== null) {
       add(note("couldn't back up: " + why(backups.failed), colors.failed))
     }
+    if (backups.made !== null && !backups.making) {
+      add(link('the last one you made', () => this._turn(null)))
+    }
   }
 
   // One made: where it is, and its words for whoever hasn't written them down.
   _made(add: (node: any) => void, backups: Backups): void {
-    const made = backups.made!
+    const made = (this._saw = backups.made!)
     add(note('saved in your downloads: ' + made, colors.accent, [made]))
     add(note('move it somewhere other than this phone, such as your computer.'))
     this._lacking(add)
@@ -145,19 +154,18 @@ export default class BackupScreen {
       add(this._beside([]))
       if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
     } else {
-      add(
-        note("the words you just saw open it. if you haven't written them down, do it now. " + SEEN)
-      )
+      add(note("the words you saw open it. if you haven't written them down, do it now. " + SEEN))
       add(button('show the words', () => this._show(true), chip(colors.accent)))
     }
-    add(link('make another', () => backups.again()))
+    add(link('make another', () => this._turn(made)))
   }
 
   // What can be done with the words, under them.
   _beside(more: any[]): any {
     const { made, opens } = this.ui.backups!
+    const last = made !== this._past
     return view({ flexDirection: 'row', gap: 18 }, [
-      link('copy', () => this._copy(made === null ? this._words.value : opens!)),
+      link('copy', () => this._copy(last ? opens! : this._words.value)),
       ...more,
       link('hide', () => this._show(false))
     ])
@@ -175,10 +183,23 @@ export default class BackupScreen {
     this.render()
   }
 
-  // Off the page or the screen: the words are hidden again.
-  left(): void {
+  _turn(past: string | null): void {
+    this._past = past
+    this._show(false)
+  }
+
+  // Off the screen, or done with: the words are hidden again.
+  hide(): void {
     this._seen = false
     this._copied = false
+  }
+
+  // Off the page: whoever comes back is here to make one, as after setting up
+  // secrets or picking a relay.
+  left(): void {
+    this.hide()
+    if (this._saw !== null) this._past = this._saw
+    this._saw = null
   }
 
   // The key to the secrets isn't there to put in one.
@@ -206,7 +227,7 @@ export default class BackupScreen {
   make(): void {
     this._short = normal(this._words.value).length < this._least()
     if (!this._short) {
-      this.left()
+      this.hide()
       void this.ui.backups!.make(this._words.value)
     }
     this.ui.render()
