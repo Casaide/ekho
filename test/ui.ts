@@ -2222,6 +2222,15 @@ test('a tapped chat shows its page first, and its messages once they fill it', a
   t.notOk(covered(), 'all there at once from a notification')
   t.ok(shown().includes('message 59'))
 
+  // One of its messages gone to before any of it came.
+  ui.back()
+  ui.pick(bo)
+  ui.pick(ivan)
+  thread.goTo(messenger.thread(ivan)[2])
+  t.notOk(covered())
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  t.ok(shown().includes('message 2'), 'it, not the end')
+
   ui.back()
   ui.pick(nobody)
   await until(() => !covered())
