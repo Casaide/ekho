@@ -49,7 +49,7 @@ adb shell dumpsys deviceidle whitelist +$app > /dev/null
 adb shell wm size 1080x2340
 adb shell wm density 440
 
-python3 scripts/demo-state.py --files > "$work/state.json"
+python3 scripts/demo-state.py --files --look=calm --theme=lumen > "$work/state.json"
 adb shell am force-stop $app
 adb shell rm -rf "$files"
 adb shell mkdir -p "$files"
