@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
+import { short } from '../overview.ts'
 import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { onlyInPlaces } from '../contacts.ts'
@@ -183,8 +184,9 @@ export default class Chats {
     this.root = view({ flex: 1 }, [
       topBar([
         view({ flex: 1 }, [this._status]),
-        // Close together, for the line beside them on a small phone.
-        view({ flexDirection: 'row', gap: 2 }, [
+        // Close together, the last one's drawing over the edge of the list, for
+        // the line beside them on a small phone.
+        view({ flexDirection: 'row', gap: 2, marginRight: -10 }, [
           this._notes,
           icon('map', () => this.ui.open('map')),
           icon('settings', () => this.ui.open('settings'))
@@ -243,9 +245,7 @@ export default class Chats {
     const color = toneColor(line)
     // Repainted in place, so the title doesn't move.
     paintStatus(this._mark, line, up)
-    // A low battery is said instead of why, which a tap still shows.
-    const more = line.warning ?? (line.tone === 'lora' ? line.why : null)
-    this._line.text = style.say(line.head) + (more === null ? '' : ' · ' + more)
+    this._line.text = style.say(short(line))
     this._line.style = { ...this._line.style, color }
     clear(this._radio)
     if (!this._why) {
