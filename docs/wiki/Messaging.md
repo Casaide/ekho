@@ -105,7 +105,7 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
 | `Waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
 | `Waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
-| `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself.                                                                                       |
+| `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself. Where there's one way only, it says just that.                                        |
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 

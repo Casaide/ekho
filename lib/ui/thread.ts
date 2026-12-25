@@ -1577,28 +1577,51 @@ export default class Thread {
   }
 
   // Sending one that failed again, each way it can go, side by side: the way it
-  // was going first, and filled.
+  // was going first, filled in the colour the message box's own send has for it.
   _again(contact: Contact, msg: Message): any[] {
     if (msg.state !== 'failed') return []
     const { messenger } = this.ui
-    const ways: [string, () => void][] = []
-    // Retrying a node the radio doesn't know would only fail again.
-    if (msg.reason !== 'NO_NODE') {
-      const word = messenger.sealed(msg) ? 'retry privately' : 'retry by radio'
-      ways.push([word, () => messenger.retry(msg)])
+    const sealed = messenger.sealed(msg)
+    const ways: { word: string; locked: boolean; send: () => void }[] = []
+    if (this._retries(contact, msg)) {
+      ways.push({
+        word: sealed ? 'retry privately' : isPlace(contact) ? 'retry' : 'retry by radio',
+        locked: privacyOf(messenger, contact, msg).locked,
+        send: () => messenger.retry(msg)
+      })
     }
     if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
-      const word = messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc'
-      ways.push([word, () => messenger.sendViaIrc(msg)])
+      const way = {
+        word: sealed ? 'send via irc · not private' : 'send via irc',
+        locked: false,
+        send: () => messenger.sendViaIrc(msg)
+      }
+      if (msg.via === 'irc') ways.unshift({ ...way, word: 'retry via irc' })
+      else ways.push(way)
     }
-    return ways.map(([word, send], i) =>
-      button(word, () => this._act(send), {
-        ...(i === 0 ? primary() : { ...chip(colors.text), borderColor: colors.edge }),
+    return ways.map(({ word, locked, send }, i) => {
+      const color = lockColor(locked)
+      const look =
+        i === 0
+          ? { ...primary(), backgroundColor: color, borderColor: color }
+          : { ...chip(colors.text), borderColor: colors.edge }
+      return button(word, () => this._act(send), {
+        ...look,
         ...WIDE,
         paddingHorizontal: 6,
         fontSize: 13
       })
-    )
+    })
+  }
+
+  // Whether trying again could work: not by radio to a node it doesn't know, or
+  // from a channel it doesn't have.
+  _retries(contact: Contact, msg: Message): boolean {
+    const { messenger } = this.ui
+    if (msg.reason === 'NO_NODE') return false
+    if (messenger.sealed(msg) || isPlace(contact) || isRadioRoom(contact)) return true
+    if (!contact.channel) return contact.nodes.length > 0
+    return !messenger.channelsKnown || messenger.radioChannel(contact) !== null
   }
 
   // Answering it, and the everyday things to do with it. `first`: nothing comes
@@ -2086,7 +2109,7 @@ export default class Thread {
       const todo =
         msg.reason === 'NO_NODE' && !holdsKey(msg.text)
           ? 'tap to send via irc'
-          : contact.machine !== null || holdsKey(msg.text)
+          : contact.machine !== null || isPlace(contact) || msg.via === 'irc' || holdsKey(msg.text)
             ? 'tap to retry'
             : 'tap to retry or use irc'
       head.push(
@@ -3794,6 +3817,7 @@ export default class Thread {
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
     this._open = sent.state === 'failed' && sent.reason === 'NO_NODE' ? sent : null
+    if (this._open !== null) Keyboard.dismiss()
     // Once: until it's drawn, the tap has done nothing.
     this.render()
   }

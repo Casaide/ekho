@@ -4986,10 +4986,12 @@ test('a tapped message is there to react and reply to; its details are a tap fur
 })
 
 test('one thing to do with a message stands out, whatever its state', (t) => {
-  const { messenger, ui, thread, lena } = twoWays(t)
-  // The words of what's filled in the accent.
+  const { messenger, thread, lena } = twoWays(t)
+  messenger.contacts.link(lena, { node: '!a7c3e91f' })
+  // The words of what's filled in, as the message box's send can be.
+  const filled = [colors.accent, colors.irc]
   const main = () =>
-    nodes(thread._detail, (node) => node.style?.backgroundColor === colors.accent).flatMap(texts)
+    nodes(thread._detail, (node) => filled.includes(node.style?.backgroundColor)).flatMap(texts)
   const sheet = () => texts(thread._detail)
   messenger.send(lena, 'hi')
   const msg = Object.assign(messenger.thread(lena).at(-1)!, { via: 'lora', state: 'delivered' })
@@ -5008,7 +5010,15 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
   )
   t.ok(retry < irc && irc < reply, 'the other way beside it, answering after')
 
-  msg.reason = 'NO_NODE'
+  msg.via = 'irc'
+  again()
+  t.deepStrictEqual(main(), ['retry via irc'], 'the way it was going')
+  t.ok(sheet().includes('retry by radio'))
+  lena.nodes = []
+  again()
+  t.notOk(sheet().includes('retry by radio'), 'they have no radio')
+
+  Object.assign(msg, { via: 'lora', reason: 'NO_NODE' })
   again()
   t.deepStrictEqual(main(), ['send via irc'], 'the only way left')
 
@@ -5023,13 +5033,14 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
 })
 
 test('opening what to do with a message puts the keyboard away', (t) => {
-  const { messenger, ui, thread, lena } = twoWays(t)
+  const { messenger, thread, lena } = twoWays(t)
   messenger.send(lena, 'hi')
   const [msg] = messenger.thread(lena)
   let away = 0
   const { Keyboard } = native
-  Keyboard.dismiss = () => away++
-  t.teardown(() => delete Keyboard.dismiss)
+  const { dismiss } = Keyboard
+  Keyboard.dismiss = () => void away++
+  t.teardown(() => (Keyboard.dismiss = dismiss))
   thread._toggle(msg)
   t.equal(away, 1)
   thread._toggle(msg)
