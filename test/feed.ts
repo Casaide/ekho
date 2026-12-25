@@ -259,6 +259,20 @@ test('it opens on as many as fill the screen, and the rest are laid above them',
   t.equal(_feed._cards.size, 40)
 })
 
+test('a tapped feed shows its page first, then its alerts', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 50; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (50 - i) * 1000)
+  const { _feed } = ui as any
+  const covered = () => _feed._cover.style.display !== 'none'
+  ui.pick(alerts)
+  t.ok(covered(), 'with nothing in it yet')
+  t.equal(_feed._cards.size, 0)
+  await until(() => !covered())
+  t.ok(_feed._cards.size >= 8, 'shown with ' + _feed._cards.size)
+  t.ok(texts(_feed._list).includes('alert 49'))
+  await until(() => _feed._cards.size === 40)
+})
+
 test("an alert can't hide where its links go", async (t: any) => {
   const { ntfy, ui, alerts, previews } = setup(t)
   const file = (name: string, url: string) => ({ name, url, type: 'image/png' })

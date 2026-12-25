@@ -18,6 +18,8 @@ import {
   link,
   press,
   clear,
+  cover,
+  restyle,
   detach,
   whenUntouched,
   clock,
@@ -70,6 +72,10 @@ export default class Feed {
   // Just opened, the first few are drawn at once, and the rest of the page
   // after, above them.
   _laying: ReturnType<typeof setTimeout> | null
+  // A tap just opened it: its page shows with nothing in it yet, and this is
+  // over the list until there is.
+  _opening: boolean
+  _cover: any
   _cards: Map<number, any>
   // The pictures shown by themselves, by alert, the newest that fit (`BUDGET`).
   _shows: Map<number, Preview>
@@ -102,6 +108,8 @@ export default class Feed {
     this._tries = 0
     this._timer = null
     this._laying = null
+    this._opening = false
+    this._cover = cover()
     this._cards = new Map()
     this._shows = new Map()
 
@@ -126,20 +134,27 @@ export default class Feed {
         ),
         icon('info', () => this.ui.toggleInfo())
       ]),
-      this._list
+      view({ flex: 1 }, [this._list, this._cover])
     ])
   }
 
   // Opened anew: at the newest.
-  opened(): void {
+  opened(contact: Contact, soon = false): void {
+    // The one last here is still drawn, and used again.
+    this._opening = soon && (this._topic !== contact.id || this._opening)
     this._topic = null
+    if (this._opening) this._unlay()
   }
 
   // No longer shown anywhere: nothing pending may touch its views.
   close(): void {
+    this._unlay()
+    this._drop()
+  }
+
+  _unlay(): void {
     if (this._laying !== null) clearTimeout(this._laying)
     this._laying = null
-    this._drop()
   }
 
   _layLater(wait = LAY): void {
@@ -149,6 +164,7 @@ export default class Feed {
       const contact = this.ui.selected
       if (this._page >= PAGE || this._list.destroyed) return
       if (this.ui.page !== 'thread' || contact === null || contact.id !== this._topic) return
+      if (this._opening) return this._bring(contact)
       if (whenUntouched(() => this._layLater())) return
       this._page = Math.min(PAGE, this._page + FIRST)
       this.render()
@@ -156,10 +172,20 @@ export default class Feed {
     }, wait)
   }
 
+  // A few alerts a turn, so the page slides in meanwhile, and seen once the
+  // first of them are all there.
+  _bring(contact: Contact): void {
+    this._page += BRING
+    this._opening = this._page < Math.min(FIRST, this.ui.messenger.thread(contact).length)
+    this._renderAlerts(contact, true)
+    if (this._opening) return this._layLater(0)
+    restyle(this._cover, { display: 'none' })
+    this._layLater()
+  }
+
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
-    const { messenger, translator } = this.ui
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
@@ -174,15 +200,22 @@ export default class Feed {
     const fresh = this._topic !== contact.id
     if (fresh) {
       this._topic = contact.id
-      this._page = FIRST
+      this._page = this._opening ? 0 : FIRST
       this._open = null
       this._stick = true
-      this._layLater()
-    } else if (this._page < PAGE) {
+    }
+    restyle(this._cover, { display: this._opening ? 'flex' : 'none' })
+    if (this._opening) return this._layLater(FRAME)
+    if (fresh) this._layLater()
+    else if (this._page < PAGE) {
       // Left while it was still filling in: on with it.
       this._layLater(LAY_NEXT)
     }
+    this._renderAlerts(contact, fresh)
+  }
 
+  _renderAlerts(contact: Contact, fresh: boolean): void {
+    const { messenger, translator } = this.ui
     const all = messenger.thread(contact)
     // Reading further up, the page grows with what comes, so nothing being
     // read goes off its start, unless that's a great many: Android can hold
@@ -547,6 +580,9 @@ const PAGE = 40
 const FIRST = 8
 const LAY = 150
 const LAY_NEXT = 30
+// A page a tap opened: the wait for it to show first, then how many a turn.
+const FRAME = 16
+const BRING = 4
 // How near the end counts as there, and how often it's put in place while the
 // platform's list grows.
 const NEAR = 40
