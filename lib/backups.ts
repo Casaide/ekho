@@ -120,12 +120,13 @@ export default class Backups extends EventEmitter {
       this.lacking = this._opts.lacks?.() ?? false
       this.made = name
       this.opens = normal(passphrase)
-      this.emit('made')
     } catch (err) {
       this.failed = (err as Error).message
       if (saving !== null) await discard(place, saving)
     }
     this.making = false
+    // Out here, where nothing it does can take the file back.
+    if (this.failed === null) this.emit('made')
     this.emit('update')
   }
 
