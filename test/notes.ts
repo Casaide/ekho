@@ -404,6 +404,11 @@ test('notes: a relay no longer in the settings is named, to add again', (t) => {
   const { ui, notes } = screen(t)
   ui.setNotes(notes)
   notes.setRelay(URL)
+  ui.showNotes()
+  t.ok(/not copied now: the relay was removed/i.test(shown(ui)))
   ui.open('notes-info')
   t.ok(shown(ui).includes(URL))
+  ui.setup.relays = [URL]
+  ui.back()
+  t.notOk(/not copied now/i.test(shown(ui)), 'back, it goes on')
 })

@@ -1645,7 +1645,8 @@ const ui = new Ui(
     removeRelay(url: string) {
       guard('public profile', () => publics?.leave(url))
       setup.relays = setup.relays.filter((r) => r !== url)
-      if (notes?.relay === url) copyNotes(null)
+      // Notes copied there stay meant for it: they go on once it's back, and
+      // their page says so meanwhile.
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
       // One a machine is on is connected to again, for that alone.

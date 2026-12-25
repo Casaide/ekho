@@ -90,7 +90,13 @@ export default class NotesInfo {
     }
     const lost = notes.relay !== null && !own.includes(notes.relay)
     if (lost) {
-      add(words('they are copied to ' + notes.relay + '. add it to nostr again to go on.'))
+      add(
+        words(
+          'they were copied to ' +
+            notes.relay +
+            ', which was removed. add it to nostr again to go on, or pick another.'
+        )
+      )
     }
     if (own.length === 0) {
       if (!lost) add(words('add a relay of your own to nostr, then pick it here.'))
