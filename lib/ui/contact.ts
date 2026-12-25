@@ -815,6 +815,7 @@ export default class ContactScreen {
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
     const closeBy = this._closeBy(contact)
+    const direct = canDirect(contact) && !this._editing ? this._direct(contact, name) : null
     // In order only where there's more than one.
     const ways = contact.channel
       ? roomOf(messenger, contact).paths.length
@@ -822,10 +823,10 @@ export default class ContactScreen {
         contact.nostr.length +
         contact.nicks.length +
         (closeBy === null ? 0 : 1) +
-        (goesDirect(contact) ? 1 : 0) +
+        (direct !== null && goesDirect(contact) ? 1 : 0) +
         (contact.fleet === null ? 0 : 1) +
         (contact.machine === null ? 0 : 1)
-    if (!placed && (ways > 0 || canDirect(contact))) {
+    if (!placed && (ways > 0 || direct !== null)) {
       const first = ways > 1 ? ' · first that works' : ''
       content.appendChild(label('how ekho reaches ' + name + first, [name]))
     }
@@ -923,7 +924,6 @@ export default class ContactScreen {
       if (closeBy !== null) {
         rows.push(row('bluetooth', style.say(closeBy), 'private', colors.ble))
       }
-      const direct = canDirect(contact) && !this._editing ? this._direct(contact, name) : null
       if (direct !== null && goesDirect(contact)) {
         rows.push(row('direct', style.say('phone to phone'), ...direct))
       }
@@ -1685,7 +1685,7 @@ function goesDirect(contact: Contact): boolean {
 export const EACH =
   "straight to each other over the internet, while you both have ekho open. you each see the other's internet address."
 
-// How it stands with someone, under the switch.
+// How it stands with someone, in the list of how they're reached.
 export function directly(
   contact: Contact,
   name: string,

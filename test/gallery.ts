@@ -349,8 +349,9 @@ test('photos are under the day they came, each with its time and whose it was', 
   }
   messenger.thread(lena).length = 0
   add('a', at(3, 9))
-  add('b', at(9, 10))
+  // The clock was put back between these two.
   add('c', at(10, 8))
+  add('b', at(9, 10))
   add('d', at(10, 11), { state: 'sent' })
   ui.attachments = {
     photo: ({ file }: Message) => ({ file: file!.id, large: file!.id, width: 1, height: 1 }),
@@ -367,8 +368,8 @@ test('photos are under the day they came, each with its time and whose it was', 
     'Wed 3 Jun',
     '09:05'
   ])
-  ui.showPhoto(messenger.thread(lena)[1], { file: 'b', large: 'b', width: 1, height: 1 })
-  t.ok(texts(ui.root).includes('yesterday 10:05 · 3.4 MB · b.jpg'))
+  ui.showPhoto(messenger.thread(lena)[2], { file: 'b', large: 'b', width: 1, height: 1 })
+  t.ok(texts(ui.root).includes('yesterday 10:05 · b.jpg'))
 })
 
 test('deleting the chat leaves what was shared in it', (t) => {

@@ -2,7 +2,6 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
 import { icon } from './icons.ts'
-import { size } from '../sizes.ts'
 import {
   colors,
   view,
@@ -47,20 +46,16 @@ export default class PhotoScreen {
     this._shown = looking
     const record = attachments?.of(msg) ?? null
     const from = msg.state !== 'received' ? 'you' : selected === null ? '' : displayName(selected)
-    const { name, size: bytes } = msg.file!
+    const { name } = msg.file!
     const now = this.ui.messenger.now()
-    const about = [
-      dayLabel(msg.time, now) + ' ' + clock(msg.time),
-      ...(bytes > 0 ? [size(bytes)] : []),
-      name
-    ].join(' · ')
+    const about = dayLabel(msg.time, now) + ' ' + clock(msg.time) + ' · ' + name
     clear(this._bar)
     this._bar.appendChild(
       topBar([
         back(() => this.ui.back()),
         titled(
           text(from, { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1),
-          text(style.say(about, [msg.file!.name]), { color: colors.muted, fontSize: 12 }, 1)
+          text(style.say(about, [name]), { color: colors.muted, fontSize: 12 }, 1)
         ),
         ...(away ? [icon('message', () => this.ui.showMessage(msg))] : []),
         ...(record !== null && record.way === 'in' && record.saved !== null

@@ -9157,12 +9157,24 @@ test('every screen fits a small phone, in both looks', async (t) => {
   choice.connected({ node: '!0a11ce01', name: 'Hilltop', ble: 'aa', via: 'bluetooth' })
   const ui = new Ui(messenger, actions(), { compact: true, setup, choice })
   ui.setNotes(new Notes())
+  ui.setWidth(320)
   const window = new Window(320, 568)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
   const kit = messenger.contacts.add({ nick: 'kit', node: '!5b0d2c44', name: 'Kit' })
   messenger.send(kit, 'hi')
+  const noor = messenger.addContact({
+    name: 'Noor Aleksandrova',
+    nostr: 'a'.repeat(64),
+    ble: ['c'.repeat(64)],
+    conversations: [
+      { id: 'one', logs: [{ key: 'd'.repeat(64), encryptionKey: 'e'.repeat(64) }] }
+    ] as never,
+    saved: true
+  })
+  const file = { id: 'a', name: 'IMG_2041 from the ridge.jpg', size: 3_400_000 }
+  const photo = { file: 'none', large: 'none', width: 1, height: 1 }
   messenger.contacts.get('geo:sx2ty')!.alias = 'Bansko weekend walkers and friends'
   for (const node of ['!00000001', '!00000002', '!00000003']) messenger.heard.mark(node)
 
@@ -9209,6 +9221,18 @@ test('every screen fits a small phone, in both looks', async (t) => {
     const rows = ui._contact._body.content.children.map((row: any) => texts(row).join(' '))
     const first = rows.indexOf(style.say('message'))
     t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
+    ui.showInfo(noor)
+    await fits(look + ': about someone added in person')
+    ui.attachments = { photo: () => photo, of: () => null, offered: () => false } as never
+    const thread = messenger.thread(noor)
+    thread.length = 0
+    messenger.send(noor, 'a photo')
+    for (let i = 0; i < 4; i++) thread.push({ ...thread[0], id: 'photo' + i, file })
+    ui.showGallery()
+    await fits(look + ': what was shared')
+    ui.showPhoto(thread[1], photo)
+    await fits(look + ': a photo')
+    ui.attachments = null
   }
 })
 

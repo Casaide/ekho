@@ -105,6 +105,8 @@ export default class GalleryScreen {
 
   // Opened anew, not come back to.
   opened(): void {
+    // On a phone it has it all: right from the first, with no jump after.
+    if (this.ui.compact) this._width = this.ui.width
     this._kind = null
     this._page = PAGE
     this._list.contentOffset = { y: 0 }
@@ -129,7 +131,11 @@ export default class GalleryScreen {
     const rows = new Map<string, any>()
     const row = (key: string, make: () => any) => rows.set(key, this._rows.get(key) ?? make())
     if (kind === null) row('none', () => note('nothing shared here now'))
-    if (kind === 'photos') this._photos(shown.photos.slice(0, this._page), row)
+    if (kind === 'photos') {
+      // By when they came: a clock set back puts the chat's out of order.
+      const photos = shown.photos.sort((a, b) => b.msg.time - a.msg.time)
+      this._photos(photos.slice(0, this._page), row)
+    }
     if (kind === 'files') {
       for (const msg of shown.files.slice(0, this._page)) this._file(msg, row)
     }
