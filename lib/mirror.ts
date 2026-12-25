@@ -24,7 +24,8 @@ export interface Log<T> {
 // Events: applied (index), once the feed has been applied that far; synced,
 // once a whole state from the hub has been applied; taken (chats), once one from
 // a live connection was, with the id of its chats; others, when that's of other
-// chats than this device follows, which are left as they are; whois (nick, info), an
+// chats than this device follows, which are left as they are; told (chats,
+// since), when all of those up to a message are here; whois (nick, info), an
 // answer the hub asked its IRC for; around (around), with
 // what the hub sees around it (lib/hub.ts); profile (key, profile), yours
 // (key null) or a contact's, as the phone has it; newer,
@@ -157,9 +158,15 @@ export default class Mirror extends EventEmitter {
     this.format = entry.format ?? FORMAT
     try {
       this._apply(entry)
+      if (entry.type === 'message') this._upTo(entry)
     } catch (err) {
       console.error('linked device: a change could not be applied', err)
     }
+  }
+
+  // `next` is the number the phone gives its next message.
+  _upTo(entry: Entry): void {
+    if (this.chats !== null) this.emit('told', this.chats, entry.next! - 1)
   }
 
   _takeState(told: Extract<Entry, { type: 'state' }>, unread: Set<number>): void {
@@ -174,6 +181,7 @@ export default class Mirror extends EventEmitter {
     this.format = told.format ?? FORMAT
     this._applyState(told, { unread, first: !this.synced })
     this.chats = chats ?? null
+    this._upTo(told)
     this.emit('taken', this.chats)
   }
 
@@ -242,7 +250,7 @@ export default class Mirror extends EventEmitter {
     const entry = readEntry(told)
     const { messenger } = this
     if (entry.type === 'state') {
-      this._applyState(entry)
+      this._applyState(entry, { first: !this.synced })
     } else if (entry.type === 'message') {
       messenger.receive(entry.contact, entry.msg)
     } else if (entry.type === 'update') {
@@ -297,7 +305,8 @@ export default class Mirror extends EventEmitter {
 
 // What came over a connection: a state has chats in it, or nothing is touched.
 function isEntry(entry: any): boolean {
-  if (entry.type !== 'state') return typeof entry.type === 'string'
+  if (typeof entry.type !== 'string' || !Number.isSafeInteger(entry.next)) return false
+  if (entry.type !== 'state') return true
   const { state } = entry
   return (
     Array.isArray(state?.contacts) &&

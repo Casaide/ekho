@@ -296,8 +296,6 @@ let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
 const linkedAtStart = saved?.link?.version === LINK_VERSION && saved.link.hub !== null
-// And told all of it by the phone, what became of a message sent through it too.
-const toldLive = linkedAtStart && saved.link.hub.live === true
 // Which radio is this device's, once one was picked or connected.
 const choice = new RadioChoice(
   saved?.radio ?? (linkedAtStart ? null : fromBefore(saved?.where?.own))
@@ -493,7 +491,7 @@ const messengerOpts = {
 const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
-  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null, linked: toldLive }),
+  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null, linked: linkedAtStart }),
   () => {
     chatsLost = true
     return new Messenger({ ...messengerOpts, state: null })

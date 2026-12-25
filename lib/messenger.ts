@@ -1856,15 +1856,6 @@ export default class Messenger extends EventEmitter {
     })
   }
 
-  // The number of the newest message here that the phone gave one.
-  newest(): number {
-    let newest = 0
-    for (const thread of this._threads.values()) {
-      for (const msg of thread) if (msg.ref! > newest) newest = msg.ref!
-    }
-    return newest
-  }
-
   // Nobody else may have what two people wrote. Public chats lose their old
   // lines on purpose, and a machine or someone new who writes on must not fill
   // the disk.
@@ -2011,6 +2002,12 @@ export default class Messenger extends EventEmitter {
     return this._muted.has(senderKey(msg))
   }
 
+  // Whether muting its sender hides a line: only in public chats, and never
+  // from someone known.
+  _mutes(contact: Contact, msg: Message): boolean {
+    return this.judged(contact, msg) && this.standing(contact, msg) !== 'trusted'
+  }
+
   // Hide everything from a line's sender in public chats, on the path it
   // came by: their lines already shown are hidden too.
   //
@@ -2028,8 +2025,7 @@ export default class Messenger extends EventEmitter {
     for (const [id, thread] of this._threads) {
       const contact = this.contacts.get(id)
       if (contact === null || !contact.channel) continue
-      const gone = (m: Message) =>
-        senderKey(m) === key && this.judged(contact, m) && this.standing(contact, m) !== 'trusted'
+      const gone = (m: Message) => senderKey(m) === key && this._mutes(contact, m)
       if (!thread.some(gone)) continue
       const kept: Message[] = []
       let after: number | null = null
@@ -2997,7 +2993,9 @@ export default class Messenger extends EventEmitter {
     this.mirrored = true
     // The phone it was linked to before, as after linking the same one again.
     const known = !first || (state.chats !== undefined && state.chats === this.chats)
-    const cut = known ? (state.cut ?? []) : []
+    // An older phone doesn't say: one this long may have been.
+    const long = () => Object.keys(state.threads).filter((id) => this._full(state.threads[id]))
+    const cut = known ? (state.cut ?? long()) : []
     this.chats = state.chats ?? this.chats
     this._cut = new Set(cut)
     const before = this._threads
@@ -3044,14 +3042,16 @@ export default class Messenger extends EventEmitter {
     const joined = new Set(into.values())
     for (const [id, thread] of before) {
       let to = id
-      while (into.has(to)) to = into.get(to)!
+      while (this.contacts.get(to) === null && into.has(to)) to = into.get(to)!
       const now = this._threads.get(to) ?? []
       // Above the first message both have, what the phone didn't send again.
       if (cut.includes(to)) {
         const met = thread.findIndex((m) => taken.has(m))
+        const contact = this.contacts.get(to)
+        const mutes = (m: Message) => contact !== null && this._mutes(contact, m)
         const older = thread
           .slice(0, met === -1 ? thread.length : met)
-          .filter((m) => m.ref !== undefined && !this.isMuted(m))
+          .filter((m) => m.ref !== undefined && !(this.isMuted(m) && mutes(m)))
         const all = [...older, ...now]
         this._threads.set(to, joined.has(to) ? all.sort(byTime) : all)
       }
@@ -3070,7 +3070,12 @@ export default class Messenger extends EventEmitter {
       if (gone) waits = people.has(id) ? waits.filter((m) => unread.has(m.id)) : []
       if (waits.length === 0) continue
       for (const msg of waits) {
-        if (msg.state !== 'sending' || unread.has(msg.id)) continue
+        if (unread.has(msg.id)) {
+          msg.state = 'sending'
+          msg.reason = null
+          continue
+        }
+        if (msg.state !== 'sending') continue
         msg.state = 'failed'
         msg.reason = 'INTERRUPTED'
       }
@@ -4229,6 +4234,11 @@ export default class Messenger extends EventEmitter {
           // It goes once that relay is up. One sent just before ekho stopped
           // may arrive twice, rather than not at all.
           this._wait(msg)
+        } else if (linked && msg.ref === undefined && msg.reason === 'INTERRUPTED') {
+          // The phone may still read it, and says once it has: sent again before
+          // that, it could go twice.
+          msg.state = 'sending'
+          msg.reason = null
         } else if (msg.state === 'sending' && !linked) {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
@@ -4237,9 +4247,13 @@ export default class Messenger extends EventEmitter {
       }
       this._threads.set(id, thread)
       // Before that was written down, one this long may have been.
-      const cut = state.cut?.includes(id) ?? thread.length >= this.keep
+      const cut = state.cut?.includes(id) ?? this._full(thread)
       if (cut) this._cut.add(id)
     }
+  }
+
+  _full(thread: Message[]): boolean {
+    return thread.length >= this.keep
   }
 
   _keptTo(id: string, msg: Message): boolean {

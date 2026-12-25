@@ -50,7 +50,7 @@ async function device(t: any, name: string, pairing: any, opts: any = {}) {
     // Slowly enough that no two lines are one paste.
     now: typing(),
     state: from?.messenger ?? null,
-    linked: from?.link.hub?.live === true
+    linked: from !== null && from.link.hub !== null
   })
   const linker = new Linker(messenger, where, from?.link ?? null, {
     name,
@@ -541,6 +541,56 @@ test('away for longer than the phone sends of a chat, nothing is missing', lots,
   for (let i = 0; i < 12; i++) say('line ' + i)
   connect(phone.linker.devices, mac.linker.devices)
   t.ok(await until(() => lines(mac).length === 13))
+})
+
+test('linked to the same phone again after a long time, nothing is missing', lots, async (t) => {
+  const { phone, mac, say } = await linked(t, { phone: { keep: 3 } })
+  phone.messenger.save(phone.messenger.contacts.byNick('ana')!, true)
+  await wait(1200)
+  await mac.linker.unlink()
+  phone.linker.forget('mac')
+  // Something of its own meanwhile, with a later number.
+  const own = online(mac)
+  own.serve(':ana!u@h PRIVMSG kai :to the mac\r\n')
+  await wait(50)
+  for (let i = 0; i < 9; i++) say('line ' + i)
+  phone.linker.open()
+  await mac.linker.join(parse(phone.linker.code!)!)
+  const conn = connect(phone.linker.devices, mac.linker.devices)
+  const all = () => lines(mac).filter((l) => l !== 'to the mac').length
+  t.ok(await until(() => all() === 10))
+  await apart(conn, mac)
+  for (let i = 0; i < 9; i++) say('more ' + i)
+  connect(phone.linker.devices, mac.linker.devices)
+  t.ok(await until(() => all() === 19))
+})
+
+test('someone muted in a channel keeps all they said to you', lots, async (t) => {
+  const { phone, mac, say } = await linked(t, { phone: { keep: 3 } })
+  phone.messenger.save(phone.messenger.contacts.byNick('ana')!, true)
+  for (let i = 0; i < 8; i++) say('line ' + i)
+  t.ok(await until(() => lines(mac).length === 9))
+  phone.messenger.muteSender('irc:ana', 'ana')
+  await wait(1500)
+  t.equal(lines(mac).length, 9)
+})
+
+test('a message from before an update waits, and goes once', lots, async (t) => {
+  const { phone, mac, stream, conn } = await linked(t)
+  await wait(1200)
+  await apart(conn, mac)
+  const msg = mac.messenger.send(mac.messenger.contacts.byNick('ana')!, 'hello')
+  await mac.linker.mirror!.flushed()
+  // As an older ekho saves it when it starts again.
+  msg.state = 'failed'
+  msg.reason = 'INTERRUPTED'
+  mac.save()
+  const newer = await mac.again()
+  const again = newer.messenger.thread(newer.messenger.contacts.byNick('ana')!).at(-1)!
+  t.equal(again.state, 'sending')
+  connect(phone.linker.devices, newer.linker.devices)
+  t.ok(await until(() => again.state === 'sent'))
+  t.equal(stream.lines.filter((l) => l.includes('hello')).length, 1)
 })
 
 test('unlinked while all of it is being taken', lots, async (t) => {

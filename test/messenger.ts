@@ -3,6 +3,7 @@ import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
 import { canTakeOff } from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
+import type { Contact } from '../lib/types.ts'
 import { FakeRadio, FakeStream, clock, typing } from './helpers.ts'
 
 const { test } = tap
@@ -1046,3 +1047,23 @@ test('nodes heard before a restart still count once the radio is back', (t) => {
   t.ok(heard.recent('!a1b2c3d4'))
   t.equal(heard.since('!0badc0de'), Infinity, 'one heard too long ago is let go')
 })
+
+test('someone gone from the phone’s list for a moment keeps their messages', (t) => {
+  const phone = new Messenger({ mesh: true, ircChannel: '#mesh' })
+  const ana = phone.addContact({ name: 'ana', nicks: ['ana'] })
+  const other = phone.addContact({ name: 'other', nicks: ['other'] })
+  const line = (ref: number, contact: Contact) =>
+    ({ id: ref, ref, contact: contact.id, text: 't' + ref, state: 'received', time: ref }) as never
+  const state = { ...phone.toJSON(), threads: { [ana.id]: [line(1, ana), line(2, ana)] } }
+  const mac = new Messenger({ mesh: true, ircChannel: '#mesh' })
+  mac.adopt(copyOf(state), { unread: new Set() })
+  mac.setContacts(copyOf([{ ...other, nicks: ['other', 'ana'] }]))
+  mac.setContacts(copyOf([ana, other]))
+  const newest = { ...state, threads: { [ana.id]: [line(2, ana)] }, cut: [ana.id] }
+  mac.adopt(copyOf(newest), { unread: new Set() })
+  t.equal(mac.thread(mac.contacts.get(ana.id)!).length, 2)
+})
+
+function copyOf<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value))
+}

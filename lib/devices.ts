@@ -91,6 +91,9 @@ export interface Saved {
   // As a linked device: copies of a hub's feed read no more, which may hold
   // messages the chats here are missing. Deleted once those are taken out.
   copies?: Remote[]
+  // As a linked device told over a live connection: which chats it has, by
+  // their id, and up to which message. Kept once unlinked, for the same phone.
+  told?: { chats: string; since: number }
   // Names of cores nobody reads any more, still to be deleted.
   gone?: string[]
   // Keys of copies of another device's cores, the same.

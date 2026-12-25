@@ -700,8 +700,7 @@ export default class Linker extends EventEmitter {
         if (this._live !== live) return
         const profiles: { [key: string]: number } = {}
         for (const { key, profile } of this.profiles?.all() ?? []) profiles[key ?? ''] = profile.v
-        const since = mirror.synced ? this.messenger.newest() : 0
-        live.hello({ outbox: this.devices.outbox.length, since, profiles })
+        live.hello({ outbox: this.devices.outbox.length, ...this.devices.saved.told, profiles })
       })
       .catch(noop)
   }
@@ -743,6 +742,9 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     mirror.on('taken', (chats: string | null) => this._taken(link, chats))
+    mirror.on('told', (chats: string, since: number) => {
+      this.devices.saved.told = { chats, since }
+    })
     mirror.on('others', () => {
       this.error =
         'your phone lost its chats. those here are kept as they were: to follow it again, link this device again'

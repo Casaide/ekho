@@ -28,6 +28,9 @@ export const HIDDEN_SENT = 20
 const GATHER = 100
 const APART = 1000
 
+// How many bytes may gather.
+const GATHERED = 4 * 1024 * 1024
+
 // How long after a save that failed, as on a full disk, it's tried again.
 const AGAIN = 10_000
 
@@ -174,6 +177,7 @@ export default class Hub extends EventEmitter {
   // Told once saved: a phone that stopped before that would tell the device
   // later that it never happened, and what came would be gone from both.
   _out: Uint8Array[]
+  _size: number
   _outTimer: ReturnType<typeof setTimeout> | null
   _outAt: number
   _unsaved: boolean
@@ -228,6 +232,7 @@ export default class Hub extends EventEmitter {
     this._numbers.next = Math.max(this._numbers.next ?? 1, Date.now() * 1000)
     this._save = opts.save ?? (() => true)
     this._out = []
+    this._size = 0
     this._outTimer = null
     this._outAt = 0
     this._unsaved = false
@@ -320,11 +325,12 @@ export default class Hub extends EventEmitter {
     this.lives.delete(key)
     if (!this._done.has(key)) this._done.set(key, done)
     const profiles = new Map(Object.entries(hello.profiles))
+    const since = hello.chats === this.messenger.chats ? (hello.since ?? 0) : 0
     const start = () => {
       this._greeted(key)
       // What gathered is for those told until now: all of it is in the state.
       this._flush()
-      this.lives.set(key, { live, profiles, since: hello.since ?? 0 })
+      this.lives.set(key, { live, profiles, since })
       this.retell(key)
     }
     if (this._done.get(key)! >= hello.outbox) return start()
@@ -360,7 +366,7 @@ export default class Hub extends EventEmitter {
     const state = (from: number) =>
       live.state(this._told({ ...this._state(from), done: this._done.get(key) }))
     // Away for so long that all it missed is too much: the newest of it.
-    if (!state(since)) state(0)
+    if (!state(since) && !state(0)) console.error('linked device: too many messages to tell it')
     if (this._around !== null) {
       const around = {
         ...this._around,
@@ -807,12 +813,24 @@ export default class Hub extends EventEmitter {
   // To those told over a live connection.
   _tell(entry: Entry): void {
     if (this.lives.size === 0) return
-    this._out.push(bytes(this._told(entry)))
+    const data = bytes(this._told(entry))
+    this._out.push(data)
+    this._size += data.byteLength
+    // Nothing could be saved for long: all of it instead, once it can.
+    if (this._size > GATHERED) {
+      this._empty()
+      for (const key of this.lives.keys()) this._behind.add(key)
+    }
     this._unsaved ||= ['message', 'update', 'contacts'].includes(entry.type)
     this._outTimer ??= setTimeout(
       () => this._flush(),
       Math.max(GATHER, this._outAt + APART - Date.now())
     )
+  }
+
+  _empty(): Uint8Array[] {
+    this._size = 0
+    return this._out.splice(0)
   }
 
   // What gathered, saved first; and all there is to whoever needs that instead.
@@ -830,7 +848,7 @@ export default class Hub extends EventEmitter {
       return
     }
     this._unsaved = false
-    const out = this._out.splice(0)
+    const out = this._empty()
     for (const data of out) for (const { live } of this.lives.values()) live.entry(data)
     const behind = [...this._behind]
     this._behind.clear()
