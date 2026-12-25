@@ -37,6 +37,7 @@ import release from './lib/release.json' with { type: 'json' }
 import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
+import Notes, { backedUp } from './lib/notes.ts'
 import { NewerError, PICTURE, PICTURE_SIZE, isMachineKey } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -1723,10 +1724,12 @@ const ui = new Ui(
     },
 
     addRelay: useRelay,
+    copyNotes,
 
     removeRelay(url: string) {
       guard('public profile', () => publics?.leave(url))
       setup.relays = setup.relays.filter((r) => r !== url)
+      if (notes?.relay === url) copyNotes(null)
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
       // One a machine is on is connected to again, for that alone.
@@ -2058,6 +2061,81 @@ setInterval(() => {
   })
 }, 60_000)
 
+// Your notes: in a file of their own, saved as they're written, and copied to
+// a relay of yours once you pick one (lib/notes.ts).
+const notesStore = new Store(path.join(DATA, 'notes.json'), { sync: true })
+let notes: Notes | null = null
+let notesTimer: ReturnType<typeof setTimeout> | null = null
+// When they're saved next, in ms; whether the last try failed; and the relay
+// the backup being made names.
+let notesDue = Infinity
+let notesFailed = false
+let notesNamed: string | null = null
+if (!linkedAtStart) startNotes()
+function startNotes() {
+  notes = starts.run('notes', makeNotes, null)
+  if (notes === null) return
+  notes.on('change', () => saveNotes(200))
+  // Only what the relay has: it says so note by note, and it can be asked again.
+  notes.on('update', () => saveNotes(3000))
+  ui.setNotes(notes)
+}
+function makeNotes(): Notes {
+  let saved = notesStore.load()
+  let made: Notes | null = null
+  try {
+    made = new Notes({ saved })
+  } catch (err) {
+    // A newer ekho's is left alone; anything else is kept aside.
+    if (saved.format > 1) throw err
+    notesStore.keep('damaged')
+    notesStore.damaged = true
+    saved = null
+    made = new Notes()
+  }
+  if (notesStore.damaged) {
+    starts.run(
+      'notes',
+      () => {
+        throw new Error('the file was damaged, kept aside, starting empty')
+      },
+      undefined
+    )
+  }
+  // The key first: a backup made from now on opens whatever is written.
+  if (saved === null) notesStore.save(made)
+  return made
+}
+function saveNotes(wait: number) {
+  const due = Date.now() + wait
+  if (notesTimer !== null && notesDue <= due) return
+  if (notesTimer !== null) clearTimeout(notesTimer)
+  notesDue = due
+  notesTimer = setTimeout(saveNotesNow, wait)
+}
+function saveNotesNow() {
+  if (notesTimer === null) return
+  clearTimeout(notesTimer)
+  notesTimer = null
+  try {
+    notesStore.save(notes)
+    notesFailed = false
+  } catch (err) {
+    log.warn('notes: ' + String(err))
+    // Tried again until it works, and when ekho goes off screen.
+    saveNotes(10_000)
+    if (!notesFailed) ui.showError("your notes couldn't be saved. is the storage full?")
+    notesFailed = true
+  }
+}
+Bare.on('suspend', saveNotesNow)
+Bare.on('exit', () => guard('notes', saveNotesNow))
+setInterval(() => guard('notes', () => notes?.check()), 60_000)
+function copyNotes(url: string | null) {
+  notes!.setRelay(url)
+  if (url !== null && relayLinks.get(url)?.state === 'on') notes!.attach(url, relaySockets.get(url))
+}
+
 function shareRooms(
   channels: { index: number; name: string | null; role: number; psk: Uint8Array | null }[]
 ) {
@@ -2237,6 +2315,8 @@ if (downloads) {
     null
   )
   ui.backups?.on('update', () => {
+    // It has the key they're locked with.
+    if (ui.backups!.made !== null) notes?.setBacked(notesNamed)
     ui.schedule()
     // A restore called off: what waited for it comes in.
     void machines?.sync()
@@ -2257,10 +2337,12 @@ function keepMachines() {
   return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
 function toBackUp() {
+  notesNamed = notes?.relay ?? null
   return {
     'state.json': portable(state()),
     'profiles.json': profiling ?? profilesStore.load(),
-    'rooms.json': sharing ?? roomsStore.load()
+    'rooms.json': sharing ?? roomsStore.load(),
+    'notes.json': notes === null ? notesStore.load() : backedUp(notes.toJSON())
   }
 }
 // Whatever couldn't be said yet, when it's time to try again.
@@ -2288,12 +2370,14 @@ function openRelay(url: string): Promise<Connection> {
     guard('rooms', () => sharing?.relays.attach(url, socket))
     guard('public profiles', () => publics?.attach(url, socket))
     guard('updates', () => updates?.attach(url, socket))
+    guard('notes', () => notes?.attach(url, socket))
   }
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
       publics?.detach(url)
       updates?.detach(url)
+      notes?.detach(url)
       nostr!.detach(url)
     },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
@@ -2608,6 +2692,7 @@ linker.on('role', (role: string) => {
 // linked at start, so nothing waits for a restart.
 function unlinked() {
   const had = nostr
+  if (notes === null) startNotes()
   nostr ??= makeNostr()
   if (ntfy === null) {
     ntfy = makeNtfy()

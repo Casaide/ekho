@@ -3,7 +3,7 @@ import type { Contact } from '../types.ts'
 import type { Picked } from '../files.ts'
 import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
-import { networkMark } from './icons.ts'
+import { glyph, networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
 import style from './style.ts'
 import {
@@ -82,6 +82,7 @@ export default class ShareScreen {
     this._key = key
     clear(this._list.content)
     const add = (node: any) => this._list.content.appendChild(node)
+    if (typed === '' && this.ui.keepsNotes && incoming.files.length === 0) add(this._notes())
     const open = rows.filter((r) => r.why === null)
     const shut = rows.filter((r) => r.why !== null)
     for (const { contact } of open) add(this._row(contact, null))
@@ -91,6 +92,31 @@ export default class ShareScreen {
       const words = typed === '' ? 'no chats yet' : 'nothing found'
       add(text(style.say(words), { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
     }
+  }
+
+  // Kept, not sent to anyone.
+  _notes(): any {
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingVertical: 8,
+          cursor: 'pointer'
+        },
+        [
+          view({ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, [
+            glyph('note')
+          ]),
+          view({ flex: 1, gap: 3 }, [
+            text(style.say('notes'), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+            text(style.say('only you can read them'), { color: colors.muted, fontSize: 11 }, 1)
+          ])
+        ]
+      ),
+      () => this.ui.shareToNotes()
+    )
   }
 
   // Why it can't go to them, or null. Words can go to anyone.

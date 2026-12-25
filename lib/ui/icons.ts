@@ -7,8 +7,8 @@ import type { Marked } from '../networks.ts'
 // else can go with a message), `clear` a cross, `map` a place's marker, `centre`
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
-// `copy` two pages,
-// `message` a bubble, `read` a tick, `unread` a dot. In a bar each sits in the
+// `copy` two pages, `message` a bubble, `note` a page with its corner folded,
+// `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
@@ -23,6 +23,8 @@ export type Kind =
   | 'file'
   | 'language'
   | 'message'
+  | 'note'
+  | 'search'
   | 'read'
   | 'unread'
   | 'react'
@@ -232,6 +234,64 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         borderTopRightRadius: 6.5,
         borderBottomRightRadius: 6.5,
         borderBottomLeftRadius: 1
+      })
+    ])
+  }
+  // A page of writing, a corner of it folded up.
+  if (kind === 'note') {
+    const line = (width: number) => view({ width, height: 1.5, backgroundColor: color })
+    const fold = { borderWidth: 1.5, borderColor: color }
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view(
+        {
+          width: 15,
+          height: 17,
+          ...fold,
+          borderTopLeftRadius: 2.5,
+          borderTopRightRadius: 2.5,
+          borderBottomLeftRadius: 2.5,
+          borderBottomRightRadius: 6,
+          paddingLeft: 2.5,
+          paddingTop: 3,
+          gap: 2.5
+        },
+        [
+          line(7),
+          line(7),
+          view({
+            position: 'absolute',
+            right: -1.5,
+            bottom: -1.5,
+            width: 7,
+            height: 7,
+            ...fold,
+            borderTopLeftRadius: 2,
+            borderBottomRightRadius: 6
+          })
+        ]
+      )
+    ])
+  }
+  if (kind === 'search') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    return view({ width: 20, height: 20 }, [
+      at({
+        left: 2,
+        top: 2,
+        width: 13,
+        height: 13,
+        borderRadius: 6.5,
+        borderWidth: 1.5,
+        borderColor: color
+      }),
+      at({
+        left: 11.5,
+        top: 14.5,
+        width: 7.5,
+        height: 1.75,
+        borderRadius: 1,
+        backgroundColor: color,
+        transform: [{ rotate: '45deg' }]
       })
     ])
   }

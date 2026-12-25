@@ -29,8 +29,16 @@ export default class Composer {
   _ready: boolean
   _color: string
   _meterColor: string
+  _word: string
 
-  constructor(input: any, onsend: () => void, onclear: () => void, onoptions: () => void) {
+  // `word`: what the button says, where nothing is sent.
+  constructor(
+    input: any,
+    onsend: () => void,
+    onclear: () => void,
+    onoptions: () => void,
+    word = 'send'
+  ) {
     const look = style.composer
     this.input = input
     this.marks = new Marks(input)
@@ -41,7 +49,8 @@ export default class Composer {
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
-    const send = look.send(false, colors.accent)
+    this._word = word
+    const send = look.send(false, colors.accent, word)
     this._label = text(send.word, send.label)
     this._send = press(view({}, [this._label]), onsend)
     this._options = press(view({ display: 'none' }), onoptions)
@@ -121,7 +130,7 @@ export default class Composer {
 
   _paint(): void {
     const look = style.composer
-    const send = look.send(this._ready, this._color)
+    const send = look.send(this._ready, this._color, this._word)
     this._rule.style = look.rule(this._focused)
     this._send.style = send.box
     this._label.style = send.label

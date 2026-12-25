@@ -46,6 +46,7 @@ export default class Chats {
   ui: Ui
   root: any
 
+  _notes: any
   _radio: any
   // The status in the top bar, and whether its why shows below it.
   _status: any
@@ -89,6 +90,7 @@ export default class Chats {
   constructor(ui: Ui) {
     this.ui = ui
 
+    this._notes = icon('note', () => this.ui.showNotes())
     this._radio = view({})
     this._mark = new Echo(30)
     this._line = text('', { fontSize: 11 }, 1)
@@ -180,6 +182,7 @@ export default class Chats {
     this.root = view({ flex: 1 }, [
       topBar([
         view({ flex: 1 }, [this._status]),
+        this._notes,
         icon('map', () => this.ui.open('map')),
         icon('settings', () => this.ui.open('settings'))
       ]),
@@ -198,6 +201,7 @@ export default class Chats {
   }
 
   render(): void {
+    this._notes.style = { ...this._notes.style, display: this.ui.keepsNotes ? 'flex' : 'none' }
     this._renderRadio()
     this._renderNews()
     this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
