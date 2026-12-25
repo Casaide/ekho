@@ -92,6 +92,9 @@ film() {
 }
 notice() {
   wrap
+  echo "NOTE $1 told $(told) relay $(kill -0 $relay_pid && echo up)"
+  tail -5 /tmp/fake-relay.log | sed 's/^/NOTE /'
+  adb shell tail -5 $files/errors.log | grep -v BENCH | sed 's/^/NOTE /'
   sleep 8
   adb shell cmd statusbar expand-notifications
   sleep 3

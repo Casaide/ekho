@@ -3366,7 +3366,7 @@ setTimeout(async () => {
   }
   const { contacts } = messenger
   const machine = 'machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4'
-  for (const round of [1, 2, 3, 4, 5]) {
+  for (const round of [1, 2, 3]) {
     for (const id of ['#hiking', 'friend', machine]) {
       const c = contacts.get(id)
       if (c === null) continue
