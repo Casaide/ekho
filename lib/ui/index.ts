@@ -466,6 +466,8 @@ export default class Ui extends EventEmitter {
   reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Shown without sliding in (`arrive`).
+  _still: boolean
   // The radio behind each IRC nick a whois was asked about, by nick
   // lowercase, null when it isn't one; and when each not answered yet was
   // asked about.
@@ -643,6 +645,7 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.reading = null
     this._depth = 0
+    this._still = false
     this._pending = null
     this._gap = 0
     this._drawn = 0
@@ -1094,7 +1097,7 @@ export default class Ui extends EventEmitter {
     if (CHAT.includes(this.page)) this.reading = contact.id
     if (this.page !== 'thread') return
     if (this._thread.shows(contact)) this._thread.keep()
-    else this._thread.opened()
+    else this._thread.opened(contact)
     this.messenger.markRead(contact)
   }
 
@@ -1126,6 +1129,14 @@ export default class Ui extends EventEmitter {
       this.page = this.tab
     }
     this.select(contact)
+  }
+
+  // From a notification, or as ekho starts: in its place at once, with
+  // nothing before it sliding away.
+  arrive(contact: Contact): void {
+    this._still = true
+    this.select(contact)
+    this._still = false
   }
 
   select(contact: Contact | null): void {
@@ -1160,7 +1171,7 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened()
+    this._thread.opened(contact)
     this._feed.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
@@ -1178,7 +1189,7 @@ export default class Ui extends EventEmitter {
 
   // What happened in a room, over its controls.
   openLog(): void {
-    this._thread.opened()
+    this._thread.opened(this.selected!)
     this.open('thread')
   }
 
@@ -2370,7 +2381,8 @@ export default class Ui extends EventEmitter {
     const before = showing.children[0] ?? null
     this._place(layout)
     const after = showing.children[0] ?? null
-    if (after !== null && before !== null && after !== before && after !== this._hint) {
+    const moves = after !== null && before !== null && after !== before && after !== this._hint
+    if (moves && !this._still) {
       enter(after, this._history.length >= this._depth ? 1 : -1)
     }
     this._depth = this._history.length

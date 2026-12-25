@@ -97,6 +97,12 @@ Never joined: lines that came over another path (so the private mark is true of 
 
 **Offline:** with no nodes heard and no internet, messages wait on the phone and go out on whichever path returns first.
 
+**A chat opens on the tap.** Building forty messages took a phone most of half a second, all before anything showed. So a chat opens on its last six, at its end (`Thread._start`), then a screenful goes in above them, then the rest of the page a few at a time (`_lay`), out of view and never under a finger or a scroll. A feed of alerts does the same with its last eight, and a room's controls go in eight at a time, from the top. Screens slide in a short way and don't fade.
+
+**Nothing moves once it shows.** Android's list can only be scrolled where it has already grown to, a moment after its content is laid out, so meanwhile the content is drawn further up by what's missing (`Scroller.nudge`): the end shows at the end from the first frame. A redraw changes only the styles that differ (`restyle`).
+
+**A tapped notification goes straight to its chat** (`Ui.arrive`), with no slide. If ekho is running it's told, and given a turn to draw the chat, before it comes to the front (`OpenActivity`). Android shows its own picture of the page left last for a few frames as it comes, which an app can't stop without losing its picture in recent apps. Started by the tap, it asks what was tapped before drawing anything (`startsIn` in `app.ts`), so no list or other chat comes first; the addons it needs are loaded first for that. A room and the message requests are the exceptions: what they show starts later, so the chats list comes first.
+
 **What you write shows before it goes.** The tap on SEND puts the message in the chat, draws it once, and only then seals it (`Messenger` `later`, 60 ms, only while ekho is on screen): sealing and signing for Nostr or ntfy is JavaScript on the thread that draws, and on an Android emulator took 40 to 370 ms, most of what a tap on SEND waited for. Radio, IRC and a contact's log go at once, as nothing there takes long. What hasn't gone yet goes when ekho pauses or closes (`sendNow`).
 
 ## Setup: nothing public until you choose

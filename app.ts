@@ -178,6 +178,38 @@ starts.on('failed', (name: string, error: string) => {
   shownUi?.showError(starts.message())
 })
 
+// First, while nothing yet needs a screen that isn't there.
+//
+// Links open in the browser, through our own addon for each platform
+// (packages/), built for it alone. Elsewhere they're copied instead.
+const openUrl: ((url: string) => void) | null = await starts.wait(
+  'opening links',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-open-url-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-open-url-darwin')).default
+        : null,
+  null
+)
+
+// A notification when a message is for you and ekho isn't in front, on
+// Android and macOS. Each platform's is our own addon (packages/), built for
+// it alone; the other platforms' builds defer it.
+const notifications = await starts.wait(
+  'notifications',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-notifications-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-notifications-darwin')).default
+        : null,
+  null
+)
+
+// Where files are picked, read and saved: what a chat's photos show from.
+const downloads = await starts.wait('files', saving)
+
 // A saved part that won't load: the file is copied aside first, so nothing
 // is lost when that part starts empty and is saved again.
 function part<T>(name: string, start: () => T, fallback: () => T): T {
@@ -542,8 +574,6 @@ let askToNotify = () => {}
 let setupChanged = () => {}
 // Stop that service for good, as ekho is about to close.
 let endService = () => {}
-// Open a link in the browser: set where an addon for it exists.
-let openUrl: ((url: string) => void) | null = null
 // Play's own update prompt: set on Android, for a copy Play installed.
 let playUpdate: { start(): void; finish(): void } | null = null
 
@@ -1453,6 +1483,50 @@ const previews = new Previews(fetch, {
 })
 previews.on('cleared', () => save())
 
+// What a tap opened ekho for: a link, or a notification from while it was
+// closed. Known before anything is drawn, so ekho starts in that chat rather
+// than swap to it.
+const CHAT_LINK = 'anypath://chat/'
+let opener: string | null = null
+let tapped: number | null = null
+if (Bare.platform === 'android') {
+  guard('opening a link', () => (opener = heldLink()))
+  guard('notifications: opened', () => (tapped = tappedNote()))
+}
+// The link that opened ekho since last asked, once.
+function heldLink(): string | null {
+  return (openUrl as unknown as { opened: () => string | null } | null)?.opened() ?? null
+}
+function tappedNote(): number | null {
+  return (notifications as unknown as { opened: () => number | null } | null)?.opened() ?? null
+}
+// Whose chat a notification told while ekho was closed leads to: a machine's,
+// or a contact's over Nostr.
+function chatOf(url: string): Contact | null {
+  const key = url.slice(CHAT_LINK.length)
+  return messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
+}
+// The chat ekho starts in: the one tapped, or the one last open.
+function startsIn(): Contact | null {
+  if (!onboarded) return null
+  if (opener?.startsWith(CHAT_LINK)) {
+    const contact = chatOf(opener)
+    // Not here yet, as on a linked device: once linking says who's who.
+    if (contact === null) return null
+    opener = null
+    return contact
+  }
+  if (opener !== null) return null
+  if (tapped !== null) {
+    const contact = messenger.contacts.all().find((c) => notificationId(c.id) === tapped) ?? null
+    // A room opens on its controls, which aren't here yet.
+    if (contact === null || contact.fleet !== null) return null
+    tapped = null
+    return contact
+  }
+  return saved?.open ? messenger.contacts.get(saved.open) : null
+}
+
 const ui = new Ui(
   messenger,
   {
@@ -2098,7 +2172,6 @@ wireDirect()
 // what's written about one has to be on the disk before the other side hears
 // it's here (lib/files.ts).
 let photos: Photos | null = null
-const downloads = await starts.wait('files', saving)
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
 function wireFiles({ place, pick, take, open }: Saved) {
   const folder = path.join(DATA, 'files')
@@ -2149,6 +2222,11 @@ function makePhotos(): Photos {
   return new Photos(dir, makes ? shrink : null, { free: () => free(DATA) })
 }
 
+// In its chat before the first pause here, so before anything shows, with its
+// photos to draw.
+const first = startsIn()
+if (first !== null) ui.arrive(first)
+
 // Everything saved, in one locked file, and one brought back: it waits in
 // ekho's folder and takes over at the next start (lib/restore.ts).
 if (downloads) {
@@ -2192,8 +2270,6 @@ setInterval(() => {
   if (ui.page === 'controls') ui.schedule()
 }, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
-const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
-if (reopen) ui.select(reopen)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
@@ -2726,19 +2802,6 @@ if (Bare.platform === 'android') {
   )
 }
 
-// Links open in the browser, through our own addon for each platform
-// (packages/), built for it alone. Elsewhere they're copied instead.
-openUrl = await starts.wait(
-  'opening links',
-  async () =>
-    Bare.platform === 'android'
-      ? (await import('bare-open-url-android')).default
-      : Bare.platform === 'darwin'
-        ? (await import('bare-open-url-darwin')).default
-        : null,
-  null
-)
-
 // Where this copy came from, so where its updates do. One from Play is told of
 // them by Play, and gets them through its prompt.
 if (Bare.platform === 'android' && updates !== null) {
@@ -2835,18 +2898,15 @@ if (fleets !== null) {
 // A machine's code scanned with the camera, or its link tapped, opens ekho:
 // asked about, never added by itself.
 if (Bare.platform === 'android' && openUrl !== null) {
-  const { opened } = openUrl as unknown as { opened: () => string | null }
   const look = () =>
     guard('opening a link', () => {
-      const url = opened()
+      const url = heldLink() ?? opener
+      opener = null
       if (url === null) return
       const invite = machineLink(url)
       if (invite !== null) return ui.addMachine(invite)
-      // A notification from while ekho was closed, tapped: a machine's, or a
-      // contact's over Nostr.
-      const key = url.slice('anypath://chat/'.length)
-      const contact = messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
-      if (contact !== null && onboarded) ui.select(contact)
+      const contact = chatOf(url)
+      if (contact !== null && onboarded) ui.arrive(contact)
     })
   linked.then(look, look)
   Bare.on('resume', look)
@@ -2877,19 +2937,7 @@ if (Bare.platform === 'android') {
   }
 }
 
-// A notification when a message is for you and ekho isn't in front, on
-// Android and macOS. Each platform's is our own addon (packages/), built for
-// it alone; the other platforms' builds defer it.
-const notifications = await starts.wait(
-  'notifications',
-  async () =>
-    Bare.platform === 'android'
-      ? (await import('bare-notifications-android')).default
-      : Bare.platform === 'darwin'
-        ? (await import('bare-notifications-darwin')).default
-        : null,
-  null
-)
+// Its notifications, once there's somewhere to show them (above).
 messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
 messenger.who = (node) => presence.who(node)
 const notifier =
@@ -2914,15 +2962,16 @@ const notifier =
 if (notifications !== null && notifier !== null) {
   const open = (id: number) => {
     const contact = notifier.contact(id)
-    if (contact !== null) ui.select(contact)
+    if (contact !== null) ui.arrive(contact)
     else if (notifier.isRequests(id)) ui.showRequests(true)
     window.show()
   }
   guard('notifications: opened', () => {
     notifications.on('open', (id: number) => guard('notifications: opened', () => open(id)))
     if (Bare.platform !== 'android') return
-    // Tapped while ekho was closed.
-    const id = (notifications as unknown as { opened: () => number | null }).opened()
+    // Tapped while ekho was closed, and not a chat it could start in.
+    const id = tapped ?? tappedNote()
+    tapped = null
     if (id !== null) open(id)
   })
   ui.on('requests', () => notifier.clearRequests())

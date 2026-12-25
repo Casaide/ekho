@@ -5,6 +5,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 
 // What a tapped notification opens: it keeps which one it was, for the app to
 // hear, and brings the app itself to the front, running or not. Going by which
@@ -14,10 +16,19 @@ public class OpenActivity extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
-    if (state == null) NotificationsBridge.tapped(getIntent().getIntExtra("id", -1));
+    int id = getIntent().getIntExtra("id", -1);
+    if (state == null) NotificationsBridge.tapped(id);
     Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-    startActivity(launch);
+    // A running app draws on this thread, and has just been told: a turn for it
+    // to go to what was tapped, and one to lay it out. In front any sooner, it
+    // shows the page left last for longer.
+    Handler main = new Handler(Looper.getMainLooper());
+    main.post(() -> main.post(() -> open(launch)));
+  }
+
+  private void open(Intent intent) {
+    startActivity(intent);
     finish();
   }
 

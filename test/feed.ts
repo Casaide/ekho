@@ -249,6 +249,16 @@ test('many alerts show a page at a time', async (t: any) => {
   t.notOk(texts(ui.root).includes('show earlier alerts'))
 })
 
+test('it opens on as many as fill the screen, and the rest are laid above them', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 50; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (50 - i) * 1000)
+  ui.select(alerts)
+  const { _feed } = ui as any
+  t.ok(_feed._cards.size < 20, 'opened with ' + _feed._cards.size)
+  await until(() => _feed._laying === null)
+  t.equal(_feed._cards.size, 40)
+})
+
 test("an alert can't hide where its links go", async (t: any) => {
   const { ntfy, ui, alerts, previews } = setup(t)
   const file = (name: string, url: string) => ({ name, url, type: 'image/png' })
@@ -312,8 +322,11 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   ui.select(alerts)
   const { _feed } = ui as any
   const { _list } = _feed
+  // The whole page laid out, and its end in view.
   const atEnd = () =>
-    _list.content.measure().height > 1000 && Math.abs(_feed._reach() - _list.contentOffset.y) < 1
+    _feed._laying === null &&
+    _list.content.measure().height > 1000 &&
+    Math.abs(_feed._reach() - _list.contentOffset.y) < 1
   await until(atEnd)
   t.ok(atEnd())
   const before = _list.contentOffset.y
@@ -435,9 +448,9 @@ test('an alert in Bulgarian shows both with originals on', (t) => {
   t.ok(texts(ui.root).includes('няма ток\npower is out'))
 })
 
-// Laid out, which takes a slow machine a while, then read from further up.
+// The whole page laid out, which takes a slow machine a while, then read from further up.
 async function scrolled(feed: any): Promise<void> {
-  await until(() => feed._list.content.measure().height > 1000)
+  await until(() => feed._laying === null && feed._list.content.measure().height > 1000)
   await until(() => {
     feed._list.contentOffset = { y: 300 }
     return feed._list.contentOffset.y === 300

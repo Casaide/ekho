@@ -63,7 +63,7 @@ Remove one notification, or all of them.
 
 #### `notifications.on('open', id)`
 
-A notification was tapped. Emitted when the app comes back to the front. When Android folded several into one line and that was tapped, it's the latest of them.
+A notification was tapped. Emitted just before the app comes back to the front, so it can go to what was tapped first. When Android folded several into one line and that was tapped, it's the latest of them.
 
 #### `notifications.opened()`
 
