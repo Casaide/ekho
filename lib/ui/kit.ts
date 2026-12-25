@@ -40,6 +40,13 @@ export function view(style: object, children: any[] = []): any {
   return v
 }
 
+// Its style changed in these ways, and only if any is a change: each one laid
+// out and painted anew costs a phone more than asking.
+export function restyle(node: any, change: Record<string, unknown>): void {
+  if (Object.keys(change).every((name) => node.style[name] === change[name])) return
+  node.style = { ...node.style, ...change }
+}
+
 export function text(value: string, style: object, lines = 0): any {
   letGo?.add(WORDS)
   const t = new Text(value)

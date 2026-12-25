@@ -77,7 +77,9 @@ public class NotificationsBridge {
     app.registerActivityLifecycleCallbacks(
         new Application.ActivityLifecycleCallbacks() {
           @Override
-          public void onActivityCreated(Activity a, Bundle b) {}
+          public void onActivityCreated(Activity a, Bundle b) {
+            if (!(a instanceof OpenActivity)) over++;
+          }
 
           @Override
           public void onActivityStarted(Activity a) {}
@@ -106,7 +108,9 @@ public class NotificationsBridge {
           public void onActivitySaveInstanceState(Activity a, Bundle b) {}
 
           @Override
-          public void onActivityDestroyed(Activity a) {}
+          public void onActivityDestroyed(Activity a) {
+            if (!(a instanceof OpenActivity)) over--;
+          }
         });
 
     // Started by a tap: the app's activity was up before this was listening.
@@ -287,6 +291,15 @@ public class NotificationsBridge {
   // The one tapped, kept until the app is there to hear of it.
   private static int tapped = -1;
   private static final Runnable gone = NotificationsBridge::gone;
+
+  // Activities begun since the app's own, which was there before this
+  // listened, and still open: a picker or a question over it.
+  private static int over = 0;
+
+  // Running, with only its own screen there.
+  static boolean alone() {
+    return app != null && over == 0;
+  }
 
   // Said, before the app is in front, that one was: what's gone by then is
   // that one, not to be guessed at.

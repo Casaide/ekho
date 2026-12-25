@@ -45,7 +45,6 @@ export default class Feed {
   _faceKey: string
   _list: any
   _earlier: any
-  _pad: any
   // The topic last drawn, how many of its latest alerts are shown, and the one
   // opened with a tap.
   _topic: string | null
@@ -88,7 +87,6 @@ export default class Feed {
       fontSize: 12,
       textAlign: 'center'
     })
-    this._pad = view({ height: 6 })
     this._topic = null
     this._page = PAGE
     this._open = null
@@ -144,7 +142,7 @@ export default class Feed {
     this._drop()
   }
 
-  _layLater(): void {
+  _layLater(wait = LAY): void {
     if (this._laying !== null) return
     this._laying = setTimeout(() => {
       this._laying = null
@@ -154,8 +152,8 @@ export default class Feed {
       if (whenUntouched(() => this._layLater())) return
       this._page = Math.min(PAGE, this._page + FIRST)
       this.render()
-      this._layLater()
-    }, LAY)
+      this._layLater(LAY_NEXT)
+    }, wait)
   }
 
   render(): void {
@@ -235,9 +233,6 @@ export default class Feed {
         )
       )
     }
-    // Its list leaves out the space under the last one (`_reach`).
-    if (Bare.platform === 'android') wanted.push(this._pad)
-
     if (!reading) this._anchor = null
     else if (this._anchor === null || !recent.some((msg) => msg.id === this._anchor!.id)) {
       this._anchor = this._reading(this._list.contentOffset.y)
@@ -254,7 +249,7 @@ export default class Feed {
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._earlier || child === this._pad) detach(child)
+      if (child === this._earlier) detach(child)
       else child.destroy()
     }
     wanted.forEach((node, i) => {
@@ -328,11 +323,9 @@ export default class Feed {
     return y >= this._reach() - NEAR
   }
 
-  // How far down the list can be scrolled. Android's leaves out the padding
-  // under the last thing in it.
+  // How far down the list can be scrolled.
   _reach(): number {
-    const under = Bare.platform === 'android' ? PADDING : 0
-    return this._list.content.measure().height - under - this._list.measure().height
+    return this._list.content.measure().height - this._list.measure().height
   }
 
   _drop(): void {
@@ -546,10 +539,11 @@ const LINKS = 4
 const BUDGET = 200_000_000
 // Alerts shown at a time.
 const PAGE = 40
-// Those drawn as one opens, as many as fill a screen, and how long after that
-// each few more are.
+// Those drawn as one opens, as many as fill a screen, how long after that the
+// next are, and each few after them.
 const FIRST = 8
 const LAY = 150
+const LAY_NEXT = 30
 // How near the end counts as there, and how often it's put in place while the
 // platform's list grows.
 const NEAR = 40

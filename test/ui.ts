@@ -2103,7 +2103,7 @@ test('a paste over irc shows as one message, growing as its lines come', (t) => 
   t.notOk(texts(ui.root).includes('Packing list:'), 'not beside its first line alone')
 })
 
-test('a long conversation opens on its latest, and shows earlier ones on asking', (t) => {
+test('a long conversation opens on its latest, and shows earlier ones on asking', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -2129,7 +2129,11 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   const shown = () => messenger.thread(ivan).filter((m) => thread._built.has(thread._key(ivan, m)))
 
   ui.select(ivan)
-  t.equal(shown().length, 40, 'the latest 40 on opening')
+  const first = shown().length
+  t.ok(first > 5 && first < 30, 'as many as fill the screen at once, on opening')
+  t.equal(shown().at(-1)!.text, 'message 119', 'the latest')
+  await until(() => shown().length === 40)
+  t.equal(shown().length, 40, 'then the latest 40')
   t.equal(shown()[0].text, 'message 80')
 
   thread.earlier()
@@ -2137,7 +2141,7 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   thread.earlier()
   t.equal(shown().length, 120, 'then the rest')
 
-  // Another conversation, and back: the latest again.
+  // Another screen, and back: the latest again, still drawn.
   ui.back()
   ui.select(ivan)
   t.equal(shown().length, 40)
@@ -2156,6 +2160,35 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   ui.render()
   t.equal(thread._built.get(thread._key(ivan, messenger.thread(ivan).at(-2)!)), before, 'reused')
   t.equal(shown().at(-1)!.text, 'one more')
+})
+
+test('a chat gone to from a notification is there at once, and one tapped slides in', (t) => {
+  const messenger = new Messenger()
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], saved: true })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const aside = () => ui._thread.root.style.transform?.[0].translateX ?? 0
+
+  ui.arrive(ana)
+  t.equal(ui.selected, ana)
+  t.equal(aside(), 0, 'in its place')
+  ui.back()
+  ui.select(ana)
+  t.ok(aside() > 0, 'on its way in')
+})
+
+test('a list that can not be scrolled far enough yet is drawn where it is going', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const { _list: list } = ui._thread as any
+  const drawn = () => list.content.style.transform?.[0]?.translateY ?? 0
+  list.nudge(120)
+  t.equal(drawn(), -120)
+  list.nudge(0)
+  t.equal(drawn(), 0)
 })
 
 test('a chat with nothing said yet is its name alone, with no empty line under it', (t) => {
@@ -4250,7 +4283,7 @@ function texts(node: any): string[] {
   return found
 }
 
-test('public chats: strangers hidden as a count to tap, links as words, mute and muted', (t) => {
+test('public chats: strangers hidden as a count to tap, links as words, mute and muted', async (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
   const asked: string[] = []
@@ -4278,7 +4311,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   for (let i = 0; i < 16; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
   const place = messenger.contacts.get('geo:sx8dc')!
   ui.select(place)
-  ui.render()
+  await laid(ui)
 
   let shown = texts(ui.root)
   t.ok(shown.includes('2 hidden'), 'too fast: a quiet count')
@@ -6246,7 +6279,8 @@ test('translations coming in leave what is being read where it is', async (t) =>
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const thread = ui._thread as any
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   const end = () => thread._contentHeight - thread._viewHeight - thread._list.contentOffset.y
   t.ok(Math.abs(end()) < 2, 'opened at its end')
 
@@ -6404,7 +6438,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const thread = ui._thread as any
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   t.equal(thread._views.size, 40, 'its latest, on opening')
   t.notOk(asked.has('ред номер 62'))
 
@@ -6425,7 +6460,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   // On a slow phone the list itself grows later than its layout: gone back to
   // the place until it's reached, over a redraw in between.
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   thread._list.contentOffset = { y: 100 }
   const before = thread._reading(100)
   const scroll = thread._scroll
@@ -8826,3 +8862,12 @@ test('a network icon follows who someone turns out to be, and quotes keep the wh
   t.deepStrictEqual(marks(find.root), [])
   t.ok(texts(find.root).includes('fern|bc') && texts(find.root).includes('fern|mc'))
 })
+
+// The whole page of the chat just opened, drawn a few at a time.
+async function laid(ui: Ui): Promise<void> {
+  const thread = ui._thread as any
+  for (let i = 0; i < 250; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    if (thread._laying === null) return
+  }
+}

@@ -11,12 +11,24 @@ import android.os.Bundle;
 // notification is gone once the app is back isn't enough: Android may take it
 // away only after.
 public class OpenActivity extends Activity {
+  private static final String OPEN = "bare.notifications.android.OPEN";
+
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
-    if (state == null) NotificationsBridge.tapped(getIntent().getIntExtra("id", -1));
+    int id = getIntent().getIntExtra("id", -1);
+    if (state == null) NotificationsBridge.tapped(id);
     Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    if (NotificationsBridge.alone()) {
+      // Not the launcher's intent, and with something in it: Android then knows
+      // another page is wanted, and doesn't show its picture of the last one
+      // first. It goes to the app's own screen, on top as it is.
+      Intent open = new Intent(OPEN).setComponent(launch.getComponent()).putExtra("id", id);
+      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+      launch = open;
+    } else {
+      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    }
     startActivity(launch);
     finish();
   }

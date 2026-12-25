@@ -90,6 +90,7 @@ import {
   clear,
   placeholder,
   detach,
+  restyle,
   whenUntouched,
   label,
   clock,
@@ -274,6 +275,7 @@ export default class Thread {
   _list: any
   // By the message box: ekho's lock, and `private` or `not private`.
   _lock: any
+  _lockAs: boolean | null
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _told: any
@@ -332,6 +334,8 @@ export default class Thread {
   // as many as fill the screen, then the rest of the page a few at a time
   // above them, out of view (`_laying`), so it opens at once.
   _page: number
+  // How many more to a screenful, just opened.
+  _filling: boolean
   _laying: ReturnType<typeof setTimeout> | null
   _earlier: any
   _pad: any
@@ -429,6 +433,7 @@ export default class Thread {
       this.ui.schedule()
     })
     this._lock = view({})
+    this._lockAs = null
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
     this._told = view({ display: 'none' })
     this._toldAs = ''
@@ -456,6 +461,7 @@ export default class Thread {
     this._kept = false
     this._built = new Map()
     this._page = 0
+    this._filling = false
     this._laying = null
     this._earlier = link('show earlier messages', () => this.earlier(), {
       color: colors.accent,
@@ -867,20 +873,21 @@ export default class Thread {
     this._faces.clear()
 
     this._takeDraft(contact)
-    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    restyle(this._back, { display: this.ui.compact ? 'flex' : 'none' })
     const { name, network } = this.ui.called(contact)
-    this._title.text = name
+    if (this._title.text !== name) this._title.text = name
     if (this._networkOf !== network) {
       this._networkOf = network
       clear(this._network)
       if (network !== null) this._network.appendChild(networkMark(network))
       this._network.style = { display: network === null ? 'none' : 'flex' }
     }
-    this._code.text = codeOf(contact)
-    this._code.style = { ...this._code.style, display: codeOf(contact) === '' ? 'none' : 'flex' }
-    this._private.style = {
+    const code = codeOf(contact)
+    if (this._code.text !== code) this._code.text = code
+    restyle(this._code, { display: code === '' ? 'none' : 'flex' })
+    restyle(this._private, {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
-    }
+    })
     // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
@@ -891,25 +898,22 @@ export default class Thread {
     const line = this.ui.reachLine(contact)
     // A machine's own words, when something in a room isn't right.
     const own = contact.fleet !== null && roomLine(this.ui, contact).wrong
-    this._sub.text = own ? line : style.say(line)
+    const sub = own ? line : style.say(line)
+    if (this._sub.text !== sub) this._sub.text = sub
     // A room has things to run, and nobody to write to.
     const room = contact.fleet !== null
-    this._controls.style = {
-      ...this._controls.style,
-      display: this.ui.controlled(contact) ? 'flex' : 'none'
-    }
+    restyle(this._controls, { display: this.ui.controlled(contact) ? 'flex' : 'none' })
     // Its info is a tap on its name, as everyone's is.
-    this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }
-    this._composer.root.style = { ...this._composer.root.style, display: room ? 'none' : 'flex' }
-    this._sub.style = {
-      ...this._sub.style,
+    restyle(this._about, { display: room ? 'none' : 'flex' })
+    restyle(this._composer.root, { display: room ? 'none' : 'flex' })
+    restyle(this._sub, {
       color:
         room && roomLine(this.ui, contact).wrong
           ? colors.failed
           : !contact.channel && this.ui.isOnline(contact)
             ? colors.accent
             : colors.muted
-    }
+    })
     this._renderRequest(contact)
 
     this._reacted = this.ui.messenger.reactions(contact)
@@ -933,8 +937,7 @@ export default class Thread {
   _renderLines(contact: Contact): void {
     const thread = this._lines(contact)
     const now = this.ui.messenger.now()
-    if (this._page === 0) this._page = this._screenful(contact, thread)
-    if (this._page < PAGE && this._page < thread.length) this._layLater(LAY_FIRST)
+    if (this._page === 0) this._start(contact, thread)
 
     // Redraws come often (presence, status): the list is rebuilt only when
     // what it shows changed, and so it keeps its place otherwise.
@@ -1094,8 +1097,7 @@ export default class Thread {
       wanted.push(node)
       hiddenRow(String(msg.id))
     }
-    // Room under the last message: scrolled to the end, Android stops at the
-    // last child, leaving the content's bottom padding out of view.
+    // Room under the last message, before the box.
     wanted.push(this._pad)
     this._built = built
     this._views = views
@@ -1113,6 +1115,21 @@ export default class Thread {
     // (`_toBottom`, `_stay`), with nothing to scroll later.
     if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
     this._end = at
+  }
+
+  // Just opened: the last few, whose screen shows at once, then as many as fill
+  // it, straight after, and the rest once it's still.
+  _start(contact: Contact, thread: Message[]): void {
+    const all = Math.min(PAGE, thread.length)
+    // Only a few more than those: not worth a second go. The whole page,
+    // which those still to come go on.
+    if (all <= FEW + LAY) {
+      this._page = PAGE
+      return
+    }
+    this._page = FEW
+    this._filling = true
+    this._layLater(0)
   }
 
   // How many of the latest fill the screen, going by their words: a few more
@@ -1149,11 +1166,15 @@ export default class Thread {
   _lay(contact: Contact): void {
     if (this._page >= PAGE || this._list.destroyed) return
     if (whenUntouched(() => this._layLater(0))) return
-    this._page = Math.min(PAGE, this._page + LAY)
+    const filling = this._filling
+    this._filling = false
+    const full = filling ? this._screenful(contact, this._lines(contact)) : 0
+    this._page = Math.min(PAGE, Math.max(full, this._page + LAY))
     this._saying.clear()
     this._alikes.clear()
     this._faces.clear()
     this._renderLines(contact)
+    if (this._page < PAGE) this._layLater(filling ? LAY_FIRST : LAY_NEXT)
   }
 
   // Each line's lock is against the chat's, which follows the route. That
@@ -1188,7 +1209,7 @@ export default class Thread {
     if (contact === null || this._list.destroyed) return
     const thread = this._lines(contact)
     // The rest of the page, held back while the list moved.
-    if (this._page < PAGE && this._page < thread.length) this._layLater(0)
+    if (this._page < PAGE) this._layLater(0)
     const top = this._list.contentOffset.y
     const here = thread.slice(-this._page).filter((m) => {
       const node = this._views.get(m.id)
@@ -1197,7 +1218,9 @@ export default class Thread {
       return y + height > top - this._viewHeight && y < top + this._viewHeight
     })
     this._ask(here)
-    const more = !this._stick && top < this._viewHeight && thread.length > this._page
+    // Not while the last page is still being laid out above the reader.
+    const put = this._anchor === null
+    const more = put && !this._stick && top < this._viewHeight && thread.length > this._page
     if (more) return this.earlier()
     if (this._late) {
       this._late = false
@@ -1417,11 +1440,9 @@ export default class Thread {
     this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
   }
 
-  // How far down the list can be scrolled. Android's leaves out the padding
-  // under the last thing in it.
+  // How far down the list can be scrolled.
   _reach(): number {
-    const under = Bare.platform === 'android' ? PADDING : 0
-    return this._list.content.measure().height - under - this._viewHeight
+    return this._list.content.measure().height - this._viewHeight
   }
 
   // Whatever was still to be scrolled to, given up.
@@ -3292,15 +3313,19 @@ export default class Thread {
     const across = via === 'log' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
-    clear(this._lock)
-    this._lock.appendChild(padlock(lock.locked, 11))
-    this._route.text = style.say(lock.word)
-    this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
+    if (this._lockAs !== lock.locked) {
+      this._lockAs = lock.locked
+      clear(this._lock)
+      this._lock.appendChild(padlock(lock.locked, 11))
+    }
+    const word = style.say(lock.word)
+    if (this._route.text !== word) this._route.text = word
+    restyle(this._route, { color: lockColor(lock.locked) })
     this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
-    this._told.style = {
+    restyle(this._told, {
       ...style.composer.told().box,
       display: this._explained === contact.id ? 'flex' : 'none'
-    }
+    })
   }
 
   // How it goes, then who can read it and why. Plain facts, whatever the path:
@@ -3990,10 +4015,12 @@ const FACE_ROOM = 42
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
-// The rest of it, laid above what's in view after opening: how many at a time,
-// and how long after, once the chat has slid in.
-const LAY = 4
+// Those drawn as a chat opens. The rest are laid above them: a screenful, then
+// this many at a time, once the chat has slid in and with a moment between.
+const FEW = 6
+const LAY = 5
 const LAY_FIRST = 150
+const LAY_NEXT = 30
 // The least a message takes, one going on from the last or not, and what each
 // more line of words adds; how wide a letter is, and how tall the list until
 // it's known.
