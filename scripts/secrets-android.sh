@@ -235,8 +235,9 @@ press text '^get it from a backup$'
 sleep 5
 shot picker
 press text '^ekho-backup'
-press text '^the passphrase'
+press text '^the words you wrote'
 adb shell input text "$(echo "$words" | sed 's/ /%s/g')"
+adb shell input keyevent KEYCODE_BACK
 sleep 1
 shot passphrase
 press text '^get the key$'
