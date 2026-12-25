@@ -178,6 +178,8 @@ export default class Hub extends EventEmitter {
   // later that it never happened, and what came would be gone from both.
   _out: Uint8Array[]
   _size: number
+  // More than that did: nothing more does until all of it is told.
+  _over: boolean
   _outTimer: ReturnType<typeof setTimeout> | null
   _outAt: number
   _unsaved: boolean
@@ -233,6 +235,7 @@ export default class Hub extends EventEmitter {
     this._save = opts.save ?? (() => true)
     this._out = []
     this._size = 0
+    this._over = false
     this._outTimer = null
     this._outAt = 0
     this._unsaved = false
@@ -812,13 +815,14 @@ export default class Hub extends EventEmitter {
 
   // To those told over a live connection.
   _tell(entry: Entry): void {
-    if (this.lives.size === 0) return
+    if (this.lives.size === 0 || this._over) return
     const data = bytes(this._told(entry))
     this._out.push(data)
     this._size += data.byteLength
     // Nothing could be saved for long: all of it instead, once it can.
     if (this._size > GATHERED) {
       this._empty()
+      this._over = true
       for (const key of this.lives.keys()) this._behind.add(key)
     }
     this._unsaved ||= ['message', 'update', 'contacts'].includes(entry.type)
@@ -830,6 +834,7 @@ export default class Hub extends EventEmitter {
 
   _empty(): Uint8Array[] {
     this._size = 0
+    this._over = false
     return this._out.splice(0)
   }
 
