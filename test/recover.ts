@@ -106,6 +106,46 @@ test('two people joined into one get back what each had', async (t) => {
   t.deepStrictEqual(words(messenger, 'ana'), ['1', '2', '3', '4', '5', '6', 'other 1', 'other 2'])
 })
 
+test('one that came late, dated after those it came before, moves nothing and unreads nothing', async (t) => {
+  const { feed, restart } = await cut()
+  feed.values = feed.values.map((value) => {
+    const entry = JSON.parse(value)
+    if (entry.msg?.text === '3') entry.msg.time += 3_600_000
+    return JSON.stringify(entry)
+  })
+  const messenger = restart()
+  const ana = messenger.contacts.byNick('ana')!
+  messenger.markRead(ana)
+
+  await recover(feed, messenger)
+  t.deepStrictEqual(words(messenger, 'ana'), ['1', '2', '3', '4', '5', '6'])
+  t.equal(messenger.unread(ana), 0)
+})
+
+test('in a chat made of two, what comes back goes by its date, and only what was unread is', async (t) => {
+  const { feed, restart } = await cut((messenger, stream) => {
+    says(stream, 'ana2', 'other 1', 'other 2')
+    messenger.join(messenger.contacts.byNick('ana')!, messenger.contacts.byNick('ana2')!)
+  })
+  // Each was cut on its own before they were joined.
+  const messenger = restart()
+  const ana = messenger.contacts.byNick('ana')!
+  const thread = messenger.thread(ana)
+  thread.forEach((m, i) => (m.time = [1, 2_500, 9e15][i]))
+  feed.values = feed.values.map((value) => {
+    const entry = JSON.parse(value)
+    if (Number(entry.msg?.text) < 6) {
+      entry.msg.time = 1_000 * entry.msg.text
+    }
+    return JSON.stringify(entry)
+  })
+  messenger._read.set(ana.id, thread[1].id)
+
+  await recover(feed, messenger)
+  t.deepStrictEqual(words(messenger, 'ana'), ['6', '1', '2', 'other 1', '3', '4', '5', 'other 2'])
+  t.equal(messenger.unread(ana), 1)
+})
+
 test('an address given to someone else since takes no messages there', async (t) => {
   const { feed, restart } = await cut((messenger, stream) => {
     const ana = messenger.contacts.byNick('ana')!

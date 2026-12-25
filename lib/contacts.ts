@@ -328,10 +328,14 @@ export function hasPrivateWay(contact: Contact): boolean {
   return contact.nostr.length > 0 || contact.conversations.length > 0
 }
 
+export function isPerson(contact: Contact): boolean {
+  return !contact.channel && contact.machine === null && contact.fleet === null
+}
+
 // Whether a radio or a nick can be taken off someone: only while there's
 // another way to write to them, as their chat stays theirs.
 export function canTakeOff(contact: Contact): boolean {
-  if (contact.channel || contact.machine !== null || contact.fleet !== null) return false
+  if (!isPerson(contact)) return false
   return contact.nodes.length + contact.nicks.length > 1 || hasPrivateWay(contact)
 }
 

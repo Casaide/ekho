@@ -14,6 +14,7 @@ import Contacts, {
   waysTo,
   onlyInPlaces,
   isPassing,
+  isPerson,
   type Address,
   type ContactEntry,
   type Named
@@ -1826,19 +1827,19 @@ export default class Messenger extends EventEmitter {
   // the disk.
   _keepsAll(id: string): boolean {
     const contact = this.contacts.get(id)
-    if (contact === null || contact.channel || contact.machine !== null) return false
-    return !this.isRequest(contact)
+    return contact !== null && isPerson(contact) && !this.isRequest(contact)
   }
 
   // Messages of a chat kept whole that were dropped from it, in the order they
-  // came (lib/recover.ts), back before the rest. Only one that was ever full had
-  // any dropped. Says how many it didn't have.
-  bringBack(contact: Contact, lines: Message[]): number {
+  // came (lib/recover.ts), back before the rest, or by date where two
+  // chats were `joined` in it, as each had its own dropped. Only one that was
+  // ever full had any dropped. Says how many it didn't have.
+  bringBack(contact: Contact, lines: Message[], joined = false): number {
     const thread = this.thread(contact)
-    if (thread.length < this.keep) return 0
+    if (thread.length < this.keep || !isPerson(contact)) return 0
     // Your answers may be among them, without which it looks like a request.
-    const answered = lines.some((m) => m.state !== 'received') && contact.machine === null
-    if (contact.channel || (!answered && !this._keepsAll(contact.id))) return 0
+    const answered = lines.some((m) => m.state !== 'received')
+    if (!answered && !this._keepsAll(contact.id)) return 0
     // By its sender's name for it too: one that came twice, as after a run that
     // ended before it was saved, has two numbers.
     const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
@@ -1861,14 +1862,14 @@ export default class Messenger extends EventEmitter {
       }
       for (const r of m.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
     }
-    const all = [...back, ...thread]
-    // Two chats made one since: each had its own dropped.
-    if (back.at(-1)!.time > thread[0].time) all.sort((a, b) => a.time - b.time)
-    this._threads.set(contact.id, all)
+    // They go in among what was read, and what was here keeps its order: a late
+    // one is dated before those it came after.
+    const read = thread.findIndex((m) => m.id === this._read.get(contact.id)) + 1
+    const seen = [...back, ...thread.slice(0, read)]
+    if (joined) seen.sort((a, b) => a.time - b.time)
+    this._threads.set(contact.id, [...seen, ...thread.slice(read)])
     this._blocks.delete(contact.id)
-    // Read up to one that was dropped, or never: only what was here is unread.
-    const read = this._read.get(contact.id)
-    if (!all.some((m) => m.id === read)) this._read.set(contact.id, back.at(-1)!.id)
+    this._read.set(contact.id, seen.at(-1)!.id)
     this.emit('contacts')
     return back.length
   }
