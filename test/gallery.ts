@@ -145,6 +145,24 @@ test("someone's info leads to the links in their chat, and each to its message",
   t.equal(ui.page, 'chats', 'back is as from any chat')
 })
 
+test('photos, files and links share the width between them, each a tap', async (t) => {
+  const { messenger, ui, hear, lena } = chat(t)
+  hear(HUT)
+  messenger
+    .thread(lena)
+    .push(said(5, '📎 trip.pdf', { file: { id: 'a', name: 'trip.pdf', size: 1 } }))
+  ui.showInfo(lena)
+  await press(ui, 'photos, files and links')
+  await wait(100)
+  const tabs = () => (ui._gallery as any)._tabs.children.map((tab: any) => tab.measure().width)
+  t.deepStrictEqual(tabs(), [190, 190])
+  t.ok(texts(ui._gallery._list).includes('trip.pdf'))
+  await press(ui, 'links · 1')
+  await wait(100)
+  t.deepStrictEqual(tabs(), [190, 190])
+  t.notOk(texts(ui._gallery._list).includes('trip.pdf'))
+})
+
 test('a link that waits for a yes in the chat asks nothing of its site here', async (t) => {
   const { messenger, ui, hear, asked, opened } = chat(t)
   hear('win: ' + HUT, '!99999999', 'someone')

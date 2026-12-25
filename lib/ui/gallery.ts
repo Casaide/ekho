@@ -16,9 +16,6 @@ import {
   view,
   text,
   scroll,
-  button,
-  chip,
-  primary,
   press,
   link,
   clear,
@@ -75,12 +72,7 @@ export default class GalleryScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this._who = text('', { color: colors.muted, fontSize: 11 }, 1)
-    this._tabs = view({
-      flexDirection: 'row',
-      gap: 8,
-      paddingHorizontal: PADDING,
-      paddingTop: 14
-    })
+    this._tabs = view({ flexDirection: 'row' })
     this._list = scroll({ padding: PADDING, gap: GAP })
     this._more = link('show earlier', () => this._earlier(), {
       color: colors.accent,
@@ -177,16 +169,12 @@ export default class GalleryScreen {
     clear(this._tabs)
     for (const kind of has) {
       this._tabs.appendChild(
-        button(
-          kind + ' · ' + shown[kind].length,
-          () => {
-            this._kind = kind
-            this._page = PAGE
-            this._list.contentOffset = { y: 0 }
-            this.render()
-          },
-          { ...(kind === now ? primary() : chip(colors.muted)), fontSize: 13, paddingVertical: 11 }
-        )
+        tab(kind + ' · ' + shown[kind].length, kind === now, () => {
+          this._kind = kind
+          this._page = PAGE
+          this._list.contentOffset = { y: 0 }
+          this.render()
+        })
       )
     }
   }
@@ -323,6 +311,23 @@ export default class GalleryScreen {
 }
 
 type Row = (key: string, make: () => any) => void
+
+// One of them, an equal share of the width, with a line under the one shown.
+function tab(label: string, on: boolean, onpress: () => void): any {
+  const words = {
+    color: on ? colors.text : colors.muted,
+    fontSize: 14,
+    fontWeight: on ? 'bold' : 'normal',
+    textAlign: 'center'
+  }
+  return press(
+    view({ flex: 1, cursor: 'pointer' }, [
+      view({ paddingVertical: 14 }, [text(style.say(label), words, 1)]),
+      view({ height: 2, backgroundColor: on ? colors.accent : colors.line })
+    ]),
+    onpress
+  )
+}
 
 // The square a row begins with.
 const LEAD = { width: 44, height: 44, borderRadius: 4 }
