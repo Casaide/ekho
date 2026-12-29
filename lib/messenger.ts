@@ -30,6 +30,7 @@ import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
+import { clean } from './files.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
 import type { Node } from './presence.ts'
 import type { RadioName } from './radio-names.ts'
@@ -4034,17 +4035,20 @@ export default class Messenger extends EventEmitter {
         reason: null,
         address: m.from,
         ...(m.id === undefined ? {} : { rumor: m.id }),
+        ...fileIn(m),
         ...when(m.written, this.now()),
         ...proofOf(m, 'bitchat')
       }
-      return this._public(chat, msg, m.old === true)
+      this._public(chat, msg, m.old === true)
+      if (msg.hidden === undefined) this._came(chat, msg, m)
+      return
     }
 
     const known = this.contacts.byBitchat(m.from)
     if (known?.saved !== true && this._muted.has('bitchat:' + m.from)) return
     const contact = known ?? this.contacts.add({ bitchat: [m.from], name: name || null })
     if (onlyNear(contact) && name !== '') contact.name = name
-    this._push(contact, {
+    const msg: Message = {
       id: randomId(),
       contact: contact.id,
       from: null,
@@ -4054,9 +4058,35 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...fileIn(m),
       ...when(m.written, this.now()),
       ...proofOf(m, 'bitchat')
-    })
+    }
+    this._push(contact, msg)
+    this._came(contact, msg, m)
+  }
+
+  // A file that came whole in a message: whoever keeps files takes it.
+  _came(contact: Contact, msg: Message, m: Incoming): void {
+    if (msg.file !== undefined) this.emit('file', contact, msg.file, m.file!.data)
+  }
+
+  // One of ours, whole in a message to someone near or everyone there. Its line
+  // is there already (`file`); what becomes of it comes as any message's does.
+  sendNear(contact: Contact, file: { name: string; type: string; data: Uint8Array }): Sent {
+    return this.bitchat!.send(this.peerOf(contact), { text: '', file })
+  }
+
+  // Whether files can go to someone over Bitchat now, or why not: they aren't
+  // near, or their app is too old to take one.
+  nearTakes(contact: Contact): 'yes' | 'away' | 'old' {
+    if (this.bitchat === null || !this.paths.enabled('bitchat')) return 'away'
+    if (isNear(contact)) return this.bitchat.live() ? 'yes' : 'away'
+    const there = this.bitchat
+      .peers()
+      .filter((p) => contact.bitchat.includes(p.address) && p.reach === 'now')
+    if (there.length === 0) return 'away'
+    return there.some((p) => p.detail?.files === true) ? 'yes' : 'old'
   }
 
   // Whether a line is a bridge's copy, between a place and a channel, of
@@ -4377,16 +4407,16 @@ export default class Messenger extends EventEmitter {
 
   // A file offered in a private chat (lib/files.ts): its line, once. `m` is
   // what brought it, for one of theirs. What becomes of it isn't said here.
-  file(contact: Contact, file: SentFile, m: Incoming | null): void {
+  file(contact: Contact, file: SentFile, m: Incoming | null, over: Via | null = null): void {
     const mine = m === null
     const has = (msg: Message) => msg.file?.id === file.id && (msg.state !== 'received') === mine
     if (this.thread(contact).some(has)) return
-    const via = m?.via === 'log' || (mine && contact.ble.length > 0) ? 'log' : 'nostr'
+    const via = over ?? (m?.via === 'log' || (mine && contact.ble.length > 0) ? 'log' : 'nostr')
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
       from: null,
-      text: '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : ''),
+      text: fileLine(file),
       via,
       state: mine ? 'sent' : 'received',
       reason: null,
@@ -4769,6 +4799,27 @@ function proofOf(
   const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
   if (m.proof.kind === 'server' && server !== null) proof.server = server
   return { proof }
+}
+
+// A file, in words.
+function fileLine(file: SentFile): string {
+  return '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : '')
+}
+
+// One that came whole in a message, under an id of its own here.
+function fileIn(m: Incoming): { text?: string; file?: SentFile } {
+  if (m.file === undefined) return {}
+  const { name, type, data } = m.file
+  const id = b4a.toString(crypto.randomBytes(16), 'hex')
+  const file = { id, name: clean(name || unnamed(type)), size: data.byteLength }
+  return { text: fileLine(file), file }
+}
+
+// What to call a file whose sender didn't: enough to be opened as what it is.
+function unnamed(type: string | undefined): string {
+  const [kind, form] = (type ?? '').split('/')
+  const ending = { jpeg: 'jpg', mp4: kind === 'audio' ? 'm4a' : 'mp4', plain: 'txt' }[form] ?? form
+  return kind === 'image' ? 'photo.' + ending : kind === 'audio' ? 'voice.' + ending : 'file'
 }
 
 // The link a message in a log came or went over, as anypath says.

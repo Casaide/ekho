@@ -2699,7 +2699,7 @@ export default class Thread {
 
   _fileNow(contact: Contact, record: FileRecord | null): Now {
     const { attachments, direct } = this.ui
-    const connects = attachments?.connects(contact) === true
+    const connects = record?.near !== true && attachments?.connects(contact) === true
     const near = this.ui.closeBy().includes(contact)
     return {
       name: this.ui.called(contact).name,
@@ -3385,10 +3385,12 @@ export default class Thread {
     this._added.style = files.length === 0 ? { display: 'none' } : { gap: 2, paddingTop: 8 }
     if (files.length === 0) return
     const how =
-      'straight from your phone to ' +
-      this.ui.called(contact).name +
-      "'s, once they say yes." +
-      (connects ? " you'll each see the other's internet address." : '')
+      this.ui.attachments?.goesNear(contact) === true
+        ? 'over bluetooth, with bitchat.'
+        : 'straight from your phone to ' +
+          this.ui.called(contact).name +
+          "'s, once they say yes." +
+          (connects ? " you'll each see the other's internet address." : '')
     const remove = link('remove', () => {
       drop(this._adding)
       this._adding = []

@@ -31,6 +31,8 @@ export interface Photo {
 // How big each copy is: the large one fills a phone's screen, and drawn takes
 // no more than 10 MB of memory.
 const LARGE = { size: 1600, max: 1024 * 1024 }
+// One sent in a message, where every byte takes a while.
+const SENT = 1280
 const SMALL = { size: 640, max: 200 * 1024 }
 // A bigger file stays a file: no photo a phone takes is.
 const MOST = 100 * 1024 * 1024
@@ -190,6 +192,25 @@ export default class Photos {
         this._copies.delete(name)
       }
     }
+  }
+
+  // A photo made small enough to go in a message of at most `max` bytes, as a
+  // JPEG. Rejects if it can't.
+  fit(from: string, max: number): Promise<Uint8Array> {
+    const name = b4a.toString(crypto.randomBytes(16), 'hex') + '.copy'
+    const file = path.join(this.dir, name)
+    this._copies.add(name)
+    const making = this._making.then(async () => {
+      try {
+        await this._shrink!(from, file, { size: SENT, max })
+        return (await fs.promises.readFile(file)) as Uint8Array
+      } finally {
+        await remove(file)
+        this._copies.delete(name)
+      }
+    })
+    this._making = making.catch(noop)
+    return making
   }
 
   // Deletes the copies of these, by `<way>-<id>`, for good: they're files like

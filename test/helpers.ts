@@ -364,11 +364,20 @@ export class FakeGeo extends FakeNtfy {
 // the test says, and private messages wait for it to say they came.
 export class FakeBitchat extends EventEmitter {
   name = 'bitchat'
-  caps = { text: 4000, direct: true, broadcast: true, private: false, receipts: 'delivered' }
+  caps = {
+    text: 4000,
+    attached: 100_000,
+    direct: true,
+    broadcast: true,
+    private: false,
+    receipts: 'delivered'
+  }
   state = 'on'
   nick = 'me'
   address = 'f'.repeat(64)
   near = new Set<string>()
+  // Those whose app is from before files were encrypted.
+  old = new Set<string>()
   kept: string[] = []
   sends: { peer: any; out: any }[] = []
 
@@ -393,15 +402,26 @@ export class FakeBitchat extends EventEmitter {
   }
 
   arrived(id: number): void {
-    this.emit('sent', { id, via: 'bitchat', state: 'delivered', reason: null, address: null })
+    this.settle(id, 'delivered')
+  }
+
+  settle(id: number, state: string, reason: string | null = null): void {
+    this.emit('sent', { id, via: 'bitchat', state, reason, address: null })
   }
 
   keep(keys: string[]): void {
     this.kept = keys
   }
 
-  peers(): unknown[] {
-    return []
+  peers() {
+    return [...this.near].map((address) => ({
+      carrier: 'bitchat',
+      address,
+      name: address.slice(-4),
+      since: 0,
+      reach: 'now',
+      detail: { linked: true, files: !this.old.has(address) }
+    }))
   }
 
   say(from: string, text: string, m: object = {}): void {

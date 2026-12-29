@@ -1,17 +1,22 @@
 import EventEmitter from 'bare-events'
 import { proven } from './agreements.ts'
-import { TYPE } from './files.ts'
+import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
+import { TYPE, clean } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
+import { isNear } from './messenger.ts'
 import type Messenger from './messenger.ts'
-import { called } from './photos.ts'
+import { called, isPhoto } from './photos.ts'
 import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
 
 // Why no file can go to someone: this is a linked device or a computer that
 // can't, it's a chat with everyone or a machine, or they're not connected on
-// ekho, or not in your contacts.
-export type NoFile = 'linked' | 'computer' | 'channel' | 'machine' | 'unconnected' | 'unsaved'
+// ekho, or not in your contacts. For someone on Bitchat: they aren't close by, or
+// their app is too old to take one.
+export type NoFile =
+  'linked' | 'computer' | 'channel' | 'machine' | 'unconnected' | 'unsaved' | 'away' | 'old'
 
 // Photos the user chose, and how many more couldn't be opened.
 export interface Chosen {
@@ -94,6 +99,9 @@ export default class Attachments extends EventEmitter {
       this._saying.delete(key)
       if (sent.state === 'failed') files.missed(id)
     })
+    messenger.on('file', (contact: any, file: any, data: any) => {
+      files.hold(contact.id, file, data)
+    })
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
     messenger.on('left', (contact: any) => files.missed(contact.id))
     messenger.on('forgotten', (id: any) => {
@@ -152,6 +160,10 @@ export default class Attachments extends EventEmitter {
   why(contact: Contact): NoFile | null {
     if (this._messenger.mirrored) return 'linked'
     if (this._pick === null) return 'computer'
+    if (this.goesNear(contact)) {
+      const takes = this._messenger.nearTakes(contact)
+      return takes === 'yes' ? null : takes
+    }
     if (contact.channel) return 'channel'
     if (contact.machine !== null) return 'machine'
     // Before being saved, as connecting does that too.
@@ -159,9 +171,18 @@ export default class Attachments extends EventEmitter {
     return contact.saved ? null : 'unsaved'
   }
 
+  // Whether a file to someone goes over Bitchat's Bluetooth mesh, whole in a
+  // message: to everyone near, or to someone on Bitchat whose ekho we don't have.
+  goesNear(contact: Contact): boolean {
+    if (isNear(contact)) return true
+    if (contact.bitchat.length === 0 || contact.ble.length > 0) return false
+    return contact.nostr.length === 0 || this._messenger.nearTakes(contact) === 'yes'
+  }
+
   // Whether a file to or from them means saying yes to connecting directly,
   // where each sees the other's internet address.
   connects(contact: Contact): boolean {
+    if (this.goesNear(contact)) return false
     return contact.direct?.on !== true && !this._near(contact)
   }
 
@@ -236,6 +257,7 @@ export default class Attachments extends EventEmitter {
   // Offer one the user chose already, here or in another app. Rejects as
   // `send` does.
   async offer(contact: Contact, picked: Picked): Promise<void> {
+    if (this.goesNear(contact)) return this._offerNear(contact, picked)
     // Its picture is taken on the way: the file is deleted once they have it.
     const copy = this._photos?.copying(picked) ?? null
     let record: FileRecord | null = null
@@ -250,9 +272,61 @@ export default class Attachments extends EventEmitter {
     if (record.state === 'offered' || record.state === 'wanted') this.allow(contact)
   }
 
+  // The same over Bitchat, where one goes whole: a photo made as small as that
+  // takes, and any other file only if it's small already. Rejects with TOO_BIG
+  // too.
+  async _offerNear(contact: Contact, picked: Picked): Promise<void> {
+    const most = this._messenger.bitchat!.caps.attached!
+    const copy = this._photos?.copying(picked) ?? null
+    try {
+      let name = clean(picked.name)
+      let sent = await whole(copy?.picked ?? picked, most, isPhoto(name))
+      const from = copy?.file() ?? null
+      // A photo as it is can say where it was taken, and is slow to go.
+      if (from !== null) {
+        sent = await this._photos!.fit(from, most)
+        name = name.replace(/\.[^.]*$/, '') + '.jpg'
+      }
+      if (sent === null) throw new Error('TOO_BIG')
+
+      const now = this._messenger.contacts.get(contact.id)
+      if (now === null) throw new Error('NOBODY')
+      const id = b4a.toString(crypto.randomBytes(16), 'hex')
+      const file = { id, name, size: sent.byteLength }
+      const record = this.files.sending(now.id, file)
+      this._messenger.file(now, file, null, 'bitchat')
+      if (from !== null) await this._make(record, from)
+      this._sendNear(now, record, { name, type: typeOf(name), data: sent })
+    } finally {
+      picked.close()
+      copy?.done().catch(noop)
+    }
+  }
+
+  _sendNear(
+    contact: Contact,
+    record: FileRecord,
+    file: { name: string; type: string; data: Uint8Array }
+  ): void {
+    const sent = this._messenger.sendNear(contact, file)
+    const settled = (s: { state: string; reason: string | null }): boolean => {
+      if (s.state === 'sending') return false
+      const old = s.reason === 'NO_FILES'
+      this.files.went(record, s.state === 'failed' ? (old ? 'old' : 'away') : null)
+      if (s.state === 'delivered') this._arrived(record)
+      return true
+    }
+    if (settled(sent)) return
+    const onsent = (s: any) => {
+      if (s.via !== sent.via || s.id !== sent.id) return
+      if (settled(s)) this._messenger.paths.off('sent', onsent)
+    }
+    this._messenger.paths.on('sent', onsent)
+  }
+
   // Yes to one of theirs, or try again.
   get(record: FileRecord): void {
-    this.allow(this._messenger.contacts.get(record.contact)!)
+    if (!record.near) this.allow(this._messenger.contacts.get(record.contact)!)
     this.files.want(record)
   }
 
@@ -347,10 +421,44 @@ export default class Attachments extends EventEmitter {
       this._links.set(link, true)
       this.files.add(link.conn, contact.id, link.kind)
     }
-    for (const id of new Set(this.files.records.filter(live).map((r) => r.contact))) {
-      if (contacts.get(id)?.saved !== true) this.files.drop(id)
+    for (const { contact: id, near } of this.files.records.filter(live)) {
+      const contact = contacts.get(id)
+      // Over Bitchat anyone near may send one: it waits here for a tap.
+      if (contact === null || (!contact.saved && !near)) this.files.drop(id)
     }
   }
+}
+
+// All of a file, or null when it's more than `most`: read to its end even so when
+// `through`, for whoever copies it on the way.
+async function whole(picked: Picked, most: number, through: boolean): Promise<Uint8Array | null> {
+  const parts: Uint8Array[] = []
+  let bytes = 0
+  for await (const chunk of picked.chunks) {
+    bytes += chunk.byteLength
+    if (bytes <= most) parts.push(chunk)
+    else if (!through) return null
+  }
+  if (bytes === 0) throw new Error('EMPTY')
+  return bytes > most ? null : b4a.concat(parts)
+}
+
+// What Bitchat's apps call a file by, to show it as what it is.
+const TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  pdf: 'application/pdf',
+  txt: 'text/plain'
+}
+
+function typeOf(name: string): string {
+  const ending = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  return TYPES[ending] ?? 'application/octet-stream'
 }
 
 function live(record: FileRecord): boolean {

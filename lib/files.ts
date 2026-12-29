@@ -6,7 +6,7 @@ import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
 import type { Core, Stream } from './file-core.ts'
 import { SPARE } from './sizes.ts'
-import type { LinkKind } from './types.ts'
+import type { LinkKind, SentFile } from './types.ts'
 
 // What the two sides of a file tell each other, as data for the app
 // (anypath's `Outgoing.data`), never as a chat line.
@@ -22,6 +22,12 @@ const REMEMBERED = 60 * DAY
 const OLD = 30 * DAY
 // The most offers waiting from one contact.
 const WAITING = 50
+// How much of what came over Bitchat is kept until it's wanted, and what it's
+// called in its folder.
+const HELD = 50 * 1024 * 1024
+const WHOLE = 'whole'
+// Where a record has no core to open.
+const NONE = '0'.repeat(64)
 // How many are got at once, and how many are open to be got from us: each
 // has a store of its own, and so its own memory.
 const GETTING = 2
@@ -39,14 +45,18 @@ const REPEAT = 60_000
 export type FileState =
   'packing' | 'offered' | 'wanted' | 'done' | 'refused' | 'stopped' | 'expired' | 'failed'
 
-// No room for it; it couldn't be saved; what's here of it can't be read.
-export type Problem = 'space' | 'save' | 'broken'
+// No room for it; it couldn't be saved; what's here of it can't be read. Over
+// Bitchat: it didn't get to them; their app is too old for it.
+export type Problem = 'space' | 'save' | 'broken' | 'away' | 'old'
 
 export interface FileRecord {
   // The sender's name for it, new for each.
   id: string
   contact: string
   way: 'out' | 'in'
+  // Over Bitchat's Bluetooth mesh, where one comes whole in a message: nothing
+  // is said about it by data, and one of theirs is here already.
+  near?: true
   name: string
   size: number
   key: string | null
@@ -199,6 +209,12 @@ export default class Files extends EventEmitter {
     this._copying = new Set()
     this._discarding = new Set()
 
+    // On its way as ekho closed.
+    for (const r of this.records) {
+      if (!r.near || r.way !== 'out' || r.state !== 'wanted') continue
+      r.state = 'failed'
+      r.problem = 'away'
+    }
     // Picked, but ekho closed before all of it was copied.
     for (const r of this.records) if (r.state === 'packing') r.state = 'failed'
     for (const r of this.records) {
@@ -221,7 +237,7 @@ export default class Files extends EventEmitter {
 
   // Contacts with a file both sides want across: worth connecting to.
   waiting(): string[] {
-    return [...new Set(this.records.filter(goes).map((r) => r.contact))]
+    return [...new Set(this.records.filter((r) => goes(r) && !r.near).map((r) => r.contact))]
   }
 
   // Whether a file is on its way now, and not just meant to be.
@@ -233,6 +249,7 @@ export default class Files extends EventEmitter {
 
   // Whether this one is.
   runs(record: FileRecord): boolean {
+    if (record.near && record.way === 'out') return record.state === 'wanted'
     const run = this._runs.get(record)
     return run !== undefined && run.moved > this._now() - STALLED
   }
@@ -328,9 +345,82 @@ export default class Files extends EventEmitter {
     return record
   }
 
+  // One of theirs that came whole, kept here until the user wants it. False
+  // when there's too much waiting already.
+  hold(contact: string, file: SentFile, data: Uint8Array): boolean {
+    const held = this.records.filter((r) => r.near && r.way === 'in' && !over(r))
+    const theirs = held.filter((r) => r.contact === contact)
+    const bytes = held.reduce((sum, r) => sum + r.size, 0)
+    if (theirs.length >= WAITING || bytes + data.byteLength > HELD) return false
+    const record = this._near(contact, 'in', file)
+    record.folder = random()
+    try {
+      const folder = path.join(this.root, record.folder)
+      fs.mkdirSync(folder, { recursive: true })
+      fs.writeFileSync(path.join(folder, WHOLE), data)
+    } catch (err) {
+      this._warn(err as Error)
+      return false
+    }
+    this.records.push(record)
+    this._keep()
+    this.emit('update')
+    return true
+  }
+
+  // One of ours that goes whole in a message, until `went` says how that was.
+  sending(contact: string, file: SentFile): FileRecord {
+    const record = this._near(contact, 'out', file)
+    record.state = 'wanted'
+    this.records.push(record)
+    this._keep()
+    this.emit('update')
+    return record
+  }
+
+  went(record: FileRecord, problem: Problem | null): void {
+    if (over(record)) return
+    record.problem = problem
+    if (problem === null) record.have = record.size
+    this._end(record, problem === null ? 'done' : 'failed')
+  }
+
+  _near(contact: string, way: 'out' | 'in', { id, name, size }: SentFile): FileRecord {
+    const now = this._now()
+    return {
+      id,
+      contact,
+      way,
+      near: true,
+      name,
+      size,
+      key: null,
+      encryption: NONE,
+      folder: null,
+      state: 'offered',
+      at: now,
+      moved: now,
+      have: 0,
+      told: true,
+      said: 0,
+      saving: null,
+      saved: null,
+      problem: null
+    }
+  }
+
   // Yes to one offered, or try again after something stopped it.
   want(record: FileRecord): void {
     if (record.way !== 'in' || over(record)) return
+    if (record.near) {
+      record.problem = null
+      record.state = 'wanted'
+      record.have = record.size
+      this._keep()
+      this._pump()
+      this.emit('update')
+      return
+    }
     // What's here of it is no use: from the start.
     if (record.problem === 'broken') {
       this._discard(record)
@@ -532,7 +622,7 @@ export default class Files extends EventEmitter {
 
   // Say how it stands with one, where there's something to say.
   _tell(record: FileRecord): void {
-    const is = saying(record)
+    const is = record.near ? null : saying(record)
     if (is === null) {
       record.told = true
       return
@@ -587,6 +677,7 @@ export default class Files extends EventEmitter {
     const turn = (r: FileRecord) => this._turns.get(r) ?? 0
     const next = this.records
       .filter((r) => goes(r) && r.problem === null && !this._runs.has(r))
+      .filter((r) => !r.near || r.way === 'in')
       .sort((a, b) => turn(a) - turn(b) || a.at - b.at)
     for (const record of next) {
       const running = [...this._runs.keys()].filter((r) => r.way === record.way).length
@@ -638,6 +729,10 @@ export default class Files extends EventEmitter {
     const { record } = run
     const { folder, key, encryption } = record
     if (folder === null || run.stopped) return
+    if (record.near) {
+      const data = await fs.promises.readFile(path.join(this.root, folder, WHOLE))
+      return this._store(run, (write) => write(data as Uint8Array))
+    }
     const core = await open(
       path.join(this.root, folder),
       record.way === 'in' ? b4a.from(key!, 'hex') : null,
@@ -646,7 +741,8 @@ export default class Files extends EventEmitter {
     run.core = core
     if (run.stopped) return
     if (record.way === 'out') return this._give(run, core)
-    if (await this._fetch(run, core)) await this._store(run, core)
+    if (!(await this._fetch(run, core))) return
+    await this._store(run, (write) => unpack(core, record.size, write))
   }
 
   // Let them get it, for as long as it isn't stopped.
@@ -753,7 +849,10 @@ export default class Files extends EventEmitter {
 
   // Save it where the user finds it. Only once that's on the disk, and
   // written down, do they hear we have it, as then they delete theirs.
-  async _store(run: Run, core: Core): Promise<void> {
+  async _store(
+    run: Run,
+    all: (write: (chunk: Uint8Array) => Promise<void>) => Promise<void>
+  ): Promise<void> {
     const { record } = run
     run.storing = true
     try {
@@ -762,7 +861,7 @@ export default class Files extends EventEmitter {
       record.saving = saving.ref
       try {
         this._save(this.records)
-        await unpack(core, record.size, async (chunk) => {
+        await all(async (chunk) => {
           if (run.stopped) throw new Error('STOPPED')
           await saving.write(chunk)
           run.moved = this._now()
@@ -926,8 +1025,11 @@ function isRecord(r: any): r is FileRecord {
     isHex(r.encryption, 64) &&
     (r.folder === null || isHex(r.folder, 32)) &&
     STATES.includes(r.state) &&
-    (r.state !== 'wanted' || (r.key !== null && r.folder !== null)) &&
-    (r.state !== 'offered' || r.key !== null) &&
+    (r.near === undefined || r.near === true) &&
+    (r.near === true
+      ? r.way === 'out' || over(r) || r.folder !== null
+      : (r.state !== 'wanted' || (r.key !== null && r.folder !== null)) &&
+        (r.state !== 'offered' || r.key !== null)) &&
     Number.isFinite(r.moved)
   )
 }
