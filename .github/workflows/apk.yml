@@ -84,6 +84,8 @@ jobs:
       - run: npm install
       - name: QVAC for Android
         run: sh scripts/qvac-hosts.sh android-arm64
+      # A phone's Bare is older than the tests': what only it refuses.
+      - run: node scripts/check-scripts.cjs android-arm64
       # A fixed, public debug key, so each build installs over the last one.
       # Temporary: replace with a private release key (see README) before
       # handing the app out widely.
