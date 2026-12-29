@@ -26,6 +26,22 @@ On Android, tap the plus, then **Take a photo**. Your phone's camera opens; once
 
 The photo isn't kept in your gallery, only a smaller copy in the chat. ekho sends the picture alone, without where or when it was taken, which many cameras write into a photo. A photo or file you choose yourself goes as it is.
 
+## Send a voice note
+
+On Android, the microphone at the right of the message box records one. It's there while the box is empty and a voice note can go to that person.
+
+- **Hold it** and talk, then let go: it's sent.
+- **Slide left** while you hold it, and it's thrown away.
+- **Tap it** to record without holding: **Send** ends and sends it, the bin throws it away.
+
+If a call comes in, or you leave the chat, the recording stops and waits by the message box for you to send it or throw it away.
+
+Your phone asks for the microphone the first time you record, never before. A voice note can be up to 10 minutes long. It goes the way a file does, close by or over a direct connection, so the same people can get one. If one can't go, tap the plus, then **Record a voice note**, to see why.
+
+To play one, tap it. Tap along it to go to another part, and **1×** to hear it faster. When it ends, the next new one plays. A dot marks one you haven't played yet.
+
+Voice notes from your contacts come by themselves, close by or once you're connected directly; the first one asks, as a file does. They stay in ekho, not in your downloads, for as long as the message is there. They aren't in a [[Backup]]. Someone with an older ekho gets yours as a sound file. A linked Mac plays them while your phone is on, and can't record.
+
 ## From another app
 
 On Android, ekho is in the share menu of other apps: photos, files, links and words.
@@ -35,6 +51,8 @@ On Android, ekho is in the share menu of other apps: photos, files, links and wo
 1. In the other app, tap **Share**, then **ekho**.
 2. Pick a chat. Chats that can't take a file are at the bottom, with why.
 3. It waits by the message box. Add words if you like, then **Send**. Nothing goes before that.
+
+The chats you wrote in last, up to four and pinned ones first, may also be in the share menu itself, by name and picture. Pick one there and it opens with what you shared by its message box; **Send** still decides. A channel whose notifications you turned off is never there. To have no names there at all, turn off **Share menu** in **Settings** › **Messages**.
 
 Links and words can go to any chat, though radio and IRC only take short ones. Files go to contacts, as above, up to 20 at once.
 

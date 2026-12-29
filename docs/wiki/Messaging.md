@@ -59,7 +59,7 @@ The message box runs along the bottom. It's one line, and grows as you write mor
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The plus at its left has the rest: **Send photos**, **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **Send photos**, **Take a photo**, **Send a file** and **Record a voice note** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 
@@ -101,6 +101,7 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `Now over IRC · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
 | `Now over Nostr · private`              | From here on, only the two of you can.                                                                                                                                     |
 | `Delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
+| `Read`                                  | They read it, and you both have read marks on. See below.                                                                                                                  |
 | `Relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
 | `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
 | `Waiting for internet`                  | You keep to one relay with someone, or it's for a machine on a relay, and you're not on the internet. It goes by itself once you're back online.                           |
@@ -113,6 +114,14 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 Tap one that failed to see why, and to send it again: the way it was going, or the other way beside it.
 
 <br clear="right">
+
+### Ticks in place of words
+
+If you prefer ticks, turn on **Ticks** in **Settings** › **Messages**: one for sent, two for delivered, and two in your colour for read. They show only what ekho knows, so on IRC there's never more than one. A message that waits or didn't go still says so in words.
+
+### Read marks
+
+Off until you turn them on, in **Settings** › **Messages**. Once you and a contact both have them on, each sees which messages the other read. Until then neither sees anything. It counts from when you turned it on, only in private chats with people in your contacts, and it travels only privately, over the internet or Bluetooth, never by radio or IRC.
 
 ## Pasted text over IRC
 
