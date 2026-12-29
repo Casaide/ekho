@@ -116,6 +116,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import Down from './down.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
@@ -336,7 +337,14 @@ export default class Thread {
   _files: Map<Message, any>
   // The conversation and its length when last scrolled to the end, and until
   // when a scroll to the end is still settling.
-  _end: string
+  // The last line drawn, and the last one the reader was down at.
+  _last: number | null
+  _lastIn: string
+  _seen: number | null
+  // Just opened, so to its end; and for a moment after coming back to it.
+  _fresh: boolean
+  _backAt: number
+  _arrow: Down
   // The same, and how long the last one was, when translations were last asked for.
   _wanted: string
   _settling: number
@@ -475,7 +483,12 @@ export default class Thread {
     this._addedKey = ''
     this._shown = ''
     this._files = new Map()
-    this._end = ''
+    this._last = null
+    this._lastIn = ''
+    this._fresh = true
+    this._seen = null
+    this._backAt = 0
+    this._arrow = new Down(() => this.toEnd())
     this._wanted = ''
     this._settling = 0
     this._stick = true
@@ -516,6 +529,11 @@ export default class Thread {
       else this._stay()
     })
     this._list.on('scroll', (offset: { y: number }) => {
+      // Off screen, or just back on: the platform's, not the reader's.
+      if (this.ui.page !== 'thread') return
+      if (Date.now() < this._backAt && offset.y < 1 && this._scrolled > this._viewHeight / 2) {
+        return this._restore()
+      }
       // Going to the end only ever goes down, so up is the reader's finger,
       // even while that settles: it's let go. Counted from where we put it, so
       // a slow drag adds up, and the least of it stops us going there again.
@@ -534,6 +552,7 @@ export default class Thread {
       this._rest = setTimeout(() => this._rested(), REST)
       if (Date.now() < this._quiet && !up) return
       this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
+      this._point()
       if (this._stick) return
       this._settling = 0
       this._drop()
@@ -658,7 +677,7 @@ export default class Thread {
       ]),
       this._told,
       this._request,
-      view({ flex: 1 }, [this._list, this._cover]),
+      view({ flex: 1 }, [this._list, this._arrow.root, this._cover]),
       this._detail,
       this._composer.root,
       this.offers.root,
@@ -1025,13 +1044,17 @@ export default class Thread {
     this._tries = TRIES
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
+    // Scrolled up, what comes in below takes nothing off the top.
+    if (!this._stick && !this._fresh && this._page >= PAGE) {
+      const from = thread.findIndex((m) => m.id === this._last)
+      if (from !== -1) this._page += thread.length - 1 - from
+    }
     const recent = thread.slice(-this._page)
     this._showVideos(contact, recent)
     // Opening a conversation, or a message in: its latest of theirs are
     // translated, apart from drawing; what comes back redraws once a batch.
     // Asked first, so each is drawn with room for it.
-    const at = contact.id + ':' + thread.length
-    const upTo = at + ':' + (thread.at(-1)?.text.length ?? 0)
+    const upTo = contact.id + ':' + thread.length + ':' + (thread.at(-1)?.text.length ?? 0)
     if (upTo !== this._wanted) {
       this._wanted = upTo
       this.ui.translator?.want(
@@ -1140,14 +1163,25 @@ export default class Thread {
     queueMicrotask(() => {
       if (!this._list.destroyed) this._stay()
     })
-    // To the end on opening a conversation and when a message is added;
-    // otherwise where the reader was. A rebuild while a scroll to the end is
+    // To the end on opening a conversation, and when a message is added while
+    // there; otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
     // halfway would scroll back up.
     // At the end already, or where the reader is, the layout keeps it
     // (`_toBottom`, `_stay`), with nothing to scroll later.
-    if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
-    this._end = at
+    const fresh = this._fresh || this._lastIn !== contact.id
+    this._fresh = false
+    this._lastIn = contact.id
+    const end = thread.at(-1) ?? null
+    const added = (end?.id ?? null) !== this._last
+    // Scrolled up, only one of yours takes you down: one of theirs is counted
+    // on the arrow there.
+    const ours = added && end !== null && end.state !== 'received' && end.notice !== true
+    if ((!kept && (fresh || (added && (this._stick || ours)))) || Date.now() < this._settling) {
+      this.toEnd()
+    }
+    this._last = end?.id ?? null
+    this._point(thread)
   }
 
   // Just opened: the last few, whose screen shows at once, then as many as fill
@@ -1370,9 +1404,34 @@ export default class Thread {
   // them, unless they were at its end.
   keep(): void {
     this._kept = !this._stick
+    // Taken off the screen, a list can come back at its top.
+    this._backAt = Date.now() + BACK
+    this._restore()
+  }
+
+  _restore(): void {
+    if (this._stick) return this._toBottom()
+    this._anchor = this._reading(this._scrolled)
+    this._tries = TRIES
+    this._stay()
+  }
+
+  // The arrow to the latest, while the reader is up from it, with how many of
+  // theirs came in since they were there.
+  _point(thread: Message[] | null = null): void {
+    if (this._stick) {
+      this._seen = this._last
+      return this._arrow.show(false)
+    }
+    if (thread === null) return this._arrow.show(true, this._arrow.count)
+    const from = thread.findIndex((m) => m.id === this._seen)
+    const below = from === -1 ? [] : thread.slice(from + 1)
+    const theirs = below.filter((m) => m.state === 'received' && m.notice !== true)
+    this._arrow.show(true, theirs.length)
   }
 
   opened(contact: Contact, soon = false): void {
+    this._fresh = true
     // Not still open under another chat, where back would seem to do nothing.
     this._open = null
     this.menu.show(false)
@@ -1470,6 +1529,7 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
+    this._point()
     this._toBottom()
   }
 
@@ -4132,6 +4192,9 @@ const LIVE = 4
 // How long a message a reply led to stays lit, in milliseconds.
 const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
+// How long after coming back to a chat its list may still be put at its top by
+// the platform, in milliseconds.
+const BACK = 400
 const TRIES = 60
 // How many more come before those, 5 milliseconds apart, going to the end.
 const EARLY = 20

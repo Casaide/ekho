@@ -8,7 +8,7 @@ import type { Marked } from '../networks.ts'
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
 // `copy` two pages, `share` one dot leading to two, `edit` a pencil, `delete` a bin, `message` a bubble, `note` a page with its corner folded,
-// `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
+// `down` an arrow head, `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
@@ -34,6 +34,7 @@ export type Kind =
   | 'share'
   | 'edit'
   | 'delete'
+  | 'down'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -431,6 +432,21 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         [at({ left: 0, top: -4.5, width: 9, height: 9, borderRadius: 4.5, ...ring })]
       )
     ])
+  }
+  // The head of an arrow, pointing down.
+  if (kind === 'down') {
+    const side = (left: number, deg: number) =>
+      view({
+        position: 'absolute',
+        left,
+        top: 8,
+        width: 9,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: color,
+        transform: [{ rotate: deg + 'deg' }]
+      })
+    return view({ width: 18, height: 18 }, [side(1.5, 45), side(7.5, -45)])
   }
   // An arrow to the left, its tail bent down: the corner of a box, the rest cut off.
   if (kind === 'reply') {
