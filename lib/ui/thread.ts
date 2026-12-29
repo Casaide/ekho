@@ -326,6 +326,7 @@ export default class Thread {
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
+  _replyingTo: string
   // Files shared from another app, to go with the next SEND, and their line
   // above the box.
   _adding: Picked[]
@@ -478,6 +479,7 @@ export default class Thread {
     this._sheet = closed()
     this._replyTo = null
     this._replying = view({ display: 'none' })
+    this._replyingTo = ''
     this._adding = []
     this._added = view({ display: 'none' })
     this._addedKey = ''
@@ -1388,6 +1390,19 @@ export default class Thread {
     if (at === -1) return id
     while (at >= 0 && this._reacted.lines.has(thread[at])) at--
     return at === -1 ? null : thread[at].id
+  }
+
+  // In a channel each says who, as far as there's room; with one person there's
+  // no one else it could be.
+  _reactors(contact: Contact, on: Reaction[], mine: boolean): any {
+    return reactions(on, mine, (r) => (contact.channel ? this._reactor(r) : null))
+  }
+
+  _reactor(r: Reaction): string {
+    if (r.address === null) return style.say('you')
+    const { contacts } = this.ui.messenger
+    const known = contacts.byNode(r.address) ?? contacts.byNick(r.address)
+    return known === null ? (r.from ?? r.address) : displayName(known)
   }
 
   _reactions(msg: Message): Reaction[] {
@@ -2393,10 +2408,11 @@ export default class Thread {
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
-    // In a quiet look its details say so, with the original.
+    // In a quiet look it's in the bubble, as lines that follow on have nothing
+    // over them.
+    const inEnglish = coming ? 'translating' : 'translated'
     if ((translated || coming) && !style.message.quiet) {
-      const word = coming ? 'translating' : 'translated'
-      head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
+      head.push(text(style.say(inEnglish), { color: colors.muted, fontSize: 11 }))
     }
     const onlyNamed = head.length === withName
     if (nameFirst) head.push(time)
@@ -2540,7 +2556,15 @@ export default class Thread {
       )
     }
     const on = this._reactions(msg)
-    if (on.length > 0 && msg.file === undefined) children.push(reactions(on, mine))
+    // Both are there to read otherwise.
+    if ((translated || coming) && !both && style.message.quiet && children.length > 0) {
+      children.push(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
+          view({ transform: [{ scale: 0.7 }] }, [glyph('language', colors.muted)]),
+          text(style.say(inEnglish), { color: colors.muted, fontSize: 11 })
+        ])
+      )
+    }
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -2572,7 +2596,7 @@ export default class Thread {
       if (selected) card.style = { ...card.style, borderColor: colors.accent }
       // Its words aren't shown: its card is the message.
       bubble.destroy()
-      const whole = [...above, card, ...(on.length > 0 ? [reactions(on, mine)] : [])]
+      const whole = [...above, card, ...(on.length > 0 ? [this._reactors(contact, on, mine)] : [])]
       const node = view(
         { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' },
         under ? [...whole, top] : whole
@@ -2627,7 +2651,8 @@ export default class Thread {
     const choices = this.ui.messenger.choices(msg)
     if (choices !== null) cards.push(this._choices(msg, choices))
     if (children.length > 0) {
-      const node = view(whole, [...above, bubble, ...cards, ...(under ? [top] : [])])
+      const most = on.length === 0 ? [] : [this._reactors(contact, on, mine)]
+      const node = view(whole, [...above, bubble, ...most, ...cards, ...(under ? [top] : [])])
       this._bubbles.set(node, bubble)
       return node
     }
@@ -2635,6 +2660,7 @@ export default class Thread {
       borderRadius: style.corner.panel,
       backgroundColor: selected ? colors.panel : colors.ground
     }
+    if (on.length > 0) cards.push(this._reactors(contact, on, mine))
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
   }
 
@@ -3391,25 +3417,39 @@ export default class Thread {
   }
 
   _renderReplying(): void {
-    clear(this._replying)
     const msg = this._replyTo
+    const contact = this.ui.selected!
+    const key = msg === null ? '' : [msg.id, this._saidBy(contact, msg), this._saidIn(msg)].join()
+    if (key === this._replyingTo) return
+    this._replyingTo = key
+    clear(this._replying)
     if (msg === null) {
       this._replying.style = { display: 'none' }
       return
     }
-    this._replying.style = { flexDirection: 'row', alignItems: 'center', gap: 8 }
-    this._replying.appendChild(
-      text(
-        style.say(ANSWERS + ' replying to ') + this.ui.messenger.replyTo(msg).slice(3, -2),
-        {
-          color: colors.soft,
-          fontSize: 12,
-          flex: 1
-        },
-        1
-      )
-    )
-    this._replying.appendChild(link('cancel', () => this._reply(null)))
+    // As it is over a message once sent, larger: whose it is, and what it says.
+    this._replying.style = {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 6,
+      paddingLeft: 12,
+      borderRadius: style.corner.panel,
+      backgroundColor: colors.panel,
+      overflow: 'hidden'
+    }
+    const who = style.say('replying to ' + this._saidBy(contact, msg), [this._saidBy(contact, msg)])
+    const bar = { alignSelf: 'stretch', marginVertical: 8, width: 3, borderRadius: 2 }
+    for (const node of [
+      view({ ...bar, backgroundColor: colors.accent }),
+      view({ flex: 1, gap: 2, paddingVertical: 8 }, [
+        text(who, { color: colors.accent, fontSize: 13, fontWeight: 'bold' }, 1),
+        text(this._saidIn(msg), { color: colors.soft, fontSize: 13 }, 1)
+      ]),
+      icon('clear', () => this._reply(null), colors.soft, 44)
+    ]) {
+      this._replying.appendChild(node)
+    }
   }
 
   // What was shared from another app, into this conversation's message box,
@@ -4128,25 +4168,37 @@ function goes(via: Via): string {
 
 // Emoji on a message, each once with how many: yours lit, or red when it
 // didn't go out.
-function reactions(all: Reaction[], mine: boolean): any {
+// Reactions, each on a chip of its own that sits over the message's lower edge,
+// so none is taken for a line someone wrote.
+function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => string | null): any {
   const chips = byEmoji(all).map(([emoji, who]) => {
     const own = who.find((r) => r.address === null)
     const failed = own?.state === 'failed'
-    const color = failed ? colors.failed : own === undefined ? colors.edge : colors.accent
+    const names = who.map(called).filter((name): name is string => name !== null)
+    const more = who.length - Math.min(names.length, NAMED)
+    const words = [
+      ...(names.length === 0 ? [] : [names.slice(0, NAMED).join(', ')]),
+      ...(names.length === 0 ? (more > 1 ? [String(more)] : []) : more > 0 ? ['+' + more] : [])
+    ].join(' ')
     return view(
       {
         flexDirection: 'row',
+        alignItems: 'center',
         gap: 4,
-        paddingHorizontal: 7,
-        paddingVertical: 2,
+        flexShrink: 1,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
         borderWidth: 1,
-        borderColor: color,
-        borderRadius: 10,
+        borderColor: failed ? colors.failed : own === undefined ? colors.edge : colors.accent,
+        borderRadius: 13,
+        backgroundColor: colors.panel,
         opacity: own?.state === 'sending' ? 0.5 : 1
       },
       [
-        text(emoji, { color: colors.text, fontSize: 13 }),
-        ...(who.length > 1 ? [text(String(who.length), { color: colors.soft, fontSize: 11 })] : []),
+        text(emoji, { color: colors.text, fontSize: 14 }),
+        ...(words === ''
+          ? []
+          : [text(words, { color: colors.soft, fontSize: 11, flexShrink: 1 }, 1)]),
         ...(failed ? [text(style.say('failed'), { color: colors.failed, fontSize: 11 })] : [])
       ]
     )
@@ -4156,7 +4208,8 @@ function reactions(all: Reaction[], mine: boolean): any {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 6,
-      paddingHorizontal: style.message.inset,
+      marginTop: ONTO,
+      paddingHorizontal: 12,
       justifyContent: mine ? 'flex-end' : 'flex-start'
     },
     chips
@@ -4170,7 +4223,7 @@ function byEmoji(all: Reaction[]): [string, Reaction[]][] {
 }
 
 function reacted(all: Reaction[]): string {
-  return all.map((r) => r.emoji + (r.state ?? '')).join()
+  return all.map((r) => r.emoji + (r.from ?? '') + (r.state ?? '')).join()
 }
 
 // Written in Cyrillic already, so not English to translate.
@@ -4192,6 +4245,10 @@ const LIVE = 4
 // How long a message a reply led to stays lit, in milliseconds.
 const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
+// How many of those who reacted alike are named, and how far their chip sits
+// onto the message.
+const NAMED = 2
+const ONTO = -12
 // How long after coming back to a chat its list may still be put at its top by
 // the platform, in milliseconds.
 const BACK = 400

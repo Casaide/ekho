@@ -1,10 +1,11 @@
 import tap from 'bare-tap'
 import native from 'bare-native'
+import EventEmitter from 'bare-events'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
-import { FakeNostr, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -80,6 +81,38 @@ test('left at the end, a chat is still there on coming back', async (t) => {
   await laid()
   t.ok(atEnd(thread))
   t.notOk(shows(thread))
+})
+
+test('in a channel a reaction says who; translated, a line in calm says so', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannel: '#hills' })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  const translator = Object.assign(new EventEmitter(), {
+    want() {},
+    pending: () => false,
+    translation: (words: string) => (words === 'Ела горе' ? 'Come up' : null)
+  })
+  const ui = new Ui(messenger, {} as never, {
+    compact: true,
+    look: 'calm',
+    setup: fresh(),
+    translator: translator as never
+  })
+  const hear = (id: number, name: string, text: string, more: object = {}) =>
+    radio.emit('message', {
+      ...{ from: '!0000000' + name.length, name, text, snr: 5, rssi: -90, hops: 1 },
+      ...{ direct: false, channel: 0, id, reply: null, emoji: false, ...more }
+    })
+  hear(1, 'Lena', 'Ела горе')
+  hear(2, 'Petar', '👍', { reply: 1, emoji: true })
+  hear(3, 'Al', '👍', { reply: 1, emoji: true })
+  hear(4, 'Bo Derek', '👍', { reply: 1, emoji: true })
+  ui.select(messenger.channel!)
+  const shown = texts(ui._thread._list.content)
+  t.ok(shown.includes('Come up'))
+  t.ok(shown.includes('Translated'))
+  t.ok(shown.includes('Petar, Al +1'), shown.join())
 })
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
