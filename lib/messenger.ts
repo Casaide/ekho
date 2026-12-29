@@ -725,6 +725,7 @@ export default class Messenger extends EventEmitter {
   // A new contact, from someone seen around or entered by hand.
   addContact(entry: ContactEntry): Contact {
     const contact = this.contacts.add(entry)
+    contact.name = this._radioNamed(contact) ?? contact.name
     this.emit('contacts')
     // Linked: the phone makes them too, under the same id, before anything
     // is sent to them or said about them.
@@ -1569,11 +1570,9 @@ export default class Messenger extends EventEmitter {
       }
     }
     for (const contact of this.contacts.all()) {
-      // A name from their card or profile is their own.
-      if (contact.channel || contact.nostr.length > 0 || contact.conversations.length > 0) continue
-      const called = contact.nodes.map((node) => better(node, contact.name)).find((c) => c !== null)
-      if (called === undefined) continue
-      contact.name = called!.name
+      const name = this._radioNamed(contact)
+      if (name === null || name === contact.name) continue
+      contact.name = name
       changed = true
     }
     for (const [key, name] of this._muted) {
@@ -1583,6 +1582,19 @@ export default class Messenger extends EventEmitter {
       changed = true
     }
     if (changed) this.emit('contacts')
+  }
+
+  // What someone known only by their radio goes by: what it calls them now, so
+  // their chat is named as their lines in a channel are. Null for anyone with
+  // a name of their own, from their card, their profile or IRC.
+  _radioNamed(contact: Contact): string | null {
+    const own = contact.nostr.length > 0 || contact.conversations.length > 0
+    if (contact.channel || own || contact.nicks.includes(contact.name)) return null
+    for (const node of contact.nodes) {
+      const called = this._radioNames.get(node)
+      if (called !== undefined) return called.name
+    }
+    return null
   }
 
   // Give a contact a name of the user's choosing, or null to clear it. A
