@@ -20,6 +20,7 @@ import Contacts, {
   type Named
 } from './contacts.ts'
 import Heard from './heard.ts'
+import type { Through } from './hops.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
@@ -685,6 +686,7 @@ export default class Messenger extends EventEmitter {
       message: (m: RadioMessage) => this._onradio(m),
       position: (p: { from: string }) => this._mark(p.from),
       telemetry: (t: { from: string }) => this._mark(t.from),
+      through: (id: string, through: Through) => this.heard.came(id, through),
       keys: () => this.emit('status'),
       close: () => {
         this.radio = null

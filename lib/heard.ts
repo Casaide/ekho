@@ -1,3 +1,5 @@
+import type { Through } from './hops.ts'
+
 // When each node was last heard on LoRa. Any packet counts - a message,
 // position or telemetry - not just node info, which a radio only broadcasts
 // every few hours.
@@ -6,6 +8,9 @@ export default class Heard {
   now: () => number
 
   _last: Map<string, number>
+  // How each was last heard, and when it last came straight to our radio.
+  _through: Map<string, Through>
+  _direct: Map<string, number>
   // Heard inside the window when `lapsed` was last asked.
   _were: string[]
 
@@ -14,6 +19,8 @@ export default class Heard {
     this.now = opts.now ?? Date.now
 
     this._last = new Map()
+    this._through = new Map()
+    this._direct = new Map()
     this._were = []
   }
 
@@ -44,6 +51,25 @@ export default class Heard {
 
   recent(node: string): boolean {
     return this.since(node) <= this.window
+  }
+
+  // How it came, said of each packet. The same one passed on by others comes
+  // once, by whichever way was first.
+  came(node: string, through: Through): void {
+    this._through.set(node, through)
+    if (through.hops === 0 && !through.internet) this._direct.set(node, this.now())
+  }
+
+  // How `node` was last heard, or null when that's not known: in the last run,
+  // say, or by a linked phone's radio.
+  through(node: string): Through | null {
+    return this._through.get(node) ?? null
+  }
+
+  // Whether it was heard with nobody in between, inside the window.
+  direct(node: string): boolean {
+    const at = this._direct.get(node)
+    return at !== undefined && this.now() - at <= this.window
   }
 
   // How many nodes were heard inside the window.

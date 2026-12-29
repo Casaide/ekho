@@ -50,6 +50,7 @@ function opts(saved: Contact[] = []) {
     saved,
     rooms,
     window: WINDOW,
+    near: (node: string) => node !== '!a1',
     contactOf: (p: Person) => (p === kit ? (saved.find((c) => c.name === 'kit') ?? null) : null),
     nameOf: (p: Person) => p.name
   }
@@ -62,8 +63,13 @@ test('before typing: who is close by, nearest heard first, then saved contacts, 
 
   t.deepStrictEqual(
     found.close.map((p) => p.name),
-    ['river-base', 'Teo'],
-    'heard in the window, most recent first; not those heard long ago or only on irc'
+    ['river-base'],
+    'heard straight, in the window; not those heard long ago or only on irc'
+  )
+  t.deepStrictEqual(
+    found.heard.map((p) => p.name),
+    ['Teo'],
+    'one heard through others is not close by'
   )
   t.deepStrictEqual(
     found.saved.map((c) => c.name),
@@ -118,7 +124,13 @@ test('saved contacts nobody can see right now still turn up when typed', (t) => 
     ['Ana'],
     'by the name you gave them'
   )
-  t.deepStrictEqual(search('zz', opts([ana])), { close: [], saved: [], people: [], rooms: [] })
+  t.deepStrictEqual(search('zz', opts([ana])), {
+    close: [],
+    heard: [],
+    saved: [],
+    people: [],
+    rooms: []
+  })
 })
 
 test('a saved contact who is seen shows once, as the person seen', (t) => {

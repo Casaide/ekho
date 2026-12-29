@@ -1,6 +1,6 @@
 # People
 
-Find anyone from the search at the top of **Chats**. Tap it before typing and it shows a button to **Add someone in person** (see [[Bluetooth]]), then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), then your **Saved contacts**, then **Your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. **Cancel** or back leaves search.
+Find anyone from the search at the top of **Chats**. Tap it before typing and it shows a button to **Add someone in person** (see [[Bluetooth]]), then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. **Cancel** or back leaves search.
 
 ## Save to contacts
 

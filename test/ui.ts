@@ -497,6 +497,13 @@ test('tapping search on chats shows who is close by first; tapping someone opens
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
+  messenger.heard.came('!a7c3e91f', { hops: 0, internet: false })
+  ui.presence.node({ id: '!0badcafe', longName: 'Hut on the ridge', shortName: 'HUT' })
+  messenger.heard.mark('!0badcafe')
+  messenger.heard.came('!0badcafe', { hops: 2, internet: false })
+  ui.where.own = '!00000001'
+  ui.where.set('!00000001', { lat: 42.7, lon: 23.3, about: 0, at: 1 })
+  ui.where.set('!0badcafe', { lat: 42.8, lon: 23.3, about: 0, at: 1 })
   ui.presence.names('#general', ['Ivan_Petrov|mt', 'georgi'])
   const results = () => texts(ui._chats._find.root.content)
 
@@ -506,11 +513,14 @@ test('tapping search on chats shows who is close by first; tapping someone opens
   t.equal(shown[0], '// close by now')
   t.ok(shown.indexOf('Ivan Petrov') > 0, 'heard on the radio: close by')
   t.notOk(shown.includes('georgi'), 'only on IRC: found by typing, not close by')
+  const rest = shown.slice(shown.indexOf('// also heard by your radio'))
+  t.deepStrictEqual(rest.slice(1, 3), ['Hut on the ridge', 'through 2 radios · 11 km away'])
+  t.ok(shown.includes('heard directly'))
 
   const people = ui.presence.people()
   t.deepStrictEqual(
     people.map((p) => p.name),
-    ['georgi', 'Ivan Petrov']
+    ['georgi', 'Ivan Petrov', 'Hut on the ridge']
   )
   ui.select(addPerson(ui, people[1]))
   const ivan = messenger.contacts.byNode('!a7c3e91f')!
@@ -588,6 +598,7 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
+  messenger.heard.came('!a7c3e91f', { hops: 0, internet: false })
   const ana = messenger.addContact({ name: 'ana', nick: 'ana_b' })
   messenger.save(ana, true)
   const results = () => texts(ui._chats._find.root.content)
