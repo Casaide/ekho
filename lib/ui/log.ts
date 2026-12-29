@@ -25,17 +25,17 @@ export default class LogScreen {
       topBar([
         back(() => this.ui.back()),
         titled(
-          text(style.path('~/') + style.say('log'), {
+          text(style.say('log'), {
             color: colors.text,
-            fontSize: 18,
-            fontWeight: 'bold'
+            fontSize: 19,
+            fontWeight: '600'
           })
         ),
         barButton('copy', () => this.copy())
       ]),
       text(style.label('info, warnings and errors · copy to share').words, {
         color: colors.muted,
-        fontSize: 11,
+        fontSize: 13,
         paddingHorizontal: 14,
         paddingBottom: 8
       }),
@@ -76,5 +76,5 @@ export default class LogScreen {
 function entryLine(entry: Entry): any {
   const color =
     entry.level === 'error' ? colors.failed : entry.level === 'warn' ? colors.irc : colors.soft
-  return text(line(entry), { color, fontSize: 11 })
+  return text(line(entry), { color, fontSize: 13 })
 }

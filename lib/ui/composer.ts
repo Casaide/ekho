@@ -2,6 +2,11 @@ import { colors, view, text, press, clear, fromEdge, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
+import theme, { mix } from '../theme.ts'
+
+// The box a message is written in, as it looks over the page: solid, for what
+// covers the words.
+export const filled = (): string => mix(colors.text, theme.current.page ?? colors.ground, 0.06)
 
 // Where a message is written: anything to show before sending (`above`), then
 // one line: the way to its options, the input and send. It grows only as more
@@ -15,7 +20,6 @@ export default class Composer {
   above: any
   marks: Marks
   _count: any
-  _rule: any
   _used: any
   _rest: any
   _clear: any
@@ -29,9 +33,7 @@ export default class Composer {
   _options: any
   _optionsColor: string
   _label: any
-  _focused: boolean
   _ready: boolean
-  _color: string
   _meterColor: string
   _word: string
 
@@ -48,24 +50,18 @@ export default class Composer {
     this.marks = new Marks(input)
     this.above = view({ paddingHorizontal: 18, gap: 6 })
     this._count = text('', look.count(false))
-    this._rule = view(look.rule(false))
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._word = word
-    const send = look.send(false, colors.accent, word)
+    const send = look.send(false, word)
     this._label = text(send.word, send.label)
     this._send = press(view({}, [this._label]), onsend)
     this._options = press(view({ display: 'none' }), onoptions)
     this._options.icon = 'attach'
     this._optionsColor = ''
-    this._focused = false
     this._ready = false
-    this._color = colors.accent
     this._meterColor = colors.accent
-
-    this.input.on('focus', () => this._focus(true))
-    this.input.on('blur', () => this._focus(false))
 
     this._corner = view(look.corner(false), [this._count, this._clear])
     this._words = view({ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, [
@@ -78,7 +74,6 @@ export default class Composer {
     this._line = view(look.line(false), [this._words, this._end])
 
     this.root = view(look.frame(), [
-      this._rule,
       this.above,
       this._line,
       view(look.meter(colors.accent).track, [this._used, this._rest])
@@ -126,10 +121,9 @@ export default class Composer {
     this._clear.style = style.composer.clear(on)
   }
 
-  // Send, lit in `color` while there's something to send.
-  setSend(ready: boolean, color: string): void {
+  // Send, lit while there's something to send.
+  setSend(ready: boolean): void {
     this._ready = ready
-    this._color = color
     this._paint()
   }
 
@@ -145,15 +139,9 @@ export default class Composer {
     this._options.appendChild(glyph('attach', color))
   }
 
-  _focus(on: boolean): void {
-    this._focused = on
-    this._paint()
-  }
-
   _paint(): void {
     const look = style.composer
-    const send = look.send(this._ready, this._color, this._word)
-    this._rule.style = look.rule(this._focused)
+    const send = look.send(this._ready, this._word)
     this._send.style = { ...send.box, display: this._send.style.display ?? 'flex' }
     this._label.style = send.label
   }

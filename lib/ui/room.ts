@@ -73,12 +73,12 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
         ? 'radio only'
         : messenger.channelsKnown && !messenger.mirrored
           ? 'not on your radio'
-          : 'waiting for your radio'
+          : 'radio only'
     return {
       tag: null,
       reach,
       info:
-        (priv ? 'private radio channel' : 'radio channel') + (index === null ? ' · ' + reach : ''),
+        reach === 'not on your radio' ? reach : priv ? 'private radio channel' : 'radio channel',
       paths:
         index === null
           ? []
@@ -102,7 +102,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     .filter((n, i, all) => all.indexOf(n) === i)
   const reach =
     names.length === 0
-      ? 'waiting for your radio'
+      ? 'radio only'
       : names.length === 1
         ? names[0] + ' only'
         : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
@@ -118,6 +118,16 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
         ? 'this channel is only on your radio.'
         : ''
   }
+}
+
+// What a room is, in a few words, under its name while nobody wrote in it:
+// an area and a channel can have the same name.
+export function kindOf(messenger: Messenger, contact: Contact): string {
+  if (!contact.channel || contact.fleet !== null) return ''
+  if (isPlace(contact)) return 'public chat for this area'
+  if (isTopic(contact)) return 'alerts'
+  if (isRadioRoom(contact)) return roomOf(messenger, contact).info
+  return contact.nicks.length > 0 ? 'irc channel' : ''
 }
 
 // A place's code as Bitchat shows it, to go beside its name; empty for

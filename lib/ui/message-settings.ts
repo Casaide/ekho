@@ -89,7 +89,7 @@ export default class MessageSettings {
                 'read marks',
                 reads.on
                   ? 'you and contacts who have this on see what was read'
-                  : 'see what was read, once you both have this on',
+                  : 'see what was read, once you both have this on. or choose it on one contact',
                 reads.on ? 'on' : 'off',
                 colors.text,
                 () => this.ui.setReads(!reads.on)
@@ -108,13 +108,18 @@ export default class MessageSettings {
                 () => this.ui.setOffered(!offered.on)
               )
             ]),
-        pathRow(
-          'mesh',
-          'radio channel messages',
-          this.ui.setup.mesh ? 'shown' : 'hidden',
-          colors.text,
-          () => this.ui.open('radio')
-        ),
+        // On the radio's page, once it has said its channels.
+        ...(this.ui.messenger.radioRooms().length === 0
+          ? []
+          : [
+              pathRow(
+                'mesh',
+                'radio channel messages',
+                this.ui.setup.mesh ? 'shown' : 'hidden',
+                colors.text,
+                () => this.ui.open('radio')
+              )
+            ]),
         pathRow(
           'muted',
           "people you don't hear from",

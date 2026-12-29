@@ -64,16 +64,18 @@ export default class RadioScreen {
     content.appendChild(this.ui.device.root)
     this._share(content)
 
+    // With no radio yet there's nothing to choose: only connecting one.
+    const rooms = this._rooms(info.channels)
+    if (rooms.length === 0) return
+
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
     content.appendChild(meshSwitch(this.ui))
 
     content.appendChild(label('channels on this radio'))
-    const rooms = this._rooms(info.channels)
     // Linked, the phone says which show.
     const linked = this.ui.messenger.relay !== null
     const choose = shown && !linked
-    if (rooms.length === 0) content.appendChild(note('connect the radio to see its channels'))
     for (const room of rooms) {
       const { channel } = room
       // The IRC channel it's one conversation with, if any.
@@ -89,18 +91,18 @@ export default class RadioScreen {
         [
           text(channel === null ? '–' : String(channel.index), {
             color: colors.muted,
-            fontSize: 12,
+            fontSize: 14,
             width: 16
           }),
           view({ flex: 1, gap: 2 }, [
-            text(room.name, { color: colors.text, fontSize: 13 }),
+            text(room.name, { color: colors.text, fontSize: 15 }),
             text(
               style.say(channel === null ? 'not on the radio now' : pairing(channel, irc), [
                 irc ?? ''
               ]),
               {
                 color: colors.soft,
-                fontSize: 11
+                fontSize: 13
               }
             )
           ]),
@@ -108,7 +110,7 @@ export default class RadioScreen {
             ? [
                 text(style.say(room.shown ? 'shown' : 'hidden'), {
                   color: room.shown ? colors.accent : colors.muted,
-                  fontSize: 12
+                  fontSize: 14
                 })
               ]
             : [])
@@ -116,15 +118,13 @@ export default class RadioScreen {
       )
       content.appendChild(choose ? press(row, () => this._show(room.id, !room.shown)) : row)
     }
-    if (rooms.length > 0) {
-      content.appendChild(
-        note(
-          (choose ? 'tap a channel to show or hide its chat. ' : '') +
-            (linked ? 'choose which ones show on your phone. ' : '') +
-            'private channels never go over a public path.'
-        )
+    content.appendChild(
+      note(
+        (choose ? 'tap a channel to show or hide its chat. ' : '') +
+          (linked ? 'choose which ones show on your phone. ' : '') +
+          'private channels never go over a public path.'
       )
-    }
+    )
 
     if (!linked) {
       content.appendChild(link('+ new private channel', () => this.ui.openChannels(null)))
@@ -185,7 +185,7 @@ export default class RadioScreen {
 
 // `‹ ~/settings/radio`: back, and where this screen is.
 export function titleBar(backButton: any, name: string): any {
-  return topBar([backButton, titled(crumbs('~/settings/', name))])
+  return topBar([backButton, titled(crumbs(name))])
 }
 
 // What a radio channel shares: its IRC channel, or that it stays on the
@@ -228,8 +228,8 @@ export function switchRow(
       },
       [
         view({ flex: 1, gap: 4 }, [
-          text(style.say(title, names), { color: colors.text, fontSize: 13 }),
-          text(style.say(what, names), { color: colors.soft, fontSize: 11, lineHeight: 16 })
+          text(style.say(title, names), { color: colors.text, fontSize: 15 }),
+          text(style.say(what, names), { color: colors.soft, fontSize: 13, lineHeight: 19 })
         ]),
         toggle(on)
       ]
@@ -239,7 +239,7 @@ export function switchRow(
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }
 
 export function picture({ source, squares }: Code): any {

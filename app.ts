@@ -81,7 +81,12 @@ import { clean } from './lib/saved.ts'
 import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
-import { starting } from './lib/theme.ts'
+import look, { followSystem } from './lib/theme.ts'
+import Cards from './lib/cards/pictures.ts'
+import Lands from './lib/cards/lands.ts'
+import { setLies } from './lib/cards/traits.ts'
+import relief from './lib/relief.bin' with { type: 'binary' }
+import { setHoldTouch, setKeepEdge, setPictures } from './lib/ui/kit.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -95,11 +100,8 @@ import { wayState } from './lib/way-state.ts'
 import type { Ways } from './lib/way-state.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
-import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
-import { colors, setHoldTouch, setKeepEdge } from './lib/ui/kit.ts'
-import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
@@ -138,7 +140,11 @@ import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
+import letters from './lib/cards/letters.bin' with { type: 'binary' }
 import outlines from './lib/outlines.bin' with { type: 'binary' }
+import details from './lib/details.bin' with { type: 'binary' }
+import Details from './lib/details.ts'
+import Streets from './lib/streets.ts'
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
@@ -146,7 +152,7 @@ import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
-const { Window, Clipboard } = native
+const { Window, Clipboard, Appearance } = native
 
 // Everything printed goes into the log too, readable and copyable in the app.
 const log = new Log()
@@ -493,8 +499,38 @@ const towns = starts.run('town names', () => new Towns(townList), null)
 // The map's coastlines and borders.
 const ground = starts.run(
   'map',
-  () => new GroundFile(new Ground(outlines), path.join(DATA, 'map')),
+  () => new GroundFile(new Ground(outlines, new Details(details)), path.join(DATA, 'map')),
   undefined
+)
+
+// Streets for a close look at it, from OpenStreetMap's, kept as they're seen.
+const OPENFREEMAP = 'https://tiles.openfreemap.org/planet/latest'
+
+// The middle of the biggest city is a tenth of this.
+const MOST_STREETS = 4 * 1024 * 1024
+
+async function getStreets(tile: string): Promise<Uint8Array | null> {
+  const url = OPENFREEMAP + '/' + tile + '.pbf'
+  const headers = { 'user-agent': 'ekho/' + pkg.version + ' (+https://github.com/Casaide/ekho)' }
+  const res = await inTime<globalThis.Response>(fetch(url, { headers }), 15_000)
+  // The middle of the sea has none.
+  if (res.status === 204 || res.status === 404) return null
+  if (!res.ok) throw new Error('streets: ' + res.status)
+  if (Number(res.headers.get('content-length') ?? 0) > MOST_STREETS) {
+    throw new Error('streets: too large')
+  }
+  const read = new Uint8Array(await inTime(res.arrayBuffer(), 15_000))
+  // Packed, or with no length said, only now is it known.
+  if (read.byteLength > MOST_STREETS) throw new Error('streets: too large')
+  return read
+}
+
+const keptStreets = new Pictures(path.join(DATA, 'streets'), { max: 100 * 1024 * 1024 })
+
+const streets = starts.run(
+  'streets',
+  () => new Streets(getStreets, keptStreets, { allowed: setup.streets }),
+  null
 )
 
 // Until what was just written is on the screen, in milliseconds: Android draws
@@ -551,14 +587,16 @@ let askedNotifications: boolean = saved?.askedNotifications ?? false
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
-// Someone's picture for a notification, or their signal as it shows in chats.
+// The cards drawn for everyone, and the landscapes (lib/cards/).
+const cards = new Cards(path.join(DATA, 'pictures'), letters)
+setPictures(cards)
+const lands = starts.run('card pictures', () => new Lands(relief, towns), null)
+if (lands !== null) setLies((seed) => lands.of(seed))
+// Someone's picture for a notification, or their card's, as wide as this.
+const FACE = 54
 function facePicture(contact: Contact): string | null {
-  const { bars } = style.avatar(SIZE)
-  const ground = bars ? colors.well : colors.ground
-  return (
-    shownUi?.picture(contact) ??
-    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, ground, { soft: bars })
-  )
+  const mast = contact.machine !== null || contact.fleet !== null
+  return shownUi?.picture(contact) ?? cards.small(seedOf(contact), FACE, FACE, mast, true)
 }
 async function loadSenders(): Promise<SenderPush> {
   const addon: any = await import('bare-unifiedpush-android')
@@ -598,10 +636,12 @@ const where = part(
   () => new Where(saved?.where ?? {}),
   () => new Where()
 )
-// How ekho looks on this device, by its colour's and its look's name
-// (lib/theme.ts): a device's own choice, never
-// sent to linked devices.
-let { theme, look, before } = starting(saved)
+// By day, by night or as the phone is (lib/theme.ts): a device's own choice,
+// never sent to linked devices.
+let theme: string | undefined = saved?.theme
+// Before the window has anything in it, there's no telling.
+let windowed = false
+followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false
@@ -1098,8 +1138,6 @@ function state() {
     askedUnrestricted,
     translate,
     theme,
-    look,
-    before,
     developer,
     cleared: ui.cleared,
     pinned: ui.pinned,
@@ -1108,7 +1146,9 @@ function state() {
     voiceSpeed: ui.voiceSpeed,
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
-    ticks: ui.ticks,
+    nameColors: ui.nameColors,
+    // By this name since they became the default: `ticks` was saved off for everyone.
+    words: !ui.ticks,
     offered: ui.offered?.on ?? saved?.offered ?? true,
     reads: reads ?? saved?.reads ?? null,
     arrivals: arrivals ?? saved?.arrivals ?? null,
@@ -1717,6 +1757,13 @@ function startsIn(): Contact | null {
   return saved?.open ? messenger.contacts.get(saved.open) : null
 }
 
+// `--size=390x844` opens the window at that size, for screenshots at phone
+// size on a desktop.
+const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
+const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
+
+// The icons in the phone's own bars, once there's what changes them.
+let bars: (night: boolean) => void = () => {}
 const ui = new Ui(
   messenger,
   {
@@ -1808,6 +1855,17 @@ const ui = new Ui(
         log.warn('app: could not open ' + url + ': ' + (err as Error).message)
       }
     },
+
+    phoneSettings:
+      Bare.platform === 'android' && openUrl !== null
+        ? (page: string) => {
+            try {
+              openUrl('settings:' + page)
+            } catch (err) {
+              log.warn('app: could not open settings: ' + (err as Error).message)
+            }
+          }
+        : null,
 
     openMaps(position: Position) {
       if (Bare.platform === 'android' && openUrl !== null) {
@@ -1934,6 +1992,10 @@ const ui = new Ui(
       ui.render()
     },
 
+    wore(night) {
+      bars(night)
+    },
+
     logOutIrc() {
       want('irc', false)
       ircTurn.want(false)
@@ -1976,6 +2038,13 @@ const ui = new Ui(
 
     setMapPeople(on) {
       setup.mapPeople = on
+      save()
+      ui.render()
+    },
+
+    setStreets(on) {
+      setup.streets = on
+      streets?.allow(on)
       save()
       ui.render()
     },
@@ -2036,9 +2105,11 @@ const ui = new Ui(
     voiceSpeed: saved?.voiceSpeed ?? 1,
     loadLinks: saved?.loadLinks ?? true,
     networkIcons: saved?.networkIcons ?? true,
-    ticks: saved?.ticks ?? false,
+    nameColors: saved?.nameColors ?? true,
+    ticks: !(saved?.words ?? false),
     where,
     watching,
+    streets: streets ?? undefined,
     steady,
     phone: linkedAtStart ? (saved?.phone ?? null) : null,
     translator: translates ? translator : undefined,
@@ -2047,8 +2118,6 @@ const ui = new Ui(
     code: (value: string) => qrFile(path.join(DATA, 'pictures'), value),
     nearby: nearby ?? undefined,
     theme,
-    look,
-    before,
     developer,
     version: pkg.version,
     previews
@@ -2056,16 +2125,16 @@ const ui = new Ui(
 )
 ui.onNetwork = onNetwork
 
-// `--size=390x844` opens the window at that size, for screenshots at phone
-// size on a desktop.
-const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
-const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
-
 starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
+// Only a window with something in it can say whether the phone is dark: asked
+// any sooner it throws, and ekho never starts.
+windowed = true
+ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
+setTimeout(() => ui.warm(), 1000)
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {
@@ -2085,6 +2154,7 @@ ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('loadLinks', save)
 ui.on('networkIcons', save)
+ui.on('nameColors', save)
 ui.on('ticks', save)
 ui.on('reads', save)
 ui.on('arrivals', save)
@@ -2095,14 +2165,7 @@ ui.on('theme', (name) => {
   theme = name as string
   saveNow()
 })
-ui.on('look', (name) => {
-  look = name as string
-  saveNow()
-})
-ui.on('told', () => {
-  before = null
-  saveNow()
-})
+Appearance.on('change', () => ui.darkened())
 ui.on('developer', (on) => {
   developer = on as boolean
   saveNow()
@@ -3262,6 +3325,7 @@ const cleaner = new Cleaner({
     const { words } = await needed
     for (const kept of translations) await kept.prune((text) => words.has(text))
   },
+  'map streets': () => keptStreets.trim(),
   'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),
   'copies put aside': async () => {
     await dropAside(DATA)
@@ -3692,6 +3756,11 @@ const service =
     : null
 // How to keep each phone maker's own app killer away from an app.
 const DONT_KILL = 'https://dontkillmyapp.com/'
+
+if (service !== null) {
+  bars = (night) => guard('app: bars', () => service.bars(night))
+  bars(look.current.night)
+}
 
 if (service !== null) {
   let shown: string | null = null

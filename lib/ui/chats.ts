@@ -1,70 +1,76 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
-import { short } from '../overview.ts'
+import { mix } from '../theme.ts'
+import type { Drawn } from '../cards/icons.ts'
 import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { onlyInPlaces } from '../contacts.ts'
-import { codeOf, roomOf } from './room.ts'
+import { isWaiting } from '../messenger.ts'
+import { codeOf, kindOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
+  breathes,
   colors,
   lock,
   view,
   text,
   input,
   scroll,
-  button,
   link,
-  chip,
   press,
   clear,
   detach,
-  heading,
   when,
+  drawn,
+  lettered,
   topBar,
-  drop,
-  primary,
-  phones
+  back
 } from './kit.ts'
-import { Echo } from './echo.ts'
-import { icon, glyph, networkMark } from './icons.ts'
+import Banner, { skyOf, FAINT } from './banner.ts'
+import Start from './start.ts'
+import { MESH } from '../radio-rooms.ts'
+import { glyph, icon, networkMark, coming } from './icons.ts'
+import { low, said } from '../battery.ts'
 import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import { calledLeft, leftWords } from './left.ts'
 import style from './style.ts'
-import { statusEcho, paintStatus, toneColor } from './status.ts'
 import { newsLine } from './whats-new.ts'
 import { staleLine } from './backup-folder.ts'
 import { keptLine } from './kept.ts'
 
+// The ways shown as up, by the carriers that are each.
+const WAYS: { icon: Drawn; names: string[] }[] = [
+  { icon: 'radio', names: ['lora'] },
+  { icon: 'bluetooth', names: ['log', 'bitchat'] },
+  { icon: 'internet', names: ['nostr'] },
+  { icon: 'irc', names: ['irc'] }
+]
+
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
 
-// `~/chats`, the home screen: how messages go out, one search over every
-// path, and every conversation, the most recent first, each with who, when
-// and the last line. Settings opens from the header.
+// The home screen: every conversation, the most recent first, each with who,
+// when and the last words. Over them your own landscape, with the ways that are
+// up; a tap there opens settings. The map and notes are beside them, and finding people is the field under that.
 export default class Chats {
   ui: Ui
   root: any
 
   _notes: any
-  _radio: any
-  // The status in the top bar, and whether its why shows below it.
-  _status: any
-  _mark: Echo
-  _line: any
-  _why: boolean
+  _banner: Banner
+  // The ways that are up, as icons, and which are drawn.
+  _ways: any
+  _waysKey: string
+  _tap: any
   _search: any
   // A newer ekho, or what's new in this one; and what it shows.
   _news: any
   _newsKey: string
   // The field on its line, shown while searching.
   _searching: any
-  // Until search is tapped, a button that looks like the field: a real
-  // field would take the window's first focus and open search by itself.
-  _tap: any
   _cancel: any
   _list: any
   _find: Find
@@ -82,7 +88,10 @@ export default class Chats {
   _removed: any
   _forget: ReturnType<typeof setTimeout> | null
   _empty: any
-  _start: any
+  _start: Start
+  // Whether that's what shows, with no chats yet.
+  starting: boolean
+  _field: any
   // Showing message requests instead of chats.
   requests: boolean
   // The row leading to requests, or back from them, and what it shows.
@@ -93,29 +102,13 @@ export default class Chats {
   constructor(ui: Ui) {
     this.ui = ui
 
-    this._notes = icon('note', () => this.ui.showNotes())
-    this._radio = view({})
-    this._mark = new Echo(30)
-    this._line = text('', { fontSize: 11 }, 1)
-    this._why = false
+    this._ways = view({ flexDirection: 'row', gap: 12 })
+    this._waysKey = ''
     this._news = view({ display: 'none' })
     this._newsKey = ''
-    // The logo, lit by what can send, beside the title; under it the path
-    // in use. A tap says why, and what to do.
-    this._status = press(
-      view({ flexDirection: 'row', alignItems: 'center', gap: 10, cursor: 'pointer' }, [
-        this._mark,
-        view({ flexShrink: 1, gap: 1 }, [heading('~/', 'chats'), this._line])
-      ]),
-      () => {
-        this._why = !this._why
-        this._renderRadio()
-        if (this._why) drop(this._radio)
-      }
-    )
-    this._search = input('search people and rooms')
+    this._search = input('name, place or link')
     // Typed into on the same line the tap showed, not in a box.
-    this._search.style = style.search().field
+    this._search.style = { ...style.search().field, flex: 1 }
     this._search.focusRing = false
     this.searching = false
     this._find = new Find(ui)
@@ -130,21 +123,24 @@ export default class Chats {
         this.render()
       }, 250)
     })
-    this._cancel = button('cancel', () => this.search(false), style.search().cancel)
-    const look = style.search()
-    this._searching = view({}, [
-      view(look.box, [text('/', look.slash), view({ flex: 1 }, [this._search])]),
-      view(look.line)
-    ])
-    this._tap = press(
-      view({ cursor: 'pointer' }, [
-        view(look.box, [
-          text('/', look.slash),
-          text(style.say('search people and rooms'), look.hint)
-        ]),
-        view(look.line)
-      ]),
-      () => this.search(true)
+    // In the box while there's something in it: empties it.
+    this._cancel = icon('clear', () => {
+      this._search.value = ''
+      this._find.reset()
+      this.render()
+      this._search.focus()
+    })
+    this._searching = view(
+      {
+        flex: 1,
+        height: 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: 12,
+        borderRadius: 24,
+        backgroundColor: colors.tint
+      },
+      [this._search, this._cancel]
     )
     this._rows = new Map()
     this.swiped = {
@@ -156,25 +152,10 @@ export default class Chats {
     this.requests = false
     this._requestsRow = view({})
     this._requestsKey = ''
-    this._empty = text('', { color: colors.muted, fontSize: 12, padding: 18 })
-    // No chats at all: adding someone in person, big, since it's the first
-    // thing anyone does.
-    this._start = view({ alignItems: 'center', gap: 18, paddingTop: 48, paddingHorizontal: 18 }, [
-      phones(),
-      text(style.say('no chats yet'), { color: colors.text, fontSize: 18, fontWeight: 'bold' }),
-      button('add someone in person', () => this.ui.lookNearby(), {
-        ...primary(),
-        alignSelf: 'center',
-        fontSize: 15,
-        paddingVertical: 14,
-        paddingHorizontal: 24
-      }),
-      press(
-        text(style.say('or search for someone'), { color: colors.muted, fontSize: 13, padding: 6 }),
-        () => this.search(true)
-      )
-    ])
-    this._list = scroll({ paddingTop: 6 })
+    this._empty = text('', { color: colors.muted, fontSize: 14, padding: 18 })
+    this._start = new Start(ui)
+    this.starting = false
+    this._list = scroll({})
     this._top = 0
     // Said again as rows come and go, too, with nothing scrolled.
     this._list.on('scroll', ({ y }: { y: number }) => {
@@ -182,37 +163,112 @@ export default class Chats {
       this._top = y
     })
 
+    this._notes = icon('note', () => this.ui.showNotes(), colors.soft, 40)
+    this._banner = new Banner([
+      press(
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingRight: 24,
+            cursor: 'pointer'
+          },
+          [view({ gap: 5 }, [this._title(), this._ways])]
+        ),
+        () => this.ui.open('settings')
+      ),
+      press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile')),
+      icon('map', () => this.ui.open('map'), colors.soft, 40),
+      this._notes,
+      icon('settings', () => this.ui.open('settings'), colors.soft, 40)
+    ])
+    this._tap = press(
+      view(
+        {
+          height: 40,
+          marginHorizontal: 14,
+          marginTop: 10,
+          marginBottom: 6,
+          borderRadius: 20,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 9,
+          paddingLeft: 14,
+          backgroundColor: colors.tint,
+          cursor: 'pointer'
+        },
+        [
+          drawn('find', 16, colors.muted, mix(colors.text, colors.ground, 0.06)),
+          text(style.say('find'), { color: colors.muted, fontSize: 15 }, 1)
+        ]
+      ),
+      () => this.search(true)
+    )
+    // A page of its own, back from it as from any other.
+    this._field = topBar([back(() => this.search(false)), this._searching])
+
     this.root = view({ flex: 1 }, [
-      topBar([
-        view({ flex: 1 }, [this._status]),
-        // Close together, the last one's drawing over the edge of the list, for
-        // the line beside them on a small phone.
-        view({ flexDirection: 'row', gap: 2, marginRight: -10 }, [
-          this._notes,
-          icon('map', () => this.ui.open('map')),
-          icon('settings', () => this.ui.open('settings'))
-        ])
-      ]),
-      view({ paddingHorizontal: 18, gap: 14 }, [
-        this._radio,
-        this._news,
-        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          view({ flex: 1 }, [this._tap, this._searching]),
-          this._cancel
-        ])
-      ]),
+      this._banner.root,
+      this._field,
+      this._tap,
+      this._news,
       this._list,
       this._removed,
       this._find.root
     ])
   }
 
+  _title(): any {
+    const sky = skyOf(this.ui.ownSeed(), FAINT, true)
+    return lettered('ekho', 25, sky)
+  }
+
+  // Which ways are up: a small icon each, the radio's breathing while it's being
+  // connected. Why one isn't is on its own page. The
+  // internet alone is how every app is, so it says nothing by itself.
+  _drawWays(): void {
+    const { state } = this.ui.radio
+    const comes = state === 'connecting' || state === 'waiting'
+    // Linked, all of them are the phone's.
+    const alone = this.ui.phoneAway
+    // Worth charging before it's gone.
+    const flat = low(this.ui.battery) ? said(this.ui.battery!) : ''
+    const up = WAYS.filter(
+      ({ icon, names }) => (icon === 'radio' && comes) || names.some((name) => this.ui.wayUp(name))
+    )
+    const ways = up.some(({ icon }) => icon !== 'internet') ? up : []
+    const key = [...ways.map(({ icon }) => icon), comes, alone, flat].join()
+    if (key === this._waysKey) return
+    this._waysKey = key
+    clear(this._ways)
+    const sky = skyOf(this.ui.ownSeed(), FAINT, true)
+    for (const { icon } of ways) {
+      const mark = drawn(icon, 15, colors.muted, sky)
+      this._ways.appendChild(icon === 'radio' && comes ? breathes(mark) : mark)
+      if (icon === 'radio' && flat !== '') {
+        this._ways.appendChild(text(flat, { color: colors.text, fontSize: 14 }))
+      }
+    }
+    if (alone) {
+      this._ways.appendChild(text(style.say('phone offline'), { color: colors.text, fontSize: 14 }))
+    }
+  }
+
   render(): void {
     this._notes.style = { ...this._notes.style, display: this.ui.keepsNotes ? 'flex' : 'none' }
-    this._renderRadio()
+    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, FAINT, true)
+    this._drawWays()
     this._renderNews()
-    this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
-    this._searching.style = { ...this._searching.style, display: this.searching ? 'flex' : 'none' }
+    this._banner.root.style = {
+      ...this._banner.root.style,
+      display: this.searching ? 'none' : 'flex'
+    }
+    this._cancel.style = {
+      ...this._cancel.style,
+      display: this._search.value === '' ? 'none' : 'flex'
+    }
+    this._field.style = { ...this._field.style, display: this.searching ? 'flex' : 'none' }
     this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
     this._find.root.style = {
@@ -233,49 +289,9 @@ export default class Chats {
       this._search.blur()
     }
     this.render()
+    // The phone's own bar over it takes the page's colour.
+    this.ui.schedule()
     if (on) this._search.focus()
-  }
-
-  // How messages go out, once for the whole app. The logo's dot is lit
-  // while something can send, an arc more for each other path up; red and
-  // unlit when nothing can. The line under the title names it; a tap opens a
-  // panel saying why, with the one thing to do about it.
-  _renderRadio(): void {
-    const line = this.ui.overview()
-    const up = this.ui.pathsUp()
-    const color = toneColor(line)
-    // Repainted in place, so the title doesn't move.
-    paintStatus(this._mark, line, up)
-    this._line.text = style.say(short(line))
-    this._line.style = { ...this._line.style, color }
-    clear(this._radio)
-    if (!this._why) {
-      this._radio.style = { display: 'none' }
-      return
-    }
-    this._radio.style = { paddingTop: 12 }
-    const children = [
-      statusEcho(line, up, 44),
-      view({ flex: 1, gap: 4 }, [
-        text(style.say(line.head), { color, fontSize: 16, fontWeight: 'bold' }),
-        text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 3),
-        ...(line.warning === undefined
-          ? []
-          : [text(style.say(line.warning), { color: colors.failed, fontSize: 12 })])
-      ])
-    ]
-    if (line.action !== null) {
-      children.push(
-        button(
-          line.action === 'setup' ? 'set up irc ›' : 'connect ›',
-          () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio'),
-          chip(colors.accent)
-        )
-      )
-    }
-    this._radio.appendChild(
-      view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, children)
-    )
   }
 
   // Only rebuilt when it says something else, as everything here.
@@ -289,7 +305,7 @@ export default class Chats {
     this._newsKey = key
     clear(this._news)
     const none = notice === null && stale === null && !asks
-    this._news.style = none ? { display: 'none' } : { paddingTop: 12 }
+    this._news.style = none ? { display: 'none' } : { paddingHorizontal: 18, paddingVertical: 12 }
     if (notice !== null) this._news.appendChild(newsLine(this.ui, notice))
     else if (stale !== null) this._news.appendChild(staleLine(this.ui, stale))
     else if (asks) this._news.appendChild(keptLine(this.ui))
@@ -304,12 +320,16 @@ export default class Chats {
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
     const pinned = (c: Contact) => this.ui.isPinned(c)
+    const hasRadio =
+      messenger.radio !== null || (this.ui.setup.lora && this.ui.choice.chosen !== null)
     // Requests wait apart, behind one row; chats are everyone else.
     const asked = messenger.requests()
     const contacts = messenger.contacts
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !this.ui.isAway(c))
+      // The radio's own channel is there once a radio was, connected or not.
+      .filter((c) => c.id !== MESH || hasRadio || messenger.thread(c).length > 0)
       // No conversation with someone known only from a place.
       .filter((c) => !onlyInPlaces(c))
       // Pinned first, then by their last message.
@@ -331,14 +351,21 @@ export default class Chats {
     if (contacts.length === 0 && this.requests) {
       this._empty.text = style.say('no message requests')
       wanted.push(this._empty)
-    } else if (contacts.length === 0) wanted.push(this._start)
+    }
+    this.starting = contacts.length === 0 && !this.requests
+    // Only a first day asks for what's near.
+    if (!this.starting && this.ui.page === 'chats') this.ui.watching?.stop()
+    if (this.starting) {
+      wanted.push(this._start.root)
+      this._start.render()
+    }
     this._rows = rows
 
     const content = this._list.content
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._empty || child === this._start || child === this._requestsRow) {
+      if (child === this._empty || child === this._start.root || child === this._requestsRow) {
         detach(child)
       } else child.destroy()
     }
@@ -369,25 +396,24 @@ export default class Chats {
           },
           this.requests
             ? [
-                text(style.say('‹ chats'), { color: colors.text, fontSize: 13 }),
+                text(style.say('‹ chats'), { color: colors.text, fontSize: 15 }),
                 text(style.say('· message requests · ') + count, {
                   color: colors.muted,
-                  fontSize: 13
+                  fontSize: 15
                 })
               ]
             : [
                 text(style.say('message requests · ') + count, {
                   color: colors.text,
-                  fontSize: 13,
+                  fontSize: 15,
                   flex: 1
                 }),
-                text('›', { color: colors.muted, fontSize: 13 })
+                text('›', { color: colors.muted, fontSize: 15 })
               ]
         ),
         () => this.ui.showRequests(!this.requests)
       )
     )
-    this._requestsRow.appendChild(view({ height: 1, backgroundColor: colors.faint }))
   }
 
   // Everything a row shows.
@@ -398,17 +424,17 @@ export default class Chats {
       contact.id,
       this.requests,
       Object.values(this.ui.called(contact)).join(),
+      msg === undefined ? kindOf(messenger, contact) : '',
       msg?.from && contact.channel ? Object.values(this.ui.calledIn(contact, msg)).join() : '',
       this.ui.picture(contact),
       msg
         ? msg.id + msg.state + msg.via + msg.text.length + ',' + when(msg.time, messenger.now())
         : '',
       messenger.unread(contact),
-      this.ui.selected?.id === contact.id,
-      messenger.radioChannel(contact),
+      !this.ui.compact && this.ui.selected?.id === contact.id,
       this.ui.isPinned(contact),
       allPrivate(messenger, contact),
-      this.ui.isHere(contact)
+      this.ui.waitsFor(contact)
     ].join('\u0000')
   }
 
@@ -416,7 +442,8 @@ export default class Chats {
     const { messenger } = this.ui
     const msg = messenger.thread(contact).at(-1) ?? null
     const unread = messenger.unread(contact)
-    const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
+    // Beside the list, on a desktop; on a phone nothing is open while it's shown.
+    const selected = !this.ui.compact && this.ui.selected?.id === contact.id
     const { name, network } = this.ui.called(contact)
     const from = msg?.from && contact.channel ? this.ui.calledIn(contact, msg) : null
 
@@ -430,79 +457,61 @@ export default class Chats {
         ? ''
         : (reacted && msg.state !== 'received' ? 'you ' : theirs) +
           brief(said, (node) => this.ui.presence.nodeName(node))
-    // Only what differs from the status line is marked: a channel the radio
-    // can't reach, and a last message that didn't go.
-    const code = codeOf(contact)
     // A place's code says it's Bitchat's, and leaves room for its name.
-    const tag = contact.channel && code === '' ? roomOf(messenger, contact).tag : null
+    const code = codeOf(contact)
     const failed = msg !== null && msg.state === 'failed'
+    const kind = msg === null ? kindOf(messenger, contact) : ''
 
+    const waits = this.ui.waitsFor(contact)
     const look = style.row(unread > 0)
-    const count = () => {
-      if (look.badge !== null) return view(look.badge, [text(String(unread), look.count)])
-      const echo = new Echo(16)
-      echo.paint(colors.accent, Math.min(3, unread), { glow: true })
-      return view({ flexDirection: 'row', alignItems: 'center', gap: 2 }, [
-        echo,
-        text(String(unread), look.count)
-      ])
-    }
+    const count = () => view(look.badge, [text(String(unread), look.count)])
 
-    const row = view(
-      { backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' },
-      [
-        view(look.bar),
-        view({ ...look.box, paddingVertical: 12 }, [
-          // Online, or a live room: a lit dot on the corner of its face.
-          view({}, [
-            this.ui.face(contact, 42),
-            this.ui.isHere(contact) ? view(look.here) : view({})
+    const row = view({ backgroundColor: selected ? colors.well : undefined, cursor: 'pointer' }, [
+      view(look.box, [
+        this.ui.face(contact, 40),
+        view({ flex: 1, gap: 1 }, [
+          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+            text(name, { ...look.name, flexShrink: 1 }, 1),
+            ...(network === null ? [] : [networkMark(network)]),
+            ...(code === '' ? [] : [text(code, { color: colors.muted, fontSize: 14 })]),
+            ...(allPrivate(messenger, contact)
+              ? [view({ alignSelf: 'center' }, [lock(true, 12, colors.edge)])]
+              : []),
+            ...(waits === null ? [] : [coming(waits)]),
+            view({ flex: 1 }),
+            this.ui.isPinned(contact)
+              ? view({ alignSelf: 'center' }, [glyph('pin', colors.edge)])
+              : view({}),
+            text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
           ]),
-          view({ flex: 1, gap: 3 }, [
-            view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
-              text(name, { ...look.name, flexShrink: 1 }, 1),
-              ...(network === null ? [] : [networkMark(network)]),
-              ...(code === '' ? [] : [text(code, { color: colors.geo, fontSize: 11 })]),
-              ...(allPrivate(messenger, contact)
-                ? [view({ alignSelf: 'center' }, [lock(true, 11)])]
-                : []),
-              tag === null
-                ? view({})
-                : view({ flexDirection: 'row', gap: 4 }, [
-                    text('·', { color: tag.color, fontSize: 11 }),
-                    text(style.say(tag.name), { color: tag.color, fontSize: 11 })
-                  ]),
-              view({ flex: 1 }),
-              this.ui.isPinned(contact)
-                ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
-                : view({}),
-              text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
-            ]),
-            // Nothing said yet: the name alone, level with the face.
-            ...(msg === null
+          // Nothing said yet: what it is, or a person's name alone.
+          ...(msg === null
+            ? kind === ''
               ? []
-              : [
-                  view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-                    view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
-                      failed
-                        ? text(
-                            style.say(msg!.reason === 'CANCELLED' ? 'not sent · ' : 'failed · '),
-                            { ...look.preview, color: colors.failed }
-                          )
-                        : view({}),
-                      ...(from === null || from.network === null
-                        ? []
-                        : [view({ marginRight: 6 }, [networkMark(from.network, colors.muted)])]),
-                      text(preview, { ...look.preview, flex: 1 }, 1)
-                    ]),
-                    unread > 0 ? count() : view({})
-                  ])
+              : [text(style.say(kind), look.preview, 1)]
+            : [
+                view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+                  view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
+                    failed || isWaiting(msg)
+                      ? text(
+                          style.say(
+                            !failed
+                              ? 'waiting: '
+                              : msg.reason === 'CANCELLED'
+                                ? 'not sent: '
+                                : 'failed: '
+                          ),
+                          { ...look.preview, color: failed ? colors.failed : colors.muted }
+                        )
+                      : view({}),
+                    text(preview, { ...look.preview, flex: 1 }, 1)
+                  ]),
+                  unread > 0 ? count() : view({})
                 ])
-          ])
-        ]),
-        view(look.divider)
-      ]
-    )
+              ])
+        ])
+      ])
+    ])
     return new Swipe(
       contact.id,
       row,
@@ -582,16 +591,16 @@ export default class Chats {
       gap: 12,
       paddingHorizontal: 18,
       paddingVertical: 8,
-      backgroundColor: colors.panel
+      backgroundColor: colors.tint
     }
-    const words = text(style.say(said, [name]), { color: colors.soft, fontSize: 13, flex: 1 }, 2)
+    const words = text(style.say(said, [name]), { color: colors.soft, fontSize: 15, flex: 1 }, 2)
     const tap = link(
       'undo',
       () => {
         this._removed.style = { display: 'none' }
         undo()
       },
-      { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
+      { color: colors.accent, fontWeight: '600', fontSize: 16 }
     )
     for (const node of [words, tap]) this._removed.appendChild(node)
     if (this._forget !== null) clearTimeout(this._forget)

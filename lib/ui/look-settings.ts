@@ -1,9 +1,9 @@
 import type Ui from './index.ts'
 import { colors, view, scroll, pathRow, group, clear, back } from './kit.ts'
-import { lookPicker } from './look.ts'
+import { dayPicker } from './look.ts'
 import { titleBar } from './radio.ts'
 
-// `~/settings/look`: the look and its colour, and how names show.
+// Settings, look: by day or by night, and how names show.
 export default class LookSettings {
   ui: Ui
   root: any
@@ -22,10 +22,17 @@ export default class LookSettings {
     const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     clear(content)
-    content.appendChild(lookPicker(this.ui))
-    const icons = this.ui.networkIcons
+    content.appendChild(dayPicker(this.ui))
+    const { networkIcons: icons, nameColors } = this.ui
     content.appendChild(
       group([
+        pathRow(
+          'colour every name',
+          nameColors ? 'in rooms' : 'only your contacts have one',
+          nameColors ? 'on' : 'off',
+          colors.text,
+          () => this.ui.setNameColors(!nameColors)
+        ),
         pathRow(
           'icons',
           icons

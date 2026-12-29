@@ -1,3 +1,4 @@
+import native from 'bare-native'
 import type Ui from './index.ts'
 import {
   colors,
@@ -6,12 +7,18 @@ import {
   scroll,
   button,
   chip,
-  primary,
+  clear,
+  action,
+  splits,
+  list,
+  drawn,
+  lettered,
+  drawings,
+  fitOnApple,
+  pathRow,
   label,
   back,
-  link,
   press,
-  phones,
   input,
   redraw
 } from './kit.ts'
@@ -19,13 +26,16 @@ import type { Content } from './kit.ts'
 import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
-import { mark } from './echo.ts'
-import { lookPicker } from './look.ts'
 import { meshSwitch } from './radio.ts'
+import { bluetoothFix } from './parts.ts'
 import style from './style.ts'
+import { toggle as square } from './toggle.ts'
 
-export type Step =
-  'welcome' | 'look' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
+const { Image } = native
+
+const PAD = 18
+
+export type Step = 'welcome' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels'
 
 interface Kept {
   step: Step
@@ -35,14 +45,12 @@ interface Kept {
   words: string
 }
 
-// The first run, kept short: what ekho is, how it looks, the ways to reach
-// people on one page, you, then adding a friend close by. You come after the ways, as the
-// radio or IRC may already have a name for you. Nostr and Bluetooth are on, as
-// they need nothing set up; the radio and IRC are off, each set up from the
-// ways page on a step of its own that comes back to it. No server is
-// suggested and no channel joined unless the user picks it. Every step can
-// be skipped, the whole of it too, and changed later in settings. Or, with
-// ekho on another device already, this one links to it instead and none of
+// The first run, kept to one step: what ekho is, then your card, which is made
+// already. How people are reached is a row under it, for those who have a radio
+// or IRC or want something off: Nostr and Bluetooth are on, as they need
+// nothing set up; the radio and IRC are off, each set up on a step of its own.
+// No server is suggested and no channel joined unless the user picks it. Or,
+// with ekho on another device already, this one links to it instead and none of
 // the rest is asked: its paths are that device's. A backup brought back leaves
 // nothing to ask either.
 export default class Onboarding {
@@ -51,8 +59,8 @@ export default class Onboarding {
   step: Step
 
   _header: any
-  _count: any
-  _skip: any
+  // What the step is for, along the bottom: always in reach.
+  _foot: any
   _body: any
   _profile: ProfileForm
   // The code from the other device, built once so typing survives a redraw.
@@ -71,41 +79,23 @@ export default class Onboarding {
     this._code.returnKeyType = 'go'
     this._code.on('submit', () => this.join())
 
-    this._count = text('', { color: colors.muted, fontSize: 12, flex: 1, textAlign: 'center' })
-    this._skip = link('skip', () => this.next())
-    this._header = view(
-      {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        paddingHorizontal: 18,
-        paddingVertical: 12
-      },
-      [back(() => this.back()), this._count, this._skip]
-    )
-    this._body = scroll({ paddingHorizontal: 28, paddingVertical: 20, gap: 14 })
-    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.pick.root])
+    this._header = view({ paddingHorizontal: 18, height: 56, justifyContent: 'center' }, [
+      view({ flexDirection: 'row' }, [back(() => this.back())])
+    ])
+    this._foot = view({})
+    this._body = scroll({ paddingHorizontal: PAD, paddingBottom: 20, gap: 14 })
+    this.root = view({ flex: 1 }, [this._header, this._body, this._foot, this._profile.pick.root])
   }
 
-  // The pages, in order: the radio's and IRC's steps open from the ways page
-  // and aren't among them.
+  // Your card, unless it can't be made here: then how people are reached.
   steps(): Step[] {
     const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
-    return [
-      'welcome',
-      'look',
-      'ways',
-      // After the radio and IRC, which may already have a name for you.
-      ...(profiles ? (['you'] as Step[]) : []),
-      // Kept while on it, so Bluetooth refused there still lets it finish.
-      ...(this.ui.nearby !== null && (this.ui.setup.bluetooth || this.step === 'nearby')
-        ? (['nearby'] as Step[])
-        : [])
-    ]
+    return ['welcome', profiles ? 'you' : 'ways']
   }
 
   next(): void {
     if (this._within()) return this.goTo('ways')
+    if (this._aside()) return this.goTo('you')
     const steps = this.steps()
     const at = steps.indexOf(this.step)
     if (at === steps.length - 1) return this.ui.finishOnboarding()
@@ -129,6 +119,10 @@ export default class Onboarding {
     }
     if (this._within()) {
       this.goTo('ways')
+      return true
+    }
+    if (this._aside()) {
+      this.goTo('you')
       return true
     }
     const steps = this.steps()
@@ -160,11 +154,6 @@ export default class Onboarding {
     this.ui.render()
   }
 
-  // Straight to chats, everything left as it is.
-  skipAll(): void {
-    this.ui.finishOnboarding()
-  }
-
   // The radio or IRC turned on and its step opened, from the ways page.
   setUp(name: 'lora' | 'irc'): void {
     const { lora, irc } = this.ui.setup
@@ -177,6 +166,11 @@ export default class Onboarding {
     const { lora, irc } = this.ui.setup
     this.ui.actions.setPaths({ lora: lora && name !== 'lora', irc: irc && name !== 'irc' })
     this.goTo('ways')
+  }
+
+  // The ways page, opened from your card.
+  _aside(): boolean {
+    return this.step === 'ways' && this.steps().includes('you')
   }
 
   // Whether the step is the radio's or IRC's, opened from the ways page.
@@ -197,65 +191,51 @@ export default class Onboarding {
   }
 
   _draw(content: Content): void {
+    clear(this._foot)
     if (this._profile.pick.show(this._body)) return
 
-    const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
-    const at = steps.indexOf(this.step)
     this._header.style = {
       ...this._header.style,
       display: this.step === 'welcome' ? 'none' : 'flex'
     }
-    this._count.text = at < 0 ? '' : at + 1 + ' of ' + steps.length
-    this._skip.style = {
-      ...this._skip.style,
-      display: this._within() || this.step === 'link' || this.step === 'restore' ? 'none' : 'flex'
-    }
 
     if (this.step === 'welcome') this._welcome(content)
-    else if (this.step === 'look') this._look(content)
     else if (this.step === 'link') this._link(content)
     else if (this.step === 'restore') this._bringBack(content)
     else if (this.step === 'you') this._you(content)
     else if (this.step === 'ways') this._ways(content)
     else if (this.step === 'radio') this._radio(content)
     else if (this.step === 'irc') this._irc(content)
-    else if (this.step === 'channels') this._channels(content)
-    else this._nearby(content)
+    else this._channels(content)
+  }
+
+  // What the step is for, solid at the foot of the page.
+  _main(words: string, onpress: () => void): void {
+    this._foot.appendChild(action(words, onpress))
   }
 
   _welcome(content: Content): void {
-    content.appendChild(view({ height: 120 }))
-    content.appendChild(view({ flexDirection: 'row' }, [mark(48)]))
-    content.appendChild(text('ekho', { color: colors.text, fontSize: 30, fontWeight: 'bold' }))
+    const width = this.ui.width
+    const height = Math.min(Math.round(width * 0.86), 440)
+    content.appendChild(
+      view({ marginHorizontal: -PAD, height }, [land(this.ui.ownSeed(), width, height)])
+    )
+    content.appendChild(view({ height: 8 }))
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+        drawn('mark', 46),
+        lettered('ekho', 34, colors.ground)
+      ])
+    )
     content.appendChild(
       big('Message people, not networks. Radio, internet or Bluetooth: ekho finds the way.')
     )
-    content.appendChild(view({ height: 60 }))
-    content.appendChild(wide(button('get started', () => this.next(), primary())))
-    content.appendChild(wide(button('skip setup', () => this.skipAll(), chip(colors.muted))))
-    content.appendChild(view({ height: 10 }))
-    content.appendChild(note('ekho on another device already?', 'center'))
-    content.appendChild(
-      view({ flexDirection: 'row', justifyContent: 'center' }, [
-        link('link this one to it ›', () => this.goTo('link'))
-      ])
-    )
-    if (this.ui.backups?.picks !== true) return
-    content.appendChild(note('have a backup?', 'center'))
-    content.appendChild(
-      view({ flexDirection: 'row', justifyContent: 'center' }, [
-        link('restore it ›', () => this.goTo('restore'))
-      ])
-    )
-  }
-
-  // The look and the colour, each put on as it's tapped.
-  _look(content: Content): void {
-    content.appendChild(title('how should ekho look?'))
-    content.appendChild(lookPicker(this.ui))
-    content.appendChild(note('You can change this later in settings.'))
-    content.appendChild(view({ height: 10 }))
-    content.appendChild(wide(button('next', () => this.next(), primary())))
+    this._main('get started', () => this.next())
+    const does: [string, () => void][] = [['link to my other device', () => this.goTo('link')]]
+    if (this.ui.backups?.picks === true) {
+      does.push(['restore a backup', () => this.goTo('restore')])
+    }
+    this._foot.appendChild(splits(does))
   }
 
   // Everything as it was on another phone, or before ekho was removed: none
@@ -276,12 +256,11 @@ export default class Onboarding {
     )
     content.appendChild(this._code)
     content.appendChild(
-      linking.joining
-        ? note('linking… keep ekho open on the other device')
-        : wide(button('link', () => this.join(), primary()))
+      linking.joining ? note('linking… keep ekho open on the other device') : view({})
     )
+    if (!linking.joining) this._main('link', () => this.join())
     if (linking.error !== null) {
-      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 14 }))
     }
     content.appendChild(note('Messages then go through that device.'))
   }
@@ -297,15 +276,34 @@ export default class Onboarding {
     this.ui.actions.joinLink(code)
   }
 
-  // How your saved contacts and private channels see you: a picture and a name.
+  // Your card, as the people you save and your private groups see it.
   _you(content: Content): void {
-    content.appendChild(title('you'))
     this._profile.render()
     content.appendChild(this._profile.root)
+    content.appendChild(note('People you save and your private groups see this.'))
+    const { setup, nearby } = this.ui
+    const on = [
+      ...(setup.nostr && this.ui.messenger.nostr !== null ? ['internet'] : []),
+      ...(setup.bluetooth && nearby !== null ? ['Bluetooth'] : []),
+      ...(setup.lora ? ['radio'] : []),
+      ...(setup.irc ? ['IRC'] : [])
+    ]
+    const last = on.pop()
+    const which = on.length === 0 ? last : on.join(', ') + ' and ' + last
+    const says = last === undefined ? 'all off' : which + (on.length === 0 ? ' is on' : ' are on')
     content.appendChild(
-      note('Only people you save, and your private channels, see this.', 'center')
+      list([
+        view({ paddingHorizontal: PAD }, [
+          pathRow('ways to reach people', says, '›', '', () => this.goTo('ways'))
+        ])
+      ])
     )
-    content.appendChild(wide(button('next', () => this.saveProfile(), primary())))
+    if (setup.nostr && this.ui.messenger.nostr !== null) {
+      content.appendChild(
+        note('Relays carry your messages. They see your internet address, not what you write.')
+      )
+    }
+    this._main('done', () => this.saveProfile())
   }
 
   // Saves the profile, if anything was put in, and moves on.
@@ -341,8 +339,8 @@ export default class Onboarding {
           this.ui.actions.setBluetooth(!setup.bluetooth)
         )
       )
-      const problem = this.ui.bluetoothProblem()
-      if (problem !== null) content.appendChild(note(problem + '. Turn it on to use it.'))
+      const fix = setup.bluetooth ? bluetoothFix(this.ui) : null
+      if (fix !== null) content.appendChild(fix)
     }
 
     content.appendChild(label('if you have them'))
@@ -375,8 +373,7 @@ export default class Onboarding {
         [setup.nick, setup.server.host]
       )
     )
-    content.appendChild(view({ height: 10 }))
-    content.appendChild(wide(button('next', () => this.next(), primary())))
+    this._main('done', () => this.next())
   }
 
   _radio(content: Content): void {
@@ -385,26 +382,20 @@ export default class Onboarding {
     content.appendChild(note('Disconnect it from the Meshtastic app first.'))
     content.appendChild(this.ui.device.root)
     content.appendChild(meshSwitch(this.ui))
-    content.appendChild(
-      wide(button('done', () => this.next(), on ? primary() : chip(colors.muted)))
-    )
-    content.appendChild(wide(button('turn off', () => this.turnOff('lora'), chip(colors.muted))))
+    if (!on) {
+      content.appendChild(wide(button('turn off', () => this.turnOff('lora'), chip(colors.text))))
+    }
+    this._main('done', () => this.next())
   }
 
   _irc(content: Content): void {
     const on = this.ui.irc.state === 'on'
     content.appendChild(title('irc'))
     content.appendChild(this.ui.form.root)
-    content.appendChild(
-      wide(
-        button(
-          on ? 'next' : 'done',
-          () => (on ? this.goTo('channels') : this.next()),
-          on ? primary() : chip(colors.muted)
-        )
-      )
-    )
-    content.appendChild(wide(button('turn off', () => this.turnOff('irc'), chip(colors.muted))))
+    if (!on) {
+      content.appendChild(wide(button('turn off', () => this.turnOff('irc'), chip(colors.text))))
+    }
+    this._main(on ? 'next' : 'done', () => (on ? this.goTo('channels') : this.next()))
   }
 
   _channels(content: Content): void {
@@ -412,46 +403,33 @@ export default class Onboarding {
     content.appendChild(note('Public. Join any you like, or skip this.'))
     content.appendChild(this.ui.channelChips())
     const joined = this.ui.messenger.contacts.all().filter((c) => c.channel && c.nicks.length > 0)
-    content.appendChild(
-      wide(
-        button(
-          'done · ' + (joined.length === 0 ? 'none' : joined.length) + ' joined',
-          () => this.next(),
-          primary()
-        )
-      )
-    )
-  }
-
-  // Adding a friend now, phone to phone, if they're next to you.
-  _nearby(content: Content): void {
-    content.appendChild(view({ height: 60 }))
-    content.appendChild(phones())
-    content.appendChild(title('add a friend', 'center'))
-    content.appendChild(
-      big('Both open ekho and tap add, then check the three words match.', 'center')
-    )
-    content.appendChild(view({ height: 40 }))
-    content.appendChild(wide(button('add someone', () => this.ui.lookNearby(), primary())))
-    content.appendChild(wide(button('later', () => this.next(), chip(colors.muted))))
+    const count = joined.length === 0 ? 'none' : joined.length
+    this._main('done · ' + count + ' joined', () => this.next())
   }
 }
 
-function title(value: string, align = 'left'): any {
-  return text(style.say(value), {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: 'bold',
-    textAlign: align
-  })
+function title(value: string): any {
+  return text(style.say(value), { color: colors.text, fontSize: 24, fontWeight: '600' })
+}
+
+// The landscape on your card, as large as the page takes it.
+function land(seed: string, width: number, height: number): any {
+  const image = new Image()
+  image.style = { width, height, resizeMode: 'cover' }
+  // On a wide window, drawn no larger than this and shown larger.
+  const across = Math.min(width, 640)
+  const file = drawings()?.land(seed, across, Math.round((height * across) / width)) ?? null
+  fitOnApple(image)
+  if (file !== null) image.source = file
+  return image
 }
 
 function big(value: string, align = 'left'): any {
-  return text(value, { color: colors.soft, fontSize: 15, lineHeight: 22, textAlign: align })
+  return text(value, { color: colors.soft, fontSize: 17, lineHeight: 24, textAlign: align })
 }
 
 function note(value: string, align = 'left'): any {
-  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: align })
+  return text(value, { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: align })
 }
 
 // A button as wide as the page, its words in the middle.
@@ -463,15 +441,7 @@ function wide(child: any): any {
 // A way to reach people that needs nothing set up: its name, what it is,
 // and on or off.
 function toggle(name: string, what: string, color: string, on: boolean, flip: () => void): any {
-  return press(
-    row(
-      name,
-      what,
-      color,
-      text(style.say(on ? 'on' : 'off'), { color: on ? colors.accent : colors.muted })
-    ),
-    flip
-  )
+  return press(row(name, what, color, square(on)), flip)
 }
 
 // A way that needs setting up: off, "set up ›"; on, how it's doing.
@@ -488,9 +458,9 @@ function setUp(
       name,
       what,
       color,
-      text(style.say(on ? 'on ›' : 'set up ›'), {
-        color: on ? colors.accent : colors.text,
-        fontSize: 14
+      text(style.say(on ? '›' : 'set up ›'), {
+        color: colors.text,
+        fontSize: 16
       }),
       names
     ),
@@ -502,8 +472,8 @@ function row(name: string, what: string, color: string, end: any, names: string[
   return view({ cursor: 'pointer' }, [
     view({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }, [
       view({ flex: 1, gap: 2 }, [
-        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
-        text(style.say(what, names), { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(name), { color: colors.text, fontSize: 17 }),
+        text(style.say(what, names), { color: colors.muted, fontSize: 14 }, 1)
       ]),
       end
     ]),

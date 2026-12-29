@@ -5,6 +5,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import type { Message } from '../lib/types.ts'
 import { FakeRadio, press, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -113,7 +114,7 @@ test("someone's info leads to the links in their chat, and each to its message",
   const { messenger, ui, hear, lena, known, opened } = chat(t)
   ui.select(lena)
   ui.toggleInfo()
-  t.notOk(texts(ui.root).includes('photos, files and links'), 'not with nothing shared')
+  t.notOk(low(texts(ui.root)).includes('photos, files and links'), 'not with nothing shared')
   ui.back()
 
   hear('the hut: ' + HUT)
@@ -121,7 +122,7 @@ test("someone's info leads to the links in their chat, and each to its message",
   hear(MAP)
   ui.toggleInfo()
   t.ok(texts(ui.root).includes('2 links'))
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   t.equal(ui.page, 'gallery')
   t.ok(texts(ui.root).includes('lena'))
   t.ok(texts(ui.root).includes('example.test/hut'), 'its address until its page says more')
@@ -154,15 +155,15 @@ test('photos, files and links share the width between them, each a tap', async (
     .thread(lena)
     .push(said(5, '📎 trip.pdf', { file: { id: 'a', name: 'trip.pdf', size: 1 } }))
   ui.showInfo(lena)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   await wait(100)
   const tabs = () => (ui._gallery as any)._tabs.children.map((tab: any) => tab.measure().width)
   t.deepStrictEqual(tabs(), [190, 190])
   t.ok(texts(ui._gallery._list).includes('trip.pdf'))
-  await press(ui, 'links · 1')
+  await press(ui, 'Links · 1')
   await wait(100)
   t.deepStrictEqual(tabs(), [190, 190])
-  t.notOk(texts(ui._gallery._list).includes('trip.pdf'))
+  t.notOk(low(texts(ui._gallery._list)).includes('trip.pdf'))
 })
 
 test('a link that waits for a yes in the chat asks nothing of its site here', async (t) => {
@@ -170,7 +171,7 @@ test('a link that waits for a yes in the chat asks nothing of its site here', as
   hear('win: ' + HUT, '!99999999', 'someone')
   const someone = messenger.contacts.byNode('!99999999')!
   ui.showInfo(someone)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   t.notOk(asked.has(HUT))
   await press(ui, 'example.test/hut')
   t.deepStrictEqual(opened, [])
@@ -187,7 +188,7 @@ test('holding a link leads to its message once the finger lifts, in a chat open 
   ui.select(lena)
   await wait(700)
   ui.toggleInfo()
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   const held = (ui._gallery._list.content.children[0] as any).children[0]
   held.emit('pointerdown', { x: 2, y: 2 })
   await wait(550)
@@ -207,7 +208,7 @@ test('a linked device given every message anew still leads to the right one', as
   for (let i = 0; i < 60; i++) hear('after ' + i)
   known.set(HUT, null)
   ui.showInfo(lena)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   const shown = bubbles(ui._gallery._list)[0]
   messenger.adopt(JSON.parse(JSON.stringify(messenger.toJSON())))
   await tap1(ui, shown)
@@ -265,7 +266,7 @@ test('no site is asked for what is shown, and nothing is kept once left', async 
   known.set('https://example.test/1', { title: 'Ridge hut', image: null })
   known.set('https://example.test/2', null)
   ui.showInfo(lena)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   t.equal(ui._gallery._list.content.children.length, 3)
   t.ok(texts(ui._gallery._list).includes('Ridge hut'), 'what the chat got before')
   t.ok(texts(ui._gallery._list).includes('example.test/2'))
@@ -278,7 +279,7 @@ test('left with a finger on it, what it shows stays until that lifts', async (t)
   const { ui, hear, lena } = chat(t)
   hear(HUT)
   ui.showInfo(lena)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   const { content } = ui._gallery._list
   const held = (content.children[0] as any).children[0]
   held.emit('pointerdown', { x: 2, y: 2 })
@@ -293,7 +294,7 @@ test('many links come a page at a time, and one new preview redraws only its own
   const { ui, hear, lena, known } = chat(t)
   for (let i = 0; i < 40; i++) hear('https://example.test/' + i)
   ui.showInfo(lena)
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   const { content } = ui._gallery._list
   t.equal(content.children.length, 31, 'thirty, and a way to more')
   const before = [...content.children]
@@ -301,7 +302,7 @@ test('many links come a page at a time, and one new preview redraws only its own
   ui.render()
   t.equal(content.children.filter((node: any, i: number) => node !== before[i]).length, 1)
   t.ok(texts(content.children[0]).includes('Newest'))
-  await press(ui, 'show earlier')
+  await press(ui, 'Show earlier')
   t.equal(content.children.length, 40)
 })
 
@@ -328,7 +329,7 @@ test('another chat opened from what was shared leaves a new message there unread
   const mira = messenger.contacts.byNode('!99999999')!
   ui.select(lena)
   ui.toggleInfo()
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   hear('are you there?')
   t.equal(messenger.unread(lena), 1)
   ui.select(mira)
@@ -363,16 +364,16 @@ test('photos are under the day they came, each with its time and whose it was', 
   ui.showInfo(lena)
   ui.showGallery()
   t.deepStrictEqual(texts(ui._gallery._list), [
-    'today',
-    'you · 11:05',
+    'Today',
+    'You · 11:05',
     '08:05',
-    'yesterday',
+    'Yesterday',
     '10:05',
     'Wed 3 Jun',
     '09:05'
   ])
   ui.showPhoto(messenger.thread(lena)[2], { file: 'b', large: 'b', width: 1, height: 1 })
-  t.ok(texts(ui.root).includes('yesterday 10:05 · b.jpg'))
+  t.ok(texts(ui.root).includes('Yesterday 10:05 · b.jpg'))
 })
 
 test('deleting the chat leaves what was shared in it', (t) => {
@@ -391,7 +392,7 @@ test('on a desktop it opens in the middle, from the info beside the chat', async
   hear(HUT)
   ui.select(lena)
   ui.toggleInfo()
-  await press(ui, 'photos, files and links')
+  await press(ui, 'Photos, files and links')
   t.equal(ui.page, 'gallery')
   await tap1(ui, bubbles(ui._gallery._list)[0])
   t.equal(ui.page, 'thread')

@@ -95,7 +95,7 @@ export default class MachinesScreen {
       return
     }
     content.appendChild(label(known?.saved ? 'add it again?' : 'add this machine?'))
-    content.appendChild(text(called, { color: colors.text, fontSize: 17, fontWeight: 'bold' }))
+    content.appendChild(text(called, { color: colors.text, fontSize: 18, fontWeight: '600' }))
     content.appendChild(fact('its key', shortKey(key)))
     hosts(this.ui.adding!).forEach((host, i) => {
       content.appendChild(fact(i === 0 ? 'through' : '', host))
@@ -188,8 +188,8 @@ export default class MachinesScreen {
         [
           this.ui.face(contact),
           view({ flex: 1, gap: 3 }, [
-            text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(style.say(words), { color: fine ? colors.muted : colors.failed, fontSize: 11 })
+            text(displayName(contact), { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
+            text(style.say(words), { color: fine ? colors.muted : colors.failed, fontSize: 13 })
           ])
         ]
       ),
@@ -359,13 +359,13 @@ const SHORT: Record<MachineStatus, string> = {
 
 export function fact(name: string, value: string): any {
   return view({ flexDirection: 'row', gap: 10 }, [
-    text(style.say(name), { color: colors.muted, fontSize: 12, width: 64 }),
-    text(value, { color: colors.text, fontSize: 12, flex: 1 }, 1)
+    text(style.say(name), { color: colors.muted, fontSize: 14, width: 64 }),
+    text(value, { color: colors.text, fontSize: 14, flex: 1 }, 1)
   ])
 }
 
 function says(words: string, color: string = colors.muted, names: string[] = []): any {
-  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(words, names), { color, fontSize: 14, lineHeight: 20 })
 }
 
 function linked(ui: Ui): boolean {

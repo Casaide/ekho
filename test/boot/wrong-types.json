@@ -4,6 +4,7 @@
   "originals": "yes",
   "loadLinks": "yes",
   "networkIcons": "yes",
+  "nameColors": "yes",
   "where": [1],
   "shown": "everyone",
   "phone": { "status": { "radio": "on" }, "near": [] },

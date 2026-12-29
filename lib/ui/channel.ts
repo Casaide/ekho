@@ -26,6 +26,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { radioFix } from './parts.ts'
 import { picture } from './radio.ts'
 import style from './style.ts'
 
@@ -62,7 +63,7 @@ export default class ChannelScreen {
     this._error = null
     this._code = null
     this._back = back(() => this.ui.back())
-    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' })
+    this._title = text('', { color: colors.text, fontSize: 19, fontWeight: '600' })
     this._name = input('its name')
     this._name.returnKeyType = 'done'
     this._name.on('submit', () => this._make())
@@ -136,9 +137,10 @@ export default class ChannelScreen {
     const name = displayName(contact)
     const index = messenger.radioChannel(contact)
     const slot = index === null ? undefined : messenger.radio?.channels?.get(index)
-    content.appendChild(text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 1))
+    content.appendChild(text(name, { color: colors.text, fontSize: 18, fontWeight: '600' }, 1))
     if (slot === undefined || slot.name === null || slot.psk === null) {
       content.appendChild(says('connect your radio to add people.'))
+      content.appendChild(radioFix(this.ui))
       return
     }
     content.appendChild(says('on your radio', colors.accent))
@@ -186,13 +188,13 @@ export default class ChannelScreen {
       this.ui.face(person),
       text(
         displayName(person),
-        { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 },
+        { color: colors.text, fontSize: 16, fontWeight: '600', flex: 1 },
         1
       ),
       text(style.say(said), {
         color:
           said === 'send' ? colors.accent : sent!.state === 'failed' ? colors.failed : colors.muted,
-        fontSize: 13
+        fontSize: 15
       })
     ])
     if (sent !== undefined && sent.state !== 'failed') return row
@@ -226,7 +228,7 @@ export default class ChannelScreen {
     const ready = this._ready(content)
     for (const channel of channels) {
       content.appendChild(
-        text(channel.name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 1)
+        text(channel.name, { color: colors.text, fontSize: 18, fontWeight: '600' }, 1)
       )
       content.appendChild(
         isPrivate(channel.psk)
@@ -305,7 +307,7 @@ export default class ChannelScreen {
       return false
     }
     content.appendChild(says('connect your radio first.', colors.irc))
-    content.appendChild(button('radio ›', () => this.ui.open('radio'), chip(colors.lora)))
+    content.appendChild(radioFix(this.ui))
     return false
   }
 
@@ -346,5 +348,5 @@ function alike(slot: { name: string | null; index: number }, name: string): bool
 }
 
 function says(words: string, color: string = colors.muted, names: string[] = []): any {
-  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(words, names), { color, fontSize: 14, lineHeight: 20 })
 }

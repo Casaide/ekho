@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ground">#0B1326</color>
+  <color name="launch">#14204A</color>
+  <color name="far">#24336B</color>
+  <color name="near">#0A1230</color>
+  <color name="wave">#F3C178</color>
+  <color name="peak">#4A5FA8</color>
+  <color name="hint">#A2A8B8</color>
+</resources>

@@ -277,8 +277,8 @@ async function press(ui: any, words: string): Promise<void> {
 
 // A picture picked, once it's there to cut.
 async function addPicture(ui: any): Promise<void> {
-  if (!ui._contact._editing) await press(ui, 'edit')
-  await press(ui, 'add picture')
+  if (!ui._contact._editing) await press(ui, 'Edit')
+  await press(ui, 'Add picture')
   await until(() => ui._contact.pick.cropping)
   ui.render()
 }
@@ -300,8 +300,8 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.open('contact')
   ui.render()
   await addPicture(ui)
-  t.ok(texts(ui.root).includes('drag to choose what shows'))
-  t.ok(texts(ui.root).includes('everyone in Home who uses ekho will see it'))
+  t.ok(texts(ui.root).includes('Drag to choose what shows'))
+  t.ok(texts(ui.root).includes('Everyone in Home who uses ekho will see it'))
   // Back while choosing stays in its details.
   t.ok(ui.goBack())
   ui.render()
@@ -309,10 +309,10 @@ test('a room’s picture is set in its details, shown there and in chats', async
   t.equal(profiling.room(home), null)
 
   await addPicture(ui)
-  await press(ui, 'use this')
+  await press(ui, 'Use this')
   t.deepStrictEqual(sharing.rooms.get(id, 'picture', { shared: true })!.data, GREY)
   t.deepStrictEqual(pictures((ui as any)._contact.root), [profiling.room(home)])
-  t.ok(texts(ui.root).some((s) => s.startsWith('picture set by you')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('Picture set by you')))
   ui.show('chats')
   ui.render()
   t.ok(pictures(ui.root).includes(profiling.room(home)!), 'and in chats')
@@ -328,10 +328,10 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.select(home)
   ui.open('contact')
   ui.render()
-  await press(ui, 'edit')
-  await press(ui, 'remove')
+  await press(ui, 'Edit')
+  await press(ui, 'Remove')
   t.equal(profiling.room(home), null)
-  t.ok(texts(ui.root).includes('add picture'))
+  t.ok(texts(ui.root).includes('Add picture'))
 })
 
 test('a room says who set its picture, by name only for someone you saved', (t) => {
@@ -344,7 +344,7 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   ui.render()
   // Its picture is among what can be changed.
   ;(ui as any)._contact._edit()
-  const by = () => texts(ui.root).find((s) => s.startsWith('picture set by'))
+  const by = () => texts(ui.root).find((s) => s.startsWith('Picture set by'))
   t.ok(by()!.includes('someone in this channel'))
   // Not by the name on their card, which could be a saved contact's.
   const sharing = new Sharing(profiling.profiles, ANA)
@@ -367,7 +367,7 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   messenger.phone = null
   ui.render()
   // A linked device shows it, and leaves setting it to the phone.
-  t.notOk(texts(ui.root).includes('change picture'))
+  t.notOk(texts(ui.root).includes('Change picture'))
 
   messenger.addContact({ name: 'Boyan', nostr: boyan, saved: true })
   ui.render()
@@ -381,7 +381,7 @@ test('a channel anyone can read has no picture to share', (t) => {
   ui.select(messenger.contacts.get(messenger.roomId(0)!)!)
   ui.open('contact')
   ;(ui as any)._contact._edit()
-  t.notOk(texts(ui.root).includes('add picture'))
+  t.notOk(texts(ui.root).includes('Add picture'))
 })
 
 test('a channel lost while its picture is being cut says so', async (t) => {
@@ -395,8 +395,8 @@ test('a channel lost while its picture is being cut says so', async (t) => {
   ui.render()
   await addPicture(ui)
   sharing.set([])
-  await press(ui, 'use this')
-  t.ok(texts(ui.root).includes("this channel isn't a private one on your radio now"))
+  await press(ui, 'Use this')
+  t.ok(texts(ui.root).includes("This channel isn't a private one on your radio now"))
 })
 
 test('with paths off, it says who a picture still reaches', (t) => {
@@ -408,14 +408,14 @@ test('with paths off, it says who a picture still reaches', (t) => {
   ;(ui as any)._contact._edit()
   const says = (words: string) => {
     ui.render()
-    return texts(ui.root).some((s) => s.includes(words))
+    return texts(ui.root).some((s) => s.toLowerCase().includes(words.toLowerCase()))
   }
   Object.assign(ui.setup, { nostr: true, bluetooth: true })
   t.notOk(says('is off'))
   ui.setup.nostr = false
-  t.ok(says('people you saved, close by over bluetooth'))
+  t.ok(says('people you saved, close by over Bluetooth'))
   ui.setup.bluetooth = false
-  t.ok(says('turn on nostr or bluetooth'))
+  t.ok(says('Nostr and Bluetooth are off'))
 })
 
 test('everyone in a room sees your name and picture, and not your line', async (t) => {
@@ -560,14 +560,14 @@ test('people in a private room are listed in its details, a tap from a chat', as
   ui.select(home)
   ui.open('contact')
   ui.render()
-  t.ok(texts(ui.root).some((s) => s.includes('on ekho in this channel · nobody yet')))
-  t.ok(texts(ui.root).includes('add your name and picture'))
+  t.ok(texts(ui.root).some((s) => s.includes('On ekho in this channel · nobody yet')))
+  t.ok(texts(ui.root).includes('Add your name and picture'))
   profiling.profiles.set(WHO)
   for (const e of boyan.events('home')) sharing.rooms.take(e)
   ui.render()
-  t.ok(texts(ui.root).includes('show my name and picture here'))
+  t.ok(texts(ui.root).includes('Show my name and picture here'))
   t.equal(pictures((ui as any)._contact.root).length, 1)
-  await press(ui, 'show my name and picture here')
+  await press(ui, 'Show my name and picture here')
   t.notOk(sharing.shows(id))
   t.equal(sharing.rooms.get(id, 'card')!.data.byteLength, 0)
 
@@ -579,7 +579,7 @@ test('people in a private room are listed in its details, a tap from a chat', as
   t.ok(ui.picture(them) !== null, 'with their picture')
   ui.open('contact')
   ui.render()
-  t.ok(texts(ui.root).some((s) => s.includes('in Home with you')))
+  t.ok(texts(ui.root).some((s) => s.includes('In Home with you')))
 })
 
 test('someone in a private room with you writes as anyone you know does', (t) => {

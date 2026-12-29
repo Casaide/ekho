@@ -56,8 +56,8 @@ export default class PhotoScreen {
       topBar([
         back(() => this.ui.back()),
         titled(
-          text(from, { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1),
-          text(style.say(about, [name]), { color: colors.muted, fontSize: 12 }, 1)
+          text(from, { color: colors.text, fontSize: 19, fontWeight: '600' }, 1),
+          text(style.say(about, [name]), { color: colors.muted, fontSize: 14 }, 1)
         ),
         ...(away ? [icon('message', () => this.ui.showMessage(msg))] : []),
         ...(record !== null && record.way === 'in' && record.saved !== null

@@ -38,6 +38,10 @@ export class FakeStream extends EventEmitter {
     this.ended = true
   }
 
+  destroy(): void {
+    this.ended = true
+  }
+
   serve(text: string): void {
     this.emit('data', b4a.from(text))
   }

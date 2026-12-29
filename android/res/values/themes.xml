@@ -1,17 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Dark from the first frame. The boot screen is Android's own: the icon
-       on the ground colour while the app starts. -->
+  <!-- By day or by night, as the phone is, from the first frame. The boot
+       screen is Android's own, the mark on its sky; then the same with a
+       landscape under it until ekho's first page (drawable/opening.xml). What's
+       behind the pages is plain after that (ServiceBridge.dress). -->
   <style name="Ekho" parent="android:Theme.Material.NoActionBar">
-    <item name="android:windowBackground">@color/ground</item>
-    <item name="android:statusBarColor">@color/ground</item>
-    <item name="android:navigationBarColor">@color/ground</item>
-    <item name="android:windowSplashScreenBackground">@color/ground</item>
-    <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    <item name="android:windowBackground">@drawable/opening</item>
+    <item name="android:statusBarColor">@color/launch</item>
+    <item name="android:navigationBarColor">@color/launch</item>
+    <!-- Changed as ekho goes by night on its own (ServiceBridge.bars). -->
+    <item name="android:windowLightStatusBar">@bool/day</item>
+    <item name="android:windowLightNavigationBar">@bool/day</item>
+    <!-- Every text view's font, which bare-native takes for its own. -->
+    <item name="android:fontFamily">@font/commissioner</item>
+    <item name="android:windowSplashScreenBackground">@color/launch</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark</item>
+    <!-- However it's opened: from an installer, a notification or another app
+         Android leaves the mark out unless it's asked for. -->
+    <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    <item name="android:textViewStyle">@style/Ekho.TextView</item>
     <item name="android:editTextStyle">@style/Ekho.EditText</item>
     <!-- ekho draws its own scrollbar, in the theme's colours (lib/ui/kit.ts). -->
     <item name="android:scrollViewStyle">@style/Ekho.Scroll</item>
     <item name="android:horizontalScrollViewStyle">@style/Ekho.HorizontalScroll</item>
+  </style>
+
+  <!-- Commissioner asks for more room above its letters than it draws in: with
+       it, a line set in a box of its own height lost the ends of g and y. -->
+  <style name="Ekho.TextView" parent="android:Widget.Material.TextView">
+    <item name="android:includeFontPadding">false</item>
   </style>
 
   <style name="Ekho.EditText" parent="android:Widget.Material.EditText">

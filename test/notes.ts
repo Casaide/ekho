@@ -8,6 +8,7 @@ import Ui from '../lib/ui/index.ts'
 import { invite, newChannel } from '../lib/channel-link.ts'
 import first from './notes-saved.ts'
 import { FakeRelay, FakeStream, clock, press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -229,10 +230,11 @@ function screen(t: any, relays: string[] = []) {
   const opened: string[] = []
   const actions = {
     openUrl: (url: string) => opened.push(url),
-    copyNotes: (url: string | null) => notes.setRelay(url)
+    copyNotes: (url: string | null) => notes.setRelay(url),
+    wore() {}
   }
   const setup = { ...fresh(), relays }
-  const ui = new Ui(messenger, actions as never, { compact: true, setup, look: 'calm' })
+  const ui = new Ui(messenger, actions as never, { compact: true, setup })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -306,9 +308,9 @@ test('notes: back closes what is open on them first, and what is typed stays', (
   t.equal(ui.page, 'chats')
   ui.showNotes()
   t.equal(ui._notes._input.value, 'half a')
-  ui.setLook('signal')
-  t.equal(ui._notes._input.value, 'half a', 'and through another look')
-  t.ok(shown(ui).includes('SAVE'))
+  ui.setTheme('night')
+  t.equal(ui._notes._input.value, 'half a', 'and by night')
+  t.ok(shown(ui).includes('Save'))
 })
 
 test('notes: too long for one is said, and not saved', (t) => {
@@ -328,14 +330,14 @@ test('notes: many are shown some at a time, and search looks through all', async
   notes.add('the oldest one')
   for (let i = 0; i < 60; i++) notes.add('note number ' + i)
   ui.showNotes()
-  t.notOk(shown(ui).includes('the oldest one'))
+  t.notOk(low(shown(ui)).includes('the oldest one'))
   await press(ui, 'Show earlier')
   t.ok(shown(ui).includes('the oldest one'))
   ui._notes.search(true)
   ui._notes._find.value = 'oldest'
   ui._notes._find.emit('change', 'oldest')
   t.ok(shown(ui).includes('the oldest one'))
-  t.notOk(shown(ui).includes('note number 5'))
+  t.notOk(low(shown(ui)).includes('note number 5'))
 })
 
 test('notes: a relay of your own is picked first, then one backup starts the copy', async (t) => {
@@ -346,7 +348,7 @@ test('notes: a relay of your own is picked first, then one backup starts the cop
   t.ok(shown(ui).includes('Only on this device'))
   ui.open('notes-info')
   t.ok(shown(ui).includes('relay.example.test'))
-  t.notOk(shown(ui).includes('nos.lol'))
+  t.notOk(low(shown(ui)).includes('nos.lol'))
   notes.add('one')
   ui._notes.render()
   await press(ui, 'relay.example.test')
@@ -436,7 +438,7 @@ test('notes: a new one half written waits while another is changed', (t) => {
   t.equal(ui._notes._input.value, 'old')
   ui._notes.addWords('from a page')
   t.equal(ui._notes._input.value, 'old', 'shared words are not put in the old one')
-  ui.setLook('signal')
+  ui.setTheme('night')
   type(ui, 'old, changed')
   ui._notes.save()
   t.deepStrictEqual(said(notes), ['old, changed'])
@@ -499,7 +501,7 @@ test('notes: a message kept from a chat, once, with whose it was', async (t) => 
   ui.setLinking({ ...ui.linking, role: 'linked' })
   ui.select(lena)
   ui._thread._toggle(msg)
-  t.notOk(shown(ui).includes('Keep'), 'a linked device has no notes')
+  t.notOk(low(shown(ui)).includes('keep'), 'a linked device has no notes')
 })
 
 test('notes: one sent to a chat only gets as far as its message box', async (t) => {

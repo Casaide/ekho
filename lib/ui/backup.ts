@@ -352,5 +352,5 @@ export function phrase(placeholder: string): any {
 }
 
 export function note(value: string, color = colors.soft, names: string[] = []): any {
-  return text(style.say(value, names), { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value, names), { color, fontSize: 14, lineHeight: 20 })
 }

@@ -2,41 +2,42 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map.png" width="260" alt="The map: radios heard nearby, and public chats as boxes">
 
-Tap the pin at the top of **Chats** for a map of public chats, and of the radios around you if you have one. It's also a button in search and on the **Places** screen. It works with no internet: the coastlines, borders and towns are kept in the app, and nothing about where you look is sent anywhere, unless you turn on [who's there](#whos-there).
+Tap the map at the top of **Chats** to see the public chats and radios around you. It's in Find too.
 
-With no radio and no place joined it opens on the whole world. Pinch or tap where you want to look to zoom in. The panel at the bottom names the area you're looking at.
+It opens where your radio is, or on the whole world if it doesn't know. Type a town in the box, or drag and pinch. The line at the top left shows the distance.
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-world.png" width="260" alt="The map with no radio: the whole world, to zoom in from">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-world.png" width="260" alt="The map with no radio: the whole world, and a box to type a town in">
 
-- **Filled squares are radios**, where each last said it was. Your saved contacts are in your colour (blue, unless you picked another), anyone else light grey. Outlines are ones not heard lately. Tap one for who it is, how far away, and a button to message them.
-- **A square with a number** is that many radios close together. Tap it to zoom in until they come apart. If they're all in one spot, they're listed instead.
+- **Radios** show where each last said it was, with the name of anyone you saved. Tap one for who it is, how far away and which way, and a button to message them.
+- **Several close together** are one mark with a number. Tap it to zoom in until they come apart. If they're all in one spot, they're listed instead.
 - **A circle around one** means its owner shares a rough position. They're somewhere within it.
-- **Boxes in the main colour are public chats you're in**, by the name of their town. Tap one to open it. For the rest, see below.
-- **You** are where your own radio says it is. Without a position from it, the map opens on the radios it hears.
-
-Drag with one finger to move, and pinch with two to zoom, or use **+** and **−**. The line at the top left shows the distance.
+- **A label with an arrow** is a public chat you're in, by the name of its town. Tap it to open it.
+- **You** are where your own radio says it is. ekho never asks for your phone's location.
 
 A radio whose owner never named it shows no name until you tap it.
 
+## Streets
+
+Coastlines, borders, main roads, rivers, lakes and towns are in the app and work with no internet. From about a country across, the map adds OpenStreetMap's roads and villages, then streets and houses closer in, as you look at them. Anywhere you've already looked is kept for when you're offline.
+
+They come from openfreemap.org, which sees your internet address and the area you look at that close. To do without them, turn off **Street map** in [[Settings]]: the map in the app stays.
+
 ## Public chats by area
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-areas.png" width="260" alt="An area tapped: its town, code and size, and the codes of the areas around it">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-areas.png" width="260" alt="An area tapped: its town, code and size, and a button to join its chat">
 
-Bitchat splits the world into areas, each with its own public chat and a code, like `#gcpv`. The map shows the same ones, so you can match them with what Bitchat shows. The faint lines are where one ends and the next begins.
+Bitchat splits the world into areas, each with its own public chat and a code, like `#gcpv`. ekho uses the same ones, so you can match them with what Bitchat shows.
 
-- **Tap an area** for its town, its code and its size, and a button to join its chat. The codes of the areas around it show too, fainter.
+- **Tap anywhere** for the area there: its edge on the map, its town, its code and its size, and a button to join its chat.
 - **Zoom in for smaller areas**: a region, then a province, a city, a neighborhood, a block and a building.
-- **The brighter line is the edge of the bigger area you're in.** The lines are only drawn inside it. Tap past the edge, or move on, and you're in the next one.
 
 ## Who's there
 
-Tap the person button on the map to see how many people are in each public chat. The number shows only where someone is, and it's bright when someone wrote in the last 10 minutes. Tap an area for when the last message was.
+Tap the people button on the map to see how many are in each public chat. Tap a number to see how far its area reaches, and when someone last wrote.
 
 It counts people as Bitchat does: anyone who wrote, or whose app said they're in the place, in the last 5 minutes. For areas smaller than a city only people who wrote can be counted, because apps don't say who's reading there. So no number doesn't mean nobody.
 
 It's off until you ask, because the servers Bitchat uses then see your internet address and which areas you look at. They're asked only while the map is open. Tap the button again to turn it off. It works on the phone, not on a linked Mac. When very many areas fit on the screen, only the 80 nearest the middle are counted.
-
-A place you've joined shows the same under its name in its chat, without turning anything on.
 
 ## Nobody on the map?
 
@@ -51,7 +52,7 @@ Your radio shares your position by itself, if you set it to. Change that in the 
 In a chat, tap the plus by the message box, then **Send a position**. The map opens on where your radio is, and says who can read what you send. Nothing goes until you tap **Send**.
 
 - **Exact or a rough area.** In a private chat it starts on **Exact**. Where others can read it, it starts on **Rough area**, which is about 1 km across.
-- **Somewhere else.** Move the map to put the ring there. It's always a rough area, as the map has no streets.
+- **Somewhere else.** Move the map to put the ring there. It's always a rough area.
 - ekho doesn't use your phone's location. If your radio doesn't know where it is, zoom in and pick an area.
 
 It goes as a link to OpenStreetMap, so anyone can open it, with ekho or without. A message can't be taken back; in a public chat, a rough area is often enough.

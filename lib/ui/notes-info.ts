@@ -34,7 +34,7 @@ export default class NotesInfo {
     this._body = scroll({ padding: 18, gap: 12 })
     this._shown = ''
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), titled(crumbs('~/notes/', 'where notes are kept'))]),
+      topBar([back(() => this.ui.goBack()), titled(crumbs('where notes are kept'))]),
       this._body
     ])
   }
@@ -155,5 +155,5 @@ export default class NotesInfo {
 }
 
 function words(value: string): any {
-  return text(style.say(value), { color: colors.soft, fontSize: 13, lineHeight: 19 })
+  return text(style.say(value), { color: colors.soft, fontSize: 15, lineHeight: 21 })
 }

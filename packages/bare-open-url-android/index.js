@@ -1,6 +1,8 @@
 const binding = require('./binding')
 
-// Open a link in the default browser. Throws if nothing can open it.
+// Open a link in the default browser, or a page of the phone's settings:
+// `settings:bluetooth`, `settings:lock` (screen lock) or `settings:app` (this
+// app's own, with what it's allowed). Throws if nothing can open it.
 module.exports = function open(url) {
   binding.open(url)
 }

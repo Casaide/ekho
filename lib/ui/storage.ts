@@ -52,7 +52,7 @@ export default class StorageScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this.chat = null
-    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
+    this._title = text('', { color: colors.text, fontSize: 19, fontWeight: '600' }, 1)
     this._back = back(() => this.ui.goBack())
     this._body = scroll({ padding: 18, gap: 10 })
     this._listed = []
@@ -118,8 +118,9 @@ export default class StorageScreen {
 
   _all(content: any, sizes: Sizes): void {
     const spoken = Object.values(sizes.languages).reduce((all, n) => all + n, 0)
-    const { voices = 0 } = sizes
-    const left = sizes.total - sizes.photos - voices - sizes.previews - spoken - sizes.files
+    const { voices = 0, streets = 0 } = sizes
+    const left =
+      sizes.total - sizes.photos - voices - streets - sizes.previews - spoken - sizes.files
     const said = Object.values(sizes.chats).reduce((all, chat) => all + chat.messages, 0)
     // Counted by what's in them, not by their files: never more than there is.
     const messages = Math.min(said, left)
@@ -129,6 +130,7 @@ export default class StorageScreen {
       [sizes.photos, colors.accent],
       [voices, colors.lora],
       [sizes.previews, colors.nostr],
+      [streets, colors.ble],
       [spoken, colors.geo],
       [sizes.files, colors.ntfy],
       [messages, colors.irc],
@@ -163,6 +165,17 @@ export default class StorageScreen {
           colors.nostr,
           sizes.previews === 0 ? null : this._act('clear', () => storage!.clearPreviews())
         ),
+        ...(streets === 0
+          ? []
+          : [
+              row(
+                'map',
+                "streets where you've looked",
+                streets,
+                colors.ble,
+                this._act('clear', () => storage!.clearStreets())
+              )
+            ]),
         ...Object.entries(sizes.languages).map(([pair, bytes]) =>
           row(
             'translation',
@@ -213,7 +226,7 @@ export default class StorageScreen {
       group(
         gone.map(({ id, called, when }) => {
           const bytes = sizes.chats[id]
-          const words = [name(called), text(style.say(when), { color: colors.soft, fontSize: 12 })]
+          const words = [name(called), text(style.say(when), { color: colors.soft, fontSize: 14 })]
           return line(view({ gap: 3 }, words), [
             ...(bytes === undefined ? [] : [amount(whole(bytes))]),
             ...(messenger.drops
@@ -328,8 +341,8 @@ function spokenAs(pair: string): string {
 
 function big(bytes: number, under: string): any[] {
   return [
-    text(size(bytes), { color: colors.accent, fontSize: 28, fontWeight: 'bold' }),
-    text(style.say(under), { color: colors.soft, fontSize: 13 })
+    text(size(bytes), { color: colors.accent, fontSize: 28, fontWeight: '600' }),
+    text(style.say(under), { color: colors.soft, fontSize: 15 })
   ]
 }
 
@@ -342,7 +355,7 @@ function row(
   names: string[] = []
 ): any {
   const said = [name(style.say(title))]
-  if (detail !== '') said.push(text(style.say(detail, names), { color: colors.soft, fontSize: 12 }))
+  if (detail !== '') said.push(text(style.say(detail, names), { color: colors.soft, fontSize: 14 }))
   const dot = view({ width: 8, height: 8, borderRadius: 4, backgroundColor: color })
   return line(
     view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
@@ -361,21 +374,21 @@ function line(said: any, more: any[]): any {
 }
 
 function name(words: string): any {
-  return text(words, { color: colors.text, fontSize: 15, fontWeight: 'bold' }, 1)
+  return text(words, { color: colors.text, fontSize: 17, fontWeight: '600' }, 1)
 }
 
 function amount(bytes: number): any {
-  return text(size(bytes), { color: colors.soft, fontSize: 13 })
+  return text(size(bytes), { color: colors.soft, fontSize: 15 })
 }
 
 function chevron(): any {
-  return text('›', { color: colors.muted, fontSize: 18 })
+  return text('›', { color: colors.muted, fontSize: 19 })
 }
 
 function act(words: string, run: () => void): any {
-  return link(words, run, { color: colors.accent, fontWeight: 'bold' })
+  return link(words, run, { color: colors.accent, fontWeight: '600' })
 }
 
 function note(words: string): any {
-  return text(style.say(words), { color: colors.muted, fontSize: 12, lineHeight: 18 })
+  return text(style.say(words), { color: colors.muted, fontSize: 14, lineHeight: 20 })
 }

@@ -19,6 +19,7 @@ import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
 import type Meeting from '../lib/meet.ts'
 import type { Card } from '../lib/meet.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -357,23 +358,24 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const at = shown.indexOf('bluetooth and direct')
-  t.ok(at >= 0 && at < shown.indexOf('radio'), 'tried first, before the radio')
-  t.ok(shown.includes('phones close by, no radio or internet'))
+  const at = shown.indexOf('Bluetooth')
+  t.ok(at >= 0 && at < shown.indexOf('Radio'), 'tried first, before the radio')
+  t.ok(shown.includes('Phones close by, no radio or internet'))
 
   ui.open('bluetooth')
-  t.ok(texts(ui.root).includes('bluetooth is off'))
+  t.ok(texts(ui.root).includes('Phones close by'), 'its switch')
+  t.notOk(low(texts(ui.root)).includes('no contacts close by'), 'off')
   ui.actions.setBluetooth(true)
   ui.render()
   t.equal(turned, true)
-  t.ok(texts(ui.root).includes('no contacts close by'))
+  t.ok(texts(ui.root).includes('No contacts close by'))
 
   ui.open('settings')
-  t.ok(texts(ui.root).includes('none of your contacts close by'))
+  t.ok(texts(ui.root).includes('None of your contacts close by'))
   t.equal(ui.role('log'), 'ready', 'ready, not off, while on and nobody is near')
   ;(p.bt as any).state = 'waiting'
   ui.render()
-  t.ok(texts(ui.root).includes("is your phone's bluetooth on?"))
+  t.ok(texts(ui.root).includes("Your phone's Bluetooth is off"))
   t.equal(ui.role('log'), 'off')
 })
 
@@ -389,7 +391,7 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   t.equal(ui.page, 'meet')
   t.ok(setup.bluetooth, 'turned on to look')
   t.ok(a.nearby.looking)
-  t.ok(texts(ui.root).some((value) => value.startsWith('looking')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('Looking')))
 
   b.nearby.look()
   const theirs = once(b.nearby, 'meeting')

@@ -174,14 +174,14 @@ export default class KeptScreen {
 }
 
 function note(words: string, color = colors.muted): any {
-  return text(style.say(words), { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(words), { color, fontSize: 14, lineHeight: 20 })
 }
 
 // One line over your chats, until you say which.
 export function keptLine(ui: Ui): any {
   return press(
     view({ ...style.panel(), paddingVertical: 10, cursor: 'pointer' }, [
-      text(style.say('keep older private messages? ›'), { color: colors.text, fontSize: 13 }, 1)
+      text(style.say('keep older private messages? ›'), { color: colors.text, fontSize: 15 }, 1)
     ]),
     () => ui.open('kept')
   )

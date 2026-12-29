@@ -1,10 +1,10 @@
 import native from 'bare-native'
-import { colors, view, glows } from './kit.ts'
+import { view } from './kit.ts'
 
 const { View } = native
 
-// The ekho mark, a node and its echo, drawn as the logo is: a dot and three
-// arcs, fading out. In a 64 unit box like the logo's, scaled to `size`.
+// You and the ways out: a dot and three arcs, fading out. In a 64 unit box,
+// scaled to `size`.
 // Each arc is a ring cut by a box that shows only its right side.
 const ARCS = [
   { r: 12, cut: 24 },
@@ -62,8 +62,8 @@ export class Echo extends View {
     }
   }
 
-  // `arcs` of the three are lit, at the logo's 100, 60 and 30%; the rest
-  // stay faint. `dim` fades the whole mark, for something not live.
+  // `arcs` of the three are lit, at 100, 60 and 30%; the rest
+  // stay faint. `dim` fades all of it, for something not live.
   paint(color: string, arcs = 3, opts: { dim?: number; glow?: boolean } = {}): void {
     const { dim = 1, glow = false } = opts
     const shine = glow
@@ -93,11 +93,5 @@ export function rings(ways: boolean[], size: number, color: string): any {
     const opacity = i >= ways.length ? 0 : ways[i] ? 1 : 0.3
     ring.style = { ...ring.style, opacity }
   })
-  return echo
-}
-
-export function mark(size = 22, color = colors.accent): any {
-  const echo = new Echo(size)
-  echo.paint(color, 3, { glow: glows() })
   return echo
 }

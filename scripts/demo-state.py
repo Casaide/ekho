@@ -80,7 +80,9 @@ threads = {
         msg(lena['id'], '200W panel and a 100Ah battery, relay runs all night', 'lora', 'received', 12, hops=1),
         msg(lena['id'], 'on the train now, no radios about', 'nostr', 'received', 7, key=LENA),
         msg(lena['id'], 'ok, kettle goes on when I hear you', 'nostr', 'sent', 6),
-        msg(lena['id'], 'back in range!', 'lora', 'received', 4, hops=1),
+        msg(lena['id'], 'back in range!', 'lora', 'received', 5, hops=1),
+        msg(lena['id'], 'Can you bring the long cable and the spare antenna? I want to try the higher mast before it gets dark', 'lora', 'delivered', 5),
+        msg(lena['id'], 'sure, both are in the car', 'lora', 'received', 4),
         msg(lena['id'], 'leaving at 9, see you at the hut', 'lora', 'delivered', 3),
     ],
     tomas['id']: [
@@ -213,6 +215,7 @@ if '--networks' in sys.argv:
             ('anyone hearing the valley tonight?', 14, 'Rowan|mt'),
             ('loud and clear on this side', 12, 'Rowan|mc'),
             ('nothing here, but I am indoors', 11, 'ana'),
+            ('I can hear you both from the ridge', 10, 'Lena_Novak|mt'),
             ('is the hut open on saturday?', 9, 'kit|bc'),
             ('yes, from ten', 6, 'otis|ns'),
             ('see you all there', 2, 'Fern|mc'),
@@ -333,6 +336,9 @@ state = {
         'read': {c['id']: threads[c['id']][-1]['id'] for c in contacts if c['id'] not in unread},
     },
     'wanted': {'radio': online, 'irc': online},
+    # Keys that are the same each time, as your card is drawn from them.
+    'nostr': '6d617961' * 8,
+    'ble': '6d617961' * 8,
     'onboarded': '--first-run' not in sys.argv,
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
@@ -341,17 +347,15 @@ state = {
 if '--left' in sys.argv:
     threads['#ridge-walks'] = [msg('#ridge-walks', 'the gate is shut until friday, go round by the mill', 'irc', 'received', 3000 + n, sender='tomas') for n in range(40)]
     state['messenger']['parted'] = {'#ridge-walks': {'at': now - 2 * 24 * 60 * minute, 'name': '#ridge-walks', 'alias': None, 'notify': None}}
-# `--theme=<name>`: the app in that colour (lib/theme.ts).
+# `--empty`: set up a moment ago, with nobody yet.
+if '--empty' in sys.argv:
+    state['messenger'] = {'contacts': [], 'threads': {}, 'read': {}}
+    state['wanted'] = {'radio': False, 'irc': False}
+    state['setup'] = {'lora': False, 'irc': False, 'channels': [], 'places': [], 'ntfy': []}
+# `--theme=<name>`: the app by day or by night (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:
     state['theme'] = theme
-# `--look=<name>`: and in that look, signal unless said. `--moved`: from before
-# there were looks, so ekho moves it to the new one and says so.
-look = next((a[len('--look='):] for a in sys.argv if a.startswith('--look=')), None)
-if look:
-    state['look'] = look
-elif '--first-run' not in sys.argv and '--moved' not in sys.argv:
-    state['look'] = 'signal'
 # `--originals`: translated messages show the original too.
 if '--originals' in sys.argv:
     state['originals'] = True
@@ -371,7 +375,7 @@ if '--map' in sys.argv:
         for id, (lat, lon, about, ago) in spots.items()}}
     state['messenger']['heard'] = {id: now - s[3] * minute for id, s in spots.items()}
 # A first run starts with nothing chosen.
-if '--first-run' not in sys.argv:
+if '--first-run' not in sys.argv and '--empty' not in sys.argv:
     state['setup'] = {
         'lora': True, 'irc': True,
         'server': {'host': 'irc.example.net', 'port': 6667 if online else 6697, 'tls': not online},

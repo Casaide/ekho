@@ -1,25 +1,31 @@
 import native from 'bare-native'
 import b4a from 'b4a'
-import theme, { mix } from '../theme.ts'
+import theme from '../theme.ts'
+import traits from '../cards/traits.ts'
+import { quiet } from '../cards/draw.ts'
+import type { Paper } from '../cards/traits.ts'
+import type { Drawn } from '../cards/icons.ts'
+import type Pictures from '../cards/pictures.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
-import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
 import LetGo from './let-go.ts'
+import { toggle } from './toggle.ts'
 import dimmed from '#dimmed'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors } = theme
 
-// Whether the look on now makes lit things glow.
-export function glows(): boolean {
-  return theme.current.look.glow
+// Where cards and landscapes are drawn, or null where nothing can be written.
+let pictures: Pictures | null = null
+
+export function setPictures(to: Pictures | null): void {
+  pictures = to
 }
 
-// The font of the look on now; undefined is the system's own.
-export function font(): string | undefined {
-  return theme.current.look.font
+export function drawings(): Pictures | null {
+  return pictures
 }
 
 // The small set of pieces every screen is built from, in the look on now
@@ -50,7 +56,7 @@ export function restyle(node: any, change: Record<string, unknown>): void {
 export function text(value: string, style: object, lines = 0): any {
   letGo?.add(WORDS)
   const t = new Text(value)
-  t.style = { fontFamily: font(), ...(lines ? lined(value, style) : {}), ...style }
+  t.style = { ...(lines ? lined(value, style) : {}), ...style }
   if (lines) {
     t.numberOfLines = lines
     // bare-native pads a text on Android by half of what its line height adds
@@ -164,20 +170,20 @@ export function lines(count: number): object {
   return { ...field(), height: count * FIELD_LINE + 20 }
 }
 
-const FIELD_LINE = 18
+const FIELD_LINE = 23
 
 // A text field's look; `box` is the same for a view holding text.
 export function field(): object {
-  return { fontFamily: font(), fontSize: 13, color: colors.text, ...box() }
+  return { fontSize: 17, color: colors.text, ...box() }
 }
 
 export function box(): object {
   return {
-    backgroundColor: colors.panel,
-    borderWidth: 1,
+    backgroundColor: colors.field,
+    borderWidth: 1.5,
     borderColor: colors.edge,
-    borderRadius: style.corner.panel,
-    padding: 10
+    borderRadius: style.corner.button,
+    padding: 12
   }
 }
 
@@ -282,15 +288,7 @@ class Scroller extends View {
       opacity: RESTING,
       display: 'none',
       // Presses go to the rail around it, which handles the drag.
-      pointerEvents: 'none',
-      ...(glows()
-        ? {
-            shadowColor: colors.accent,
-            shadowOpacity: 0.9,
-            shadowRadius: 6,
-            shadowOffset: { width: 0, height: 0 }
-          }
-        : {})
+      pointerEvents: 'none'
     })
     this._rail = view(
       {
@@ -459,12 +457,14 @@ export function scroll(contentStyle: object, style: object = { flex: 1 }): any {
 export function chip(color: string): { color: string } & object {
   return {
     color,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    fontSize: 16,
+    fontWeight: '500',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderWidth: 1,
-    borderColor: color,
-    borderRadius: style.corner.button
-  }
+    borderRadius: style.corner.button,
+    borderColor: color === colors.muted ? colors.line : colors.edge
+  } as { color: string } & object
 }
 
 export function chipBox(color: string): object {
@@ -472,13 +472,14 @@ export function chipBox(color: string): object {
   return box
 }
 
+// What a screen is for: solid, so nothing beside it is taken for it.
 export function primary(): { color: string } & object {
   return {
-    ...chip(colors.ground),
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-    fontWeight: 'bold'
-  }
+    ...chip(colors.onSolid),
+    backgroundColor: colors.solid,
+    borderColor: colors.solid,
+    fontWeight: '600'
+  } as { color: string } & object
 }
 
 // A label in a box that acts on a tap or click. Pointer events arrive on
@@ -497,7 +498,7 @@ export function button(
   },
   onhold?: () => void
 ): any {
-  const { color, fontSize = 12, fontWeight = 'normal', exact = false, names = [], ...box } = own
+  const { color, fontSize = 16, fontWeight = 'normal', exact = false, names = [], ...box } = own
   return press(
     view({ alignSelf: 'flex-start', ...box, cursor: 'pointer' }, [
       text(exact ? label : style.say(label, names), { color, fontSize, fontWeight })
@@ -511,7 +512,12 @@ export function button(
 export function link(label: string, onpress: () => void, own: object = {}): any {
   return press(
     view({ cursor: 'pointer', paddingVertical: 4 }, [
-      text(style.say(label), { color: colors.muted, fontSize: 13, ...own })
+      text(style.say(label), {
+        color: colors.text,
+        fontSize: 16,
+        textDecorationLine: 'underline',
+        ...own
+      })
     ]),
     onpress
   )
@@ -683,8 +689,10 @@ export function swipeable(node: any): any {
   return node
 }
 
-// Over a list while it fills with what was just opened: what it held before is
-// neither seen nor tapped, and taking that away needn't be waited for.
+// Over a list while it fills with what was just opened: what it held before
+// isn't tapped, and taking that away needn't be waited for. It has no colour of
+// its own, so the page and the landscape at its foot are there from the first:
+// `covered` hides what's under it.
 export function cover(): any {
   return swipeable(
     view({
@@ -693,10 +701,14 @@ export function cover(): any {
       left: 0,
       right: 0,
       bottom: 0,
-      display: 'none',
-      backgroundColor: colors.ground
+      display: 'none'
     })
   )
+}
+
+export function covered(cover: any, under: any, on: boolean): void {
+  restyle(cover, { display: on ? 'flex' : 'none' })
+  restyle(under, { opacity: on ? 0 : 1 })
 }
 
 // A finger on something pressable. A redraw rebuilds the view under it and
@@ -1010,40 +1022,147 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
+// The one thing a page asks you to do: solid, from edge to edge, in the
+// colours of the card it's under.
+export function action(
+  words: string,
+  onpress: () => void,
+  names: string[] = [],
+  paper?: Paper
+): any {
+  const look = style.action(paper)
+  return press(
+    view({ ...look.box }, [
+      // In a box of its own: squeezed itself, Android cuts its letters short.
+      view({ flex: 1 }, [text(style.say(words, names), look.label, 1)]),
+      drawn('direct', 22, look.label.color, look.box.backgroundColor)
+    ]),
+    onpress
+  )
+}
+
+// What else there is to do, side by side, with a line under them all.
+export function splits(does: [string, () => void][]): any {
+  return ruled(
+    view(
+      { flexDirection: 'row' },
+      does.map(([words, onpress], i) => {
+        const one = view(
+          {
+            flex: 1,
+            height: 52,
+            paddingHorizontal: 6,
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer'
+          },
+          [text(style.say(words), { color: colors.text, fontSize: 16 }, 1)]
+        )
+        return press(i === 0 ? one : ruled(one, 'left'), onpress)
+      })
+    )
+  )
+}
+
+// Someone, or a room, in a list: their card flush with the page's edge, their
+// name with `beside` it, a line about them, and `end` at the other side.
+// Rows go in `list`, which takes them past the page's own padding.
+export function listed(
+  face: any,
+  name: string,
+  about: string,
+  opts: { beside?: any[]; end?: any } = {}
+): any {
+  return ruled(
+    view(
+      {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: PAGE_PAD,
+        paddingVertical: 6,
+        cursor: 'pointer'
+      },
+      [
+        face,
+        view({ flex: 1, gap: 2 }, [
+          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+            view({ flexShrink: 1 }, [
+              text(name, { color: colors.text, fontSize: 17, fontWeight: '500' }, 1)
+            ]),
+            ...(opts.beside ?? [])
+          ]),
+          ...(about === '' ? [] : [text(about, { color: colors.muted, fontSize: 14 }, 1)])
+        ]),
+        ...(opts.end === undefined ? [] : [opts.end])
+      ]
+    )
+  )
+}
+
+export function list(rows: any[]): any {
+  return view({ marginHorizontal: -PAGE_PAD }, rows)
+}
+
+// People on a page of other things, their cards lined up with its words.
+export function faces(rows: any[]): any {
+  return list(rows)
+}
+
+// Between a page's words and its edges, and how wide a card in a list is.
+const PAGE_PAD = 18
+export const FACE = 44
+
+// `node` with a line along one of its edges, which bare-native has no border
+// for. Anything that clears the node takes the line with it.
+export function ruled(
+  node: any,
+  edge: 'top' | 'bottom' | 'left' = 'bottom',
+  color = colors.line
+): any {
+  const across =
+    edge === 'left' ? { top: 0, bottom: 0, width: 1 } : { left: 0, right: 0, height: 1 }
+  const to = edge === 'left' ? { left: 0 } : edge === 'top' ? { top: 0 } : { bottom: 0 }
+  node.appendChild(view({ position: 'absolute', backgroundColor: color, ...across, ...to }))
+  return node
+}
+
 // One path or setting as a row: its name with what it is under it, and its
-// state on the right, green when on or in use. Tapping it does `onpress`, if
-// given.
+// state on the right: a switch where that's on or off. Tapping it does
+// `onpress`, if given.
 export function pathRow(
   name: string,
   detail: string,
   state: string,
-  color: string,
+  _color: string,
   onpress?: () => void,
   lead: any = null,
   // Those in what it is, shown as they are.
   names: string[] = []
 ): any {
-  const on = state === 'in use' || state === 'ready' || state === 'on' || state.startsWith('shown')
+  const flips = state === 'on' || state === 'off'
   const row = view(
     {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 14,
-      paddingVertical: 11,
+      paddingVertical: 13,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
       ...(lead === null ? [] : [lead]),
-      view({ flex: 1, gap: 3 }, [
-        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
-        text(style.say(detail, names), { color: colors.soft, fontSize: 12 }, 2)
+      view({ flex: 1, gap: 2 }, [
+        text(style.say(name), { color: colors.text, fontSize: 17 }),
+        ...(detail === ''
+          ? []
+          : [text(style.say(detail, names), { color: colors.muted, fontSize: 14 }, 2)])
       ]),
-      text(style.say(state), {
-        color: on ? colors.accent : colors.muted,
-        fontSize: state === '›' ? 18 : 12
-      })
+      flips
+        ? toggle(state === 'on')
+        : text(style.say(state), { color: colors.muted, fontSize: state === '›' ? 22 : 15 })
     ]
   )
+  row.state = state
   return onpress ? press(row, onpress) : row
 }
 
@@ -1059,7 +1178,7 @@ export function topBar(children: any[]): any {
   }
   return view({}, [
     view(
-      { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
+      { flexDirection: 'row', alignItems: 'center', gap: 8, height: 64, paddingHorizontal: 18 },
       children
     ),
     horizon()
@@ -1075,58 +1194,41 @@ export function titled(title: any, sub: any = null): any {
 // A top bar's word button, unboxed: `edit`, `copy`.
 export function barButton(label: string, onpress: () => void): any {
   return button(label, onpress, {
-    color: colors.soft,
-    fontSize: 13,
+    color: colors.text,
+    fontSize: 16,
     paddingHorizontal: 8,
     paddingVertical: 10,
     alignSelf: 'center'
   })
 }
 
-// `~/chats`: a path-like heading.
-export function heading(prefix: string, name: string): any {
-  const look = style.title()
-  return view({ flexDirection: 'row', alignItems: 'baseline' }, [
-    text(style.path(prefix), look.prompt),
-    text(style.say(name), look.name)
-  ])
+// A screen's name, at the top of it.
+export function heading(name: string): any {
+  return text(style.say(name), style.title())
 }
 
-// The letters of a title that fit on the narrowest phone, 320 points across.
-const TITLE = 22
-
-// `~/settings/radio`: where a screen under another is, and its name. The name
-// alone, on every screen, where both don't fit on a small phone.
-export function crumbs(before: string, name: string): any {
-  const path = before.length + name.length > TITLE ? '' : style.path(before)
-  return view({ flexDirection: 'row' }, [
-    text(path, { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-    text(
-      style.say(name),
-      { color: colors.text, fontSize: 18, fontWeight: 'bold', flexShrink: 1 },
-      1
-    )
-  ])
+// The same for a screen under another.
+export function crumbs(name: string): any {
+  return text(style.say(name), { ...style.title(19), flexShrink: 1 }, 1)
 }
 
 // ekho's own lock, drawn rather than an emoji, so it looks the same on every
-// phone and reads at a glance. Private: a solid body in green, the shackle
-// shut. Not private: an empty body in amber, the shackle lifted off it.
-export function lock(locked: boolean, size = 12): any {
-  const color = locked ? colors.accent : colors.irc
-  const line = size >= 12 ? 1.5 : 1
-  const width = Math.round(size * 0.8)
-  const body = Math.round(size * 0.55)
+// phone and reads at a glance: shut where only you two can read it, its shackle
+// lifted where others can.
+export function lock(locked: boolean, size = 14, color: string = colors.text): any {
+  const line = size >= 14 ? 1.5 : 1.25
+  const width = Math.round(size * 0.86)
+  const body = Math.round(size * 0.58)
   const arch = Math.round(width * 0.62)
   const tall = size - body
   // Only the top half of a rounded ring shows: an arch on two legs.
   const shackle = view(
     {
       width: arch,
-      height: locked ? tall : tall - 2,
+      height: tall + line,
       overflow: 'hidden',
-      marginBottom: locked ? -line : 2,
-      transform: locked ? [] : [{ translateX: Math.round(arch * 0.35) }]
+      marginBottom: -line,
+      transform: locked ? [] : [{ translateX: Math.round(arch * 0.55) }]
     },
     [
       view({
@@ -1138,48 +1240,32 @@ export function lock(locked: boolean, size = 12): any {
       })
     ]
   )
-  return view({ width, height: size, alignItems: 'center' }, [
+  return view({ width: locked ? width : width + 4, height: size, alignItems: 'center' }, [
     shackle,
-    view({
-      width,
-      height: body,
-      borderRadius: 1.5,
-      borderWidth: line,
-      borderColor: color,
-      backgroundColor: locked ? color : colors.ground
-    })
+    view({ width, height: body, borderWidth: line, borderColor: color })
   ])
 }
 
-// Who can read what's written, at the end of a top bar: ekho's lock over its
-// word, narrow so a long name keeps its room.
+// Who can read what's written, by a chat's name: ekho's lock, shut or open, and
+// nothing in a room anyone can join.
 export class Reads {
   root: any
-  _lock: any
-  _word: any
-  _locked: boolean | null
+  _shown: string
 
-  constructor(onpress: () => void) {
-    this._lock = view({ height: 16, justifyContent: 'flex-end' })
-    this._word = text('', {}, 1)
-    this._locked = null
-    this.root = press(
-      view(
-        { height: 48, alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' },
-        [this._lock, this._word]
-      ),
-      onpress
-    )
+  constructor() {
+    this._shown = ''
+    this.root = view({ display: 'none' })
   }
 
-  show(locked: boolean, word: string): void {
-    const says = style.say(word)
-    if (this._word.text !== says) this._word.text = says
-    if (locked === this._locked) return
-    this._locked = locked
-    this._word.style = { color: locked ? colors.accent : colors.irc, fontSize: 11 }
-    clear(this._lock)
-    this._lock.appendChild(lock(locked, 14))
+  // Null is nothing to say.
+  show(locked: boolean | null, color: string): void {
+    const shown = locked + color
+    if (shown === this._shown) return
+    this._shown = shown
+    this.root.locked = locked
+    clear(this.root)
+    this.root.style = { display: locked === null ? 'none' : 'flex' }
+    if (locked !== null) this.root.appendChild(lock(locked, 15, color))
   }
 }
 
@@ -1193,7 +1279,7 @@ export function label(value: string, exact: boolean | string[] = false): any {
 // A heading over a group of rows, and a few words about it under that.
 export function section(title: string, hint: string | null = null): any {
   const look = style.section(title)
-  return view({ gap: 3, marginTop: 18 }, [
+  return view({ gap: 3, marginTop: 20 }, [
     text(look.words, look.title),
     ...(hint === null ? [] : [text(style.say(hint), look.hint)])
   ])
@@ -1220,98 +1306,103 @@ export function fitOnApple(image: any): void {
   }
 }
 
-// A square with someone's picture when there is one, else their signal: five
-// columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
-// accent for people and a path's colour for a channel. As soft bars in a look
-// that has them. `tinted`: on a ground of its own colour.
+// One drawn icon (lib/cards/icons.ts), on whatever ground it's on; nothing
+// where it can't be drawn, so say what it is beside it.
+export function drawn(
+  kind: Drawn,
+  size = 22,
+  color: string = colors.text,
+  under: string = theme.current.page ?? colors.ground
+): any {
+  const image: any = new Image()
+  image.style = { width: size, height: size }
+  const file = pictures?.icon(kind, size, color, under) ?? null
+  if (file !== null) image.source = file
+  return image
+}
+
+// A page's own words, in letters of ekho's; the system's where they can't be
+// drawn. `under`: what they're on.
+export function lettered(words: string, points: number, under: string): any {
+  const can = pictures?.letters.has('ptserif', words) === true
+  const said = can ? pictures!.word(words, 'ptserif', points, colors.text, under) : null
+  if (said === null) return text(words, style.title(points - 2))
+  const image: any = new Image()
+  image.style = { width: said.width, height: said.height }
+  image.source = said.file
+  image.says = words
+  return image
+}
+
+// A coloured square with an icon in it, for one of ekho's own things.
+export function tile(kind: Drawn, paper: Paper, width: number, height: number): any {
+  const borderRadius = Math.round(width * SOFT)
+  const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper[0] })
+  const file = pictures?.tile(kind, width, height, paper) ?? null
+  if (file === null) return box
+  const image = new Image()
+  image.style = { width, height }
+  image.source = file
+  box.appendChild(image)
+  return box
+}
+
+// How much taller than it's wide a small card is.
+const TALL_CARD = 1.2
+// How round its corners are, for how wide it is.
+const SOFT = 0.3
+
+export function cardHeight(width: number): number {
+  return Math.round(width * TALL_CARD)
+}
+
+// Someone's card, small: their picture when there is one, else the landscape
+// drawn from `seed` (lib/cards/). `mast`: a machine, a relay or a room of them.
 export function avatar(
   seed: string,
-  size = 38,
-  opts: { picture?: string | null; color?: string; tinted?: boolean } = {}
+  width = 46,
+  opts: { picture?: string | null; mast?: boolean; height?: number } = {}
 ): any {
-  const look = style.avatar(size)
-  const color = opts.color ?? colors.accent
-  const ground = mix(color, colors.ground, 0.24)
-  const box = opts.tinted ? { ...look.box, borderColor: ground, backgroundColor: ground } : look.box
-  const face = () => (look.bars ? softSignal(seed, size, color) : signal(seed, size, color))
-  if (!opts.picture) return view(box, face())
-
-  // bare-native doesn't clip children, so the picture is sized to the box
-  // inside its border. One that won't decode gives way to the
-  // signal, drawn only then: views never placed are never freed.
-  const image = new Image()
-  image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
-  image.source = opts.picture
-  fitOnApple(image)
-  const node = view(box, [image])
-  image.on('error', () => {
-    clear(node)
-    for (const cell of face()) node.appendChild(cell)
-  })
-  return node
-}
-
-// The signal's cells, placed in a box `size` across: a faint grid, the lit
-// ones over it at the logo's steps, glowing where the theme does.
-export function signal(seed: string, size: number, color: string): any[] {
-  const pad = Math.round(size * 0.13)
-  const inner = size - 2 - pad * 2
-  const across = inner / COLUMNS
-  const down = inner / ROWS
-  const width = Math.max(2, Math.round(across * 0.72))
-  const height = Math.max(2, Math.round(down * 0.72))
-  const glow = glows()
-  return sigil(seed).map((light, i) => {
-    const lit = light > 0
-    return view({
-      position: 'absolute',
-      left: Math.round(pad + (i % COLUMNS) * across + (across - width) / 2),
-      top: Math.round(pad + Math.floor(i / COLUMNS) * down + (down - height) / 2),
-      width,
-      height,
-      borderRadius: 1,
-      backgroundColor: color,
-      opacity: lit ? LIGHT[light] : 0.07,
-      ...(glow && light === 1
-        ? {
-            shadowColor: color,
-            shadowOpacity: 0.8,
-            shadowRadius: 3,
-            shadowOffset: { width: 0, height: 0 }
-          }
-        : {})
-    })
-  })
-}
-
-// The signal as five round-ended bars, each on a faint track, placed in the
-// middle of a circle `size` across. In whole points, so the bars are evenly
-// apart at any size.
-export function softSignal(seed: string, size: number, color: string): any[] {
-  const inner = size - 2
-  const step = Math.round((inner * 0.64) / COLUMNS)
-  const width = Math.round(step * 0.7)
-  const height = step * COLUMNS - (step - width)
-  const start = Math.round((inner - height) / 2)
-  const bar = (column: number, top: number, bottom: number, opacity: number) =>
+  const height = opts.height ?? cardHeight(width)
+  const { night } = theme.current
+  const [paper, ink] = quiet(traits(seed).paper, night)
+  const borderRadius = Math.round(width * SOFT)
+  const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper })
+  box.seed = seed
+  // One that can't be drawn is still in its colours.
+  const plain = () =>
     view({
       position: 'absolute',
-      left: start + column * step,
-      top: start + top,
-      width,
-      height: bottom - top,
-      borderRadius: width / 2,
-      backgroundColor: color,
-      opacity
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: '30%',
+      backgroundColor: ink
     })
-  const at = (row: number) => Math.round((row * height) / ROWS)
-  return bars(seed).flatMap((lit, i) => [
-    bar(i, 0, height, TRACK_LIGHT),
-    ...(lit === null ? [] : [bar(i, at(lit.top), at(lit.top + lit.length), BAR_LIGHT)])
-  ])
+  const show = (source: string | null, failed: () => void) => {
+    if (source === null) return failed()
+    const image = new Image()
+    image.style = { width, height, resizeMode: 'cover' }
+    image.source = source
+    fitOnApple(image)
+    image.on('error', () => {
+      if (box.destroyed) return
+      clear(box)
+      failed()
+    })
+    box.appendChild(image)
+  }
+  const own = () =>
+    show(pictures?.listed(seed, night, width, height, opts.mast) ?? null, () =>
+      box.appendChild(plain())
+    )
+  box.picture = opts.picture ?? null
+  if (opts.picture) show(opts.picture, own)
+  else own()
+  return box
 }
 
-// A dot that glows in the accent when on.
+// A dot, dark when on.
 export function dot(on: boolean, color = colors.accent): any {
   return view({
     width: 7,
@@ -1336,8 +1427,7 @@ export function status(label: any, wheel: any, link: Link, value: string): void 
   label.text = value
   label.style = {
     color: link.state === 'failed' ? colors.failed : colors.muted,
-    fontFamily: font(),
-    fontSize: 12,
+    fontSize: 14,
     flex: 1
   }
 }
@@ -1372,13 +1462,24 @@ export function drop(node: any): void {
 // drawing.
 const BREATH = 1400
 const BREATHS = 8
-const awaited = new Map<any, number>()
+// What's being connected can take longer than what's being fetched.
+const CONNECTS = 40
+// How a way is left when it never came: not as lit as one that's up.
+const RESTS = 0.4
+const awaited = new Map<any, { until: number; rests: number }>()
 let breathing = false
 
 export function placeholder(shape: object): any {
   const node = view({ ...shape, backgroundColor: colors.line })
+  return breathes(node, BREATHS)
+}
+
+// `node`, dimming and lighting for as long as what it stands for is likely to
+// take.
+export function breathes(node: any, breaths = CONNECTS): any {
   node.coming = true
-  awaited.set(node, Date.now() + BREATH * BREATHS)
+  const rests = breaths === CONNECTS ? RESTS : 1
+  awaited.set(node, { until: Date.now() + BREATH * breaths, rests })
   if (!breathing) {
     breathing = true
     setTimeout(breathe, 80)
@@ -1389,14 +1490,16 @@ export function placeholder(shape: object): any {
 function breathe(): void {
   const now = Date.now()
   const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
-  for (const [node, until] of awaited) {
+  for (const [node, { until, rests }] of awaited) {
     if (node.destroyed) {
       awaited.delete(node)
       continue
     }
     const done = now >= until
     if (done) awaited.delete(node)
-    node.style = { ...node.style, opacity: done ? 1 : opacity }
+    // Painted alone: through its style, everything on the screen is laid out
+    // anew each time, and a phone has no time left for a tap.
+    node._paint({ opacity: done ? rests : opacity })
   }
   breathing = awaited.size > 0
   if (breathing) setTimeout(breathe, 80)
@@ -1440,7 +1543,20 @@ export function date(ms: number, now: number): string {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+]
 
 export function dayIndex(ms: number): number {
   const d = new Date(ms)
@@ -1449,14 +1565,4 @@ export function dayIndex(ms: number): number {
 
 export function bytes(value: string): number {
   return b4a.byteLength(value)
-}
-
-// Two phones side by side, drawn as outlines: adding someone in person.
-export function phones(): any {
-  const phone = (color: string) =>
-    view({ width: 50, height: 86, borderWidth: 2, borderColor: color, borderRadius: 8 })
-  return view({ flexDirection: 'row', justifyContent: 'center', gap: 28 }, [
-    phone(colors.accent),
-    phone(colors.ble)
-  ])
 }

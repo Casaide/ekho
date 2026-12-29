@@ -30,6 +30,7 @@ import { jpegOf } from './crop.ts'
 import { grey } from './filters.ts'
 import type { Square } from '../lib/crop.ts'
 import type { Profile } from '../lib/profiles.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window, Image } = native
@@ -462,12 +463,12 @@ test('a saved contact shows the picture and words they sent; a stranger shows th
   ui.open('contact')
   ui.render()
   const page = texts(ui.root)
-  t.ok(page.includes('their name: Ana Petrova'), 'a key not met in person names nobody')
+  t.ok(page.includes('Their name: Ana Petrova'), 'a key not met in person names nobody')
   t.equal(ana.name, 'Ana')
   t.equal(stranger.name, 'Ivan', "nor does a stranger's")
   t.ok(page.includes('radios and hills'))
   t.ok(
-    page.some((s) => s.includes('from them over nostr')) &&
+    page.some((s) => s.includes('from them over Nostr')) &&
       !page.some((s) => s.includes('not met')),
     'says where it came from, and nothing against them'
   )
@@ -480,7 +481,7 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   const { ui, profiling, picked, cropped } = screens(t)
   ui.show('settings')
   ui.render()
-  t.ok(texts(ui.root).includes('add a picture and name'))
+  t.ok(texts(ui.root).includes('Add a photo and a few words'))
 
   ui.open('profile')
   ui.render()
@@ -495,11 +496,11 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   picked.push(jpegOf(640, 480))
   await screen.pick.open()
   ui.render()
-  t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing the square')
+  t.ok(texts(ui.root).includes('Drag to choose what shows'), 'choosing the square')
   await screen.pick.use()
   t.deepStrictEqual(cropped, [{ x: 80, y: 0, side: 480 }], 'the middle square, untouched')
   ui.render()
-  t.notOk(texts(ui.root).includes('drag to choose what shows'))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
   screen._name.value = 'Ana'
   screen._about.value = 'out walking'
   screen.save()
@@ -524,14 +525,14 @@ test('a picked picture can be put in a colour, its square kept', async (t) => {
   picked.push(photo)
   await screen.pick.open()
   ui.render()
-  for (const name of ['none', 'green', 'blue', 'purple', 'pink', 'orange', 'gold']) {
+  for (const name of ['None', 'Green', 'Blue', 'Purple', 'Pink', 'Orange', 'Gold']) {
     t.ok(texts(ui.root).includes(name), name + ' to choose')
   }
   t.equal(pictures(ui.root).length, 8, 'each as the picture would look, under the picture')
 
   screen.pick._picked.crop.move(-100, 0)
   const before = pictures(ui.root)[0]
-  t.ok(touch(ui.root, 'purple'))
+  t.ok(touch(ui.root, 'Purple'))
   await new Promise((resolve) => setTimeout(resolve, 10))
   t.ok(pictures(ui.root)[0] !== before, 'shown in it at once')
   await screen.pick.use()
@@ -570,7 +571,10 @@ test('on the smallest phone, every colour and the button under them still show',
   t.ok(row.measure().width <= 320, 'none past the edge')
   const layout = (node: any) => node._layout.layout
   const last = layout(pick.root.children[pick.root.children.length - 1])
-  t.ok(last.top + last.height <= layout(pick.root).height, 'the buttons are on the screen')
+  t.ok(
+    last.top + last.height <= layout(pick.root).height,
+    'the buttons are on the screen: ' + (last.top + last.height) + ' of ' + layout(pick.root).height
+  )
 })
 
 test('a picture the filters cannot read is still used, with none offered', async (t) => {
@@ -581,7 +585,7 @@ test('a picture the filters cannot read is still used, with none offered', async
   picked.push(jpegOf(640, 480))
   await screen.pick.open()
   ui.render()
-  t.notOk(texts(ui.root).includes('green'))
+  t.notOk(low(texts(ui.root)).includes('green'))
   await screen.pick.use()
   t.equal(cropped.length, 1)
 })
@@ -595,8 +599,8 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   await screen.pick.open()
   ui.render()
 
-  // A picture 640 wide shows 240 wide: dragging 30 points left moves the
-  // square 80 pixels, to the left edge.
+  // A picture 640 wide shows 216 wide: dragging 30 points left moves the
+  // square 89 pixels, past the left edge.
   const stage = screen.pick._frame.parent
   const touch = stage.children[stage.children.length - 1]
   touch.emit('pointerdown', { x: 100, y: 100 })
@@ -616,13 +620,13 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   small.picture = null
   await screen.pick.use()
   ui.render()
-  t.ok(texts(ui.root).includes("couldn't make that picture small enough"))
-  t.ok(texts(ui.root).includes('drag to choose what shows'))
+  t.ok(texts(ui.root).includes("Couldn't make that picture small enough"))
+  t.ok(texts(ui.root).includes('Drag to choose what shows'))
   t.equal(cropped.length, 1)
 
   screen.pick.cancel()
   ui.render()
-  t.notOk(texts(ui.root).includes('drag to choose what shows'))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
   t.equal(screen._picture, undefined, 'nothing picked')
   t.equal(profiling.profiles.mine, null)
 
@@ -658,8 +662,8 @@ test('a picture that is not a JPEG is said, not cropped', async (t) => {
   picked.push(new Uint8Array([1, 2, 3, 4]))
   await screen.pick.open()
   ui.render()
-  t.ok(texts(ui.root).includes("that picture couldn't be read"))
-  t.notOk(texts(ui.root).includes('drag to choose what shows'))
+  t.ok(texts(ui.root).includes("That picture couldn't be read"))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
 })
 
 test('a photo the system could not read is said, and another can be picked', async (t) => {
@@ -670,13 +674,13 @@ test('a photo the system could not read is said, and another can be picked', asy
   picked.push(Object.assign(new Error('no such codec'), { code: 'UNREADABLE' }))
   await screen.pick.open()
   ui.render()
-  t.ok(texts(ui.root).includes("that picture couldn't be read"))
+  t.ok(texts(ui.root).includes("That picture couldn't be read"))
 
   picked.push(jpegOf(640, 480))
   await screen.pick.open()
   ui.render()
   t.ok(screen.pick.cropping)
-  t.notOk(texts(ui.root).includes("that picture couldn't be read"))
+  t.notOk(low(texts(ui.root)).includes("that picture couldn't be read"))
 })
 
 test('a linked device shows your profile as the phone has it, set there', (t) => {
@@ -687,11 +691,11 @@ test('a linked device shows your profile as the phone has it, set there', (t) =>
   const page = texts(ui.root)
   t.ok(page.includes('Ana'))
   t.ok(page.includes('out walking'))
-  t.ok(page.includes('your profile is set on your phone.'))
+  t.ok(page.includes('Your profile is set on your phone.'))
   t.equal(pictures(ui.root).length, 1, 'your picture')
 })
 
-test('onboarding: you set your picture and name after the ways, or skip it', async (t) => {
+test('onboarding: you set your picture and name, or skip it', async (t) => {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
   const messenger = new Messenger({ now: c.now, nostr: nostr as never })
@@ -721,15 +725,13 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  t.deepStrictEqual(onboarding.steps().slice(0, 4), ['welcome', 'look', 'ways', 'you'])
-  onboarding.next()
-  onboarding.next()
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'you'])
   onboarding.next()
   t.equal(onboarding.step, 'you')
   ui.render()
   let shown = texts(ui.root)
-  t.ok(shown.includes('add picture'))
-  t.notOk(shown.includes('a line about you'), 'just a picture and a name')
+  t.ok(shown.includes('Add a photo'))
+  t.notOk(low(shown).includes('a line about you'), 'just a picture and a name')
 
   // Nothing put in: next saves nothing.
   onboarding.saveProfile()
@@ -742,7 +744,7 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   picked.push(jpegOf(640, 480))
   await form.pick.open()
   ui.render()
-  t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing its square')
+  t.ok(texts(ui.root).includes('Drag to choose what shows'), 'choosing its square')
   // Back while choosing stays on this step.
   t.ok(ui.goBack())
   t.equal(onboarding.step, 'you')
@@ -762,7 +764,7 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   t.equal(onboarding.step, 'you', 'stays to fix it')
   ui.render()
   shown = texts(ui.root)
-  t.ok(shown.includes('shorten your name'))
+  t.ok(shown.includes('Shorten your name'))
 
   // A saved profile cleared is saved cleared.
   form._name.value = ''
@@ -788,12 +790,12 @@ test('your name starts as your radio or nick has it, and is yours to change', (t
   setup.nick = 'ana_'
   ui.render()
   t.equal(name.value, 'ana_')
-  t.ok(texts(ui.root).includes('your irc nick · change it if you like'))
+  t.ok(texts(ui.root).includes('Your IRC nick · change it if you like'))
   radio('Meshtastic a910')
   t.equal(name.value, 'ana_', 'a radio nobody named has none to give')
   radio('Ana walks')
   t.equal(name.value, 'Ana walks', 'the radio first')
-  t.ok(texts(ui.root).includes("your radio's name · change it if you like"))
+  t.ok(texts(ui.root).includes("Your radio's name · change it if you like"))
   t.equal(profiling.profiles.mine, null, 'sent to nobody until saved')
 
   name.value = 'Ana'
@@ -868,12 +870,12 @@ test('a contact met in person goes by the name their profile gives, unless you n
   ui.open('contact')
   ui.render()
   t.notOk(
-    texts(ui.root).some((s) => s.startsWith('their name')),
+    texts(ui.root).some((s) => s.startsWith('Their name')),
     'said once'
   )
   messenger.rename(ana, 'Annie')
   ui.render()
-  t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
+  t.ok(texts(ui.root).includes('Their name: Ana Petrova'), 'beside the name you gave them')
 })
 
 const NAS = '7'.repeat(64)
@@ -914,26 +916,26 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
   ui.showInfo(nas)
   ;(ui as any)._contact._edit()
-  t.ok(texts(ui.root).includes('add picture'))
-  t.notOk(texts(ui.root).includes('remove'))
+  t.ok(texts(ui.root).includes('Add picture'))
+  t.notOk(low(texts(ui.root)).includes('remove'))
 
   picked.push(jpegOf(640, 480))
   const { pick } = (ui as any)._contact
-  touch(ui.root, 'add picture')
+  touch(ui.root, 'Add picture')
   await until(() => pick.cropping)
   ui.render()
-  t.ok(texts(pick.root).includes('only you will see it'))
+  t.ok(texts(pick.root).includes('Only you will see it'))
   await pick.use()
   ui.render()
   t.deepStrictEqual(profiling.profiles.get(machineKey(NAS))!.picture, picture())
   t.ok(pictures((ui as any)._contact.root).includes(ui.picture(nas)!), 'on its info')
-  t.ok(texts(ui.root).includes('change picture'))
+  t.ok(texts(ui.root).includes('Change picture'))
 
-  touch(ui.root, 'remove')
+  touch(ui.root, 'Remove')
   await tick()
   ui.render()
   t.equal(ui.picture(nas), null)
-  t.ok(texts(ui.root).includes('add picture'))
+  t.ok(texts(ui.root).includes('Add picture'))
 
   // Removed on a linked device while the square was being chosen.
   picked.push(jpegOf(640, 480))
@@ -947,7 +949,7 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   // Linked, it's the phone's to set.
   ui.linking = { role: 'linked' } as never
   ui.render()
-  t.notOk(texts(ui.root).includes('add picture'))
+  t.notOk(low(texts(ui.root)).includes('add picture'))
 })
 
 test('a room you control has a picture of its own, yours alone', (t) => {
@@ -955,7 +957,7 @@ test('a room you control has a picture of its own, yours alone', (t) => {
   const room = messenger.addFleet(NAS, 'the workshop')
   ui.showInfo(room)
   ;(ui as any)._contact._edit()
-  t.ok(texts(ui.root).includes('add picture'))
+  t.ok(texts(ui.root).includes('Add picture'))
   profiling.profiles.give(fleetKey(NAS), picture())
   t.ok(fs.existsSync(ui.picture(room)!))
   t.equal(nostr.sends.length, 0, 'sent to nobody')
@@ -1014,31 +1016,31 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   const alerts = messenger.followTopic(ALERTS)
   ui.showInfo(alerts)
   ;(ui as any)._contact._edit()
-  t.ok(texts(ui.root).includes('add picture'))
-  t.notOk(texts(ui.root).includes('remove'))
+  t.ok(texts(ui.root).includes('Add picture'))
+  t.notOk(low(texts(ui.root)).includes('remove'))
 
   const { pick } = (ui as any)._contact
   picked.push(jpegOf(640, 480))
-  touch(ui.root, 'add picture')
+  touch(ui.root, 'Add picture')
   await until(() => pick.cropping)
   ui.render()
-  t.ok(texts(pick.root).includes('only you will see it'))
+  t.ok(texts(pick.root).includes('Only you will see it'))
   await pick.use()
   ui.render()
   t.ok(pictures((ui as any)._contact.root).includes(ui.picture(alerts)!), 'on its info')
-  t.ok(texts(ui.root).includes('change picture'))
+  t.ok(texts(ui.root).includes('Change picture'))
 
-  touch(ui.root, 'remove')
+  touch(ui.root, 'Remove')
   await tick()
   ui.render()
   t.equal(ui.picture(alerts), null)
-  t.ok(texts(ui.root).includes('add picture'))
+  t.ok(texts(ui.root).includes('Add picture'))
 
   // Linked, it's the phone's to set.
   const role = ui.linking
   ui.linking = { role: 'linked' } as never
   ui.render()
-  t.notOk(texts(ui.root).includes('add picture'))
+  t.notOk(low(texts(ui.root)).includes('add picture'))
   ui.linking = role
 
   // Unfollowed on a linked device while the square was being chosen.

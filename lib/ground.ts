@@ -1,23 +1,22 @@
-import b4a from 'b4a'
-import { center } from 'anypath/geohash'
-import { tall, toScreen, wide } from './map.ts'
-import type { Grid, Look, Size } from './map.ts'
+import { toEarth, toScreen } from './map.ts'
+import type { Look, Size } from './map.ts'
+import { BUILT, LAKE, LANE, RIVER, ROAD, STREAM, reader } from './details.ts'
+import type Details from './details.ts'
+import type { Detail } from './details.ts'
+import Raster, * as over from './raster.ts'
+import type { Paints, Place } from './raster.ts'
+import { edges } from './streets.ts'
+import type { Spread } from './streets.ts'
+import * as tiles from './tile.ts'
+import type { Shape } from './tile.ts'
 
-// The map's background as a picture: land, coastlines, borders, and where
-// people live. Drawn here from outlines inside the app
-// (`scripts/outlines.cjs`), because thousands of short lines are more than
-// views can carry, and because nothing may be fetched.
+// The map's background as a picture: land, water, borders, roads, and where
+// people live. From far out, drawn from outlines inside the app
+// (`scripts/outlines.cjs`, `scripts/details.cjs`); closer, from OpenStreetMap's
+// tiles where they're here (lib/streets.ts). Drawn here because thousands of
+// short lines are more than views can carry.
 
-export interface Paints {
-  ground: string
-  land: string
-  border: string
-  coast: string
-  // Where people live, laid thinly over the land.
-  town: string
-  // The lines between areas, fainter still.
-  grid: string
-}
+export type { Paints }
 
 // Where people live: where, and how far out from it in degrees.
 export interface Patch {
@@ -40,60 +39,45 @@ interface Line {
 const FINE = 24
 // Closer than this, borders between countries.
 const BORDERS = 6
-// Each pixel is a byte: whether it's land, what's over it, and how much of
-// that covers it. The file's palette has the colour of each.
-const LAND = 128
-const COAST = 16
-const BORDER = 32
-const TOWN = 48
-const GRID = 64
-const EDGE = 80
-// Added to those two where people live, so they go over the tint there too.
-const LIVED = 32
-const COVER = 15
-const OVER = 112
-// How much a town tints the land, at most.
-const TINT = 0.2
-// And a grid line what's under it: there to be found, not to be read.
-const FAINT = 0.1
-// Around them all it's to be seen.
-const CLEAR = 0.55
-const TINTS = new Map([
-  [TOWN, TINT],
-  [GRID, FAINT],
-  [EDGE, CLEAR]
-])
+// Closer than this rivers, lakes, towns and main roads: about a country across.
+const NEAR = 90
+// And closer than this, a province, small roads and rivers.
+const CLOSE = 420
+// Woods and wide roads come in little by little between these.
+const FADED = 140
+const FULL = 1500
 // A border's dash, and as much again between two.
 const DASH = 4
 // The outlines run past the date line on either side, and so can the screen.
 const TURNS = [-1080, -720, -360, 0, 360, 720, 1080]
-const HEADER = 54 + 256 * 4
+// A degree of latitude, in metres.
+const DEGREE = 111_320
 
 export default class Ground {
   _data: Uint8Array
   // Far, then near. Read the first time it's drawn.
   _levels: Line[][] | null
+  _details: Details | null
 
-  constructor(data: Uint8Array) {
+  constructor(data: Uint8Array, details: Details | null = null) {
     this._data = data
+    this._details = details
     this._levels = null
   }
 
   // What `look` shows on a screen of `size`, and half a screen more on every
   // side to drag in, as a BMP with `sharp` pixels to one of the screen's.
-  // `grid` is the areas to mark off.
   draw(
     look: Look,
     size: Size,
     paints: Paints,
-    opts: { sharp?: number; towns?: Patch[]; grid?: Grid | null } = {}
+    opts: { sharp?: number; towns?: Patch[]; streets?: Spread[] } = {}
   ): { image: Uint8Array; width: number; height: number } {
-    const { sharp = 1, towns = [], grid = null } = opts
+    const { sharp = 1, towns = [], streets = [] } = opts
     // Rows are padded to four bytes, so the width is kept to that.
     const width = Math.ceil((size.width * 2 * sharp) / 4) * 4
     const height = Math.ceil(size.height * 2 * sharp)
-    const image = bitmap(width, height, paints)
-    const pixels = image.subarray(HEADER)
+    const raster = new Raster(width, height, { ...paints, woods: nearness(look) })
 
     const levels = (this._levels ??= read(this._data))
     const lines = levels[look.scale < FINE ? 0 : 1]
@@ -116,84 +100,171 @@ export default class Ground {
         shown.push({ line, left: from })
       }
     }
-    fill(pixels, width, height, shown, across, down, top)
+    land(raster, shown, across, down, top)
+    const place = { left, top, across, down }
+    const details = this._around(look, size)
+    for (const { kind, parts } of details) {
+      if (kind === BUILT) raster.area(parts, place, over.TOWN, { only: over.LAND })
+    }
+    for (const { kind, parts } of details) if (kind === LAKE) raster.area(parts, place, over.SEA)
+    // The rest, where nothing says how they lie: as wide as how many live there.
     for (const { lat, lon, about } of towns) {
       const x = left + lon * across
-      disc(pixels, width, height, x, top + lat * down, Math.max(1.5 * sharp, about * -down))
+      const y = top + lat * down
+      if (raster.under(x, y) === over.TOWN) continue
+      raster.disc(x, y, Math.max(1.5 * sharp, about * -down), over.TOWN)
     }
-    // Under the outlines, so no coast or border is cut by it.
-    if (grid !== null) rule(pixels, width, height, grid, left, top, across, down, sharp)
+    for (const { kinds, paint, thick } of WAYS) {
+      // Thicker as it's closer, as they are.
+      const half = (thick * sharp * Math.min(2.2, Math.max(1, look.scale / 1500))) / 2
+      for (const { kind, parts } of details) {
+        if (kinds === kind) for (const points of parts) raster.trail(points, place, paint, half)
+      }
+    }
     for (const border of look.scale < BORDERS ? [false] : [true, false]) {
       for (const { line, left } of shown) {
         if (line.border !== border || line.east * across + left < 0) continue
-        stroke(pixels, width, height, line, left, top, across, down, sharp)
+        stroke(raster, line, { left, top, across, down }, sharp)
       }
     }
-    return { image, width, height }
+    for (const spread of streets) this._close(raster, spread, look, place, sharp)
+    return { image: raster.image, width, height }
+  }
+
+  // One tile of streets, over all that was there.
+  _close(raster: Raster, spread: Spread, look: Look, on: Place, sharp: number): void {
+    const { tile } = spread
+    const { west, east, north, south } = edges(spread)
+    // The short way round from where it's looked at.
+    const turn = Math.round((look.lon - west) / 360) * 360
+    const left = on.left + (west + turn) * on.across
+    const right = on.left + (east + turn) * on.across
+    const top = on.top + north * on.down
+    const bottom = on.top + south * on.down
+    if (!raster.within(left, top, right, bottom)) return
+    raster.clear(over.LAND)
+    const [across, down] = [(right - left) / tile.side, (bottom - top) / tile.side]
+    const place = { left, top, across, down }
+    // Those on the picture.
+    const from = { x: -left / across, y: -top / down }
+    const to = { x: (raster.width - left) / across, y: (raster.height - top) / down }
+    const metre = (look.scale / DEGREE) * sharp
+    const thin = 0.5 + nearness(look) / 2
+    for (const shape of tile.shapes) {
+      if (shape.west > to.x || shape.east < from.x) continue
+      if (shape.north > to.y || shape.south < from.y) continue
+      drawShape(raster, shape, place, metre, sharp, tile.side, thin)
+    }
+    raster.within(0, 0, raster.width, raster.height)
+  }
+
+  // What there is over all that's drawn, by how close it is.
+  _around(look: Look, size: Size): Detail[] {
+    if (this._details === null || look.scale < NEAR) return []
+    const from = toEarth(look, size, -size.width / 2, size.height * 1.5)
+    const to = toEarth(look, size, size.width * 1.5, -size.height / 2)
+    const east = to.lon < from.lon ? to.lon + 360 : to.lon
+    // Drawn from where it's looked at, as the outlines are.
+    const by = from.lon > look.lon ? -360 : 0
+    const found = this._details.within(
+      { lat: from.lat, lon: from.lon + by },
+      { lat: to.lat, lon: east + by }
+    )
+    if (look.scale >= CLOSE) return found
+    return found.filter(({ kind }) => kind !== STREAM && kind !== LANE)
   }
 }
 
-// The lines between the areas inside a bigger one, and a clearer one around
-// it: outside there are none, so it's plain where it ends.
-function rule(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  { length, within }: Grid,
-  left: number,
-  top: number,
-  across: number,
-  down: number,
-  sharp: number
+// Lines, in the order they're drawn: roads go over rivers.
+const WAYS = [
+  { kinds: STREAM, paint: over.WATER, thick: 1.1 },
+  { kinds: RIVER, paint: over.WATER, thick: 2.4 },
+  { kinds: LANE, paint: over.WAY, thick: 1 },
+  { kinds: ROAD, paint: over.WAY, thick: 1.8 }
+]
+
+// A close look's lines: how wide on the ground, in metres, how thin and thick
+// they may be on screen, and from how many pixels a metre they're there.
+const CLOSER: Record<
+  number,
+  { paint: number; metres: number; least: number; most: number; from?: number; dash?: number }
+> = {
+  [tiles.STREAM]: { paint: over.WATER, metres: 3, least: 1, most: 5, from: 0.02 },
+  [tiles.RIVER]: { paint: over.WATER, metres: 12, least: 2, most: 14 },
+  [tiles.PATH]: { paint: over.STREET, metres: 1.5, least: 0.9, most: 2.5, from: 0.25, dash: 4 },
+  [tiles.RAIL]: { paint: over.BORDER, metres: 2, least: 1, most: 2.5, dash: 7 },
+  [tiles.STREET]: { paint: over.STREET, metres: 6, least: 0.8, most: 13, from: 0.03 },
+  [tiles.LANE]: { paint: over.WAY, metres: 8, least: 1.1, most: 15 },
+  [tiles.ROAD]: { paint: over.WAY, metres: 12, least: 2, most: 18 },
+  [tiles.FRONTIER]: { paint: over.BORDER, metres: 0, least: 1.2, most: 1.2, dash: DASH }
+}
+// Houses one by one, from this many pixels a metre.
+const HOUSES = 0.24
+
+const AREAS: Record<number, number> = {
+  [tiles.WOOD]: over.WOOD,
+  [tiles.BUILT]: over.TOWN,
+  [tiles.LAKE]: over.SEA,
+  [tiles.HOUSE]: over.HOUSE
+}
+
+function drawShape(
+  raster: Raster,
+  { kind, parts }: Shape,
+  place: Place,
+  metre: number,
+  sharp: number,
+  side: number,
+  thin: number
 ): void {
-  const middle = within === null ? { lat: 0, lon: 0 } : center(within)
-  const wider = within === null ? 360 : wide(within.length)
-  const taller = within === null ? 180 : tall(within.length)
-  const [columns, rows] = [Math.round(wider / wide(length)), Math.round(taller / tall(length))]
-  const north = top + (middle.lat + taller / 2) * down
-  const high = -taller * down
-  const broad = wider * across
-  for (const turn of TURNS) {
-    const west = left + (middle.lon - wider / 2 + turn) * across
-    if (west > width || west + broad < 0) continue
-    const line = (ax: number, ay: number, bx: number, by: number, edge: boolean) => {
-      const [kind, half] = edge ? [EDGE, sharp * 0.75] : [GRID, sharp / 2]
-      segment(pixels, width, height, ax, ay, bx, by, kind, half, 0, Infinity)
-    }
-    const column = (i: number, edge = false) => {
-      const x = west + (i / columns) * broad
-      line(x, north, x, north + high, edge)
-    }
-    const row = (i: number, edge = false) => {
-      const y = north + (i / rows) * high
-      line(west, y, west + broad, y, edge)
-    }
-    for (let i = 0; i <= columns; i++) column(i)
-    for (let i = 0; i <= rows; i++) row(i)
-    if (within === null) continue
-    for (const i of [0, columns]) column(i, true)
-    for (const i of [0, rows]) row(i, true)
+  if (kind === tiles.HOUSE && metre / sharp < HOUSES) return
+  const under = AREAS[kind]
+  if (under !== undefined) {
+    raster.area(parts, place, under)
+    if (kind === tiles.LAKE) for (const edge of parts) shore(raster, edge, place, sharp, side)
+    return
+  }
+  const { paint, metres, most, from = 0, dash = Infinity } = CLOSER[kind]
+  const least = CLOSER[kind].least * thin
+  if (metre / sharp < from) return
+  const half = Math.min(most * sharp, Math.max(least * sharp, metres * metre)) / 2
+  for (const points of parts) raster.trail(points, place, paint, half, { dash: dash * sharp })
+}
+
+// From nothing far out to all of it close in, evenly as it's zoomed.
+function nearness({ scale }: Look): number {
+  const at = Math.log(scale / FADED) / Math.log(FULL / FADED)
+  return Math.max(0, Math.min(1, at))
+}
+
+// A thin line where water ends, but not where only the tile does.
+function shore(
+  raster: Raster,
+  points: Float32Array,
+  place: Place,
+  sharp: number,
+  side: number
+): void {
+  const out = (i: number) =>
+    points[i] <= 0 || points[i] >= side || points[i + 1] <= 0 || points[i + 1] >= side
+  const count = points.length
+  for (let i = 0; i < count; i += 2) {
+    const j = (i + 2) % count
+    if (out(i) && out(j)) continue
+    const edge = Float32Array.of(points[i], points[i + 1], points[j], points[j + 1])
+    raster.trail(edge, place, over.COAST, 0.5 * sharp)
   }
 }
 
-// Land, a row at a time: every coast crossed goes from sea to land or back.
-function fill(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
+// Every coast crossed goes from sea to land or back.
+function land(
+  raster: Raster,
   shown: { line: Line; left: number }[],
   across: number,
   down: number,
   top: number
 ): void {
-  const rows: number[][] = Array.from({ length: height }, () => [])
-  const edge = (ax: number, ay: number, bx: number, by: number) => {
-    // Rows are crossed at their middles.
-    const from = Math.max(0, Math.ceil(Math.min(ay, by) - 0.5))
-    const to = Math.min(height - 1, Math.ceil(Math.max(ay, by) - 0.5) - 1)
-    const slope = (bx - ax) / (by - ay)
-    for (let y = from; y <= to; y++) rows[y].push(ax + (y + 0.5 - ay) * slope)
-  }
+  const rows = new over.Rows(0, raster.height)
   for (const { line, left } of shown) {
     if (line.border) continue
     const { points } = line
@@ -202,7 +273,7 @@ function fill(
     const step = line.east * across + left < 0 ? last : 2
     if (step === 0) continue
     for (let i = step; i <= last; i += step) {
-      edge(
+      rows.cross(
         points[i - step] * across + left,
         points[i - step + 1] * down + top,
         points[i] * across + left,
@@ -210,50 +281,22 @@ function fill(
       )
     }
   }
-  rows.forEach((cuts, y) => {
-    cuts.sort((a, b) => a - b)
-    // Land to the right edge and beyond.
-    if (cuts.length % 2 !== 0) cuts.push(width)
-    for (let i = 1; i < cuts.length; i += 2) {
-      const from = Math.max(0, Math.round(cuts[i - 1]))
-      const to = Math.min(width, Math.round(cuts[i]))
-      if (to > from) pixels.fill(LAND, y * width + from, y * width + to)
-    }
-  })
+  raster.fill(rows, over.LAND)
 }
 
-function stroke(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  line: Line,
-  left: number,
-  top: number,
-  across: number,
-  down: number,
-  sharp: number
-): void {
+function stroke(raster: Raster, line: Line, place: Place, sharp: number): void {
   const { points, border } = line
-  const kind = border ? BORDER : COAST
+  const paint = border ? over.BORDER : over.COAST
   const half = ((border ? 1 : 1.2) * sharp) / 2
-  const dash = border ? DASH * sharp : Infinity
-  let gone = 0
-  let ax = points[0] * across + left
-  let ay = points[1] * down + top
+  const opts = border ? { dash: DASH * sharp } : {}
+  // Where the outlines were cut to lie flat isn't coast.
+  let from = 0
   for (let i = 2; i < points.length; i += 2) {
-    const bx = points[i] * across + left
-    const by = points[i + 1] * down + top
-    const long = Math.hypot(bx - ax, by - ay)
-    // Points nearer than half a pixel are one, or the world is a blur.
-    if (long < 0.5 && i < points.length - 2) continue
-    // Where the outlines were cut to lie flat isn't coast.
-    if (!cut(points, i)) {
-      segment(pixels, width, height, ax, ay, bx, by, kind, half, gone, dash)
-    }
-    gone += long
-    ax = bx
-    ay = by
+    if (!cut(points, i)) continue
+    if (i - from > 2) raster.trail(points.subarray(from, i), place, paint, half, opts)
+    from = i
   }
+  if (points.length - from > 2) raster.trail(points.subarray(from), place, paint, half, opts)
 }
 
 function cut(points: Float32Array, i: number): boolean {
@@ -261,151 +304,11 @@ function cut(points: Float32Array, i: number): boolean {
   return edge(i) && edge(i - 2)
 }
 
-// One straight line, stepped along its longer way, each step covering the
-// few pixels across it in part, so it's smooth.
-function segment(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  kind: number,
-  half: number,
-  gone: number,
-  dash: number
-): void {
-  const flat = Math.abs(bx - ax) >= Math.abs(by - ay)
-  if (flat ? ax > bx : ay > by) {
-    // The same line the other way, its dashes counted back from the end.
-    const long = Math.hypot(bx - ax, by - ay)
-    segment(pixels, width, height, bx, by, ax, ay, kind, half, -gone - long, dash)
-    return
-  }
-  // `m` is along it, `c` across.
-  const [am, ac, bm, bc] = flat ? [ax, ay, bx, by] : [ay, ax, by, bx]
-  const [mEnd, cEnd] = flat ? [width, height] : [height, width]
-  if (bm === am) return
-  const slope = (bc - ac) / (bm - am)
-  const stretch = Math.sqrt(1 + slope * slope)
-  const reach = half * stretch
-  const from = Math.max(0, Math.round(am - 0.5))
-  const to = Math.min(mEnd - 1, Math.round(bm - 0.5))
-  for (let m = from; m <= to; m++) {
-    const along = gone + (m + 0.5 - am) * stretch
-    if (Math.floor(along / dash) % 2 !== 0) continue
-    const c = ac + (m + 0.5 - am) * slope
-    const last = Math.min(cEnd - 1, Math.floor(c + reach + 0.5))
-    for (let n = Math.max(0, Math.floor(c - reach - 0.5)); n <= last; n++) {
-      const cover = Math.min(1, reach + 0.5 - Math.abs(n + 0.5 - c))
-      if (cover > 0) put(pixels, flat ? m + n * width : n + m * width, kind, cover)
-    }
-  }
-}
-
-function disc(
-  pixels: Uint8Array,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  radius: number
-): void {
-  const [inside, outside] = [(radius - 0.5) ** 2, (radius + 0.5) ** 2]
-  const bottom = Math.min(height - 1, Math.ceil(y + radius))
-  for (let py = Math.max(0, Math.floor(y - radius)); py <= bottom; py++) {
-    const off = (py + 0.5 - y) ** 2
-    if (off >= outside) continue
-    // Close in one covers the screen, so only its edge is worked out by the
-    // pixel.
-    const wide = Math.sqrt(outside - off)
-    const full = off < inside ? Math.sqrt(inside - off) : -1
-    const row = py * width
-    const right = Math.min(width - 1, Math.ceil(x + wide))
-    for (let px = Math.max(0, Math.floor(x - wide)); px <= right; px++) {
-      // Nobody lives in the sea.
-      const at = row + px
-      if ((pixels[at] & LAND) === 0) continue
-      const from = Math.abs(px + 0.5 - x)
-      if (from <= full) {
-        pixels[at] = LAND | TOWN | COVER
-        continue
-      }
-      const cover = Math.min(1, radius + 0.5 - Math.sqrt(from * from + off))
-      if (cover > 0) put(pixels, at, TOWN, cover)
-    }
-  }
-}
-
-// Over what's there, unless that's the same and covers more.
-function put(pixels: Uint8Array, at: number, kind: number, cover: number): void {
-  const was = pixels[at]
-  const amount = Math.round(cover * COVER)
-  const marks = kind === GRID || kind === EDGE
-  if (marks && ((was & OVER) === TOWN || (was & OVER) >= GRID + LIVED)) kind += LIVED
-  if ((was & OVER) === kind && (was & COVER) >= amount) return
-  pixels[at] = (was & LAND) | kind | amount
-}
-
-// An empty BMP, a byte a pixel, with the colour of every byte there can be.
-function bitmap(width: number, height: number, paints: Paints): Uint8Array {
-  const image = b4a.alloc(HEADER + width * height)
-  const data = new DataView(image.buffer, image.byteOffset, image.byteLength)
-  image[0] = 0x42
-  image[1] = 0x4d
-  data.setUint32(2, image.byteLength, true)
-  data.setUint32(10, HEADER, true)
-  data.setUint32(14, 40, true)
-  data.setInt32(18, width, true)
-  // Negative: the top row first.
-  data.setInt32(22, -height, true)
-  data.setUint16(26, 1, true)
-  data.setUint16(28, 8, true)
-  data.setUint32(34, width * height, true)
-  data.setUint32(46, 256, true)
-  const [ground, land] = [rgb(paints.ground), rgb(paints.land)]
-  const over = new Map([
-    [COAST, rgb(paints.coast)],
-    [BORDER, rgb(paints.border)],
-    [TOWN, rgb(paints.town)],
-    [GRID, rgb(paints.grid)],
-    [EDGE, rgb(paints.grid)]
-  ])
-  for (let i = 0; i < 256; i++) {
-    const lived = (i & OVER) >= GRID + LIVED
-    const kind = (i & OVER) - (lived ? LIVED : 0)
-    const bare = i & LAND ? land : ground
-    const under = lived ? mixed(bare, over.get(TOWN)!, TINT) : bare
-    const paint = over.get(kind) ?? under
-    const color = mixed(under, paint, ((i & COVER) / COVER) * (TINTS.get(kind) ?? 1))
-    // Blue, green, red.
-    for (let c = 0; c < 3; c++) image[54 + i * 4 + c] = Math.round(color[2 - c])
-  }
-  return image
-}
-
-function mixed(under: number[], paint: number[], much: number): number[] {
-  return under.map((c, i) => c + (paint[i] - c) * much)
-}
-
 function read(data: Uint8Array): Line[][] {
-  let at = 0
-  const varint = () => {
-    let value = 0
-    let shift = 0
-    while (data[at] > 127) {
-      value |= (data[at++] & 127) << shift
-      shift += 7
-    }
-    return value | (data[at++] << shift)
-  }
-  const signed = () => {
-    const n = varint()
-    return n & 1 ? -(n + 1) / 2 : n / 2
-  }
+  const from = reader(data, 0)
+  const { varint, signed } = from
   const levels: Line[][] = []
-  while (at < data.length) {
+  while (from.at < data.length) {
     const unit = varint()
     const lines = Array.from({ length: varint() }, () => {
       const head = varint()
@@ -432,8 +335,4 @@ function read(data: Uint8Array): Line[][] {
     levels.push(lines)
   }
   return levels
-}
-
-function rgb(color: string): number[] {
-  return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
 }

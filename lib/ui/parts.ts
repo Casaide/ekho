@@ -12,6 +12,7 @@ import {
   spinner,
   status,
   label,
+  primary,
   ago,
   pathRow,
   press
@@ -44,12 +45,12 @@ export class DeviceCard {
     this._dot = view({})
     this._title = text(style.say('your radio'), {
       color: colors.text,
-      fontSize: 14,
-      fontWeight: 'bold',
+      fontSize: 16,
+      fontWeight: '600',
       flex: 1
     })
-    this._role = text('', { color: colors.muted, fontSize: 12 })
-    this._state = text('', { color: colors.muted, fontSize: 12 })
+    this._role = text('', { color: colors.muted, fontSize: 14 })
+    this._state = text('', { color: colors.muted, fontSize: 14 })
     this._wheel = spinner()
     this._details = view({ gap: 6 })
     this._buttons = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
@@ -61,7 +62,7 @@ export class DeviceCard {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: style.corner.panel,
-        backgroundColor: colors.panel
+        backgroundColor: colors.tint
       },
       [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -118,7 +119,7 @@ export class DeviceCard {
         ? button('disconnect', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
         : busy
           ? button('cancel', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
-          : button('connect radio', () => this.ui.actions.connectRadio(), chip(colors.accent))
+          : button('connect radio', () => this.ui.actions.connectRadio(), primary())
     )
     if (choice.chosen === null) return
     this._buttons.appendChild(
@@ -165,8 +166,8 @@ export class DeviceCard {
           cursor: 'pointer'
         },
         [
-          text(name ?? style.say('radio with no name'), { color: colors.text, fontSize: 14 }, 1),
-          text(style.say(mine ? how + ' · used last' : how), { color: colors.muted, fontSize: 11 })
+          text(name ?? style.say('radio with no name'), { color: colors.text, fontSize: 16 }, 1),
+          text(style.say(mine ? how + ' · used last' : how), { color: colors.muted, fontSize: 13 })
         ]
       ),
       () => actions.pickRadio(found)
@@ -190,7 +191,7 @@ export class DeviceCard {
 
   _roleIs(role: Role): void {
     this._role.text = style.say(role)
-    this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 12 }
+    this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 14 }
   }
 
   // Linked to a phone: its radio, IRC and nodes heard, and nothing to press.
@@ -222,13 +223,43 @@ export class DeviceCard {
   }
 }
 
+// What stops Bluetooth and the button that puts it right, or null while
+// nothing does: off in ekho, off on the phone, or not allowed.
+export function bluetoothFix(ui: Ui): any {
+  const said = ui.setup.bluetooth ? ui.bluetoothProblem() : 'bluetooth is off in ekho'
+  if (ui.nearby === null || said === null) return null
+  const { setBluetooth, phoneSettings } = ui.actions
+  const denied = ui.nearby.radio === 'unauthorized'
+  const fix = !ui.setup.bluetooth
+    ? () => setBluetooth(true)
+    : phoneSettings && (() => phoneSettings(denied ? 'app' : 'bluetooth'))
+  return view({ gap: 10 }, [
+    text(style.say(said), { color: colors.text, fontSize: 15, lineHeight: 21 }),
+    ...(fix ? [button(denied ? 'allow it' : 'turn on bluetooth', fix, primary())] : [])
+  ])
+}
+
+// What to do about no radio, beside whatever needs one.
+export function radioFix(ui: Ui): any {
+  const connect = () => {
+    ui.open('radio')
+    if (ui.radio.state === 'off') ui.actions.connectRadio()
+  }
+  return button('connect radio', connect, primary())
+}
+
+// The same with Nostr off.
+export function nostrFix(ui: Ui): any {
+  return button('turn on nostr', () => ui.actions.setNostr(true), primary())
+}
+
 // After this long, a battery's reading says how old it is.
 const STALE = 20 * 60_000
 
 function row(name: string, value: string, color = colors.text): any {
   return view({ flexDirection: 'row' }, [
-    text(style.say(name), { color: colors.muted, fontSize: 12, width: 110 }),
-    text(value, { color, fontSize: 12, flex: 1 })
+    text(style.say(name), { color: colors.muted, fontSize: 14, width: 110 }),
+    text(value, { color, fontSize: 14, flex: 1 })
   ])
 }
 
@@ -291,10 +322,10 @@ export class IrcForm {
       label('password'),
       this.password
     ])
-    this._state = text('', { color: colors.muted, fontSize: 12 })
+    this._state = text('', { color: colors.muted, fontSize: 14 })
     this._wheel = spinner()
     this._buttons = view({ flexDirection: 'row', gap: 8 })
-    this._notice = text('', { color: colors.muted, fontSize: 11 })
+    this._notice = text('', { color: colors.muted, fontSize: 13 })
 
     this.root = view({ gap: 10 }, [
       this._fields,
