@@ -790,7 +790,8 @@ export default class Messenger extends EventEmitter {
 
   // Attach a connected radio. A previous one, after a reconnect, is let go.
   setRadio(radio: Radio): void {
-    if (this._unradio !== null) this._unradio()
+    // One that never said it closed.
+    if (this._unradio !== null) this._radioGone()
 
     this.radio = radio
     // The radio hands over what it kept while we weren't connected.
@@ -807,28 +808,32 @@ export default class Messenger extends EventEmitter {
         this.emit('status')
       },
       close: () => {
-        this.radio = null
-        this._aired.clear()
-        this._unradio!()
-        this._unradio = null
-        // Whether these went out isn't known now: another try is one tap.
-        for (const { msg, reaction } of this._reacting.values()) {
-          reaction.state = 'failed'
-          this.emit('update', msg)
-        }
-        this._reacting.clear()
-        // Still kept: connected again, the radio may say it arrived.
-        for (const [key, msg] of this._pending) {
-          if (!key.startsWith('lora:') || msg.state !== 'sending') continue
-          msg.state = 'failed'
-          msg.reason = 'INTERRUPTED'
-          this.emit('update', msg)
-        }
+        this._radioGone()
         this.emit('status')
       }
     })
 
     this.emit('status')
+  }
+
+  // Whether what it was sending went out isn't known now: another try is one tap.
+  _radioGone(): void {
+    this.radio = null
+    this._aired.clear()
+    this._unradio!()
+    this._unradio = null
+    for (const { msg, reaction } of this._reacting.values()) {
+      reaction.state = 'failed'
+      this.emit('update', msg)
+    }
+    this._reacting.clear()
+    // Still kept: connected again, the radio may say it arrived.
+    for (const [key, msg] of this._pending) {
+      if (!key.startsWith('lora:') || msg.state !== 'sending') continue
+      msg.state = 'failed'
+      msg.reason = 'INTERRUPTED'
+      this.emit('update', msg)
+    }
   }
 
   // Attach an IRC client. A previous one, after a reconnect, is let go.
@@ -4097,10 +4102,6 @@ export default class Messenger extends EventEmitter {
       out.written = msg.dated ??= this._datedAt(contact, msg)
       this._copiedTo.set(msg, this._copiesTo(contact))
     }
-    // What the radio says of an earlier try isn't about this one.
-    for (const [key, m] of this._pending) {
-      if (m === msg && key.startsWith('lora:')) this._pending.delete(key)
-    }
     let sent: Sent
     try {
       sent = carrier.send(this.peerOf(contact), out)
@@ -4108,6 +4109,12 @@ export default class Messenger extends EventEmitter {
       // Said on the message, to try again: its words have left the box, and
       // the ones after it still go.
       return fail((err as Error).message)
+    }
+    // What the radio says of an earlier try isn't about this one, once it's out.
+    if (sent.state !== 'failed') {
+      for (const [key, m] of this._pending) {
+        if (m === msg && key.startsWith('lora:')) this._pending.delete(key)
+      }
     }
     // Its own id, to know a copy sent again another way as this one. One it had
     // from an earlier try stays, as that may have got there.

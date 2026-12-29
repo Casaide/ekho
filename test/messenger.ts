@@ -279,6 +279,29 @@ test('a message on its way when the radio goes away has failed, unless the radio
   t.equal(msg.state, 'delivered')
 })
 
+test('tried again while the radio is away, a message still turns to delivered if the first arrived', (t) => {
+  const { radio, messenger, ivan } = setup()
+  hearIvan(radio)
+  const msg = messenger.send(ivan, 'hi')
+  const { id } = msg
+  radio.emit('close')
+  messenger.retry(msg)
+  t.equal(msg.reason, 'RADIO_OFFLINE')
+
+  const back = new FakeRadio()
+  messenger.setRadio(back as never)
+  back.emit('ack', { id, delivered: true, reason: 'NONE' })
+  t.equal(msg.state, 'delivered')
+})
+
+test('a radio replaced without a word leaves nothing sending', (t) => {
+  const { radio, messenger, ivan } = setup()
+  hearIvan(radio)
+  const msg = messenger.send(ivan, 'hi')
+  messenger.setRadio(new FakeRadio() as never)
+  t.equal(msg.state, 'failed')
+})
+
 test('state survives a restart, and unanswered sends come back failed', (t) => {
   const { radio, messenger, ivan } = setup()
 
