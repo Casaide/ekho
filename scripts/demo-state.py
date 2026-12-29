@@ -333,6 +333,9 @@ state = {
         'read': {c['id']: threads[c['id']][-1]['id'] for c in contacts if c['id'] not in unread},
     },
     'wanted': {'radio': online, 'irc': online},
+    # Keys that are the same each time, as your card is drawn from them.
+    'nostr': '6d617961' * 8,
+    'ble': '6d617961' * 8,
     'onboarded': '--first-run' not in sys.argv,
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
