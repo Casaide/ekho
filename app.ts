@@ -521,7 +521,10 @@ async function getStreets(tile: string): Promise<Uint8Array | null> {
   if (Number(res.headers.get('content-length') ?? 0) > MOST_STREETS) {
     throw new Error('streets: too large')
   }
-  return new Uint8Array(await inTime(res.arrayBuffer(), 15_000))
+  const read = new Uint8Array(await inTime(res.arrayBuffer(), 15_000))
+  // Packed, or with no length said, only now is it known.
+  if (read.byteLength > MOST_STREETS) throw new Error('streets: too large')
+  return read
 }
 
 const keptStreets = new Pictures(path.join(DATA, 'streets'), { max: 100 * 1024 * 1024 })

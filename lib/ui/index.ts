@@ -355,6 +355,9 @@ const BANNERED: Page[] = ['chats', 'settings']
 // Pages with something being written or chosen on them, which a page built anew
 // would lose.
 const MAKING: Page[] = [
+  'backup',
+  'bitchat',
+  'devices',
   'profile',
   'channel',
   'contact',
@@ -2019,8 +2022,11 @@ export default class Ui extends EventEmitter {
     if (visible && !this.visible) this._returned = Date.now()
     this.visible = visible
     // Nobody looks at the map now; back on it, it's asked for again.
-    if (!visible) this.watching?.stop()
-    else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting)) this.schedule()
+    if (!visible) {
+      this.watching?.stop()
+      this.streets?.rest()
+    } else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting))
+      this.schedule()
     if (this.selected !== null && this._reading(this.selected)) {
       this.messenger.markRead(this.selected)
     }
@@ -2401,7 +2407,13 @@ export default class Ui extends EventEmitter {
     if (!contact.channel || contact.machine !== null || contact.fleet !== null) return null
     if (this.linking.role === 'linked' || isRadioRoom(contact) || isNear(contact)) return null
     if (this.isLive(contact)) return null
-    return !isPlace(contact) && !isTopic(contact) ? 'irc' : 'internet'
+    if (isTopic(contact)) return 'internet'
+    if (isPlace(contact)) return this.setup.nostr ? 'internet' : null
+    // Only what's on its way: off, or refused, it isn't coming.
+    const coming = ({ state }: Link) => state === 'connecting' || state === 'waiting'
+    const { paths } = roomOf(this.messenger, contact)
+    if (paths.some(({ network }) => network === 'lora') && coming(this.radio)) return 'radio'
+    return coming(this.irc) ? 'irc' : null
   }
 
   // A link in a message, or typed: a radio's shows here whose it is, and any

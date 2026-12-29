@@ -9180,3 +9180,23 @@ async function laid(ui: Ui): Promise<void> {
     if (thread._laying === null) return
   }
 }
+
+test('a room waits only for a way that is on its way', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions({}), { compact: true })
+  t.teardown(() => ui.root.destroy())
+  const hills = messenger.contacts.get('#hills')!
+  t.equal(ui.waitsFor(hills), null, 'irc is off')
+  ui.irc.state = 'connecting'
+  t.equal(ui.waitsFor(hills), 'irc')
+  ui.irc.state = 'waiting'
+  t.equal(ui.waitsFor(hills), 'irc')
+  ui.irc.state = 'failed'
+  t.equal(ui.waitsFor(hills), null, 'refused, it is not coming')
+
+  const place = messenger.followPlace('u10j0')
+  ui.setup.nostr = true
+  t.equal(ui.waitsFor(place), 'internet')
+  ui.setup.nostr = false
+  t.equal(ui.waitsFor(place), null)
+})

@@ -3810,7 +3810,9 @@ export default class Thread {
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
       else if (via === 'irc' && room.paths.some(({ network }) => network === 'lora')) {
-        why = 'no radios heard lately, so it goes over irc.'
+        // A linked device has no radio of its own to say it of.
+        if (messenger.radio !== null) why = 'no radios heard lately, so it goes over irc.'
+        else if (messenger.relay === null) why = "your radio isn't connected, so it goes over irc."
       }
       if (contact.places.length > 0 && via !== 'geo') {
         why = 'the gateway passes it on to ' + bridgedPlaces(messenger, contact) + '.'
