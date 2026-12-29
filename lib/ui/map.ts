@@ -872,7 +872,8 @@ export default class MapScreen {
     const { ui, _size: size } = this
     const taken: Rect[] = []
     // A name in the middle of `x`, if nothing's written there yet, or all the
-    // same with `must`; whether it was. `apart` is the room it wants around.
+    // same with `must`; whether it was. `apart` is the room it wants around,
+    // from anything but `next`, which it only has to keep off.
     const name = (
       x: number,
       y: number,
@@ -880,7 +881,8 @@ export default class MapScreen {
       color: string,
       size: Lettering,
       must = false,
-      apart = 0
+      apart = 0,
+      next: Rect | null = null
     ) => {
       const width = value.length * size.letter + 4
       const rect = { x: x - width / 2, y, width, height: 16 }
@@ -890,7 +892,7 @@ export default class MapScreen {
         width: width + apart * 2,
         height: rect.height + apart * 2
       }
-      if (!must && taken.some((t) => overlaps(t, room))) return false
+      if (!must && taken.some((t) => overlaps(t, t === next ? rect : room))) return false
       taken.push(rect)
       this._ground.appendChild(
         text(
@@ -927,7 +929,9 @@ export default class MapScreen {
     // Thousands of screens away, nothing is drawn right, not even what's here.
     const own = me === null ? null : toScreen(look, size, me)
     const you = own !== null && seen(own) ? own : null
-    if (you !== null) taken.push(around(you, 8))
+    // Where you and the radios are, so a town under one is named beside it.
+    const marked: Rect[] = []
+    if (you !== null) marked.push(around(you, 8))
     const marks = this._radios().map(([id, spot]) => ({
       id,
       spot,
@@ -941,7 +945,8 @@ export default class MapScreen {
         CROWD
       )
     ].filter(seen)
-    for (const crowd of this._crowds) taken.push(around(crowd, crowd.of.length > 1 ? 22 : 12))
+    for (const crowd of this._crowds) marked.push(around(crowd, crowd.of.length > 1 ? 22 : 12))
+    taken.push(...marked)
     // You under them, so a count over you can be read; the newest on top.
     if (you !== null) {
       this._ground.appendChild(disc(you, 26, { backgroundColor: colors.text, opacity: 0.1 }))
@@ -1016,9 +1021,13 @@ export default class MapScreen {
       // wherever it's moved to.
       const letters = town.population >= HUGE ? BIG : town.population >= LARGE ? MIDDLE : LITTLE
       const color = letters === LITTLE ? colors.soft : colors.text
-      if (!seen(at) || !name(at.x, at.y + 3, town.name, color, letters, false, SPREAD)) continue
+      const write = (x: number, y: number, next: Rect | null = null) =>
+        name(x, y, town.name, color, letters, false, SPREAD, next)
+      if (!seen(at) || !beside(at, town.name.length * letters.letter + 4, marked, write)) continue
       named.add(town.name)
       this._named.add(town.cell)
+      // Its dot would be drawn over the mark on it.
+      if (marked.some((m) => overlaps(m, around(at, 1.5)))) continue
       this._ground.appendChild(disc(at, 1.5, { backgroundColor: colors.soft }))
     }
     // Villages and quarters, from close enough.
@@ -1755,4 +1764,27 @@ function carry(
 
 function count(n: number): string {
   return n + (n === 1 ? ' radio' : ' radios')
+}
+
+// A town's name, `width` wide, under its dot, or, where a radio or you are on
+// it, under, over or beside that mark; whether there was room.
+function beside(
+  at: { x: number; y: number },
+  width: number,
+  marked: Rect[],
+  write: (x: number, y: number, next?: Rect | null) => boolean
+): boolean {
+  if (write(at.x, at.y + 3)) return true
+  const own = { x: at.x - width / 2, y: at.y - 2, width, height: 21 }
+  const on = marked.find((m) => overlaps(m, own))
+  if (on === undefined) return false
+  const off = (on.width + width) / 2 + 6
+  const middle = on.y + on.height / 2 - 8
+  const x = on.x + on.width / 2
+  return (
+    write(at.x, on.y + on.height + 2, on) ||
+    write(at.x, on.y - 18, on) ||
+    write(x + off, middle, on) ||
+    write(x - off, middle, on)
+  )
 }
