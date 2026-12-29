@@ -42,7 +42,7 @@ export default class MessageSettings {
 
     const kept = this.ui.trimmer?.kept ?? null
     const loads = this.ui.loadLinks
-    const { reads, offered } = this.ui
+    const { reads, arrivals, offered } = this.ui
     const muted = this.ui.messenger.muted().length
     content.appendChild(
       group([
@@ -73,6 +73,17 @@ export default class MessageSettings {
           colors.text,
           () => this.ui.setTicks(!this.ui.ticks)
         ),
+        ...(arrivals === null || arrivals.off
+          ? []
+          : [
+              pathRow(
+                'delivery reports',
+                'contacts see when their messages reach you',
+                arrivals.on ? 'on' : 'off',
+                colors.text,
+                () => this.ui.setArrivals(!arrivals.on)
+              )
+            ]),
         ...(reads === null || reads.off
           ? []
           : [

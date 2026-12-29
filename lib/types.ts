@@ -540,6 +540,8 @@ export type Command =
   | { type: 'react'; ref: number; emoji: string; sealed?: true }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
+  // One that waits isn't to be sent after all.
+  | { type: 'cancel'; ref: number }
   // A voice note played there.
   | { type: 'heard'; ref: number }
   // The whole state again, for a device that may have missed some of it.

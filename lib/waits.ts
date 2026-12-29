@@ -1,4 +1,3 @@
-import { machineRelays, onlyRelay } from './contacts.ts'
 import { isWaiting } from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 
@@ -9,30 +8,26 @@ export interface Reach {
   reached: boolean
 }
 
-// What a message that hasn't gone yet waits for, in words by its time; null for
-// one that's going, or went. No names of ours for what's in between: a relay
-// means nothing to whoever only wants to know when it goes.
-export function waitsFor(msg: Message, { offline, reached }: Reach): string | null {
-  if (msg.via === 'log') {
-    return msg.state === 'sending' && !reached ? 'waiting to reach them' : null
-  }
-  if (!isWaiting(msg)) return null
-  return offline() ? 'waiting for internet' : 'waiting to connect'
+// By a message that hasn't gone yet; null for one that's going, or went. What
+// it takes is in its details (`waitsWhy`).
+export function waitsFor(msg: Message, { reached }: Reach): string | null {
+  const inLog = msg.via === 'log' && msg.state === 'sending' && !reached
+  return inLog || isWaiting(msg) ? 'waiting' : null
 }
 
-// The same in full, for its details: what it takes, and that there's nothing to
-// do. `far`: it's on another device of ours, which sends it.
+// When it goes, for its details. No names of ours for what's in between: a
+// relay means nothing to whoever only wants to know when. `far`: it's on
+// another device of ours, which sends it.
 export function waitsWhy(contact: Contact, msg: Message, reach: Reach, far: boolean): string {
-  if (msg.via === 'log') {
-    return 'it goes by itself once one of their devices is close by with bluetooth on, or connected to yours'
+  if (far) return 'your phone sends it by itself'
+  const written = !isWaiting(msg)
+  const internet = contact.nostr.length + contact.far.length > 0 || contact.machine !== null
+  if (internet && !written) {
+    return reach.offline() ? "goes by itself once you're online" : 'goes by itself once it can'
   }
-  if (far) return 'your phone sends it by itself once it can connect'
-  if (reach.offline()) return "it goes by itself once you're back online"
-  if (machineRelays(contact).length > 0) {
-    return "its relay can't take it now. it goes by itself once it can"
+  if (contact.conversations.length > 0) {
+    return "goes by itself once they're close by or connected to you"
   }
-  if (onlyRelay(contact) !== null) {
-    return "the relay you two keep to can't take it now. it goes by itself once it can"
-  }
-  return 'no relay that surely reaches them can take it now. relays pass private messages on over the internet. it goes by itself once one can'
+  if (contact.bitchat.length > 0) return "goes by itself once they're close by"
+  return 'goes by itself once your radio can send it privately'
 }

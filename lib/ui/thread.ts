@@ -17,7 +17,7 @@ import { waitsFor, waitsWhy } from '../waits.ts'
 import type { Reach } from '../waits.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isNear, isPlace, senderKey, SEALED } from '../messenger.ts'
+import { isNear, isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -156,6 +156,7 @@ const REASONS: Record<string, string> = {
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
+  CANCELLED: 'you stopped it',
   REFUSED: "your phone couldn't send it",
   NOSTR_OFFLINE: 'no internet, or no relay could be reached',
   BLE_OFFLINE: 'bluetooth is off',
@@ -248,7 +249,7 @@ export function meaning(msg: Message): string {
   }
   if (msg.via === 'nostr' && msg.state === 'sending') return 'on its way over the internet'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
-    return 'their phone said it has it, over your link'
+    return 'their phone has it'
   }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
@@ -267,7 +268,7 @@ export function meaning(msg: Message): string {
   if (msg.via === 'geo') return 'a relay took it; anyone in the place can read it'
   if (msg.via === 'bitchat') return 'it went to the phones close by; anyone near can read it'
   if (msg.via === 'nostr') {
-    return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
+    return 'a relay took it, encrypted so only they can read it'
   }
   return 'sent on the channel'
 }
@@ -1792,8 +1793,10 @@ export default class Thread {
     for (const node of this._wrongs(contact, msg)) content.appendChild(node)
     if (msg.state === 'received' && sheet.emoji) content.appendChild(this._emoji)
     if (msg.state === 'received') content.appendChild(this._picks(msg))
-    const again = this._again(contact, msg)
-    if (again.length > 0) content.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
+    const failed = msg.state === 'failed'
+    const again = failed ? this._again(contact, msg) : []
+    const chips = failed ? again : this._stops(contact, msg)
+    if (chips.length > 0) content.appendChild(this._row(chips, { flexWrap: 'wrap', gap: 8 }))
     for (const row of this._actions(contact, msg, again.length === 0)) {
       content.appendChild(this._row(row))
     }
@@ -1900,13 +1903,15 @@ export default class Thread {
     return view({ gap: 6 }, [row(rest), first])
   }
 
-  // Each way one that failed can go again, the way it was going first.
+  // Each way one that failed can go again, the way it was going first; for one
+  // that waits, the way it would only go by if asked to.
   _ways(contact: Contact, msg: Message): Way[] {
-    if (msg.state !== 'failed') return []
+    const failed = msg.state === 'failed'
+    if (!failed && !isWaiting(msg)) return []
     const { messenger } = this.ui
     const sealed = messenger.sealed(msg)
     const ways: Way[] = []
-    if (this._retries(contact, msg)) {
+    if (failed && this._retries(contact, msg)) {
       ways.push({
         word: sealed
           ? 'retry privately'
@@ -1953,6 +1958,23 @@ export default class Thread {
         fontSize: 13
       })
     })
+  }
+
+  // For one that waits: not to send it, or to send it now where others can read
+  // it.
+  _stops(contact: Contact, msg: Message): any[] {
+    if (!isWaiting(msg)) return []
+    const { messenger } = this.ui
+    const chips = this._ways(contact, msg).map(({ word, send }) =>
+      button(word, () => this._act(send), chip(colors.irc))
+    )
+    // On a linked device it's the phone's to stop, once it has it.
+    const can = messenger.relay === null || (messenger.cancels && msg.ref !== undefined)
+    if (can) {
+      const stop = () => this._act(() => messenger.cancel(msg))
+      chips.unshift(button("don't send", stop, chip(colors.text)))
+    }
+    return chips
   }
 
   // Whether trying again could work: not by radio to a node it doesn't know, or
@@ -2483,7 +2505,7 @@ export default class Thread {
       const waits = waitsFor(msg, this._toThem(contact))
       const word = waits ?? (msg.read === true ? 'read' : msg.state)
       const said = failed
-        ? style.say('failed' + this._todo(contact, msg))
+        ? style.say((msg.reason === 'CANCELLED' ? 'not sent' : 'failed') + this._todo(contact, msg))
         : msg.bridged !== undefined
           ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
           : style.say(word)

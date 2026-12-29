@@ -7623,12 +7623,12 @@ test('after one still waiting in their log, going public is said', (t) => {
 test('one in their log waits to reach them, until a device of theirs is linked', (t) => {
   const { ui, messenger, lena } = twoWays(t)
   messenger.send(lena, 'one', { via: 'log' })
-  messenger.thread(lena)[0].state = 'sending'
+  Object.assign(messenger.thread(lena)[0], { state: 'sending', reason: null })
   ui.render()
-  t.ok(texts(ui.root).includes('waiting to reach them'))
+  t.ok(texts(ui.root).includes('waiting'))
   messenger.across = new Set([lena.id])
   ui.render()
-  t.notOk(texts(ui.root).includes('waiting to reach them'))
+  t.notOk(texts(ui.root).includes('waiting'))
 })
 
 test('a private message is not quoted where others can read it, nor retried there', (t) => {

@@ -24,6 +24,7 @@ import Direct from './lib/direct.ts'
 import Offered from './lib/offered.ts'
 import type { Offer } from './lib/offered.ts'
 import Reads from './lib/reads.ts'
+import Arrivals from './lib/arrivals.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
@@ -734,6 +735,14 @@ const reads = starts.run(
   () => new Reads(messenger, { state: saved?.reads ?? null, off: linkedAtStart }),
   null
 )
+// Which messages came, told to the contacts who sent them over Nostr. A linked
+// device leaves it to its phone.
+const arrivals = starts.run(
+  'delivery reports',
+  () =>
+    new Arrivals(messenger, { state: saved?.arrivals ?? null, off: linkedAtStart, save: allSaved }),
+  null
+)
 if (onlyRelays !== null) {
   onlyRelays.oncheck = (urls) => {
     for (const url of urls) {
@@ -1064,6 +1073,8 @@ if (translates && (translate || demo !== null)) translator.start()
 
 // Save a second after the last change, not on every message.
 let timer: ReturnType<typeof setTimeout> | null = null
+// Whether the last one couldn't be.
+let saveFailed = false
 function save() {
   if (timer !== null) return
   timer = setTimeout(saveNow, 1000)
@@ -1096,6 +1107,7 @@ function state() {
     ticks: ui.ticks,
     offered: ui.offered?.on ?? saved?.offered ?? true,
     reads: reads ?? saved?.reads ?? null,
+    arrivals: arrivals ?? saved?.arrivals ?? null,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
@@ -1134,11 +1146,17 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
   setupChanged()
   try {
     store.save(state(), opts)
-    return true
+    saveFailed = false
   } catch (err) {
     console.error('save:', (err as Error).message)
-    return false
+    saveFailed = true
   }
+  return !saveFailed
+}
+
+// Everything that changed is on the disk, or is now.
+function allSaved(): boolean {
+  return (timer === null && !saveFailed) || saveNow()
 }
 
 messenger.on('message', save)
@@ -2066,8 +2084,10 @@ ui.on('loadLinks', save)
 ui.on('networkIcons', save)
 ui.on('ticks', save)
 ui.on('reads', save)
+ui.on('arrivals', save)
 ui.on('offered', save)
 ui.reads = reads
+ui.arrivals = arrivals
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -2927,6 +2947,7 @@ function tellLinked() {
     answers: true,
     machines: true,
     drops: true,
+    cancels: true,
     relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,
@@ -3071,6 +3092,7 @@ linker.on('role', (role: string) => {
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
     if (reads !== null) reads.off = true
+    if (arrivals !== null) arrivals.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -3116,6 +3138,7 @@ function unlinked() {
   agreements?.own()
   onlyRelays?.own()
   if (reads !== null) reads.off = false
+  if (arrivals !== null) arrivals.off = false
   messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())

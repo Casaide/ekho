@@ -33,28 +33,41 @@ test('on a network by its Wi-Fi or mobile, never by a VPN or itself alone', (t: 
 })
 
 const contact = (more = {}) =>
-  ({ machine: null, onlyRelay: null, nostr: [], ...more }) as unknown as Contact
+  ({
+    machine: null,
+    nostr: ['b'.repeat(64)],
+    far: [],
+    bitchat: [],
+    conversations: [],
+    ...more
+  }) as unknown as Contact
 const msg = (via: string, reason: string | null = null, state = 'sending') =>
   ({ via, reason, state }) as Message
 
-test('what a message waits for, without a word of relays by its time', (t: any) => {
+test('what waits says so in a word, and when it goes in its details', (t: any) => {
   const waits = msg('nostr', 'RELAY_WAIT')
   const [here, away] = [
     { offline: () => false, reached: false },
     { offline: () => true, reached: false }
   ]
-  t.equal(waitsFor(waits, away), 'waiting for internet')
-  t.equal(waitsFor(waits, here), 'waiting to connect')
+  t.equal(waitsFor(waits, away), 'waiting')
+  t.equal(waitsFor(waits, here), 'waiting')
   t.equal(waitsFor(msg('nostr'), away), null, 'on its way')
   t.equal(waitsFor(msg('nostr', null, 'sent'), away), null)
-  t.equal(waitsFor(msg('log'), away), 'waiting to reach them')
+  t.equal(waitsFor(msg('log'), away), 'waiting')
   t.equal(waitsFor(msg('log'), { offline: () => false, reached: true }), null)
   t.equal(waitsFor(msg('log', null, 'delivered'), away), null)
 
-  const machine = contact({ machine: { relays: ['wss://relay.example.net'] } })
-  t.ok(waitsWhy(contact(), waits, away, false).includes('back online'))
-  t.ok(waitsWhy(contact(), waits, here, false).startsWith('no relay that surely'))
-  t.ok(waitsWhy(machine, waits, here, false).startsWith('its relay'))
-  t.ok(waitsWhy(contact(), waits, here, true).startsWith('your phone sends it'))
-  t.ok(waitsWhy(contact(), msg('log'), here, false).includes('close by'))
+  const met = contact({ nostr: [], conversations: [{}] })
+  const machine = contact({ nostr: [], machine: { relays: ['wss://relay.example.net'] } })
+  const why = (who: Contact, m = waits, reach = here, far = false) => waitsWhy(who, m, reach, far)
+  t.ok(why(contact(), waits, away).includes('online'))
+  t.ok(why(contact()).endsWith('once it can'))
+  t.ok(why(machine).endsWith('once it can'))
+  t.ok(why(contact(), waits, here, true).startsWith('your phone sends it'))
+  t.ok(why(met, msg('log')).includes('close by'))
+  t.ok(why(contact({ conversations: [{}] }), msg('log')).includes('close by'), 'in their log')
+  t.ok(why(contact({ nostr: [], bitchat: ['a'] })).includes('close by'))
+  t.ok(why(contact({ nostr: [] })).includes('radio'))
+  for (const who of [contact(), met, machine]) t.notOk(why(who).includes('relay'))
 })

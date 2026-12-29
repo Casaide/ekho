@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
-import Messenger from '../lib/messenger.ts'
+import Messenger, { isWaiting } from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
@@ -523,7 +523,7 @@ test('what a linked device says goes privately never goes another way', async (t
   const sent = messenger.thread(lena).at(-1)!
   t.equal(sent.text, 'only for you')
   t.equal(sent.via, 'nostr')
-  t.equal(sent.state, 'failed', 'rather than in the open')
+  t.ok(isWaiting(sent), 'rather than in the open')
 
   // No relay up, and the phone has another way by now: still not that one.
   there.nicks = []

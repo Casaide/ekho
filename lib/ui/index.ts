@@ -99,6 +99,7 @@ import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
 import type Offered from '../offered.ts'
 import type Reads from '../reads.ts'
+import type Arrivals from '../arrivals.ts'
 import type Player from '../player.ts'
 import type Recorder from '../recorder.ts'
 import RecordingBar from './recording.ts'
@@ -410,6 +411,8 @@ export default class Ui extends EventEmitter {
   ticks: boolean
   // Telling each other what was read (lib/reads.ts), on a device that sends.
   reads: Reads | null
+  // Telling contacts what came (lib/arrivals.ts), the same.
+  arrivals: Arrivals | null
   // Chats in Android's share menu (lib/offered.ts), where there is one.
   offered: Offered | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
@@ -660,6 +663,7 @@ export default class Ui extends EventEmitter {
     this.networkIcons = opts.networkIcons ?? true
     this.ticks = opts.ticks ?? false
     this.reads = null
+    this.arrivals = null
     this.offered = null
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
@@ -1836,6 +1840,12 @@ export default class Ui extends EventEmitter {
   setReads(on: boolean): void {
     this.reads!.set(on)
     this.emit('reads')
+    this.render()
+  }
+
+  setArrivals(on: boolean): void {
+    this.arrivals!.set(on)
+    this.emit('arrivals')
     this.render()
   }
 

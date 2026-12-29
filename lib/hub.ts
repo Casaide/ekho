@@ -91,7 +91,9 @@ export interface Around extends Seen {
   machines?: boolean
   // It takes `drop` (missing from an older phone).
   drops?: boolean
-  // And one that's on Nostr relays (missing from an older phone).
+  // It takes `cancel` (missing from an older phone).
+  cancels?: boolean
+  // It takes a machine that's on Nostr relays (missing from an older phone).
   relayMachines?: boolean
   // It takes `notify` (missing from an older phone).
   notifies?: boolean
@@ -776,6 +778,7 @@ export default class Hub extends EventEmitter {
       if (command.sealed === true && !messenger.sealsNow(contact)) messenger.emit('update', msg)
       else messenger.react(msg, command.emoji)
     } else if (command.type === 'retry') messenger.retry(msg)
+    else if (command.type === 'cancel') messenger.cancel(msg)
     else if (command.type === 'heard') messenger.noteHeard(msg)
     else messenger.sendViaIrc(msg)
   }
@@ -1077,7 +1080,9 @@ function valid(command: any): boolean {
   if (command?.type === 'whois') {
     return typeof command.nick === 'string' && /^[^\s,]{1,30}$/.test(command.nick)
   }
-  if (['retry', 'irc', 'heard'].includes(command?.type)) return Number.isInteger(command.ref)
+  if (['retry', 'irc', 'cancel', 'heard'].includes(command?.type)) {
+    return Number.isInteger(command.ref)
+  }
   if (command?.type === 'state') return true
   if (command?.type === 'channel') {
     return (

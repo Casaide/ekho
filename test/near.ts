@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import Messenger, { NEAR } from '../lib/messenger.ts'
+import Messenger, { NEAR, isWaiting } from '../lib/messenger.ts'
 import { onlyNear } from '../lib/contacts.ts'
 import { FakeBitchat, FakeNostr, clock } from './helpers.ts'
 
@@ -68,7 +68,7 @@ test('near: a private message starts a request, and an answer is delivered', (t)
   t.equal(lena.name, 'elena')
 })
 
-test('near: once they have gone, it says so, and goes by no other way', (t) => {
+test('near: once they have gone, it waits for them, and goes by no other way', (t) => {
   const { near, messenger } = setup()
   near.near.add(LENA)
   near.tell(LENA, 'hi', { name: 'lena' })
@@ -77,11 +77,11 @@ test('near: once they have gone, it says so, and goes by no other way', (t) => {
   near.near.add(IVAN)
   t.equal(messenger.routeFor(lena), 'bitchat')
   const msg = messenger.send(lena, 'where are you?')
-  t.equal(msg.state, 'failed')
-  t.equal(msg.reason, 'NOT_NEAR')
+  t.ok(isWaiting(msg))
   near.near.add(LENA)
-  messenger.retry(msg)
-  t.equal(msg.state, 'sending')
+  near.emit('update')
+  t.equal(near.sends.at(-1)!.out.text, 'where are you?')
+  t.ok(msg.state === 'sending' && !isWaiting(msg))
 })
 
 test('near: someone in the chat opens as a person, with their lines there', (t) => {
