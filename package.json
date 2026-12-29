@@ -94,6 +94,8 @@
     "bare-tcp": "^2.6.1",
     "bare-tls": "^4.2.0",
     "bare-unifiedpush-android": "file:packages/bare-unifiedpush-android",
+    "bare-voice-android": "file:packages/bare-voice-android",
+    "bare-voice-darwin": "file:packages/bare-voice-darwin",
     "bare-ws": "^3.3.0",
     "ble-swarm": "^2.5.0",
     "blind-pairing": "^2.3.1",

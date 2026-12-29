@@ -38,6 +38,8 @@ if [ -z "$WORKER" ]; then
     --defer bare-play-update-android \
     --defer bare-pick-image-darwin \
     --defer bare-pick-file-darwin \
+    --defer bare-voice-android \
+    --defer bare-voice-darwin \
     --name ekho \
     --identifier casa.cassidy.ekho \
     --out build/linux

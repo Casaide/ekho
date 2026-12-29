@@ -2,8 +2,9 @@ import EventEmitter from 'bare-events'
 import { shapeOf } from './voice.ts'
 import type { Voice } from './types.ts'
 
-// The microphone, as packages/bare-voice-android has it.
-export interface Mic {
+// The microphone, as packages/bare-voice-android has it. Event: interrupted, once
+// something else has it, as a call.
+export interface Mic extends EventEmitter {
   // Whether the user lets ekho use it.
   readonly granted: boolean
   // Asks them: whether they do.
@@ -84,6 +85,8 @@ export default class Recorder extends EventEmitter {
     this._starting = Promise.resolve()
     this._stopping = Promise.resolve()
     this._turn = 0
+
+    mic.on('interrupted', () => this.hold())
   }
 
   // Starts one of at most `most` ms, once the microphone is allowed: true when

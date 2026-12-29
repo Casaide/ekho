@@ -11,7 +11,17 @@ import { fresh } from '../lib/setup.ts'
 import Towns from '../lib/towns.ts'
 import Trimmer from '../lib/trimmer.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
-import { FakeBitchat, FakeGeo, FakeNostr, FakeRadio, texts } from './helpers.ts'
+import Player from '../lib/player.ts'
+import Recorder from '../lib/recorder.ts'
+import {
+  FakeBitchat,
+  FakeGeo,
+  FakeMic,
+  FakeNostr,
+  FakeRadio,
+  FakeSpeaker,
+  texts
+} from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -173,6 +183,28 @@ for (const look of ['calm', 'signal']) {
     await fits(look + ': how long chats are kept')
     ui.showPhoto(thread[1], photo)
     await fits(look + ': a photo')
+    const voices = {
+      on() {},
+      connects: () => false,
+      why: () => null,
+      longest: () => 60_000,
+      voice: () => null,
+      sendNote: async () => {}
+    }
+    Object.assign(ui.attachments!, voices)
+    const recorder = new Recorder(new FakeMic(), { fresh: () => '/dev/null', drop: async () => {} })
+    ui.setVoice(new Player(new FakeSpeaker()), recorder)
+    t.teardown(() => recorder.cancel())
+    const voice = { ms: 754_000, shape: '0123456789abcdef'.repeat(2) }
+    const note = { id: '4'.repeat(32), name: 'voice.m4a', size: 9, voice }
+    const theirs = { state: 'received', text: '🎤 voice note · 12:34', heard: undefined }
+    thread.push({ ...thread[0], id: -8, file: note })
+    thread.push({ ...thread[0], id: -9, file: { ...note, id: '5'.repeat(32) }, ...theirs } as never)
+    ui.select(noor)
+    await fits(look + ': voice notes')
+    ui.recordNote(noor)
+    await fits(look + ': recording a voice note')
+    recorder.cancel()
     ui.attachments = null
   })
 }

@@ -25,6 +25,11 @@ import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import Player from './lib/player.ts'
+import type { Speaker } from './lib/player.ts'
+import Recorder from './lib/recorder.ts'
+import type { Mic } from './lib/recorder.ts'
+import Voices from './lib/voices.ts'
 import LinkedPhotos from './lib/linked-photos.ts'
 import type { Chosen } from './lib/attachments.ts'
 import Photos, { setAside } from './lib/photos.ts'
@@ -231,6 +236,10 @@ const notifications = await starts.wait(
 
 // Where files are picked, read and saved: what a chat's photos show from.
 const downloads = await starts.wait('files', saving)
+
+// What plays voice notes, and the microphone where they're recorded
+// (packages/bare-voice-*): nothing on Linux, where one is a file like any other.
+const sound = await starts.wait('voice notes', hearing, null)
 
 // A saved part that won't load: the file is copied aside first, so nothing
 // is lost when that part starts empty and is saved again.
@@ -1071,6 +1080,7 @@ function state() {
     pinned: ui.pinned,
     writesIn: ui.writesIn,
     originals: ui.originals,
+    voiceSpeed: ui.voiceSpeed,
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
     where,
@@ -1982,6 +1992,7 @@ const ui = new Ui(
     pinned: saved?.pinned ?? [],
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
+    voiceSpeed: saved?.voiceSpeed ?? 1,
     loadLinks: saved?.loadLinks ?? true,
     networkIcons: saved?.networkIcons ?? true,
     where,
@@ -2169,6 +2180,23 @@ async function saving(): Promise<Saved> {
     open,
     shelves: null
   }
+}
+
+async function hearing(): Promise<{ speaker: Speaker; mic: Mic | null } | null> {
+  if (Bare.platform === 'darwin') {
+    const voice = await import('bare-voice-darwin')
+    return { speaker: new voice.Speaker(), mic: null }
+  }
+  if (Bare.platform !== 'android') return null
+  const voice = await import('bare-voice-android')
+  // The addon that shows notifications asks for whatever takes a yes.
+  const permissions = (await import('bare-notifications-android')).default
+  const needed = ['android.permission.RECORD_AUDIO']
+  const permission = {
+    granted: () => permissions.allowed(needed),
+    ask: () => permissions.request(needed)
+  }
+  return { speaker: new voice.Speaker(), mic: new voice.Microphone(permission) }
 }
 
 // The picture picker for this platform (packages/bare-pick-image-*).
@@ -2477,7 +2505,9 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
   const complete = !list.damaged && (records === null || Array.isArray(records))
   if (!complete) list.keep('files')
   let known: Attachments | null = null
+  const voices = sound === null ? null : starts.run('voice notes', makeVoices, null)
   files = new Files(folder, place, {
+    voices,
     records: complete ? (records ?? []) : [],
     complete,
     save: (all) => list.save(all),
@@ -2494,7 +2524,8 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     take,
     open,
     near,
-    photos
+    photos,
+    voices
   })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
@@ -2516,14 +2547,37 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     settleLinker()
   })
   ui.attachments = known
-  // Those in chats, for a linked device to show, or from the phone.
-  const lent = new LinkedPhotos(known, (err) => log.warn('photos: ' + err.message))
-  linker.on('connected', (conn, key) =>
-    guard('photos', () => {
-      if (linker.linked) lent.ask(conn)
-      else lent.answer(conn, () => linker.shows(key as string))
-    })
-  )
+  if (voices !== null) guard('voice notes', () => wireVoice(voices))
+  // Those in chats, for a linked device to show, or from the phone; and voice
+  // notes, to play.
+  const lend = (name: string, opts?: { voices: boolean }) => {
+    const lent = new LinkedPhotos(known!, (err) => log.warn(name + ': ' + err.message), opts)
+    linker.on('connected', (conn, key) =>
+      guard(name, () => {
+        if (linker.linked) lent.ask(conn)
+        else lent.answer(conn, () => linker.shows(key as string))
+      })
+    )
+  }
+  lend('photos')
+  if (voices !== null) lend('voice notes', { voices: true })
+}
+function makeVoices(): Voices {
+  const dir = path.join(DATA, 'voice')
+  if (chatsLost) setAside(dir)
+  return new Voices(dir)
+}
+function wireVoice(voices: Voices) {
+  const { speaker, mic } = sound!
+  const player = new Player(speaker, { speed: ui.voiceSpeed })
+  const recorder = mic === null ? null : new Recorder(mic, voices)
+  ui.setVoice(player, recorder)
+  player.on('speed', () => {
+    ui.voiceSpeed = player.speed
+    save()
+  })
+  // Nothing is heard off screen, and it waits there for a yes.
+  Bare.on('suspend', () => guard('voice notes', () => recorder?.hold()))
 }
 function makePhotos(): Photos {
   const dir = path.join(DATA, 'photos')

@@ -160,6 +160,7 @@ jobs:
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
           --defer bare-pick-file-darwin
+          --defer bare-voice-darwin
           --out build
           $SIGN
       - name: App bundle for Google Play
@@ -178,6 +179,7 @@ jobs:
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
           --defer bare-pick-file-darwin
+          --defer bare-voice-darwin
           --out bundle
       # bare-build leaves the bundle unsigned; Play takes it signed with the
       # upload key, and signs what it hands out with its own.

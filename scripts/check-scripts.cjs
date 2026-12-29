@@ -15,7 +15,8 @@ const defer = [
   'bare-notifications-darwin',
   'bare-open-url-darwin',
   'bare-pick-image-darwin',
-  'bare-pick-file-darwin'
+  'bare-pick-file-darwin',
+  'bare-voice-darwin'
 ]
 
 check(process.argv[2])

@@ -18,6 +18,8 @@ export interface Sizes {
   // How many photos those are.
   pictured: number
   previews: number
+  // Voice notes. Missing up to v0.95.
+  voices?: number
   // Each language's, by its pair: `bg-en`.
   languages: Record<string, number>
   // Shared with linked devices. Missing up to v0.91.
@@ -32,6 +34,7 @@ export interface ChatSizes {
   photos: number
   previews: number
   messages: number
+  voices?: number
 }
 
 export interface StorageOptions {
@@ -93,6 +96,7 @@ export default class Storage extends EventEmitter {
   async _count(): Promise<void> {
     const photos = await this._files('photos')
     const previews = await this._files('previews')
+    const voices = await this._files('voice')
     const models = await this._files('models')
     const sizes: Sizes = {
       total: sum(await this._files('.')),
@@ -100,6 +104,7 @@ export default class Storage extends EventEmitter {
       photos: sum(photos),
       pictured: new Set([...photos.keys()].map(photoOf).filter(Boolean)).size,
       previews: sum(previews),
+      voices: sum(voices),
       languages: {},
       linked: this._linked(),
       files: sum(await this._files('files')),
@@ -118,9 +123,10 @@ export default class Storage extends EventEmitter {
     for (const [id, thread] of this._messenger.threads()) {
       const files = await this._previews.files(await wanted(of(id, thread)))
       sizes.chats[id] = {
-        photos: photoKeys(thread).reduce((all, key) => all + (copies.get(key) ?? 0), 0),
+        photos: fileKeys(thread).reduce((all, key) => all + (copies.get(key) ?? 0), 0),
         previews: [...files].reduce((all, f) => all + (previews.get(f) ?? 0), 0),
-        messages: b4a.byteLength(JSON.stringify(thread))
+        messages: b4a.byteLength(JSON.stringify(thread)),
+        voices: fileKeys(thread).reduce((all, key) => all + (voices.get(key + '.m4a') ?? 0), 0)
       }
       // The screen first: a long chat takes a moment.
       await new Promise((resolve) => setImmediate(resolve))
@@ -134,11 +140,11 @@ export default class Storage extends EventEmitter {
     await this._recount()
   }
 
-  // A chat's photos and previews. Its messages stay, and files saved to the
-  // downloads.
+  // A chat's photos and previews. Its messages stay, voice notes too, and files
+  // saved to the downloads.
   async clearChat(id: string): Promise<void> {
     const thread = this._messenger.threads().get(id) ?? []
-    await this._photos()?.clear(photoKeys(thread))
+    await this._photos()?.clear(fileKeys(thread))
     await this._pictures.remove(await this._previews.clear(await wanted(of(id, thread))))
     await this._recount()
   }
@@ -184,7 +190,7 @@ function photoOf(name: string): string | null {
   return PHOTO.exec(name)?.[1] ?? null
 }
 
-function photoKeys(thread: Message[]): string[] {
+function fileKeys(thread: Message[]): string[] {
   return thread
     .filter((msg) => msg.file !== undefined)
     .map((msg) => (msg.state === 'received' ? 'in-' : 'out-') + msg.file!.id)

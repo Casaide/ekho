@@ -798,3 +798,104 @@ export class FakeRelay extends EventEmitter {
     return socket
   }
 }
+
+// An MP4 with nothing but how long it is.
+export function sound(ms: number): Uint8Array {
+  const box = (kind: string, body: Uint8Array) => {
+    const head = new Uint8Array(8)
+    new DataView(head.buffer).setUint32(0, 8 + body.byteLength)
+    head.set(b4a.from(kind), 4)
+    return b4a.concat([head, body])
+  }
+  const length = new Uint8Array(20)
+  new DataView(length.buffer).setUint32(12, 1000)
+  new DataView(length.buffer).setUint32(16, ms)
+  return b4a.concat([box('ftyp', b4a.from('M4A ')), box('moov', box('mvhd', length))])
+}
+
+// A microphone that writes a second of sound.
+export class FakeMic extends EventEmitter {
+  granted: boolean
+  // What the user answers when asked.
+  allows: boolean
+  asked: number
+  files: string[]
+  file: string | null
+  loud: number
+  // Taken by a call, and failing to save.
+  busy: boolean
+  breaks: boolean
+
+  constructor(granted = true) {
+    super()
+    this.granted = granted
+    this.allows = false
+    this.asked = 0
+    this.files = []
+    this.file = null
+    this.loud = 0
+    this.busy = false
+    this.breaks = false
+  }
+
+  async ask(): Promise<boolean> {
+    this.asked++
+    this.granted = this.allows
+    return this.granted
+  }
+
+  async start(file: string): Promise<void> {
+    await settle()
+    if (this.busy || this.file !== null) throw new Error('BUSY')
+    this.file = file
+    this.files.push(file)
+    fs.writeFileSync(file, new Uint8Array(0))
+  }
+
+  level(): number {
+    return this.loud
+  }
+
+  async stop(): Promise<void> {
+    const file = this.file!
+    this.file = null
+    if (this.breaks) throw new Error('FAILED')
+    fs.writeFileSync(file, sound(1000))
+  }
+}
+
+export class FakeSpeaker extends EventEmitter {
+  played: [string, { at: number; speed: number }][]
+  ms: number
+  speed: number
+  stopped: number
+  fails: boolean
+
+  constructor() {
+    super()
+    this.played = []
+    this.ms = 0
+    this.speed = 1
+    this.stopped = 0
+    this.fails = false
+  }
+
+  async play(file: string, opts: { at: number; speed: number }): Promise<void> {
+    this.played.push([file, opts])
+    if (this.fails) throw new Error('BROKEN')
+    this.ms = opts.at
+    this.speed = opts.speed
+  }
+
+  at(): number {
+    return this.ms
+  }
+
+  setSpeed(speed: number): void {
+    this.speed = speed
+  }
+
+  stop(): void {
+    this.stopped++
+  }
+}

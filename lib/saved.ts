@@ -38,6 +38,7 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   originals: boolean,
+  voiceSpeed: (v) => typeof v === 'number',
   loadLinks: boolean,
   networkIcons: boolean,
   where: object,

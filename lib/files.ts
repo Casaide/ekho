@@ -103,7 +103,7 @@ export interface Saving {
 }
 
 export interface Place {
-  create(name: string, record: FileRecord): Promise<Saving>
+  create(name: string, record?: FileRecord): Promise<Saving>
   discard(ref: string): Promise<void>
 }
 

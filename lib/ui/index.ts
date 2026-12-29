@@ -394,6 +394,8 @@ export default class Ui extends EventEmitter {
   // A translated message shows both: the Bulgarian, and the English under
   // it, to learn from. Saved (`originals`).
   originals: boolean
+  // How fast voice notes play. Saved (`speed` on their player).
+  voiceSpeed: number
   // Links people send show what they lead to by themselves, which tells each
   // site our address; off, each waits for a tap. Saved (`loadLinks`).
   loadLinks: boolean
@@ -606,6 +608,7 @@ export default class Ui extends EventEmitter {
       code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
+      voiceSpeed?: number
       loadLinks?: boolean
       networkIcons?: boolean
       where?: Where
@@ -642,6 +645,7 @@ export default class Ui extends EventEmitter {
     this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
+    this.voiceSpeed = opts.voiceSpeed ?? 1
     this.loadLinks = opts.loadLinks ?? true
     this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
