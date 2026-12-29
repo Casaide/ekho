@@ -10,7 +10,7 @@ In **Settings** › **Messages**, tap **Translate**. Mozilla's Bulgarian→Engli
 
 ## Reading
 
-- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **Translated**. Its details show the original. English words in it, like "hop to gw", are left as they are.
+- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **Translated**. The icon by the chat's name shows every message as it was written, and back again. Its details show the original too. English words in it, like "hop to gw", are left as they are.
 - **The original:** tap the message, then **Original** or **English** to switch. Its **Details** have the original too.
 - **Both together:** in **Settings** › **Messages**, under **Translate**, turn on **Original**. Each translated message then shows the Bulgarian with the English under it, and so do the ones you send translated. Handy if you're learning.
 

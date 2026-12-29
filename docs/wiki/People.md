@@ -1,6 +1,6 @@
 # People
 
-Find anyone with **Find** at the bottom of **Chats**. Before you type it has the map, **Someone beside you** (see [[Bluetooth]]) and **Someone far away**, then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. The arrow at the top, or back, leaves it.
+Find anyone with **Find** at the top of **Chats**. Before you type it has the map, **Someone beside you** (see [[Bluetooth]]) and **Someone far away**, then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. The arrow at the top, or back, leaves it.
 
 ## Save to contacts
 
@@ -50,7 +50,7 @@ If you'd already heard their radio or seen their nick before meeting, ekho doesn
 
 Adding someone is a choice you both make, so you swap keys, like phone numbers:
 
-1. Tap **Find** at the bottom of **Chats**, then **Someone far away**.
+1. Tap **Find** at the top of **Chats**, then **Someone far away**.
 2. Tap **Copy your key** and send it to them with any app you both have.
 3. Paste the key they send you, type their name and tap **Add**.
 
