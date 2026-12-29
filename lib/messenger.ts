@@ -3909,18 +3909,18 @@ export default class Messenger extends EventEmitter {
   // reaches them now.
   sendWaiting(): void {
     if (this._waiting.size === 0 || this.relay !== null) return
+    const going: { contact: Contact; msg: Message; way: Via }[] = []
     for (const id of new Set([...this._waiting.keys()].map((msg) => msg.contact))) {
       const contact = this.contacts.get(id)
       const waiting = contact === null ? [] : this._waitingFor(contact)
-      // Deleted meanwhile, alone or with their conversation.
+      // Those of a contact deleted meanwhile go too.
       for (const msg of [...this._waiting.keys()]) {
         if (msg.contact === id && !waiting.includes(msg)) this._waiting.delete(msg)
       }
       // One a relay asked to leave for later has those after it wait too.
       let later = false
+      let aired = false
       for (const msg of waiting) {
-        // Sent meanwhile, by what another's sending set off.
-        if (!this._waiting.has(msg)) continue
         const due = this._waiting.get(msg)! <= this.now()
         later ||= !due
         const gone = isGone(contact!)
@@ -3930,20 +3930,32 @@ export default class Messenger extends EventEmitter {
           if (!due || !this._uncopied(contact!, msg)) continue
           way = 'nostr'
         }
-        if (way === 'log') this._sendAgainTo(contact!)
-        this._waiting.delete(msg)
-        this._goBy(msg, way)
-        // Cut off from here on, it may have gone, and any way but Nostr would
-        // send it as a second message: the next run asks instead.
-        if (way !== 'nostr') {
-          msg.state = 'failed'
-          msg.reason = 'INTERRUPTED'
-          this.saving()
-        }
-        this._carry(contact!, msg)
-        if (msg.via === 'lora' && msg.state === 'sending' && !isWaiting(msg)) {
-          this._aired.set(msg, this.now())
-        }
+        if (way === 'lora' && aired) continue
+        aired ||= way === 'lora'
+        going.push({ contact: contact!, msg, way })
+      }
+    }
+    if (going.length === 0) return
+
+    // Cut off from here on, one may have gone. Over Nostr it goes again under
+    // the same name; any other way would make it a second message, so the next
+    // run asks instead.
+    for (const { contact, msg, way } of going) {
+      if (way === 'log') this._sendAgainTo(contact)
+      this._waiting.delete(msg)
+      this._goBy(msg, way)
+      if (way !== 'nostr') {
+        msg.state = 'failed'
+        msg.reason = 'INTERRUPTED'
+      } else if (this.nostr !== null) msg.rumor ??= this._refOf(contact, msg)
+    }
+    this.saving()
+    for (const { contact, msg } of going) {
+      // Said to be there meanwhile.
+      if (msg.state === 'delivered') continue
+      this._carry(contact, msg)
+      if (msg.via === 'lora' && msg.state === 'sending' && !isWaiting(msg)) {
+        this._aired.set(msg, this.now())
       }
     }
   }

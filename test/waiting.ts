@@ -328,11 +328,11 @@ test('waiting: one that went by itself is not sent over IRC by a late tap', (t) 
 })
 
 test('waiting: a radio back in a quiet mesh sends it once anyone is heard', (t) => {
-  const { messenger, radio, lena, now } = radioed()
+  const { messenger, radio, lena } = radioed()
   radio.emit('close')
   const msg = messenger.send(lena, 'home yet?')
   t.ok(isWaiting(msg))
-  now.tick(16 * 60_000)
+  messenger.heard._last.clear()
   const back = new LockingRadio()
   messenger.setRadio(back as never)
   t.equal(back.sent.length, 0)
@@ -361,6 +361,21 @@ test('waiting: cut off as it goes by radio, it asks in the next run', (t) => {
   const msg = next.thread(next.contacts.byNode(LENA)!).at(-1)!
   t.equal(msg.state, 'failed')
   t.equal(msg.reason, 'INTERRUPTED')
+})
+
+test('waiting: all that goes at once is saved once, each by its name on Nostr', (t) => {
+  const { nostr, messenger, lena } = setup()
+  for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
+  const states: any[] = []
+  messenger.saving = () => states.push(saved(messenger))
+  nostr.relay(true)
+  t.equal(states.length, 1)
+  const kept = states[0].threads[lena.id].map((msg: any) => msg.rumor)
+  t.deepStrictEqual(
+    kept,
+    messenger.thread(lena).map((msg) => msg.rumor)
+  )
+  t.ok(kept.every((name: any) => typeof name === 'string'))
 })
 
 test('waiting: copies into a log whose reader never answers have an end', (t) => {
