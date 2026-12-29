@@ -1,6 +1,5 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
-import EventEmitter from 'bare-events'
 import Rooms from 'anypath/rooms'
 import os from 'bare-os'
 import path from 'bare-path'

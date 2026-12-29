@@ -1,6 +1,6 @@
 # People
 
-Find anyone from the search at the top of **Chats**. Tap it before typing and it shows a button to **Add someone in person** (see [[Bluetooth]]), then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. **Cancel** or back leaves search.
+Find anyone from the search at the top of **Chats**. Tap it before typing and it shows buttons to **Add someone in person** (see [[Bluetooth]]) and **Add someone far away**, then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. **Cancel** or back leaves search.
 
 ## Save to contacts
 
@@ -40,6 +40,22 @@ If someone you met adds a key later (say they turn on Nostr, or set up an IRC lo
 
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them, tap **Edit** and use **Same person as…** to join the two.
 
+## Add someone far away
+
+Adding someone is a choice you both make, so you swap keys, like phone numbers:
+
+1. Tap the search at the top of **Chats**, then **Add someone far away**.
+2. Tap **Copy your key** and send it to them with any app you both have.
+3. Paste the key they send you, type their name and tap **Add**.
+
+They do the same with yours. Until they have, their info says **Asked** and what you write waits; it goes by itself once they've added you, and a line in the chat says they did. If they wrote to you before you added them, those messages come in then, as long as a relay still has them (up to a month).
+
+Only people you've added can write to you over Nostr. Nobody else gets through, and you aren't told that they tried. The exceptions are people you let in some other way: someone who says yes when you ask to connect, people in a private channel with you, people you saved from [[Bitchat]], and anyone you'd already written to there.
+
+If they use another Nostr app instead of ekho, what you write waits until they write to you first.
+
+It needs Nostr on (**Settings › Nostr**), and it's done on your phone, not on a linked Mac.
+
 ## Let someone through Do Not Disturb (Android)
 
 Messages that came with a key you got from someone in person arrive as their own conversation, listed under **Conversations** in the notification shade. Any other message, even from them, arrives as an ordinary notification, so nobody using their nick can get through. To let one person through Do Not Disturb:
@@ -59,7 +75,7 @@ Nobody is added until they say yes, and an ekho contact someone already has is n
 
 ## Message requests
 
-When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **Message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **Save to contacts** saves them; **Delete** removes them and what they sent.
+When someone who isn't in your contacts writes to you first, on the radio, on IRC or close by, their message waits under **Message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **Save to contacts** saves them; **Delete** removes them and what they sent.
 
 Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **Mute and delete** removes the chat and drops anything more they send privately. Undo it in **Settings › Messages › Muted**.
 

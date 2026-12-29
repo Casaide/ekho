@@ -2,8 +2,21 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Code } from '../qr-image.ts'
 import { npub, shortNpub, toKey } from '../npub.ts'
-import { colors, view, text, scroll, redraw, input, label, back, button, primary } from './kit.ts'
-import { topBar, titled, chip } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  redraw,
+  input,
+  label,
+  back,
+  button,
+  chip,
+  primary,
+  topBar,
+  titled
+} from './kit.ts'
 import type { Content } from './kit.ts'
 import { picture } from './radio.ts'
 import style from './style.ts'

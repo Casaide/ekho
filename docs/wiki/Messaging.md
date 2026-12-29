@@ -49,9 +49,9 @@ If you haven't joined them, your message in the place still shows in the channel
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
 - In **Settings** › **Nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **Remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **Add**.
-- To write to someone over Nostr, open their contact and paste their npub in the link field.
+- To write to someone over Nostr, swap keys with them: see [[Add someone far away|People]].
 - With a relay of your own, you and a contact can keep your messages to it: see [[People]].
-- A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
+- Only people you've added can write to you over Nostr. Anyone else's message is dropped, and you aren't told.
 
 ## The message box
 
