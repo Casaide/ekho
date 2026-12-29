@@ -2,11 +2,13 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { seedOf } from '../sigil.ts'
 import { heading, level, opens, pictureOf, saying, words } from '../alerts.ts'
-import { host, lines, links, site } from '../links.ts'
+import { lines, links, site } from '../links.ts'
 import type { Preview } from '../links.ts'
 import { icon } from './icons.ts'
 import { image } from './image.ts'
+import Banner from './banner.ts'
 import { meaning } from './thread.ts'
 import {
   colors,
@@ -26,7 +28,6 @@ import {
   dayLabel,
   dayIndex,
   back,
-  topBar,
   titled
 } from './kit.ts'
 import style from './style.ts'
@@ -42,7 +43,7 @@ export default class Feed {
 
   _back: any
   _title: any
-  _sub: any
+  _banner: Banner
   _face: any
   _faceKey: string
   _list: any
@@ -84,7 +85,6 @@ export default class Feed {
     this.ui = ui
     this._back = back(() => this.ui.back())
     this._title = text('', { color: colors.text, fontSize: 19, fontWeight: '600' }, 1)
-    this._sub = text('', { color: colors.muted, fontSize: 13 }, 1)
     this._face = view({})
     this._faceKey = ''
     this._list = scroll({ padding: PADDING, gap: 10 })
@@ -122,20 +122,18 @@ export default class Feed {
     this._list.content.on('layout', () => this._settle())
     this._list.on('scroll', ({ y }: { y: number }) => this._scrolled(y))
 
-    this.root = view({ flex: 1 }, [
-      topBar([
-        this._back,
-        press(
-          view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-            this._face,
-            titled(this._title, this._sub)
-          ]),
-          () => this.ui.toggleInfo()
-        ),
-        icon('info', () => this.ui.toggleInfo())
-      ]),
-      view({ flex: 1 }, [this._list, this._cover])
+    this._banner = new Banner([
+      this._back,
+      press(
+        view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+          this._face,
+          titled(this._title)
+        ]),
+        () => this.ui.toggleInfo()
+      ),
+      icon('info', () => this.ui.toggleInfo())
     ])
+    this.root = view({ flex: 1 }, [this._banner.root, view({ flex: 1 }, [this._list, this._cover])])
   }
 
   // Opened anew: at the newest.
@@ -191,7 +189,7 @@ export default class Feed {
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
-    this._sub.text = host(contact.id)
+    this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0)
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey

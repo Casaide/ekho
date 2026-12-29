@@ -2,7 +2,7 @@ import Canvas, { box } from './canvas.ts'
 import type { Shape } from './canvas.ts'
 import path from './path.ts'
 import type Letters from './letters.ts'
-import { contrast, ends, ground, mix } from './colour.ts'
+import { contrast, dusk, ends, gently, ground, mix } from './colour.ts'
 import type { Face, Paper, Thing, Traits } from './traits.ts'
 
 // Cards, the small square by a name, and the landscape over a page: printed
@@ -316,15 +316,16 @@ export interface Strip {
 // The colours of the landscape over a page, and of the words on its sky.
 export function stripColors({ paper }: Traits, night: boolean): Strip {
   const [pale, deep] = ends(paper)
+  const air = gently(pale, '#FBFAF5', 0.45, 135)
   return night
     ? {
-        sky: mix(deep, '#101B36', 0.1),
-        land: mix(deep, '#0B142B', 0.14),
+        sky: dusk(paper, 0.24, 0.052),
+        land: dusk(paper, 0.21, 0.048),
         ink: mix(pale, '#EDF1F9', 0.2)
       }
     : {
-        sky: mix(pale, '#FBFAF5', 0.45),
-        land: mix(deep, mix(pale, '#FBFAF5', 0.45), 0.42),
+        sky: air,
+        land: mix(deep, air, 0.42),
         ink: mix(deep, '#000000', 0.55)
       }
 }
@@ -347,7 +348,7 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
   const { sky, land } = stripColors(t, night)
   const [pale, deep] = ends(t.paper)
   const second = mix(t.paper[2], sky, 0.5)
-  const far = night ? mix(deep, '#0E1830', 0.16) : mix(deep, sky, 0.18)
+  const far = night ? mix(deep, dusk(t.paper, 0.22, 0.05), 0.16) : mix(deep, sky, 0.18)
   const q = (i: number) => t.lie[i] * 6
   const canvas = new Canvas(W, H, sharp, sky)
   if (night) {

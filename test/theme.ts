@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import theme, { apply, find, followSystem, mix, nameColor } from '../lib/theme.ts'
 import { sentence } from '../lib/ui/style.ts'
 import { PAPERS } from '../lib/cards/traits.ts'
+import { ground } from '../lib/cards/colour.ts'
 import { thumb, offsetAt } from '../lib/ui/kit.ts'
 
 const { test } = tap
@@ -53,6 +54,17 @@ test('words can be read on the paper of any card, by day and by night', (t) => {
       for (const words of [text, soft]) t.ok(contrast(words, mine) >= 4.5, name)
     }
   }
+})
+
+test('no page is much more coloured than another by day, and each has its own by night', (t) => {
+  const from = (c: string) =>
+    [1, 3, 5].reduce((n, i) => n + 255 - parseInt(c.slice(i, i + 2), 16), 0)
+  const days = PAPERS.map((paper) => ground(paper, false))
+  t.ok(Math.max(...days.map(from)) <= 40, 'none stands out')
+  const nights = PAPERS.map((paper) => ground(paper, true))
+  t.ok(new Set(nights).size > 6, 'told apart in the dark')
+  const lights = nights.map(light)
+  t.ok(Math.max(...lights) / Math.min(...lights) < 1.4, 'and as dark as each other')
 })
 
 // WCAG's, 1 to 21.
