@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import fs from 'bare-fs'
+import file from '../android/res/raw/boldly.json' with { type: 'json' }
 import { answer, Refused } from '../lib/capabilities.ts'
 import type { Source, Names } from '../lib/capabilities.ts'
 import type { Contact, Message, RadioChannel } from '../lib/types.ts'
@@ -140,9 +140,6 @@ test('status, and what it has no verb for', (t) => {
 })
 
 test('every verb in the file Boldly reads is answered here', (t) => {
-  const file = JSON.parse(
-    fs.readFileSync(new URL('../android/res/raw/boldly.json', import.meta.url)).toString()
-  )
   const needs: Record<string, Record<string, unknown>> = {
     'irc.recent': { channel: '#bulgaria' },
     'place.recent': { place: 'bansko' }

@@ -19,4 +19,4 @@ interface Capabilities extends EventEmitter {
 }
 
 declare const capabilities: Capabilities
-export default capabilities
+export = capabilities
