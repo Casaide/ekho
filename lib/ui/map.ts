@@ -450,6 +450,7 @@ export default class MapScreen {
   // Built anew, by day or by night.
   close(): void {
     this.ui.streets?.removeListener('change', this._streeted)
+    if (this._shown) this.ui.streets?.rest()
   }
 
   left(): void {
