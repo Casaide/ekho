@@ -27,7 +27,7 @@ import {
   setHoldTouch
 } from '../lib/ui/kit.ts'
 import { under } from '../lib/ui/swipe.ts'
-import { toEarth, toScreen } from '../lib/map.ts'
+import { toEarth, toScreen, townsIn } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
 import { find, themes } from '../lib/theme.ts'
 import style from '../lib/ui/style.ts'
@@ -6209,6 +6209,41 @@ test('the map: radios near each other are one mark, tapped apart, or listed when
   const lena = map._crowds.find((c) => c.of[0].id === '!00000001')!
   map.tap(lena.x, lena.y)
   t.ok(texts(map._panel).includes('2 radios here'), 'tapped again, the list again')
+})
+
+test('the map: a town with radios on it is still named, beside them', async (t) => {
+  const ground = { draw: () => ({ source: '/nowhere/map.bmp', width: 760, height: 1600 }) }
+  const messenger = new Messenger()
+  messenger.towns = new Towns(townList as never)
+  const ui = new Ui(messenger, actions(), { compact: true, ground: ground as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.open('map')
+  await laidOut(map)
+  map.look = { ...center('sx8d'), scale: 800 }
+  ui.render()
+  const named = townsIn(map.look, map._size, messenger.towns).filter((town) =>
+    map._named.has(town.cell)
+  )
+  const [one, two] = named.filter(({ name }) => texts(map._ground).includes(name))
+  const put = (id: string, { lat, lon }: { lat: number; lon: number }, name: string) =>
+    ui.where.set(id, { lat, lon, about: 0, at: Date.now(), name })
+  put('!00000001', one.at, 'Lena')
+  put('!00000002', two.at, 'Tomas')
+  put('!00000003', two.at, 'Ivo')
+  ui.render()
+  t.deepStrictEqual(
+    map._crowds.map((crowd) => crowd.of.length).sort(),
+    [1, 2],
+    'one radio on a town, two on another'
+  )
+  const shown = texts(map._ground)
+  t.ok(shown.includes(one.name), 'the town with one radio is named')
+  t.ok(shown.includes(two.name), 'and the one with two')
+  t.ok(shown.includes('Lena'), 'as is the radio')
 })
 
 test('the map: two fingers zoom it, and what is drawn moves with them until they lift', async (t) => {
