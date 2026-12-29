@@ -153,6 +153,7 @@ const REASONS: Record<string, string> = {
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
+  REFUSED: "your phone couldn't send it",
   NOSTR_OFFLINE: 'no internet, or no relay could be reached',
   BLE_OFFLINE: 'bluetooth is off',
   NO_KEY: 'no nostr key for them',

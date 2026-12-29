@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import type Messenger from './messenger.ts'
+import type { Adopting } from './messenger.ts'
 import { FORMAT } from './hub.ts'
 import { unlessClosed } from './closed.ts'
 import { readEntry, writeCommand } from './older.ts'
@@ -16,11 +17,15 @@ export interface Log<T> {
   on(event: 'append', listener: () => void): unknown
 }
 
-// On a linked device: the Messenger shows what the hub's feed says, and what
-// the user sends goes into this device's outbox for the hub to do.
+// On a linked device: the Messenger shows what the hub says, over a live
+// connection (`hear`) or, from an ekho too old for one, in its feed. What the
+// user sends goes into this device's outbox for the hub to do.
 //
 // Events: applied (index), once the feed has been applied that far; synced,
-// once a whole state from the hub has been applied; whois (nick, info), an
+// once a whole state from the hub has been applied; taken (chats), once one from
+// a live connection was, with the id of its chats; others, when that's of other
+// chats than this device follows, which are left as they are; told (chats,
+// since), when all of those up to a message are here; whois (nick, info), an
 // answer the hub asked its IRC for; around (around), with
 // what the hub sees around it (lib/hub.ts); profile (key, profile), yours
 // (key null) or a contact's, as the phone has it; newer,
@@ -28,7 +33,8 @@ export interface Log<T> {
 // when something done here needs a newer ekho on the phone, and isn't sent.
 export default class Mirror extends EventEmitter {
   messenger: Messenger
-  feed: Log<Entry>
+  // Null once the hub tells it all over a live connection.
+  feed: Log<Entry> | null
   outbox: Log<Command>
   applied: number
   // The phone's feed format, as its last entry said; 0 until known.
@@ -41,14 +47,25 @@ export default class Mirror extends EventEmitter {
   // null until known.
   notifies: boolean | null
 
+  // Whether a whole state was ever applied since linking, and the id of the
+  // chats it had, if the hub said.
+  synced: boolean
+  chats: string | null
+
+  // What came over the connection followed now, still to apply.
+  _heard: Entry[]
+  _hearing: unknown
+  _taking: boolean
+  // Sent, but not in the outbox yet, by their numbers here.
+  _asking: Set<number>
   _applying: boolean
   _tail: Promise<unknown>
 
   constructor(
     messenger: Messenger,
-    feed: Log<Entry>,
+    feed: Log<Entry> | null,
     outbox: Log<Command>,
-    opts: { applied?: number } = {}
+    opts: { applied?: number; synced?: boolean; chats?: string | null } = {}
   ) {
     super()
     this.messenger = messenger
@@ -60,6 +77,13 @@ export default class Mirror extends EventEmitter {
     this.relayMachines = null
     this.notifies = null
 
+    this.synced = opts.synced ?? false
+    this.chats = opts.chats ?? null
+
+    this._heard = []
+    this._hearing = null
+    this._taking = false
+    this._asking = new Set()
     this._applying = false
     this._tail = Promise.resolve()
 
@@ -75,21 +99,121 @@ export default class Mirror extends EventEmitter {
         this.emit('older')
         return
       }
-      this._tail = this._tail.then(() => outbox.append(writeCommand(command)))
+      const local = command.type === 'send' ? command.local : null
+      if (local !== null) this._asking.add(local)
+      this._tail = this._tail
+        .then(() => outbox.append(writeCommand(command)))
+        .then(() => local !== null && this._asking.delete(local))
     }
-    feed.on('append', () => this.update().catch(unlessClosed))
+    feed?.on('append', () => this.update().catch(unlessClosed))
+  }
+
+  // Follow this connection (anything that stands for it), and no other before
+  // it: what's left to apply of theirs is let go of, as this one starts anew.
+  listen(connection: unknown): void {
+    this._hearing = connection
+    this._heard = []
+  }
+
+  // What came over a connection. A whole state is applied at once or not at all,
+  // and what comes after it waits for it.
+  hear(connection: unknown, entry: Entry): void {
+    if (connection !== this._hearing || !isEntry(entry)) return
+    this._heard.push(entry)
+    if (!this._taking) this._take().catch(unlessClosed)
+  }
+
+  async _take(): Promise<void> {
+    this._taking = true
+    try {
+      while (this._heard.length > 0) {
+        const connection = this._hearing
+        const entry = this._heard.shift()!
+        if ((entry.format ?? FORMAT) > FORMAT) {
+          this.emit('newer')
+          continue
+        }
+        if (entry.type !== 'state') {
+          this._told(entry)
+          continue
+        }
+        const unread = await this._unread(entry.done ?? 0)
+        // Another is followed by now, with a state of its own to come.
+        if (connection !== this._hearing) continue
+        try {
+          this._takeState(entry, unread)
+        } catch (err) {
+          console.error('linked device: the chats could not be applied', err)
+        }
+      }
+    } finally {
+      this._taking = false
+    }
+  }
+
+  // One that can't be applied costs only itself.
+  _told(entry: Entry): void {
+    // Before its state, or after one of other chats: not ours to apply.
+    if (this.feed !== null) return
+    this.format = entry.format ?? FORMAT
+    try {
+      this._apply(entry)
+      if (entry.type === 'message') this._upTo(entry)
+    } catch (err) {
+      console.error('linked device: a change could not be applied', err)
+    }
+  }
+
+  // `next` is the number the phone gives its next message.
+  _upTo(entry: Entry): void {
+    if (this.chats !== null) this.emit('told', this.chats, entry.next! - 1)
+  }
+
+  _takeState(told: Extract<Entry, { type: 'state' }>, unread: Set<number>): void {
+    const { chats } = told.state
+    if (this.chats !== null && chats !== this.chats) {
+      this._heard = []
+      this._hearing = null
+      this.emit('others')
+      return
+    }
+    this.feed = null
+    this.format = told.format ?? FORMAT
+    this._applyState(told, { unread, first: !this.synced })
+    this.chats = chats ?? null
+    this._upTo(told)
+    this.emit('taken', this.chats)
+  }
+
+  // What was sent here that the hub hadn't read when it had read the outbox up
+  // to `done`.
+  async _unread(done: number): Promise<Set<number>> {
+    const unread = new Set<number>()
+    for (; done < this.outbox.length; done++) {
+      try {
+        const command = await this.outbox.get(done)
+        if (command?.type === 'send') unread.add(command.local)
+      } catch {
+        // One that can't be read asks for nothing: the hub passes over it too.
+      }
+    }
+    for (const local of this._asking) unread.add(local)
+    return unread
   }
 
   // Apply what's new in the feed. Resolves once caught up.
   async update(): Promise<void> {
-    if (this._applying) return
+    const { feed } = this
+    if (this._applying || feed === null) return
     this._applying = true
     // After a restart the format is the last entry's.
-    if (this.format === 0 && this.feed.length > 0) {
-      this.format = (await this.feed.get(this.feed.length - 1)).format ?? 1
+    if (this.format === 0 && feed.length > 0) {
+      this.format = (await feed.get(feed.length - 1)).format ?? 1
     }
-    while (this.applied < this.feed.length) {
-      const entry = await this.feed.get(this.applied)
+    while (this.applied < feed.length) {
+      const entry = await feed.get(this.applied)
+      // Told over a live connection by now: older than that.
+      if (this.feed === null) break
       if ((entry.format ?? FORMAT) > FORMAT) {
         this.emit('newer')
         break
@@ -126,13 +250,7 @@ export default class Mirror extends EventEmitter {
     const entry = readEntry(told)
     const { messenger } = this
     if (entry.type === 'state') {
-      messenger.adopt(entry.state)
-      for (const [id, lines] of Object.entries(entry.hidden ?? {})) {
-        const contact = messenger.contacts.get(id)
-        if (contact !== null) messenger.setHidden(contact, lines)
-      }
-      messenger.setRemote(entry.status)
-      this.emit('synced')
+      this._applyState(entry, { first: !this.synced })
     } else if (entry.type === 'message') {
       messenger.receive(entry.contact, entry.msg)
     } else if (entry.type === 'update') {
@@ -159,15 +277,43 @@ export default class Mirror extends EventEmitter {
       if (contact === null) return
       if (entry.type === 'read') messenger.readTo(contact, entry.id)
       else messenger.setHidden(contact, entry.lines)
+    } else if (entry.type === 'refused') {
+      messenger.refused(entry.local)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
     } else if (entry.type === 'profile') {
       const profile = readProfile(entry)
       if (profile !== null) this.emit('profile', entry.key, profile)
-    } else {
+    } else if (entry.type === 'status') {
       messenger.setRemote(entry.status)
     }
   }
+
+  _applyState(told: Extract<Entry, { type: 'state' }>, how: Adopting = {}): void {
+    const { messenger } = this
+    const { state, hidden, status } = readEntry(told) as typeof told
+    messenger.adopt(state, how)
+    for (const [id, lines] of Object.entries(hidden ?? {})) {
+      const contact = messenger.contacts.get(id)
+      if (contact !== null) messenger.setHidden(contact, lines)
+    }
+    messenger.setRemote(status)
+    this.synced = true
+    this.emit('synced')
+  }
+}
+
+// What came over a connection: a state has chats in it, or nothing is touched.
+function isEntry(entry: any): boolean {
+  if (typeof entry.type !== 'string' || !Number.isSafeInteger(entry.next)) return false
+  if (entry.type !== 'state') return true
+  const { state } = entry
+  return (
+    Array.isArray(state?.contacts) &&
+    typeof state.threads === 'object' &&
+    state.threads !== null &&
+    Object.values(state.threads).every(Array.isArray)
+  )
 }
 
 // The feed format a phone needs to do a command: 6 brought everything but
