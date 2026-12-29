@@ -737,8 +737,7 @@ export default class ContactScreen {
             marginTop: 8
           },
           [
-            // All the width there is: as wide as its letters measure, a Mac cuts
-            // the last one off.
+            // All the width there is, unless its network's icon sits beside it.
             view(network === null ? { flex: 1 } : { flexShrink: 1 }, [
               text(name, {
                 color: colors.text,
