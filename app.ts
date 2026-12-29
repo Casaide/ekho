@@ -3930,7 +3930,7 @@ setTimeout(async () => {
   const say = (...a: unknown[]) => console.error('BENCH', ...a)
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const u = ui as any
-  const at = () => Number((Bare as any).hrtime.bigint()) / 1e6
+  const at = () => Date.now()
   const file = (cards as any)._file.bind(cards)
   ;(cards as any)._file = (what: any[], draw: any) => {
     const a = at()
