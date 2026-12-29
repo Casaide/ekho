@@ -61,7 +61,7 @@ export function text(value: string, style: object, lines = 0): any {
   } else if (Bare.platform === 'android') {
     roomy(t)
   }
-  return t
+  return Bare.platform === 'darwin' ? fitted(t) : t
 }
 
 // A text whose box holds all its lines. bare-native gives it its line height
@@ -83,12 +83,14 @@ export function roomy(t: any): any {
   return t
 }
 
-// A text in a box fitted to it, with a point to spare: a box rounded down to
-// whole pixels wraps its line once more than measured.
+// A text in a box fitted to it, with a point to spare: a Mac's own text field
+// can need a little more than bare-native measures, and wraps its line once more
+// than there's room for, so the last word or letter is gone. The point is within
+// what there is, so a long one still ends where its box does.
 export function fitted(t: any): any {
   const measure = t._layout.measure
-  t._layout.measure = (...args: number[]) => {
-    const { width, height } = measure(...args)
+  t._layout.measure = (across: number, ...args: number[]) => {
+    const { width, height } = measure(across - 1, ...args)
     return { width: width + 1, height }
   }
   return t
