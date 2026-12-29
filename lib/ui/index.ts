@@ -635,6 +635,7 @@ export default class Ui extends EventEmitter {
   // How long the last scheduled redraw waited, and when it was drawn.
   _gap: number
   _drawn: number
+  _held: boolean
   _redraw: () => void
   _darken: () => void
   // The next drawing of the room looked at, and when the last was.
@@ -727,9 +728,15 @@ export default class Ui extends EventEmitter {
       theme?: string
       developer?: boolean
       version?: string
+      // Nothing drawn before `release`, or this turn ends: as ekho starts, what
+      // it's given would each draw the page again.
+      held?: boolean
     } = {}
   ) {
     super()
+
+    this._held = opts.held ?? false
+    if (this._held) setTimeout(() => this.release(), 0)
 
     this.messenger = messenger
     this.actions = actions
@@ -2826,7 +2833,15 @@ export default class Ui extends EventEmitter {
     return this.page === (this.backups?.forKey ? 'secrets' : 'backup')
   }
 
+  // What was held back is drawn, once.
+  release(): void {
+    if (!this._held) return
+    this._held = false
+    this.render()
+  }
+
   render(): void {
+    if (this._held) return
     // Your keys came, or changed, and your card with them.
     if (this.ownSeed() !== this._worn && !this._making()) {
       if (whenUntouched(this._redraw)) return

@@ -2123,7 +2123,8 @@ const ui = new Ui(
     theme,
     developer,
     version: pkg.version,
-    previews
+    previews,
+    held: true
   }
 )
 ui.onNetwork = onNetwork
@@ -2711,9 +2712,10 @@ function makePhotos(): Photos {
 }
 
 // In its chat before the first pause here, so before anything shows, with its
-// photos to draw.
+// photos to draw. Only now is anything drawn: once, with all it has.
 const first = startsIn()
 if (first !== null) ui.arrive(first)
+ui.release()
 
 // Everything saved, in one locked file, and one brought back: it waits in
 // ekho's folder and takes over at the next start (lib/restore.ts).
