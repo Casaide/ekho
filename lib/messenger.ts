@@ -37,6 +37,7 @@ import { radioName } from './radio-names.ts'
 import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
+import { goes } from './trimmer.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
@@ -49,6 +50,7 @@ import type {
   MachineAddress,
   LinkKind,
   Message,
+  Kept,
   Notify,
   PlaceKey,
   Proof,
@@ -132,6 +134,7 @@ export interface MessengerOptions {
 export type Logs = Carrier & {
   follow(id: string, follow: { logs: LogKeys[]; devices: string[] }): void
   unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
+  trim(id: string, before: number): Promise<void>
 }
 
 export interface SavedState {
@@ -156,6 +159,13 @@ export interface SavedState {
   // Chats whose oldest messages aren't here, or aren't in this: a linked device
   // keeps those it has. Missing in older state.
   cut?: string[]
+  // Until when each chat's messages were removed, by when they were written: a
+  // linked device removes its own. Missing in older state.
+  trimmed?: Record<string, number>
+  // Of those chats, what's from before then and still here, by number.
+  still?: Record<string, number[]>
+  // Lately removed messages by name, and when: copies of them stay gone.
+  gone?: Record<string, number>
 }
 
 // How a linked device takes a whole state (`adopt`).
@@ -229,6 +239,9 @@ const EACH = 3
 // where it was written and marked so. Wide enough that a phone whose clock
 // runs a little slow isn't late every time.
 const LATE = 5 * 60 * 1000
+
+// How long a removed message is known by its name, in case a copy comes.
+const GONE = 14 * 24 * 60 * 60 * 1000
 // How far up a late message goes, at most: among the lines a chat shows
 // and keeps, never buried where nobody scrolls.
 const LATE_BACK = 20
@@ -306,6 +319,13 @@ export default class Messenger extends EventEmitter {
   chats: string
   // Those whose oldest messages were let go of.
   _cut: Set<string>
+  // Until when each chat's were removed.
+  _trimmed: Map<string, number>
+  // Lately removed messages by their senders' names for them, and when.
+  _gone: Map<string, number>
+  // Whether a message is still needed by something else, as by a file on its way
+  // (lib/attachments.ts).
+  needs: (msg: Message) => boolean
   // On a linked device: people joined on the phone, and places linked into a
   // channel there, by their old id, until all their messages come.
   _became: Map<string, string>
@@ -581,6 +601,9 @@ export default class Messenger extends EventEmitter {
 
     this.chats = opts.state?.chats ?? b4a.toString(crypto.randomBytes(16), 'hex')
     this._cut = new Set()
+    this._trimmed = new Map()
+    this._gone = new Map()
+    this.needs = () => false
     this._became = new Map()
     if (opts.state) this._restore(opts.state, opts.linked === true)
     if (opts.logs) this.setLogs(opts.logs)
@@ -1150,6 +1173,7 @@ export default class Messenger extends EventEmitter {
     this._threads.set(contact.id, thread)
     this._threads.delete(other.id)
     if (this._cut.delete(other.id)) this._cut.add(contact.id)
+    this._trimmedAs(other.id, contact.id)
     this._blocks.delete(other.id)
     this._read.delete(other.id)
 
@@ -1172,6 +1196,8 @@ export default class Messenger extends EventEmitter {
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
+    contact.kept ??= other.kept
+    contact.answered ||= other.answered
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
       contact.verified =
@@ -1959,7 +1985,10 @@ export default class Messenger extends EventEmitter {
     // ended before it was saved, has two numbers.
     const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
     const back: Message[] = []
+    // Removed since, by a choice of the user's.
+    const since = this._trimmed.get(contact.id) ?? 0
     for (const m of lines) {
+      if (cameAt(m) < since) continue
       const name = nameOf(m)
       if (here.has(m.ref) || (name !== undefined && here.has(name))) continue
       here.add(name)
@@ -2007,8 +2036,23 @@ export default class Messenger extends EventEmitter {
       mine: this._mine,
       parted: this.savedParted(),
       chats: this.chats,
-      cut
+      cut,
+      trimmed: Object.fromEntries(this._trimmed),
+      still: this._still(),
+      gone: Object.fromEntries(this._gone)
     }
+  }
+
+  // Of each chat trimmed, those from before then still here, by number.
+  _still(): Record<string, number[]> {
+    const still: Record<string, number[]> = {}
+    for (const [id, before] of this._trimmed) {
+      const contact = this.contacts.get(id)
+      if (contact === null) continue
+      const refs = this.keptFrom(contact, before).flatMap((m) => m.ref ?? [])
+      if (refs.length > 0) still[id] = refs
+    }
+    return still
   }
 
   // How far a received line in a public chat is trusted (lib/spam.ts):
@@ -2322,6 +2366,7 @@ export default class Messenger extends EventEmitter {
     if (read !== undefined) this._read.set(to, read.id)
     this._threads.delete(from)
     if (this._cut.delete(from)) this._cut.add(to)
+    this._trimmedAs(from, to)
     this._blocks.delete(from)
     this._read.delete(from)
   }
@@ -2360,7 +2405,7 @@ export default class Messenger extends EventEmitter {
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
-    if (contact.channel || contact.saved || contact.room !== null) return false
+    if (contact.channel || contact.saved || contact.room !== null || contact.answered) return false
     const thread = this.thread(contact)
     return thread.length > 0 && thread.every((m) => m.state === 'received')
   }
@@ -2382,6 +2427,7 @@ export default class Messenger extends EventEmitter {
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
     this._cut.delete(contact.id)
+    this._trimmed.delete(contact.id)
     this._blocks.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
@@ -2966,6 +3012,7 @@ export default class Messenger extends EventEmitter {
     this.emit('forgotten', id)
     this._threads.delete(id)
     this._cut.delete(id)
+    this._trimmed.delete(id)
     this._blocks.delete(id)
     this._read.delete(id)
     this._hidden.delete(id)
@@ -2985,6 +3032,127 @@ export default class Messenger extends EventEmitter {
       if (was.at > now) was.at = now
       else if (now - was.at >= PARTED) this.dropParted(id)
     }
+  }
+
+  // The messages of a private chat from before then that can go: read, sent,
+  // and needed by nothing else.
+  trimmable(contact: Contact, before: number): Message[] {
+    if (!isPerson(contact)) return []
+    const thread = this.thread(contact)
+    const all = this.unread(contact) === 0
+    const read = thread.findIndex((m) => m.id === this._read.get(contact.id))
+    const now = this.now()
+    // A yes to it may still come. Deleting it by hand calls it off.
+    const waits = before !== Infinity && this.canConnect(contact)
+    const asks = waits ? this._asks(contact).filter((m) => m.answered !== true) : []
+    // Each came after those before it, whatever a clock that was behind says.
+    let since = 0
+    return thread.filter((m, i) => {
+      const at = cameAt(m)
+      if (at <= now) since = Math.max(since, at)
+      const old = before === Infinity || Math.max(at, since) < before
+      return old && goes(m, all || i <= read) && !this.needs(m) && !asks.includes(m)
+    })
+  }
+
+  // Gone from this device for good, and from linked devices: what's from before
+  // then, or all that can go (`Infinity`). The other person's are theirs.
+  trim(contacts: Contact[], before: number): void {
+    let any = false
+    for (const contact of contacts) {
+      const gone = this.trimmable(contact, before)
+      const { id } = contact
+      const last = gone.reduce((most, m) => Math.max(most, cameAt(m)), this.now()) + 1
+      const mark = before === Infinity ? last : before
+      this._trimmed.set(id, Math.max(mark, this._trimmed.get(id) ?? 0))
+      // A linked device may have more than this one does.
+      if (gone.length === 0 && !this._cut.has(id)) continue
+      this._forget(gone)
+      this._remove(contact, gone)
+      if (this.thread(contact).length === 0) this._cut.delete(id)
+      this.emit('trimmed', contact, mark)
+      if (gone.length > 0) any = true
+    }
+    if (!any) return
+    this.emit('contacts')
+    this.emit('cleared')
+  }
+
+  wasTrimmed(contact: Contact): boolean {
+    return this._trimmed.has(contact.id)
+  }
+
+  // And from the logs with them, as far as it was ever trimmed: again each time,
+  // for what they hadn't got yet or a run that ended before. Only once what's
+  // read is written down: it can't be read there again.
+  trimLogs(contact: Contact): void {
+    const before = this._trimmed.get(contact.id)
+    if (before === undefined) return
+    for (const { id } of contact.conversations) {
+      this.logs
+        ?.trim(id, before)
+        .catch((err: Error) => console.error('older messages, a log:', err.message))
+    }
+  }
+
+  // Those from before then that are still here: a linked device keeps the same.
+  keptFrom(contact: Contact, before: number): Message[] {
+    return this.thread(contact).filter((m) => cameAt(m) < before)
+  }
+
+  // On a linked device, as its phone did: all from before then but those it
+  // still has, by number, and what was written here and not sent.
+  trimmed(contact: Contact, before: number, kept: number[]): void {
+    this._trimmed.set(contact.id, Math.max(before, this._trimmed.get(contact.id) ?? 0))
+    const still = new Set(kept)
+    const gone = this.thread(contact).filter((m) => wentThere(m, before, still))
+    if (gone.length === 0) return
+    this._remove(contact, gone)
+    this.emit('contacts')
+  }
+
+  // Copies of these may still come, by another path or sent again: they're
+  // known for a while by their names, and stay gone.
+  _forget(gone: Message[]): void {
+    const now = this.now()
+    for (const [name, at] of this._gone) if (now - at > GONE) this._gone.delete(name)
+    for (const m of gone) {
+      if (m.state !== 'received' || now - cameAt(m) > GONE) continue
+      for (const name of [m.rumor, m.origin]) if (name !== undefined) this._gone.set(name, now)
+    }
+  }
+
+  _remove(contact: Contact, gone: Message[]): void {
+    if (gone.length === 0) return
+    const { id } = contact
+    const thread = this.thread(contact)
+    const all = this.unread(contact) === 0
+    const going = new Set(gone)
+    const read = all ? thread.length : thread.findIndex((m) => m.id === this._read.get(id)) + 1
+    // Read as far as before, by the last one left up to there.
+    const mark = thread.slice(0, read).findLast((m) => !going.has(m))
+    if (mark === undefined) this._read.delete(id)
+    else this._read.set(id, mark.id)
+    if (!contact.answered) contact.answered = gone.some((m) => m.state !== 'received')
+    this._threads.set(
+      id,
+      thread.filter((m) => !going.has(m))
+    )
+    this._blocks.delete(id)
+  }
+
+  // Two chats became one: only what was removed from both was from it.
+  _trimmedAs(from: string, to: string): void {
+    const [one, other] = [this._trimmed.get(from), this._trimmed.get(to)]
+    this._trimmed.delete(from)
+    if (one === undefined || other === undefined) this._trimmed.delete(to)
+    else this._trimmed.set(to, Math.min(one, other))
+  }
+
+  // How long one private chat is kept; null as the others.
+  setKept(contact: Contact, kept: Kept | null): void {
+    contact.kept = kept
+    this.emit('contacts')
   }
 
   // Try a failed message again on LoRa; one sent privately, only a private
@@ -3076,6 +3244,7 @@ export default class Messenger extends EventEmitter {
   adopt(state: SavedState, { unread, first = false }: Adopting = {}): void {
     this.mirrored = true
     // The phone it was linked to before, as after linking the same one again.
+    const still = (id: string) => new Set(state.still?.[id])
     const known = !first || (state.chats !== undefined && state.chats === this.chats)
     // An older phone doesn't say: one this long may have been.
     const long = () => Object.keys(state.threads).filter((id) => this._full(state.threads[id]))
@@ -3136,6 +3305,7 @@ export default class Messenger extends EventEmitter {
         const older = thread
           .slice(0, met === -1 ? thread.length : met)
           .filter((m) => m.ref !== undefined && !(this.isMuted(m) && mutes(m)))
+          .filter((m) => !wentThere(m, state.trimmed?.[to] ?? 0, still(to)))
         const all = [...older, ...now]
         this._threads.set(to, joined.has(to) ? all.sort(byTime) : all)
       }
@@ -3174,6 +3344,8 @@ export default class Messenger extends EventEmitter {
 
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._parted = readParted(state.parted)
+    this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
+    this._gone = new Map(Object.entries(state.gone ?? {}))
     this._keepChannel()
     for (const [id] of later) {
       const contact = this.contacts.get(id)
@@ -3823,6 +3995,7 @@ export default class Messenger extends EventEmitter {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
     if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
+    if (m.id !== undefined && this._gone.has(m.id)) return
 
     this._push(contact, {
       id: randomId(),
@@ -3973,6 +4146,7 @@ export default class Messenger extends EventEmitter {
     }
     if (!isName(copy?.id) || typeof copy.text !== 'string' || copy.text === '') return
     const { id, text } = copy
+    if (this._gone.has(id as string)) return this._gotAgain(contact, id)
     const at = Number.isFinite(copy.at) ? (copy.at as number) : m.at
     // Only among theirs: an id is all a copy says. A line from before ids,
     // by its words and when it came, the nearest, and given the id now.
@@ -4063,6 +4237,7 @@ export default class Messenger extends EventEmitter {
     // Come already: over their log, sent again when this didn't get here, or
     // over another relay.
     if (m.id !== undefined) {
+      if (this._gone.has(m.id)) return
       const copy = this.thread(contact).find(
         (o) => o.state === 'received' && (o.via === 'log' || o.via === 'nostr') && o.rumor === m.id
       )
@@ -4312,6 +4487,8 @@ export default class Messenger extends EventEmitter {
     this.heard.load(state.heard ?? {})
     if (state.mine !== undefined) this._mine = state.mine
     this._parted = readParted(state.parted)
+    this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
+    this._gone = new Map(Object.entries(state.gone ?? {}))
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {
@@ -4524,6 +4701,8 @@ export default class Messenger extends EventEmitter {
     // On a linked device, the phone has said.
     if (msg.state === 'received' && this.relay === null) {
       this._noteKey(contact, msg)
+      // Dated by its sender, whose clock may be wrong, or long on its way.
+      if (this.now() - msg.time > LATE) msg.came = this.now()
       // Asked again by someone you said yes to: your answer never came.
       const ask = this._invitation(msg)
       if (ask !== null) {
@@ -4910,6 +5089,17 @@ function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
 }
 
 function noop() {}
+
+// When a message was written, or came, if its sender's date is well before that.
+function cameAt(msg: Message): number {
+  return Math.max(msg.time, msg.came ?? 0)
+}
+
+// On a linked device, whether the phone removed one: one without its number
+// never got there, and those it hasn't sent are among what it still has.
+function wentThere(msg: Message, before: number, still: Set<number>): boolean {
+  return cameAt(msg) < before && msg.ref !== undefined && !still.has(msg.ref)
+}
 
 // When a message was said: when its sender wrote it, if they said and it
 // came in late, else now.

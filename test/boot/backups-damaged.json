@@ -1,0 +1,11 @@
+{
+  "onboarded": true,
+  "backups": {
+    "on": {
+      "folder": null,
+      "lock": {}
+    },
+    "files": [3],
+    "writing": null
+  }
+}

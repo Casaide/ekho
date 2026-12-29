@@ -175,6 +175,9 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Nothing written that nobody reads, and what it took given back
 - [x] What nothing needs any more goes by itself; chats you left after a week
 - [x] A page that says what ekho takes, and clears it
+- [x] Private chats kept a month or whole, asked first, cleared from linked devices, logs and photos too
+- [ ] The same for an always-on device's record of IRC
+- [ ] Tried on two phones and a Mac: a month chosen, and the shared log cleared on one side
 - [ ] A linked device's logs, up to what every device has read
 
 ## Notes to yourself

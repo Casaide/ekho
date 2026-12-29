@@ -165,7 +165,16 @@ export interface Contact {
   // For a channel: what in it notifies you, or null until the user chooses
   // (`Messenger.notifies` says what that means).
   notify: Notify | null
+  // For a person: how long this chat is kept, or null for as long as the others
+  // (lib/trimmer.ts).
+  kept: Kept | null
+  // You wrote to them once, though that may be gone from the chat since: never a
+  // request.
+  answered: boolean
 }
+
+// How long a private chat is kept on this phone.
+export type Kept = 'month' | 'all'
 
 // What you and a contact said about keeping to one relay.
 export interface OnlyRelay {
@@ -422,6 +431,8 @@ export interface Message {
   // channel. Shown in message info, since one person can have several.
   address: string | null
   time: number
+  // Received well after `time`, which is its sender's: when.
+  came?: number
   // On a linked device: the message's number in the feed of the device that
   // sent or received it, by which retries and updates name it.
   ref?: number
