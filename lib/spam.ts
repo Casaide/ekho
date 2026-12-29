@@ -72,17 +72,19 @@ export default class Shield {
   // Why a line from `sender` in `chat` is hidden, or null to show it.
   // `text`: what it says, to tell copies. `old`: said before we were
   // listening (a place's replay, another device's history), so not counted
-  // towards any rate.
+  // towards any rate. `pasted`: it goes on from their message before, so it's
+  // part of what they're showing.
   judge(
     chat: string,
     sender: string,
     standing: Standing,
-    opts: { text?: string; old?: boolean } = {}
+    opts: { text?: string; old?: boolean; pasted?: boolean } = {}
   ): Hidden | null {
     if (standing === 'trusted') return null
-    if (this.muted.has(sender)) return 'muted'
     // Counted towards nothing: a stream of them must hide nobody who's talking.
-    if (isPacketText(opts.text ?? '')) return 'packet'
+    // Before mute, so unmuting never brings one back.
+    if (opts.pasted !== true && isPacketText(opts.text ?? '')) return 'packet'
+    if (this.muted.has(sender)) return 'muted'
 
     this._slept()
     const now = this.now()

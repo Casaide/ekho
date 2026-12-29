@@ -9,7 +9,7 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 - **Radio data:** some gateways and scripts post the raw packets they hear as text, long rows of letters and numbers under made-up names. ekho hides them, unless they come from a saved contact it can tell is them. A message with anything else in it always shows.
 - **Links from people not in your contacts** show as plain words: tapping the message doesn't open them, and no preview is fetched, since that would tell their server where you are. Tap **Show link** to make it work for that message. A contact's links show by themselves, so on a path where anyone can use any name, someone using theirs could get one shown too. When something about it changed, such as another IRC login than their usual one, the link stays as words.
 - **Look-alike names:** someone you haven't saved whose name looks like a contact's (with letters from another alphabet, say) shows **Not your Ivan** (or whoever they look like) beside the name.
-- **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They don't notify you or count as unread (an [[Always-on device]] waking your phone can't tell spam, only who you muted), and they aren't kept after ekho closes.
+- **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They don't notify you or count as unread (an [[Always-on device]] waking your phone knows only radio data and who you muted, not other spam), and they aren't kept after ekho closes.
 - **Mentions:** someone you haven't saved naming you notifies you at most once a minute per chat, unless you set that chat to notify you about **All messages** (see [[Channels]]).
 
 ## Looks automated

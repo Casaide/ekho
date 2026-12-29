@@ -531,6 +531,7 @@ test('spam: only a line that is nothing but a packet is one', (t) => {
     'Echo !abcd700f>!7d1550cd p4: 0a092161626364373030',
     '!abcd700f -> !7d1550cd p4: 0a0921…',
     'Echo !abcd700f>!7d1550cd p3:',
+    'Echo !abcd700f>!7d1550cd p4: 0a\n',
     'Echo !abcd700f>!7d1550cd p4: 0a\nEcho !abcd700f>!1543e33d p4: 0b'
   ]) {
     t.ok(isPacketText(text), text)
@@ -539,6 +540,8 @@ test('spam: only a line that is nothing but a packet is one', (t) => {
     '',
     'Echo',
     'is !7b53a9d3 anyone here?',
+    'Why !7b53a9d3>!ffffffff p67: 0dcf02',
+    'See: !7b53a9d3>!ffffffff p67: 0dcf02',
     '!7b53a9d3 > !ffffffff',
     'why does Echo !abcd700f>!7d1550cd p4: 0a0921 keep coming?',
     'Echo !abcd700f>!7d1550cd p4: 0a0921 what is this',
@@ -547,4 +550,27 @@ test('spam: only a line that is nothing but a packet is one', (t) => {
   ]) {
     t.notOk(isPacketText(text), text)
   }
+})
+
+test('spam: a packet inside something someone pasted shows with the rest', (t) => {
+  const { c, stream, messenger, hills } = setup()
+  for (const line of ['what is this log?', packet(1), packet(2), 'it came from my radio']) {
+    irc(stream, 'maria', line)
+    c.tick(50)
+  }
+  const [msg] = messenger.thread(hills)
+  t.equal(msg.text, ['what is this log?', packet(1), packet(2), 'it came from my radio'].join('\n'))
+  t.equal(messenger.hidden(hills).length, 0)
+})
+
+test("spam: unmuting someone doesn't bring radio packets back", (t) => {
+  const { stream, messenger, hills } = setup()
+  irc(stream, 'maria', 'hello')
+  messenger.mute(messenger.thread(hills)[0])
+  irc(stream, 'maria', packet(1))
+  messenger.unmute(messenger.muted()[0].key)
+  t.deepStrictEqual(
+    messenger.thread(hills).map((m) => m.text),
+    ['hello']
+  )
 })

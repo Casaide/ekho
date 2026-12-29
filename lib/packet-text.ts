@@ -6,10 +6,13 @@
 // Read only when the whole line is that, so nothing anyone typed is ever taken
 // for one: with a word about it, it's someone talking.
 const PACKET =
-  /^(?:\p{L}{1,12}:? )?![0-9a-f]{8} ?(?:>|->|→) ?![0-9a-f]{8} p(?:ort)?\d{1,3}: ?[0-9a-f]*(?:…|\.\.\.)?$/iu
+  /^(?:Echo:? )?![0-9a-f]{8} ?(?:>|->|→) ?![0-9a-f]{8} p(?:ort)?\d{1,3}: ?[0-9a-f]*(?:…|\.\.\.)?$/i
 
 // Whether every line of a message is one: several come as one when they're
 // pasted.
 export function isPacketText(text: string): boolean {
-  return text.split('\n').every((line) => PACKET.test(line.trim()))
+  return text
+    .trim()
+    .split(/\s*\n\s*/)
+    .every((line) => PACKET.test(line))
 }

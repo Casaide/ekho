@@ -75,7 +75,8 @@ export function names(text: string, ours: string[]): boolean {
 
 // Direct messages always wake, quietly if from someone not saved; channel
 // lines when they name us (`named`), or as the user chose for that channel,
-// never a radio packet written out as text, nor from someone muted or our own radio's, copied onto IRC by a bridge.
+// never a radio packet written out as text, nor from someone muted
+// or our own radio's, copied onto IRC by a bridge.
 // Null: no notification.
 export function wakes(
   message: Incoming,
