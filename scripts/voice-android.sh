@@ -84,7 +84,18 @@ adb shell wm size 1080x2340
 adb shell wm density 440
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 
-python3 scripts/demo-state.py --files irc:jules > "$work/state.json"
+# With a direct connection agreed to, or what that means is said first.
+python3 scripts/demo-state.py --files irc:jules | python3 -c '
+import json, sys
+state = json.load(sys.stdin)
+for contact in state["messenger"]["contacts"]:
+    if contact["id"] == "irc:jules":
+        contact["direct"] = {
+            "on": True, "no": 0, "sent": 0, "seen": 0, "owed": False, "has": None, "theirs": None,
+            "said": {"on": True, "key": None, "by": None, "at": 1, "wish": 1},
+        }
+json.dump(state, sys.stdout)
+' > "$work/state.json"
 adb shell am force-stop $app
 adb shell rm -rf "$files"
 adb shell mkdir -p "$files"
