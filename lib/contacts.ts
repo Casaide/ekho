@@ -110,6 +110,7 @@ export default class Contacts {
       direct: isDirect(entry.direct) ? entry.direct : null,
       onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
       added: Array.isArray(entry.added) ? entry.added.filter(isAdded) : [],
+      open: Array.isArray(entry.open) ? entry.open.filter(isText) : [],
       shown: entry.shown !== false,
       reads: isReads(entry.reads) ? entry.reads : null,
       machine,
@@ -358,6 +359,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   direct?: DirectState | null
   onlyRelay?: OnlyRelay | null
   added?: AddedState[]
+  open?: string[]
   shown?: boolean
   reads?: ReadsState | null
   machine?: MachineAddress | null

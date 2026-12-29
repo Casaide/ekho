@@ -165,6 +165,9 @@ export interface Contact {
   // Their Nostr keys you added and they haven't yours for, as far as is known,
   // until you both have each other's (lib/added.ts).
   added: AddedState[]
+  // Those known to take what you send: they wrote from it, or said they added
+  // yours. Kept, as the messages that show it may go.
+  open: string[]
   // Someone in a private channel with you: whether they see your name there, and
   // so take what you send.
   shown: boolean
@@ -214,6 +217,8 @@ export interface AddedState {
   // When they added yours, by their clock, to say it back; null while they
   // haven't.
   theirs: number | null
+  // You put it in by hand, so it may be mistyped.
+  typed?: true
 }
 
 // How long a private chat is kept on this phone.

@@ -81,6 +81,7 @@ import { read } from './older.ts'
 import { add, follows, full, start, type Block } from './pasted.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
+import { TYPE as ADDED } from './added.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -1193,7 +1194,7 @@ export default class Messenger extends EventEmitter {
 
   // Saved, with each other's keys: they take what you send.
   _saveOpen(contact: Contact, key: string): void {
-    contact.added = contact.added.filter((a) => a.key !== key)
+    this._takes(contact, key)
     this.save(contact, true)
   }
 
@@ -1204,12 +1205,15 @@ export default class Messenger extends EventEmitter {
     const holder = this._holder(key) ?? this.contacts.byMachine(key)
     if (holder !== null && holder !== contact) return holder
     // One they never answered to, corrected.
-    if (isAsked(contact) && !contact.nostr.includes(key)) {
-      for (const was of [...contact.nostr]) this.contacts.forget(contact, { nostr: was })
+    const [was] = contact.added
+    if (contact.nostr.length === 1 && was?.typed && was.theirs === null && was.key !== key) {
+      this.contacts.forget(contact, { nostr: was.key })
       contact.added = []
     }
     this.link(contact, { nostr: key })
     this._begin(contact, key)
+    const begun = contact.added.find((a) => a.key === key && a.theirs === null)
+    if (begun !== undefined) begun.typed = true
     this.save(contact, true)
     return contact
   }
@@ -1230,6 +1234,25 @@ export default class Messenger extends EventEmitter {
     // Known from Bitchat, which may be all they have.
     this.save(contact, true)
     return contact
+  }
+
+  // Their ekho takes what you send to that key: nothing is left to ask.
+  _takes(contact: Contact, key: string): void {
+    contact.added = contact.added.filter((a) => a.key !== key)
+    if (!contact.open.includes(key)) contact.open.push(key)
+  }
+
+  // The same, found out from them: they wrote from it, or said so.
+  opened(contact: Contact, key: string): void {
+    const added = contact.added.find((a) => a.key === key)
+    if (added === undefined && contact.open.includes(key)) return
+    this._takes(contact, key)
+    // Someone you never saved is only in a channel with you, or wrote to.
+    if (added !== undefined && added.theirs === null) {
+      if (contact.saved) this.addedYou(contact)
+      else this.sendWaiting()
+    }
+    this.emit('contacts')
   }
 
   // They added you too: what waited for that goes.
@@ -1370,6 +1393,7 @@ export default class Messenger extends EventEmitter {
     contact.reads ??= other.reads
     const has = contact.added.map((a) => a.key)
     contact.added = [...contact.added, ...other.added.filter((a) => !has.includes(a.key))]
+    contact.open = [...new Set([...contact.open, ...other.open])]
     contact.saved = contact.saved || other.saved
     if (contact.room === null) contact.shown = other.shown
     contact.room ??= other.room
@@ -1426,6 +1450,9 @@ export default class Messenger extends EventEmitter {
   _hookNostr(nostr: Nostr): void {
     nostr.known = (pub, beside = {}) => {
       if (this._letsIn(pub, beside)) return true
+      // What an ekho says to another isn't for someone who isn't saved, and one
+      // you muted stays out: neither is worth asking for again.
+      if (beside.data !== undefined || this._muted.has('nostr:' + pub)) return false
       this._turned.delete(pub)
       this._turned.add(pub)
       if (this._turned.size > TURNED) this._turned.delete(this._turned.values().next().value!)
@@ -1449,7 +1476,10 @@ export default class Messenger extends EventEmitter {
         return
       }
       const contact = this.contacts.byNostr(m.from)
-      if (contact !== null) this.emit('came', m, contact)
+      if (contact !== null) {
+        if (m.data === undefined) this.opened(contact, m.from)
+        this.emit('came', m, contact)
+      }
       if (m.data === undefined) this._onnostr(m)
       else this._ondata(m)
     })
@@ -1465,7 +1495,11 @@ export default class Messenger extends EventEmitter {
     if (data?.type === CONNECT) return this._answersAsk(pub, data.body) !== null
     if (data?.type === KEYS) return this._changesKeys(data.body) !== null
     const contact = this._onNostr(pub)
-    if (data !== undefined) return contact !== null && contact.saved
+    if (data !== undefined) {
+      if (contact === null) return false
+      // Someone you wrote to without saving may have added you.
+      return contact.saved || (data.type === ADDED && this._answeredThem(contact))
+    }
     if (contact !== null) {
       const far = contact.far.find((f) => f.key === pub)
       if (!contact.saved && this._isMuted(pub, far)) return false
@@ -1488,7 +1522,6 @@ export default class Messenger extends EventEmitter {
 
   // Whether you wrote to someone you didn't save, so they may write back.
   _answeredThem(contact: Contact): boolean {
-    if (isAsked(contact)) return false
     return contact.answered || this.thread(contact).some((m) => m.state !== 'received')
   }
 
@@ -1520,6 +1553,7 @@ export default class Messenger extends EventEmitter {
       if (dropped || (saved && before === false)) keys.push(key)
     }
     this._let = now
+    for (const key of keys) this._turned.delete(key)
     if (keys.length > 0) this.nostr.again(keys)
   }
 
@@ -1821,6 +1855,7 @@ export default class Messenger extends EventEmitter {
     contact.verified = since
     // Each has the other's card.
     contact.added = []
+    if (keys.nostr) this._takes(contact, keys.nostr)
     for (const path of ['nostr', 'ble', 'log'] as const) {
       const key = keys[path] ?? null
       if (key === null) continue
@@ -2005,11 +2040,13 @@ export default class Messenger extends EventEmitter {
   // to you from it. That a relay took something says nothing.
   _begin(contact: Contact, key: string): void {
     if (this.farHolder(key) !== null || contact.added.some((a) => a.key === key)) return
+    if (contact.open.includes(key)) return
     if (contact.proofs.some((p) => p.path === 'nostr' && p.key === key)) return
     const wrote = this.thread(contact).some((m) => {
       return m.via === 'nostr' && m.state === 'received' && !m.notice && m.address === key
     })
-    if (!wrote) contact.added.push({ key, at: this.now(), sent: 0, theirs: null })
+    if (wrote) contact.open.push(key)
+    else contact.added.push({ key, at: this.now(), sent: 0, theirs: null })
   }
 
   // Whether something for them waits that their log could take.
@@ -4659,7 +4696,7 @@ export default class Messenger extends EventEmitter {
       if (m.via === 'nostr') this._onconnect(m)
       return
     }
-    if (contact === null || !contact.saved) return
+    if (contact === null || (!contact.saved && m.data!.type !== ADDED)) return
     if (m.data!.type === AGAIN) {
       if (m.via === 'log') this._onagain(contact, m)
       return
@@ -4832,8 +4869,7 @@ export default class Messenger extends EventEmitter {
     if (!saved && !known?.room && far === undefined && this._takesMate()) {
       contact = this.addRoommate(m.from)
       if (contact?.room) this._mates.push(this.now())
-      // They wrote, so they take what you send.
-      if (contact !== null) contact.added = contact.added.filter((a) => a.key !== m.from)
+      if (contact !== null) this.opened(contact, m.from)
     }
     if (contact !== null) this._takeNostr(contact, m)
   }

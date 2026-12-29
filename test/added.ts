@@ -359,6 +359,68 @@ test('added: more people from a channel than an hour takes come in later', (t) =
   t.equal(messenger.contacts.all().length, 10)
 })
 
+test('added: a finished swap stays so, whatever happens in a channel', (t) => {
+  const [ana, bo] = [phone(ANA), phone(BO)]
+  const { messenger } = ana
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  const toBo = messenger.addRoommate(BO)!
+  messenger.save(toBo, true)
+  bo.messenger.addByKey(ANA, 'Ana')
+  relay(ana, bo)
+  for (let i = 0; i < 3; i++) {
+    messenger.matesSee()
+    relay(ana, bo)
+  }
+  t.deepStrictEqual(toBo.added, [])
+  t.equal(messenger.thread(toBo).length, 1, 'said once')
+  messenger.roommate = () => null
+  messenger.leftRooms([BO])
+  t.notOk(isAsked(toBo))
+  const state = JSON.parse(JSON.stringify(messenger.toJSON()))
+  const again = phone(ANA, { state }).messenger.contacts.byNostr(BO)!
+  t.deepStrictEqual(again.open, [BO], 'and after a restart')
+})
+
+test('added: relays are not asked again for what stays out', (t) => {
+  const ana = phone(ANA, { now: clock(DAY) })
+  const { messenger, nostr } = ana
+  messenger.roommate = (key) => ({ name: key.slice(0, 2), room: 'family' })
+  // One who saved you, and one you muted.
+  nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false, at: 5 }) })
+  messenger.muteRoommate(messenger.addRoommate(EVE)!)
+  nostr.hear(EVE, 'hello?')
+  nostr.asked.splice(0)
+  for (let i = 0; i < 24 * 60; i++) {
+    ana.now.tick(60_000)
+    messenger.matesCame()
+  }
+  t.equal(nostr.asked.length, 0)
+})
+
+test('added: someone from a channel you wrote to may answer once you left it', (t) => {
+  const ana = phone(ANA)
+  const { messenger, nostr } = ana
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  const bo = messenger.addRoommate(BO)!
+  messenger.send(bo, 'hi')
+  messenger.roommate = () => null
+  messenger.leftRooms([BO])
+  const msg = messenger.send(bo, 'still there?')
+  t.ok(isWaiting(msg))
+  nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false, at: 5 }) })
+  t.equal(msg.state, 'sent', 'he added you')
+  nostr.hear(BO, 'yes')
+  t.deepStrictEqual(says(ana, bo), ['hi', 'still there?', 'yes'])
+})
+
+test('added: a second key is added beside one that was not typed in', (t) => {
+  const { messenger, added } = phone(ANA)
+  const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
+  added.own()
+  messenger.addKey(bo, EVE)
+  t.deepStrictEqual([...bo.nostr].sort(), [BO, EVE])
+})
+
 test('added: two people joined into one keep what is known of each key', (t) => {
   const { messenger, nostr } = phone(ANA)
   const bo = messenger.addByKey(BO, 'Bo')

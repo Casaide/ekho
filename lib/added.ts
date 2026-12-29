@@ -62,11 +62,6 @@ export default class Added {
     this._retry = new Map()
     this._settling = false
 
-    // They wrote, so they have your key and take what you send.
-    messenger.on('came', (m: any, contact: any) => {
-      if (this.off || m.data !== undefined) return
-      if (contact.added.some((a: AddedState) => a.key === m.from)) this._done(contact, m.from)
-    })
     messenger.on('data', (m: any, contact: any) => {
       if (m.data.type === TYPE && m.via === 'nostr') this._onsaid(m, contact)
     })
@@ -85,6 +80,7 @@ export default class Added {
     for (const contact of this._messenger.contacts.all()) {
       if (contact.channel) continue
       contact.added = contact.nostr.map((key) => ({ key, at, sent: 0, theirs: null }))
+      contact.open = []
       contact.shown = false
     }
     this._messenger.emit('contacts')
@@ -151,19 +147,21 @@ export default class Added {
     if (!has && added.theirs !== null) return
     added.sent = now
     // They know that you know: nothing is left to say.
-    if (has) contact.added = contact.added.filter((a) => a !== added)
-    this._messenger.emit('contacts')
+    if (has) this._messenger.opened(contact, key)
+    else this._messenger.emit('contacts')
   }
 
-  // Only from someone saved: the Messenger drops the rest.
+  // Only from someone saved, or whom you wrote to: the Messenger drops the rest.
   _onsaid(m: any, contact: Contact): void {
     const said = hear(m.data.body)
     if (said === null || this.off) return
     const added = contact.added.find((a) => a.key === m.from)
     if (said.has) {
-      if (added?.at === said.re) this._done(contact, m.from)
+      if (added?.at === said.re) this._messenger.opened(contact, m.from)
       return
     }
+    // Not told back until you save them too.
+    if (!contact.saved) return this._messenger.opened(contact, m.from)
     // They don't know yet that you have theirs, so they're told.
     const asked = added !== undefined && added.theirs === null
     if (added !== undefined) added.theirs = said.at
@@ -172,14 +170,6 @@ export default class Added {
       contact.added.push({ key: m.from, at, sent: 0, theirs: said.at })
     }
     if (asked) this._messenger.addedYou(contact)
-    this._messenger.emit('contacts')
-  }
-
-  _done(contact: Contact, key: string): void {
-    const asked = contact.added.find((a) => a.key === key)!.theirs === null
-    contact.added = contact.added.filter((a) => a.key !== key)
-    // Someone you never added yourself is only in a channel with you.
-    if (asked && contact.saved) this._messenger.addedYou(contact)
     this._messenger.emit('contacts')
   }
 }
