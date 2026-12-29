@@ -852,7 +852,9 @@ export default class Ui extends EventEmitter {
       paddingTop: 'env(safe-area-inset-top)'
     })
     this._below = 'env(safe-area-inset-bottom)'
+    ;(globalThis as any).mark?.('built')
     this._build()
+    ;(globalThis as any).mark?.('built2')
 
     // Lift everything above the on-screen keyboard while it's open. On
     // Android the window itself stays put (`adjustNothing` in the manifest):
@@ -1113,6 +1115,7 @@ export default class Ui extends EventEmitter {
   // it's built. Where you are stays: the page and how far down settings, the
   // open conversation, what IRC listed, the step of the first run.
   _wear(name: string): void {
+    ;(globalThis as any).mark?.('wear')
     this._worn = this.ownSeed()
     wear(name, traits(this._worn).paper)
     this.theme = theme.current.theme.name
@@ -2851,6 +2854,7 @@ export default class Ui extends EventEmitter {
       this._late = false
       if (this.theme === 'auto' && turned()) return this._wear(this.theme)
     }
+    ;(globalThis as any).mark?.('render')
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
@@ -2907,6 +2911,7 @@ export default class Ui extends EventEmitter {
     const split = !this.compact && !first
 
     this._dress(split)
+    ;(globalThis as any).mark?.('dressed')
     this._stage.style = { flex: 1, display: split ? 'none' : 'flex' }
     this._panes.style = { flex: 1, flexDirection: 'row', display: split ? 'flex' : 'none' }
 
@@ -2943,6 +2948,7 @@ export default class Ui extends EventEmitter {
     this._depth = this._history.length
     this._right.style = { width: 320, display: side ? 'flex' : 'none' }
 
+    ;(globalThis as any).mark?.('placed')
     if (split) this._screenFor(this.tab).render()
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
@@ -2957,6 +2963,7 @@ export default class Ui extends EventEmitter {
     const rows =
       said || this.page === 'notes' || (!split && this.page === 'chats' && !starting && !searching)
     restyle(this._scene, { opacity: rows ? 0 : 1 })
+    ;(globalThis as any).mark?.('rendered')
   }
 
   // The page in its colours: a conversation in those of whoever it's with,

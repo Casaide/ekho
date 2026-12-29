@@ -153,6 +153,8 @@ import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
+const MARKS: [string, number][] = [['imports', Date.now()]]
+const mark = ((globalThis as any).mark = (name: string) => MARKS.push([name, Date.now()]))
 const { Window, Clipboard, Appearance } = native
 
 // Everything printed goes into the log too, readable and copyable in the app.
@@ -278,6 +280,7 @@ function key(hex: unknown): Uint8Array {
   return b4a.from(hex, 'hex')
 }
 
+mark('addons')
 // A backup restored last run takes its place, before anything is read.
 if (starts.run('restore', () => takeOver(DATA), false)) log.info('app: restored from a backup')
 
@@ -315,6 +318,7 @@ if (store.damaged) {
   )
 }
 
+mark('state')
 // How the user set ekho up: the paths on, the IRC server and login, the
 // channels joined, and whether the radio's channels show. Nothing is joined
 // that isn't in here (lib/setup.ts).
@@ -495,6 +499,7 @@ const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
 const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
 // Places are named for their towns, from a list built into the app.
+mark('carriers')
 const towns = starts.run('town names', () => new Towns(townList), null)
 
 // The map's coastlines and borders.
@@ -561,6 +566,7 @@ const messengerOpts = {
     else fn()
   }
 }
+mark('map')
 // Who's in the places on the map, while it's open and the user asked for it.
 const watching = new Watching(() => syncGeo())
 const messenger = part(
@@ -571,6 +577,7 @@ const messenger = part(
     return new Messenger({ ...messengerOpts, state: null })
   }
 )
+mark('messenger')
 // A dropped ntfy subscription is taken up again, asking for what it missed.
 setInterval(() => {
   if (ntfy === null || linker.linked) return
@@ -1767,6 +1774,7 @@ const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Wind
 
 // The icons in the phone's own bars, once there's what changes them.
 let bars: (night: boolean) => void = () => {}
+mark('ui')
 const ui = new Ui(
   messenger,
   {
@@ -2129,13 +2137,19 @@ const ui = new Ui(
 )
 ui.onNetwork = onNetwork
 
+mark('uimade')
 starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
 // Only a window with something in it can say whether the phone is dark: asked
 // any sooner it throws, and ekho never starts.
 windowed = true
+mark('content')
 ui.darkened()
+mark('show')
 window.show()
+setTimeout(() => mark('turn'), 0)
+setTimeout(() => { for (const [n, t] of MARKS) console.error('BENCH ' + n + ' ' + t) }, 9000)
+mark('shown')
 shownUi = ui
 shownWindow = window
 setTimeout(() => ui.warm(), 1000)
@@ -3927,3 +3941,5 @@ if (service !== null) {
 }
 
 function noop() {}
+
+mark('end')

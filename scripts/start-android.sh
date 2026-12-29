@@ -16,16 +16,25 @@ use() {
 }
 go() {
   adb shell am force-stop $app; sleep 2; adb logcat -c
-  adb shell am start -W -n $main > /tmp/w; sleep 5
-  adb logcat -d > /tmp/log
-  echo "BENCH $1 $(grep TotalTime /tmp/w) $(grep -o 'Displayed casa.*' /tmp/log | tail -1) $(wc -l < /tmp/log) $(adb shell pidof $app)"
+  adb shell am start -W -n $main > /tmp/w; sleep 9
+  adb logcat -d -v epoch > /tmp/log
+  python3 - <<'Q'
+import re
+t0=None;m=[];first={}
+for l in open('/tmp/log',errors='replace'):
+  x=re.match(r'\s*(\d+\.\d+)',l)
+  if not x: continue
+  t=float(x[1])*1000
+  if t0 is None and 'START u0' in l and 'casa.cassidy' in l: t0=t
+  if not t0: continue
+  for k,w in (('proc','Start proc'),('displayed','Displayed casa')):
+    if w in l and 'casa.cassidy' in l and k not in first: first[k]=t; m.append((k,t-t0))
+  y=re.search(r'BENCH (\S+) (\d+)',l)
+  if y: m.append((y[1],float(y[2])-t0))
+print('BENCH',' '.join('%s:%d'%(a,b) for a,b in sorted(m,key=lambda v:v[1])))
+Q
 }
-for round in 1 2 3; do
-  for apk in before after; do
-    use apk/$apk.apk
-    go warm-$apk; sleep 5
-    for i in 1 2 3 4; do go $apk; done
-    [ $round = 1 ] && { grep -iE "bare|ekho|FATAL|AndroidRuntime" /tmp/log | head -40; adb exec-out screencap -p | base64 -w0 | sed "s/^/PNG-$apk /"; echo; }
-  done
-done
-adb shell cat $files/errors.log | tail -30
+use apk/ekho.apk
+go; for i in 1 2 3 4 5; do go; done
+pid=$(adb shell pidof $app)
+grep -E " $pid " /tmp/log | cut -c1-170 | head -150
