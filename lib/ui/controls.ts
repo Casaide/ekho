@@ -22,6 +22,7 @@ import {
   input,
   clear,
   cover,
+  covered,
   restyle,
   detach,
   rule,
@@ -165,7 +166,7 @@ export default class ControlsScreen {
       fill(this._face, [this.ui.face(contact, 36)])
     }
     if (this._opening !== contact.id) this._opening = null
-    restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    covered(this._cover, this._body, this._opening !== null)
     if (this._opening !== null) return this._goOn()
 
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.

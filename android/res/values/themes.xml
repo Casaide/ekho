@@ -15,6 +15,9 @@
     <item name="android:fontFamily">@font/commissioner</item>
     <item name="android:windowSplashScreenBackground">@color/launch</item>
     <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark</item>
+    <!-- However it's opened: from an installer, a notification or another app
+         Android leaves the mark out unless it's asked for. -->
+    <item name="android:windowSplashScreenBehavior">icon_preferred</item>
     <item name="android:textViewStyle">@style/Ekho.TextView</item>
     <item name="android:editTextStyle">@style/Ekho.EditText</item>
     <!-- ekho draws its own scrollbar, in the theme's colours (lib/ui/kit.ts). -->

@@ -19,6 +19,7 @@ import {
   press,
   clear,
   cover,
+  covered,
   restyle,
   detach,
   whenUntouched,
@@ -181,7 +182,7 @@ export default class Feed {
     this._opening = this._page < Math.min(FIRST, this.ui.messenger.thread(contact).length)
     this._renderAlerts(contact, true)
     if (this._opening) return this._layLater(0)
-    restyle(this._cover, { display: 'none' })
+    covered(this._cover, this._list, false)
     this._layLater()
   }
 
@@ -206,7 +207,7 @@ export default class Feed {
       this._open = null
       this._stick = true
     }
-    restyle(this._cover, { display: this._opening ? 'flex' : 'none' })
+    covered(this._cover, this._list, this._opening)
     if (this._opening) return this._layLater(FRAME)
     if (fresh) this._layLater()
     else if (this._page < PAGE) {

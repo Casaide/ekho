@@ -686,8 +686,10 @@ export function swipeable(node: any): any {
   return node
 }
 
-// Over a list while it fills with what was just opened: what it held before is
-// neither seen nor tapped, and taking that away needn't be waited for.
+// Over a list while it fills with what was just opened: what it held before
+// isn't tapped, and taking that away needn't be waited for. It has no colour of
+// its own, so the page and the landscape at its foot are there from the first:
+// `covered` hides what's under it.
 export function cover(): any {
   return swipeable(
     view({
@@ -696,10 +698,14 @@ export function cover(): any {
       left: 0,
       right: 0,
       bottom: 0,
-      display: 'none',
-      backgroundColor: colors.ground
+      display: 'none'
     })
   )
+}
+
+export function covered(cover: any, under: any, on: boolean): void {
+  restyle(cover, { display: on ? 'flex' : 'none' })
+  restyle(under, { opacity: on ? 0 : 1 })
 }
 
 // A finger on something pressable. A redraw rebuilds the view under it and
