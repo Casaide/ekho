@@ -90,6 +90,7 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
+import { answer, Refused } from './lib/capabilities.ts'
 import Steady from './lib/steady.ts'
 import { wayState } from './lib/way-state.ts'
 import type { Ways } from './lib/way-state.ts'
@@ -3359,6 +3360,30 @@ if (Bare.platform === 'android') {
           setKeepEdge(() => {})
         }
       })
+    },
+    undefined
+  )
+}
+
+// What Boldly (signed with its own key, checked on the Java side) can ask:
+// what the radio hears and what's said in public chats, from the radio this
+// phone already holds (lib/capabilities.ts). Without the addon nobody can.
+if (Bare.platform === 'android') {
+  await starts.wait(
+    'capabilities',
+    async () => {
+      const { default: capabilities } = await import('bare-capabilities-android')
+      capabilities.on('call', ({ id, caller, verb, params }) => {
+        try {
+          capabilities.answer(id, answer(messenger, presence, verb, params))
+        } catch (err) {
+          const code = err instanceof Refused ? (err.code as 'unknown' | 'failed') : 'failed'
+          capabilities.fail(id, code, err instanceof Error ? err.message : String(err))
+        }
+        log.info('capabilities: ' + caller + ' asked ' + verb)
+      })
+      capabilities.on('broken', (reason) => log.warn('capabilities: ' + reason))
+      capabilities.ready()
     },
     undefined
   )
