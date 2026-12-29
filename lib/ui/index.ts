@@ -2192,7 +2192,7 @@ export default class Ui extends EventEmitter {
       gap: 12,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      backgroundColor: colors.panel
+      backgroundColor: colors.tint
     }
     this._banner.appendChild(
       text(style.say(message), { color: colors.soft, fontSize: 14, lineHeight: 20, flex: 1 }, 4)

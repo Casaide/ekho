@@ -569,7 +569,7 @@ export default class Chats {
       gap: 12,
       paddingHorizontal: 18,
       paddingVertical: 8,
-      backgroundColor: colors.panel
+      backgroundColor: colors.tint
     }
     const words = text(style.say(said, [name]), { color: colors.soft, fontSize: 15, flex: 1 }, 2)
     const tap = link(

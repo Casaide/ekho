@@ -548,13 +548,22 @@ export function drawBoxes(
   if (known.private === 'asked') write('asked', 1, 0.7)
   if (known.private === 'yes') {
     const color = contrast(second, paper) >= 3 ? second : ink
-    stamp(canvas, letters, 2 * each - 33, height / 2, color)
+    // Clear of its word where the card is narrow.
+    const r = Math.min(31, each * 0.23)
+    stamp(canvas, letters, 2 * each - r - 2, height / 2, r, color)
   }
   return canvas.image()
 }
 
-function stamp(canvas: Canvas, letters: Letters, x: number, y: number, color: string): void {
-  const r = 31
+function stamp(
+  canvas: Canvas,
+  letters: Letters,
+  x: number,
+  y: number,
+  r: number,
+  color: string
+): void {
+  const much = r / 31
   const ring = (radius: number, line: number) => {
     const n = 64
     const points = []
@@ -568,12 +577,21 @@ function stamp(canvas: Canvas, letters: Letters, x: number, y: number, color: st
   ring(r * 0.6, 1.2)
   canvas.fill(
     letters
-      .around('small', 'PRIVATE · JUST YOU TWO · ', 8.2, 0, 0, r * 0.7)
+      .around('small', 'PRIVATE · JUST YOU TWO · ', 8.2 * much, 0, 0, r * 0.7)
       .map((points) => turned([points], -13, x, y)[0]),
     color
   )
   const lock = [path('M-8-2H8V9H-8ZM-8-2'), path('M-5-2V-6A5 5 0 0 1 5-6V-2')].flat()
-  canvas.stroke(turned(lock, -13, x, y), color, 2.2)
+  canvas.stroke(
+    turned(
+      lock.map((points) => points.map((n) => n * much)),
+      -13,
+      x,
+      y
+    ),
+    color,
+    2.2 * much
+  )
 }
 
 function turned(shape: Shape, degrees: number, x: number, y: number): Shape {

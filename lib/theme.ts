@@ -14,13 +14,16 @@ export { mix }
 
 export interface Colors {
   ground: string
+  // Over what's under it, a menu or the map's words.
   panel: string
+  // A box on a page, and what stands out a little: a breath of ink, over
+  // whoever's colours the page is in.
+  tint: string
+  well: string
   line: string
   // Row dividers, a shade fainter than section lines.
   faint: string
   edge: string
-  // Behind something that stands out a little.
-  well: string
   // In a field to write in: brighter than the page by day, darker by night.
   field: string
   text: string
@@ -73,10 +76,11 @@ function shades(paper: Paper, night: boolean): Colors {
   return {
     ground: under,
     panel: at(0.06),
-    line: at(0.2),
-    faint: at(0.14),
-    edge: at(0.4),
-    well: at(0.09),
+    tint: ink + '0F',
+    well: ink + '17',
+    line: ink + '33',
+    faint: ink + '24',
+    edge: ink + '66',
     field: night ? '#060B18' : '#FFFFFF',
     text: ink,
     soft,

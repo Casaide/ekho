@@ -363,7 +363,7 @@ const LEAD = { width: 44, height: 44, borderRadius: 4 }
 
 function lead(inside: any, side = LEAD.width): any {
   const box = { ...LEAD, width: side, height: side, alignItems: 'center', justifyContent: 'center' }
-  return view({ ...box, backgroundColor: colors.panel }, [inside])
+  return view({ ...box, backgroundColor: colors.tint }, [inside])
 }
 
 function note(words: string): any {

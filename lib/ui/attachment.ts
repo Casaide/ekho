@@ -253,7 +253,7 @@ function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, 
     left: 8,
     right: 8,
     bottom: 8,
-    borderRadius: 3,
+    borderRadius: 0,
     overflow: 'hidden'
   }
   body.appendChild(bar.node)
@@ -297,7 +297,7 @@ function panel(): object {
     borderRadius: style.corner.panel,
     borderWidth: 1,
     borderColor: colors.edge,
-    backgroundColor: colors.panel
+    backgroundColor: colors.tint
   }
 }
 

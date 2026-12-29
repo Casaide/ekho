@@ -3152,7 +3152,7 @@ export default class Thread {
       borderWidth: 1,
       borderColor: colors.line,
       borderRadius: style.corner.panel,
-      backgroundColor: colors.panel,
+      backgroundColor: colors.tint,
       cursor: 'pointer',
       overflow: 'hidden'
     }
@@ -3284,7 +3284,7 @@ export default class Thread {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: style.corner.panel,
-        backgroundColor: colors.panel
+        backgroundColor: colors.tint
       },
       // Beside the words, so a tap on it doesn't open the details too.
       [
@@ -3316,7 +3316,7 @@ export default class Thread {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: style.corner.panel,
-        backgroundColor: colors.panel,
+        backgroundColor: colors.tint,
         cursor: 'pointer'
       },
       [
@@ -3342,7 +3342,7 @@ export default class Thread {
           borderWidth: 1,
           borderColor: colors.line,
           borderRadius: style.corner.panel,
-          backgroundColor: colors.panel
+          backgroundColor: colors.tint
         },
         children
       )
@@ -3661,7 +3661,7 @@ export default class Thread {
       marginTop: 6,
       paddingLeft: 12,
       borderRadius: style.corner.panel,
-      backgroundColor: colors.panel,
+      backgroundColor: colors.tint,
       overflow: 'hidden'
     }
     const who = style.say('replying to ' + this._saidBy(contact, msg), [this._saidBy(contact, msg)])
@@ -4459,7 +4459,7 @@ function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => stri
         paddingVertical: 3,
         borderWidth: 1,
         borderColor: failed ? colors.failed : own === undefined ? colors.edge : colors.accent,
-        backgroundColor: colors.panel,
+        backgroundColor: colors.tint,
         opacity: own?.state === 'sending' ? 0.5 : 1
       },
       [

@@ -104,7 +104,7 @@ export default class Setup {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: style.corner.panel,
-        backgroundColor: colors.panel
+        backgroundColor: colors.tint
       },
       []
     )

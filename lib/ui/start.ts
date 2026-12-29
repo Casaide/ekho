@@ -95,7 +95,7 @@ export default class Start {
     )
     this.root = view({}, [
       view({ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 14, gap: 12 }, [
-        lettered(style.say('find people near you'), 29, colors.ground),
+        lettered(style.say('find people near you'), ui.width < 360 ? 26 : 29, colors.ground),
         view(
           {
             height: 54,

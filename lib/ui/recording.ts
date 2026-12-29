@@ -161,7 +161,7 @@ export default class RecordingBar {
   paint(): void {
     const on = this.on(this.ui.selected)
     const free = on && !this._held
-    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: colors.panel })
+    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: colors.tint })
     restyle(this._discard, { display: free ? 'flex' : 'none' })
     if (!on) return
     const held = this.recorder.state === 'held'

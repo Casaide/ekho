@@ -458,8 +458,7 @@ export default class Feed {
         paddingHorizontal: INSIDE,
         borderWidth: 1,
         borderColor: how === 'urgent' ? colors.failed : colors.line,
-        borderRadius: Math.max(8, style.corner.panel),
-        backgroundColor: colors.panel,
+        backgroundColor: colors.tint,
         cursor: 'pointer'
       },
       [

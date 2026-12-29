@@ -26,7 +26,7 @@ export default class NtfyScreen {
     this._topic.returnKeyType = 'done'
     this._topic.on('submit', () => this._addTopic())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'ntfy'), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'alerts'), this._body])
   }
 
   render(): void {

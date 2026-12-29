@@ -53,12 +53,8 @@ export default class NostrScreen {
 
     const on = this.ui.setup.nostr
     content.appendChild(
-      pathRow(
-        'private messages',
-        'nostr',
-        on ? 'on' : 'off',
-        colors.nostr,
-        () => this.ui.actions.setNostr(!on)
+      pathRow('private messages', 'nostr', on ? 'on' : 'off', colors.nostr, () =>
+        this.ui.actions.setNostr(!on)
       )
     )
     if (!on) {

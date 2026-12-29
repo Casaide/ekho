@@ -61,7 +61,7 @@ export class DeviceCard {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: style.corner.panel,
-        backgroundColor: colors.panel
+        backgroundColor: colors.tint
       },
       [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [

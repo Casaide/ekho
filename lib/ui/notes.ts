@@ -383,7 +383,7 @@ export default class NotesScreen {
       gap: 12,
       paddingHorizontal: PADDING,
       paddingVertical: 8,
-      backgroundColor: colors.panel
+      backgroundColor: colors.tint
     }
     this._said.appendChild(text(style.say(words), { color: colors.soft, fontSize: 15, flex: 1 }))
     const done = () => {
