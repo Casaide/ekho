@@ -73,6 +73,35 @@ test('scrolled up in a busy channel, only so much is drawn, and the rest once go
   t.ok(thread._views.size <= 40, 'no more than a page at the end')
 })
 
+test('with more below than is drawn, muting who wrote there leaves the reader where they are', async (t) => {
+  const { ui, messenger, hills, thread, says, laid } = await reading(t)
+  thread._list.contentOffset = { y: 900 }
+  await wait(300)
+  const at = thread._reading(900).id
+  says('the last one drawn', 'petar')
+  ui.render()
+  for (let i = 0; i < 400; i++) says('busy ' + i, i % 2 === 0 ? 'petar' : 'lena')
+  ui.render()
+  await laid()
+  t.equal(thread._arrow.count, 401)
+  const last = messenger.thread(hills).find((m) => m.id === thread._held)!
+  t.equal(last.text, 'the last one drawn')
+  messenger.mute(last)
+  ui.render()
+  await laid()
+  t.ok(thread._views.has(at))
+  t.equal(thread._arrow.count, 200, 'without theirs')
+  const shown = texts(thread._list.content)
+  t.notOk(/hidden/.test(shown[0] + shown[1]), 'hidden lines from below are not at the top')
+
+  for (let i = 0; i < 20 && shows(thread); i++) {
+    thread._list.contentOffset = { y: thread._reach() }
+    await laid()
+  }
+  t.notOk(shows(thread), 'read down to the latest')
+  t.equal(thread._held, null)
+})
+
 test('sending goes to the end, from wherever the reader was', async (t) => {
   const { thread, laid } = await reading(t)
   thread._list.contentOffset = { y: 900 }
@@ -165,9 +194,9 @@ async function reading(t: any) {
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
-  const says = (words: string) => {
+  const says = (words: string, who = 'ivo') => {
     at += 20_000
-    stream.serve(':ivo!u@h PRIVMSG #hills :' + words + '\r\n')
+    stream.serve(':' + who + '!u@h PRIVMSG #hills :' + words + '\r\n')
   }
   for (let i = 0; i < 60; i++) says('line ' + i)
   const ui = new Ui(messenger, {} as never, { compact: true, setup: fresh() })
@@ -182,5 +211,5 @@ async function reading(t: any) {
     await wait(700)
   }
   await laid()
-  return { ui, thread, says, laid, hills }
+  return { ui, messenger, thread, says, laid, hills }
 }

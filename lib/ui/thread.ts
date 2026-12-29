@@ -1087,7 +1087,7 @@ export default class Thread {
     // at the top if that one's gone, unless it's only out of view.
     const hidden = new Map<string, Message[]>()
     const inView = new Set(recent.map((m) => m.id))
-    const inThread = new Set(thread.map((m) => m.id))
+    const inThread = new Set(whole.map((m) => m.id))
     for (const m of this.ui.messenger.hidden(contact)) {
       const after = this._shownBefore(contact, m.after ?? null)
       const at = after !== null && inView.has(after) ? String(after) : ''
@@ -1194,7 +1194,8 @@ export default class Thread {
   // drawn; past MOST it's only counted on the arrow until the reader gets
   // there, as a phone holds only so many views. At the end, a page is enough.
   _holdBack(whole: Message[]): void {
-    const last = this._held ?? this._last
+    const last = this._still(whole, this._held ?? this._last)
+    this._seen = this._still(whole, this._seen)
     const from = whole.findIndex((m) => m.id === last)
     this._held = null
     const came = whole.slice(from + 1)
@@ -1213,11 +1214,24 @@ export default class Thread {
     else this._held = last
   }
 
+  // A message, or if it's gone since, the one drawn nearest it, before
+  // it if there is one.
+  _still(whole: Message[], id: number | null): number | null {
+    const ids = new Set(whole.map((m) => m.id))
+    if (id === null || ids.has(id)) return id
+    const drawn = [...this._views.keys()]
+    const at = drawn.indexOf(id)
+    const before = drawn.slice(0, at + 1).filter((other) => ids.has(other))
+    return before.at(-1) ?? drawn.slice(at + 1).find((other) => ids.has(other)) ?? null
+  }
+
   // The reader got to the last one drawn: the next ones below it, and as many
   // fewer above.
   _further(whole: Message[]): void {
-    const next = whole.findIndex((m) => m.id === this._held) + PAGE
-    this._held = whole[next]?.id ?? null
+    const at = whole.findIndex((m) => m.id === this._held)
+    // Gone just now: the redraw to come sees to it.
+    if (at === -1) return
+    this._held = whole[at + PAGE]?.id ?? null
     this._last = this._held ?? whole.at(-1)!.id
     this._page = Math.min(MOST, this._page + PAGE)
     this._shown = ''
@@ -1352,6 +1366,11 @@ export default class Thread {
     if (more) return this.earlier()
     const low = top >= this._contentHeight - this._viewHeight - 40
     if (put && low && this._held !== null) return this._further(this._whole(contact))
+    // Got to the end while the list was still being placed.
+    if (put && low && !this._stick) {
+      this._stick = true
+      this._point()
+    }
     if (this._late) {
       this._late = false
       this._shown = ''
