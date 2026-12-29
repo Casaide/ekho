@@ -6881,13 +6881,10 @@ test('scrolling back loads older messages in place, and translates what is reach
   thread._list.contentOffset = { y: 100 }
   // What's at the top before the page comes in, so nothing is waited for.
   const reading = thread._reading(100)
-  // On a slow machine the page and its layout take longer: waited for.
+  // On a slow machine the page and its layout take longer: waited for, with
+  // nothing at the top until it's laid out.
   const back = () => thread._reading(thread._list.contentOffset.y)
-  const kept = () => {
-    // Nothing there yet, while the page is being laid out.
-    const now = back()
-    return now?.id === reading.id && Math.abs(now.from - reading.from) < 2
-  }
+  const kept = () => back()?.id === reading.id && Math.abs(back().from - reading.from) < 2
   const there = () => thread._views.size === 80 && kept()
   for (let i = 0; i < 100 && !there(); i++) await wait(50)
   t.equal(thread._views.size, 80, 'near the top, a page more')
@@ -6912,7 +6909,7 @@ test('scrolling back loads older messages in place, and translates what is reach
   thread.render()
   await wait(50)
   thread._scroll = scroll
-  for (let i = 0; i < 100 && back().id !== before.id; i++) await wait(50)
+  for (let i = 0; i < 100 && back()?.id !== before.id; i++) await wait(50)
   t.equal(back().id, before.id, 'still at the same message')
 })
 

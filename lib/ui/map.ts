@@ -35,6 +35,7 @@ import { addPerson } from './people.ts'
 import { buttons, panel } from './map-panel.ts'
 import Choosing, { sentPosition } from './position.ts'
 import {
+  CENTRED,
   colors,
   view,
   text,
@@ -91,6 +92,8 @@ const ON = 10
 // The mark over the middle while a position is picked, half as wide, at least.
 const CROSS = 16
 const LETTER = 7.3
+// What a name or code takes at its sides, over its letters.
+const SIDES = Bare.platform === 'darwin' ? 4 + CENTRED : 4
 // A country's name is smaller, but spaced out.
 const SPACED = 9
 // From how close countries are named: further out, only the biggest towns.
@@ -757,7 +760,7 @@ export default class MapScreen {
       must = false,
       apart = 0
     ) => {
-      const width = value.length * LETTER + 4
+      const width = value.length * LETTER + SIDES
       const rect = { x: x - width / 2, y, width, height: 16 }
       const room = {
         x: rect.x - apart,
@@ -947,7 +950,7 @@ export default class MapScreen {
     const [left, top] = [Math.max(0, rect.x), Math.max(0, rect.y)]
     const across = Math.min(right, rect.x + rect.width) - left
     const down = Math.min(height - BELOW, rect.y + rect.height) - top
-    const width = (cell.length + 1) * CODE + 4
+    const width = (cell.length + 1) * CODE + SIDES
     const fits = across >= width && down >= LINE + 4
     if (!fits && (!picked || across <= 0 || down <= 0)) return
     const x = left + (across - width) / 2
