@@ -214,14 +214,15 @@ test('a late Nostr message after the last read one counts once', (t) => {
   t.equal(messenger.unread(ana), 2)
 })
 
-test('a Nostr message from a stranger starts an unsaved conversation', (t) => {
+test('a Nostr message from someone not added is dropped, and comes once they are', (t) => {
   const { nostr, messenger } = setup()
 
   nostr.hear(ANA, 'hello?')
+  t.equal(messenger.contacts.byNostr(ANA), null)
+  t.equal(messenger.requests().length, 0)
 
-  const stranger = messenger.contacts.byNostr(ANA)!
-  t.equal(stranger.saved, false)
-  t.equal(messenger.thread(stranger).length, 1)
+  const ana = messenger.addKey(messenger.addContact({ name: 'Ana', nick: 'ana' }), ANA)
+  t.equal(messenger.thread(ana)[0].text, 'hello?')
 })
 
 test('the carrier is told who the saved contacts are', (t) => {

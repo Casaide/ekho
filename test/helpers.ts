@@ -123,7 +123,10 @@ export class FakeNostr extends EventEmitter {
   name: string
   state: string
   caps: Record<string, unknown>
-  known: (pub: string) => boolean
+  known: (pub: string, beside?: object) => boolean
+  // What was let in by nobody, and whose was asked for again.
+  dropped: any[]
+  asked: string[][]
   only: (pub: string) => string[] | null
   too: (pub: string) => string[]
   bitchat: (pub: string) => boolean
@@ -151,7 +154,9 @@ export class FakeNostr extends EventEmitter {
       receipts: null,
       data: true
     }
-    this.known = () => false
+    this.known = () => true
+    this.dropped = []
+    this.asked = []
     this.only = () => null
     this.too = () => []
     this.bitchat = () => false
@@ -232,7 +237,7 @@ export class FakeNostr extends EventEmitter {
   }
 
   hear(from: string, text: string, written?: number, id?: string): void {
-    this.emit('message', {
+    this.come({
       via: 'nostr',
       from,
       text,
@@ -242,7 +247,20 @@ export class FakeNostr extends EventEmitter {
   }
 
   hearData(from: string, data: { type: string; body: string }): void {
-    this.emit('message', { via: 'nostr', from, text: '', data, proof: { kind: 'key', key: from } })
+    this.come({ via: 'nostr', from, text: '', data, proof: { kind: 'key', key: from } })
+  }
+
+  // As the real one does with no strangers let in.
+  come(m: any): void {
+    if (this.known(m.from, m)) this.emit('message', m)
+    else this.dropped.push(m)
+  }
+
+  again(keys: string[]): void {
+    this.asked.push(keys)
+    const theirs = this.dropped.filter((m) => keys.includes(m.from))
+    this.dropped = this.dropped.filter((m) => !keys.includes(m.from))
+    for (const m of theirs) this.come({ ...m, old: true })
   }
 }
 

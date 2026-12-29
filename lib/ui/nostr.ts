@@ -72,13 +72,16 @@ export default class NostrScreen {
     }
 
     const key = npub(nostr.publicKey)
-    content.appendChild(label('your key · share it with contacts'))
+    content.appendChild(label('your key'))
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
         text(key, { color: colors.nostr, fontSize: 11, flex: 1 }, 1),
         link('copy', () => Clipboard.setString(key))
       ])
     )
+    if (on && this.ui.swapKey() !== null) {
+      content.appendChild(link('+ add someone by their key', () => this.ui.openSwap('')))
+    }
 
     const relays = this.ui.setup.relays
     content.appendChild(label('relays'))

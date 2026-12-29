@@ -11,7 +11,7 @@ import Profiles, { NewerError, PICTURE, encode, roomKey } from '../lib/profiles.
 import Sharing, { roomGroup, roomSecret } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
 import Ui from '../lib/ui/index.ts'
-import { clock, noisePair } from './helpers.ts'
+import { FakeNostr, clock, noisePair } from './helpers.ts'
 import { jpegOf } from './crop.ts'
 
 const { test } = tap
@@ -585,23 +585,23 @@ test('people in a private room are listed in its details, a tap from a chat', as
 
 test('someone in a private room with you writes as anyone you know does', (t) => {
   const messenger = new Messenger()
-  const nostr = Object.assign(new EventEmitter(), { name: 'nostr', known: (_: string) => false })
+  const nostr = new FakeNostr()
   messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
   const [boyan, eve] = ['b'.repeat(64), 'e'.repeat(64)]
   const rooms = new Map([[boyan, { name: 'Boyan', room: 'Home' }]])
   messenger.roommate = (key) => rooms.get(key) ?? null
   const write = (from: string) =>
-    nostr.emit('message', { via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
+    nostr.come({ via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
 
   t.deepStrictEqual([nostr.known(boyan), nostr.known(eve)], [true, false])
   write(boyan)
   write(eve)
   t.equal(messenger.contacts.byNostr(boyan)!.name, 'Boyan')
-  t.deepStrictEqual(messenger.requests(), [messenger.contacts.byNostr(eve)])
+  t.equal(messenger.contacts.byNostr(eve), null, 'nobody else does')
   // Turned their card off since: still who they were.
   rooms.clear()
   write(boyan)
-  t.equal(messenger.requests().length, 1)
+  t.equal(messenger.thread(messenger.contacts.byNostr(boyan)!).length, 2)
 
   // Any name can be on a card, a saved contact's too.
   messenger.addContact({ name: 'Lena', saved: true })
@@ -610,16 +610,16 @@ test('someone in a private room with you writes as anyone you know does', (t) =>
   t.equal(messenger.addRoommate('c'.repeat(64)), null)
 })
 
-test('someone from a private room can be muted, and floods of them are strangers', (t) => {
+test('someone from a private room can be muted, and floods of them are dropped', (t) => {
   const c = clock(Date.now())
   const messenger = new Messenger({ now: c.now })
-  const nostr = Object.assign(new EventEmitter(), { name: 'nostr', known: (_: string) => false })
+  const nostr = new FakeNostr()
   messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
   messenger.roommate = () => ({ name: 'Mira', room: 'Home' })
   const key = (i: number) => i.toString(16).padStart(64, '0')
   const write = (i: number) => {
     const from = key(i)
-    nostr.emit('message', { via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
+    nostr.come({ via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
   }
   write(1)
   messenger.muteRoommate(messenger.contacts.byNostr(key(1))!)
@@ -636,7 +636,8 @@ test('someone from a private room can be muted, and floods of them are strangers
   for (let i = 2; i < 20; i++) write(i)
   t.notOk(nostr.known(key(30)))
   t.ok(nostr.known(key(2)), 'those already in go on')
-  t.equal(messenger.requests().length, 12)
+  t.equal(messenger.requests().length, 0)
+  t.equal(messenger.contacts.all().filter((c) => c.room !== null).length, 7)
   c.tick(61 * 60_000)
   t.ok(nostr.known(key(30)))
 })

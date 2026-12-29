@@ -226,6 +226,11 @@ export default class Sharing extends EventEmitter {
     for (const id of this.rooms.followed()) this._card(id)
   }
 
+  // Everyone's keys, in all of them.
+  everyone(): string[] {
+    return this.rooms.followed().flatMap((id: string) => this.members(id).map((m) => m.key))
+  }
+
   // Who else in a room uses ekho and shows it, by name.
   members(id: string): Member[] {
     let members = this._members.get(id)

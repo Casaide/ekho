@@ -31,8 +31,8 @@ import org.json.JSONObject;
 // swipe, and Android starts it again after a reboot or an update. It holds
 // the person's Nostr key, written by ekho beside its own state (listen.json),
 // and opens each message to say who wrote and what, as ekho would: a saved
-// contact by name with their words, anyone else only as someone new, and
-// nothing for someone muted, ekho's own data or our own copies.
+// contact by name with their words, anyone else who gets through only as someone new, and
+// nothing for whoever ekho drops, ekho's own data or our own copies.
 //
 // While ekho runs it's bound here, and the listener says nothing: ekho tells
 // of its own messages. Once ekho's process is gone, the binding goes with
@@ -77,7 +77,7 @@ public class ListenService extends Service implements Relay.Listener {
   private final java.util.Set<String> files = new java.util.HashSet<>();
   // Files offered that ekho has already.
   private final java.util.Set<String> had = new java.util.HashSet<>();
-  private final java.util.Set<String> muted = new java.util.HashSet<>();
+  private final java.util.Set<String> others = new java.util.HashSet<>();
   private final Told told = new Told();
   // Wraps taken and not yet noted or told: awake until there are none.
   private int pending = 0;
@@ -108,7 +108,7 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(context.getFilesDir(), "listen.json");
   }
 
-  // { pub, secret, relays, names, chats, muted, offered } as ekho wrote it, or null for off.
+  // { pub, secret, relays, names, chats, others, offered } as ekho wrote it, or null for off.
   static JSONObject config(Context context) {
     try {
       File file = configFile(context);
@@ -248,9 +248,9 @@ public class ListenService extends Service implements Relay.Listener {
       for (int i = 0; i < by.length(); i++) all.add(by.optString(i));
       called.put(k, all);
     }
-    muted.clear();
-    JSONArray mutes = config.optJSONArray("muted");
-    if (mutes != null) for (int i = 0; i < mutes.length(); i++) muted.add(mutes.optString(i));
+    others.clear();
+    JSONArray rest = config.optJSONArray("others");
+    if (rest != null) for (int i = 0; i < rest.length(); i++) others.add(rest.optString(i));
 
     had.clear();
     JSONArray offered = config.optJSONArray("offered");
@@ -371,7 +371,7 @@ public class ListenService extends Service implements Relay.Listener {
             // Bitchat's comes again and again while ekho is closed.
             if (message.letter != null && !first(message.letter)) return;
             long now = System.currentTimeMillis() / 1000;
-            int said = told.add(message, pub, names, ids, files, had, called, muted, now);
+            int said = told.add(message, pub, names, ids, files, had, called, others, now);
             if (said == Told.CONTACT) tellSoon();
             if (said == Told.STRANGER) strangersSoon();
           } finally {

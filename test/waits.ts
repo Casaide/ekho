@@ -39,6 +39,7 @@ const contact = (more = {}) =>
     direct: null,
     conversations: [],
     nodes: [],
+    added: null,
     bitchat: [],
     far: [],
     nostr: [],

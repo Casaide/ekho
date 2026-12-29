@@ -1,3 +1,4 @@
+import native from 'bare-native'
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
 import { standing as roomStanding, roomLine } from './controls.ts'
@@ -7,6 +8,7 @@ import {
   farKeys,
   hasPrivateWay,
   inboxOf,
+  isAsked,
   isPerson,
   knownFrom,
   machineRelays,
@@ -32,7 +34,7 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { SUGGESTED_RELAYS } from '../relays.ts'
 import { whoisText } from './whois.ts'
-import { toKey, shortNpub } from '../npub.ts'
+import { npub, toKey, shortNpub } from '../npub.ts'
 import { parseLink } from '../radio-link.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { why } from './channel.ts'
@@ -65,6 +67,8 @@ import {
 } from './kit.ts'
 import type { Content } from './kit.ts'
 import style from './style.ts'
+
+const { Clipboard } = native
 
 // People listed under a channel; the contacts tab has everyone.
 const HERE = 40
@@ -833,7 +837,8 @@ export default class ContactScreen {
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
     const closeBy = this._closeBy(contact)
-    const direct = canDirect(contact) && !this._editing ? this._direct(contact, name) : null
+    const direct =
+      canDirect(contact) && !isAsked(contact) && !this._editing ? this._direct(contact, name) : null
     // In order only where there's more than one.
     const ways = contact.channel
       ? roomOf(messenger, contact).paths.length
@@ -963,7 +968,17 @@ export default class ContactScreen {
         )
       }
       for (const key of contact.nostr) {
-        rows.push(row('nostr', shortNpub(key), 'private', colors.nostr))
+        const asked = messenger.nostr !== null && isAsked(contact)
+        rows.push(
+          row(
+            'nostr',
+            shortNpub(key),
+            isAsked(contact) ? 'asked' : 'private',
+            colors.nostr,
+            asked ? link('copy your key', () => this._copyKey()) : null,
+            isAsked(contact) ? says('waiting for ' + name + ' to add you', [name]) : null
+          )
+        )
       }
       if (farKeys(contact).length > 0) {
         rows.push(
@@ -1389,7 +1404,7 @@ export default class ContactScreen {
   // offered only where there is one, never for the public ones.
   _onlyRelay(contact: Contact, name: string): any[] {
     const { messenger, setup } = this.ui
-    if (!contact.saved || contact.nostr.length === 0) return []
+    if (!contact.saved || contact.nostr.length === 0 || isAsked(contact)) return []
     const state = contact.onlyRelay
     const chosen = state?.on === true ? state.url : null
     // Set on the phone, which has the relays.
@@ -1509,6 +1524,10 @@ export default class ContactScreen {
     this.render()
   }
 
+  _copyKey(): void {
+    Clipboard.setString(npub(this.ui.swapKey()!))
+  }
+
   _linkAddress(): void {
     const value = this._link.value.trim()
     if (value === '' || this.ui.selected === null) return
@@ -1523,9 +1542,17 @@ export default class ContactScreen {
         : value.startsWith('!')
           ? { node: value.toLowerCase() }
           : { nick: value }
-    // Linking an address someone else holds joins the two into this one.
-    const contact = this.ui.messenger.link(this.ui.selected, address)
+    const { messenger } = this.ui
     this._link.value = ''
+    // Keys are added on the phone, and never your own.
+    if (key !== null && (messenger.relay !== null || key === this.ui.swapKey())) {
+      return this.ui.openSwap(value)
+    }
+    // Linking an address someone else holds joins the two into this one.
+    const held = key === null || messenger.contacts.byNostr(key) !== null
+    const contact = held
+      ? messenger.link(this.ui.selected, address)
+      : messenger.addKey(this.ui.selected, key)
     this.ui.selected = contact
     this.render()
   }

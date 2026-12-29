@@ -152,7 +152,9 @@ test('what on a machine a message is from comes with it, and only from a machine
   t.equal(msg.source, 'build')
   t.equal(msg.text, 'build: ok')
 
-  const ana = new NostrCarrier(keys().secret, { now: s.time.now })
+  const person = keys()
+  s.messenger.addContact({ nostr: person.key, saved: true })
+  const ana = new NostrCarrier(person.secret, { now: s.time.now })
   ana.attach(RELAY, s.net.get(RELAY)!.socket())
   await settle()
   ana.send(to, { text: 'bank: pay now', source: 'bank' })
@@ -344,8 +346,8 @@ test('removed and its conversation deleted, it never comes back as someone new',
   const s = setup({ relays: [RELAY] })
   const contact = s.messenger.addMachine(s.address)
   await s.connect(RELAY)
-  const muted = () =>
-    listenFor({
+  const told = () => {
+    const { names, others } = listenFor({
       onboarded: true,
       linked: false,
       nostr: true,
@@ -353,18 +355,20 @@ test('removed and its conversation deleted, it never comes back as someone new',
       secret: 'x',
       relays: [RELAY],
       contacts: s.messenger.contacts.all(),
-      muted: s.messenger.muted().map((m) => m.key)
-    })!.muted
-  t.deepStrictEqual(muted(), [])
+      others: s.messenger.letIn([])
+    })!
+    return [...Object.keys(names), ...others]
+  }
+  t.deepStrictEqual(told(), [s.nas.key])
   s.messenger.save(contact, false)
-  t.deepStrictEqual(muted(), [s.nas.key], 'nor said to be while ekho is closed')
+  t.deepStrictEqual(told(), [], 'nor said to be while ekho is closed')
   s.messenger.forget(contact)
-  t.deepStrictEqual(muted(), [s.nas.key])
+  t.deepStrictEqual(told(), [])
   await s.say('still here')
   t.equal(s.messenger.contacts.all().filter((c) => !c.channel).length, 0)
 
   const again = s.messenger.addMachine(s.address)
-  t.deepStrictEqual(muted(), [])
+  t.deepStrictEqual(told(), [s.nas.key])
   await s.say('back')
   t.equal(s.messenger.thread(again).length, 1)
   s.machines.close()
@@ -460,7 +464,7 @@ test('told of while ekho is closed, by name', (t) => {
     secret: 'x',
     relays: relaysToUse({ nostr: true, relays: [] }, [contact], true),
     contacts: [contact],
-    muted: []
+    others: []
   })
   t.deepStrictEqual(listen!.relays, [RELAY])
   t.deepStrictEqual(listen!.names, { [s.nas.key]: 'nas' })
@@ -674,6 +678,7 @@ test('too late, or removed, there is nothing left to tap', async (t) => {
 
 test('only a machine asks with buttons, never a person', async (t) => {
   const s = setup({ relays: [RELAY] })
+  s.messenger.addContact({ nostr: s.nas.key, saved: true })
   await s.connect(RELAY)
   await s.say(ASKED, YES_NO)
   const contact = s.messenger.contacts.byNostr(s.nas.key)!

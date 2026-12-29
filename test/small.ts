@@ -111,6 +111,7 @@ for (const look of ['calm', 'signal']) {
       'ntfy',
       'machines',
       'channel',
+      'swap',
       'notes',
       'notes-info',
       'places',
@@ -159,6 +160,8 @@ for (const look of ['calm', 'signal']) {
     t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
     ui.showInfo(noor)
     await fits(look + ': about someone added in person')
+    ui.showInfo(messenger.addByKey('5'.repeat(64), 'Marguerite from the winter course'))
+    await fits(look + ': about someone who has to add you back')
     ui.attachments = {
       photo: () => photo,
       coming: () => false,

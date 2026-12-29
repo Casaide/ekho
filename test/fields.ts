@@ -62,6 +62,7 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   }
   await page('channel', [ui._channel._name])
   await page('nostr', [ui._nostr._relay])
+  await page('swap', [ui._swap._key, ui._swap._name])
   await page('ntfy', [ui._ntfy._topic])
   await page('places', [ui._places._cell])
   await page('devices', [ui.linkCard._code])

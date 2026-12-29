@@ -1,0 +1,265 @@
+import tap from 'bare-tap'
+import Added, { TYPE, hear } from '../lib/added.ts'
+import Messenger, { isWaiting } from '../lib/messenger.ts'
+import { invite, newCode } from '../lib/connect.ts'
+import { isAsked } from '../lib/contacts.ts'
+import { portable } from '../lib/restore.ts'
+import { waysOut } from '../lib/waits.ts'
+import Irc from '../lib/irc.ts'
+import { FakeNostr, FakeStream, clock } from './helpers.ts'
+
+const { test } = tap
+
+const ANA = 'a'.repeat(64)
+const BO = 'b'.repeat(64)
+const EVE = 'e'.repeat(64)
+const DAY = 24 * 60 * 60_000
+
+function phone(key: string, opts: { state?: any; now?: any; nostr?: FakeNostr } = {}) {
+  const nostr = opts.nostr ?? new FakeNostr()
+  const now = opts.now ?? clock(1000)
+  const messenger = new Messenger({ nostr: nostr as never, now: now.now, state: opts.state })
+  const added = new Added(messenger)
+  nostr.relay(true)
+  return { key, nostr, messenger, added, now }
+}
+type Phone = ReturnType<typeof phone>
+
+// What each sent the other so far, delivered, until neither has more to say.
+function relay(...phones: Phone[]): void {
+  for (let more = true; more;) {
+    more = false
+    for (const from of phones) {
+      for (const { peer, out } of from.nostr.sends.splice(0)) {
+        const to = phones.find((p) => p.key === peer.addresses.nostr[0])
+        if (to === undefined) continue
+        more = true
+        if (out.data !== undefined) to.nostr.hearData(from.key, out.data)
+        else to.nostr.hear(from.key, out.text)
+      }
+    }
+  }
+}
+
+const says = (p: Phone, c: any) =>
+  p.messenger
+    .thread(c)
+    .filter((m) => m.notice !== true)
+    .map((m) => m.text)
+
+test('added: what waits goes once each has added the other, whoever was first', (t) => {
+  const [ana, bo] = [phone(ANA), phone(BO)]
+  const toBo = ana.messenger.addKey(ana.messenger.addContact({ name: 'Bo', nostr: BO }), BO)
+  t.ok(toBo.saved && isAsked(toBo))
+  const msg = ana.messenger.send(toBo, 'hi bo')
+  t.ok(isWaiting(msg), 'not shown as sent, as it would be dropped')
+  const [way] = waysOut(toBo, msg, { offline: () => false, reached: false }, { bluetooth: null })
+  t.equal(way.says, "hasn't added you yet")
+  relay(ana, bo)
+  t.equal(bo.messenger.contacts.all().length, 0, 'and he hears nothing of it')
+  t.ok(isAsked(toBo))
+
+  const toAna = bo.messenger.addKey(bo.messenger.addContact({ name: 'Ana', nostr: ANA }), ANA)
+  t.deepStrictEqual(bo.nostr.asked, [[ANA]], 'relays are asked for what she sent')
+  relay(ana, bo)
+  t.equal(toBo.added, null)
+  t.equal(toAna.added, null)
+  t.equal(msg.state, 'sent')
+  t.deepStrictEqual(says(bo, toAna), ['hi bo'])
+  t.deepStrictEqual(
+    ana.messenger
+      .thread(toBo)
+      .filter((m) => m.notice)
+      .map((m) => m.text),
+    ['🔑 Bo added you']
+  )
+  bo.messenger.send(toAna, 'hi ana')
+  relay(ana, bo)
+  t.deepStrictEqual(says(ana, toBo), ['hi bo', 'hi ana'])
+})
+
+test('added: it works too where relays forgot what was dropped', (t) => {
+  const [ana, bo] = [phone(ANA), phone(BO)]
+  const toBo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  relay(ana, bo)
+  bo.nostr.dropped = []
+  const toAna = bo.messenger.addKey(bo.messenger.addContact({ nostr: ANA }), ANA)
+  relay(ana, bo)
+  t.equal(toBo.added, null)
+  t.equal(toAna.added, null)
+})
+
+test('added: said again less and less often, and kept over a restart', (t) => {
+  const ana = phone(ANA)
+  ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  const said = () => ana.nostr.sends.filter((s) => s.out.data?.type === TYPE).length
+  t.equal(said(), 1)
+  for (let day = 0; day < 30; day++) {
+    ana.now.tick(DAY)
+    ana.added.settle()
+  }
+  t.ok(said() > 3 && said() < 8, 'in a month: ' + said())
+
+  const state = JSON.parse(JSON.stringify(ana.messenger.toJSON()))
+  const again = phone(ANA, { state, now: ana.now })
+  const toBo = again.messenger.contacts.byNostr(BO)!
+  t.ok(isAsked(toBo))
+  t.equal(again.nostr.sends.length, 0)
+  t.equal(again.nostr.asked.length, 0, 'nor are relays asked again for people known')
+  again.nostr.hear(BO, 'hey')
+  t.notOk(isAsked(toBo), 'writing says it too')
+})
+
+test('added: a restored phone says so at once', (t) => {
+  const ana = phone(ANA)
+  ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  const state = portable({ messenger: JSON.parse(JSON.stringify(ana.messenger.toJSON())) } as any)
+  const back = phone(ANA, { state: (state as any).messenger, now: ana.now })
+  t.equal(back.nostr.sends.length, 1)
+})
+
+test('added: with no relay, it is said once one takes it', (t) => {
+  const ana = phone(ANA)
+  ana.nostr.relay(false)
+  const toBo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  t.equal(toBo.added!.sent, 0)
+  ana.nostr.relay(true)
+  t.equal(toBo.added!.sent, 1000)
+})
+
+test('added: until then it goes by the other ways there are', (t) => {
+  const ana = phone(ANA)
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  ana.messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const toBo = ana.messenger.addKey(ana.messenger.addContact({ name: 'Bo', nick: 'bo' }), BO)
+  t.equal(ana.messenger.routeFor(toBo), 'irc')
+  ana.nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false }) })
+  t.equal(ana.messenger.routeFor(toBo), 'nostr')
+})
+
+test('added: someone who wrote to you there, or gave you their key, is not asked', (t) => {
+  const ana = phone(ANA)
+  const { messenger } = ana
+  const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
+  ana.nostr.hear(BO, 'hi')
+  messenger.addKey(bo, BO)
+  t.equal(bo.added, null)
+
+  const eve = messenger.addKey(messenger.addContact({ name: 'Eve', nostr: EVE }), EVE)
+  t.ok(isAsked(eve))
+  messenger.met(eve, { nostr: EVE })
+  t.equal(eve.added, null)
+})
+
+test('added: a key someone you know has already changes nothing', (t) => {
+  const { messenger } = phone(ANA)
+  const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
+  const other = messenger.addContact({ name: 'Other', nick: 'other' })
+  t.equal(messenger.addKey(other, BO), bo)
+  t.deepStrictEqual(other.nostr, [])
+})
+
+test('added: a key they never answered to can be put right', (t) => {
+  const { messenger } = phone(ANA)
+  const bo = messenger.addKey(messenger.addContact({ name: 'Bo', nick: 'bo' }), EVE)
+  messenger.addKey(bo, BO)
+  t.deepStrictEqual(bo.nostr, [BO])
+  t.equal(bo.added!.key, BO)
+})
+
+test('added: people sharing a private channel get through while they do', (t) => {
+  const ana = phone(ANA)
+  const { messenger, nostr } = ana
+  nostr.hear(BO, 'before their card came')
+  t.equal(messenger.contacts.all().length, 0)
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  messenger.matesCame()
+  const bo = messenger.contacts.byNostr(BO)!
+  t.deepStrictEqual(says(ana, bo), ['before their card came'])
+
+  const eve = 'c'.repeat(64)
+  messenger.roommate = (key) => (key === eve ? { name: 'Cy', room: 'family' } : null)
+  const cy = messenger.addRoommate(eve)!
+  messenger.save(cy, true)
+  t.notOk(isAsked(cy))
+  t.equal(messenger.send(cy, 'hi').state, 'sent')
+})
+
+test('added: one saved from a private channel is asked once it is left', (t) => {
+  const { messenger } = phone(ANA)
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  const bo = messenger.addRoommate(BO)!
+  messenger.save(bo, true)
+  messenger.roommate = () => null
+  messenger.leftRooms([BO])
+  t.ok(isAsked(bo))
+})
+
+test('added: chats answered before the update stay open, the rest not', (t) => {
+  const line = (id: number, contact: string, state: string, address: string | null) => ({
+    id,
+    contact,
+    from: null,
+    text: 'old ' + id,
+    via: 'nostr',
+    state,
+    reason: null,
+    address,
+    time: 1
+  })
+  const id = (key: string) => 'nostr:' + key
+  const state = {
+    contacts: [
+      { id: id(BO), name: 'Bo', nostr: [BO] },
+      { id: id(EVE), name: 'Eve', nostr: [EVE] }
+    ],
+    threads: {
+      [id(BO)]: [line(1, id(BO), 'received', BO), line(2, id(BO), 'sent', BO)],
+      [id(EVE)]: [line(3, id(EVE), 'received', EVE)]
+    }
+  }
+  const { messenger, nostr } = phone(ANA, { state })
+  nostr.hear(BO, 'still me')
+  nostr.hear(EVE, 'hello?')
+  const [bo, eve] = [BO, EVE].map((key) => messenger.contacts.byNostr(key)!)
+  t.equal(messenger.thread(bo).length, 3)
+  t.equal(messenger.thread(eve).length, 1)
+  t.deepStrictEqual(messenger.requests(), [eve], 'still there to answer')
+  t.equal(messenger.send(eve, 'who is this?').state, 'sent', 'they wrote, so they take it')
+  t.equal(messenger.thread(eve).length, 3, 'and what they sent since comes')
+})
+
+test('added: a stranger with a made-up yes, or keys of their own, is dropped', (t) => {
+  const { messenger, nostr } = phone(ANA)
+  messenger.addContact({ name: 'Bo', nick: 'bo' })
+  nostr.hearData(EVE, { type: 'ekho/connect', body: JSON.stringify({ v: 1, code: newCode() }) })
+  nostr.hearData(EVE, { type: 'ekho/keys', body: '{}' })
+  nostr.hearData(EVE, { type: TYPE, body: JSON.stringify({ v: 1, has: false }) })
+  nostr.hear(EVE, invite({ key: EVE, code: newCode() }))
+  t.equal(nostr.dropped.length, 4)
+  t.equal(messenger.contacts.byNostr(EVE), null)
+})
+
+test('added: only what it should be is taken', (t) => {
+  t.equal(hear(JSON.stringify({ v: 1, has: true })), true)
+  for (const body of ['', 'null', '[]', '{"v":2,"has":true}', '{"v":1,"has":1}', 'x'.repeat(999)]) {
+    t.equal(hear(body), null)
+  }
+  const { messenger } = phone(ANA)
+  const odd = messenger.contacts.add({ nostr: BO, added: { key: 5, at: 'x' } } as never)
+  t.equal(odd.added, null)
+})
+
+test('added: an old yes from before they were added again counts for nothing', (t) => {
+  const ana = phone(ANA, { now: clock(9 * DAY) })
+  const bo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  const data = { type: TYPE, body: JSON.stringify({ v: 1, has: true }) }
+  const m = { via: 'nostr', from: BO, text: '', data }
+  ana.nostr.come({ ...m, written: 2 * DAY })
+  t.ok(isAsked(bo))
+  ana.nostr.come({ ...m, written: 9 * DAY })
+  t.notOk(isAsked(bo))
+})
