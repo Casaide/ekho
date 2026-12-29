@@ -326,6 +326,7 @@ if fleet:
 # Tomas's, Noor's and the place's last messages are unread.
 unread = {tomas['id'], noor['id'], place['id']}
 state = {
+    'trimmer': {'kept': 'month', 'at': 0, 'wait': None, 'linked': False},
     'messenger': {
         'contacts': contacts,
         'threads': threads,

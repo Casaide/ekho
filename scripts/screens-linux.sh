@@ -259,12 +259,12 @@ shot docs/screenshots/phone-photo.png 390x844 '100,320' '--photos irc:jules'
 shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '362,28 200,805 72,183' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '362,28 200,805 70,253' '' --pick=none
 # What ekho takes on this device, and a chat's part of it.
 shot docs/screenshots/phone-storage.png 390x844 '362,28 scroll 150,620' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
-shot docs/screenshots/phone-message.png 390x844 '110,340' '#hiking' "$translations"
+shot docs/screenshots/phone-message.png 390x844 '110,398' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
@@ -272,7 +272,7 @@ shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
 shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
 shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
-shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
+shot docs/screenshots/desktop.png 1240x780 '1203,28' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'
 # A room's controls, once its admin let ekho in.
