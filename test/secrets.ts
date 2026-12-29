@@ -179,8 +179,11 @@ test('secrets: nothing of them is in the feed, and only locked on the relay', as
 test('notes and secrets are out of reach of everything that sends device to device', (t) => {
   const senders = ['hub', 'mirror', 'nearby', 'direct', 'files', 'file-core', 'rooms', 'logbook']
   senders.push('devices', 'linker', 'keep', 'keeping', 'always-on', 'profiling', 'agreements')
+  // The tests run from an app built inside test/native, which a Mac doesn't start
+  // in the repository.
+  const root = decodeURI(import.meta.url.slice('file://'.length)).split('/test/native/')[0]
   for (const name of senders) {
-    const code = fs.readFileSync('lib/' + name + '.ts', 'utf8') as string
+    const code = fs.readFileSync(root + '/lib/' + name + '.ts', 'utf8') as string
     t.notOk(/from '\.\/(notes|secrets)\.ts'/.test(code), name)
   }
 })
