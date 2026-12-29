@@ -450,6 +450,8 @@ export default class Messenger extends EventEmitter {
   _turned: Set<string>
   // When relays were last asked for what those in a private channel sent.
   _asked: number
+  // Those asked whether they had added you, this run.
+  _whether: Set<string>
   // Each message's words as a reply quotes them, while its text stays: of
   // each line, over IRC, where each was a message to whoever answers.
   _quotables: WeakMap<Message, { text: string; words: string[] }>
@@ -574,6 +576,7 @@ export default class Messenger extends EventEmitter {
     this._let = new Map()
     this._turned = new Set()
     this._asked = -Infinity
+    this._whether = new Set()
     this._answers = new Map()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
@@ -1557,6 +1560,14 @@ export default class Messenger extends EventEmitter {
     if (keys.length > 0) this.nostr.again(keys)
   }
 
+  // They may have said they added you before you wrote to them, which was dropped.
+  _askWhether(contact: Contact): void {
+    if (this.nostr === null || this.mirrored || !isAsked(contact)) return
+    const keys = contact.nostr.filter((key) => !this._whether.has(key))
+    for (const key of keys) this._whether.add(key)
+    if (keys.length > 0) this.nostr.again(keys)
+  }
+
   _isMate(key: string): boolean {
     return (this.contacts.byNostr(key)?.room ?? null) !== null
   }
@@ -1855,7 +1866,7 @@ export default class Messenger extends EventEmitter {
     contact.verified = since
     // Each has the other's card.
     contact.added = []
-    if (keys.nostr) this._takes(contact, keys.nostr)
+    for (const key of contact.nostr) this._takes(contact, key)
     for (const path of ['nostr', 'ble', 'log'] as const) {
       const key = keys[path] ?? null
       if (key === null) continue
@@ -3216,7 +3227,10 @@ export default class Messenger extends EventEmitter {
 
     this._push(contact, msg)
     // Written to, they may write back.
-    if (!contact.saved && !contact.channel) this._askAgain()
+    if (!contact.saved && !contact.channel) {
+      this._askAgain()
+      this._askWhether(contact)
+    }
 
     if (this.relay !== null) {
       this.relay({

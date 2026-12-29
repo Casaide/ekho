@@ -413,6 +413,26 @@ test('added: someone from a channel you wrote to may answer once you left it', (
   t.deepStrictEqual(says(ana, bo), ['hi', 'still there?', 'yes'])
 })
 
+test('added: someone in a channel who added you before you wrote is known to have', (t) => {
+  const { messenger, nostr } = phone(ANA)
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  messenger.seen = () => false
+  nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false, at: 5 }) })
+  const bo = messenger.addRoommate(BO)!
+  const msg = messenger.send(bo, 'hi')
+  t.equal(msg.state, 'sent')
+  messenger.send(bo, 'and again')
+  t.equal(nostr.asked.length, 1)
+})
+
+test('added: someone met is open at every key they have', (t) => {
+  const { messenger } = phone(ANA)
+  const bo = messenger.addContact({ name: 'Bo', nostr: BO, room: 'family', saved: true })
+  messenger.met(bo, { nostr: null, ble: 'd'.repeat(64) } as never)
+  messenger.matesSee()
+  t.deepStrictEqual(bo.added, [])
+})
+
 test('added: a second key is added beside one that was not typed in', (t) => {
   const { messenger, added } = phone(ANA)
   const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
