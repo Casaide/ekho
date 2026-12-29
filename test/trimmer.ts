@@ -91,6 +91,16 @@ test('what isn’t read, or wasn’t sent, stays, and what’s read stays read',
   t.notOk(left(messenger, ana).includes('unread'))
 })
 
+test('what they may not have yet, by the one relay kept to, stays until deleted by hand', async (t) => {
+  const { messenger, ana, trimmer } = ekho([90])
+  const waits = { state: 'sent', kept: 1, text: 'have you got this?' }
+  said(messenger, ana, line(ana, 60, waits as Partial<Message>))
+  trimmer.choose('month')
+  t.deepStrictEqual(left(messenger, ana), ['have you got this?'])
+  trimmer.clear(ana)
+  t.deepStrictEqual(left(messenger, ana), [])
+})
+
 test('a late message, or one marked unread, stays until it’s read', async (t) => {
   const { messenger, ana, trimmer } = ekho([90, 80, 1])
   messenger.thread(ana)[0].unseen = true

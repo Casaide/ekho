@@ -1195,8 +1195,14 @@ export default class Thread {
   // drawn; past MOST it's only counted on the arrow until the reader gets
   // there, as a phone holds only so many views. At the end, a page is enough.
   _holdBack(whole: Message[]): void {
-    const last = this._still(whole, this._held ?? this._last)
+    let last = this._still(whole, this._held ?? this._last)
     this._seen = this._still(whole, this._seen)
+    // All that was drawn went, as older ones do: on from the oldest left.
+    const gone = this._held !== null && last === null && whole[0]?.contact === this._lastIn
+    if (gone && whole.length > PAGE) {
+      last = whole[PAGE - 1].id
+      this._seen ??= last
+    }
     const from = whole.findIndex((m) => m.id === last)
     this._held = null
     const came = whole.slice(from + 1)
@@ -1408,7 +1414,7 @@ export default class Thread {
     const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
     if (node === undefined || node.destroyed || this._stick) {
       this._anchor = null
-      return
+      return this._allInView()
     }
     const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
@@ -1417,7 +1423,7 @@ export default class Thread {
     if (there() || this._tries-- === 0) {
       this._anchor = null
       this._list.nudge(0)
-      return
+      return this._allInView()
     }
     this._timers.push(setTimeout(() => this._stay(), 50))
   }
@@ -1656,6 +1662,14 @@ export default class Thread {
 
   // How far down the list can be scrolled: its padding too, on every platform,
   // as `scroll` puts that on a view inside it.
+  // With nothing to scroll the reader is at the end, as when a chat was emptied
+  // while they were up in it.
+  _allInView(): void {
+    if (this._stick || this._held !== null || this._page < PAGE || !(this._reach() <= 40)) return
+    this._stick = true
+    this._point()
+  }
+
   _reach(): number {
     return this._list.content.measure().height - this._viewHeight
   }

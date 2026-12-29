@@ -3051,7 +3051,10 @@ export default class Messenger extends EventEmitter {
       const at = cameAt(m)
       if (at <= now) since = Math.max(since, at)
       const old = before === Infinity || Math.max(at, since) < before
-      return old && goes(m, all || i <= read) && !this.needs(m) && !asks.includes(m)
+      // Through the one relay you keep to, and not known to have reached them:
+      // it goes again if that ends.
+      const unsure = before !== Infinity && m.kept !== undefined
+      return old && !unsure && goes(m, all || i <= read) && !this.needs(m) && !asks.includes(m)
     })
   }
 

@@ -102,6 +102,34 @@ test('with more below than is drawn, muting who wrote there leaves the reader wh
   t.equal(thread._held, null)
 })
 
+test('a chat emptied while the reader was up in it is at its end again', async (t) => {
+  const { ui, messenger, hills, thread, says, laid } = await reading(t)
+  thread._list.contentOffset = { y: 900 }
+  await wait(300)
+  t.ok(shows(thread))
+  ui.toggleInfo()
+  await wait(50)
+  ;(messenger as any)._threads.set(hills.id, [])
+  says('the hut is open')
+  ui.goBack()
+  await laid()
+  t.notOk(shows(thread))
+})
+
+test('all that was drawn gone, those below are still counted', async (t) => {
+  const { ui, messenger, hills, thread, says, laid } = await reading(t)
+  thread._list.contentOffset = { y: 900 }
+  await wait(300)
+  for (let i = 0; i < 400; i++) says('busy ' + i)
+  ui.render()
+  await laid()
+  ;(messenger as any)._threads.set(hills.id, messenger.thread(hills).slice(-300))
+  ui.render()
+  await laid()
+  t.equal(thread._arrow.count, 260)
+  t.ok(texts(thread._list.content).includes('busy 100'), 'from the oldest left')
+})
+
 test('sending goes to the end, from wherever the reader was', async (t) => {
   const { thread, laid } = await reading(t)
   thread._list.contentOffset = { y: 900 }
