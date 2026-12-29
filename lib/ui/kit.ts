@@ -66,7 +66,7 @@ export function text(value: string, style: object, lines = 0): any {
 
 // What a Mac's text field keeps to itself at its sides, over what bare-native
 // leaves for that, when its words are centred.
-export const CENTRED = 4
+const CENTRED = 4
 
 // A text that has all its field needs on a Mac when it's centred. bare-native
 // measures as for one that isn't, so the line wrapped once more than there was

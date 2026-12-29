@@ -35,7 +35,6 @@ import { addPerson } from './people.ts'
 import { buttons, panel } from './map-panel.ts'
 import Choosing, { sentPosition } from './position.ts'
 import {
-  CENTRED,
   colors,
   view,
   text,
@@ -92,8 +91,9 @@ const ON = 10
 // The mark over the middle while a position is picked, half as wide, at least.
 const CROSS = 16
 const LETTER = 7.3
-// What a name or code takes at its sides, over its letters.
-const SIDES = Bare.platform === 'darwin' ? 4 + CENTRED : 4
+// Drawn with this much more at each side than a name is counted as: letters are
+// only counted, wide ones take more, and a Mac's field keeps some to itself.
+const SPARE = 8
 // A country's name is smaller, but spaced out.
 const SPACED = 9
 // From how close countries are named: further out, only the biggest towns.
@@ -760,7 +760,7 @@ export default class MapScreen {
       must = false,
       apart = 0
     ) => {
-      const width = value.length * LETTER + SIDES
+      const width = value.length * LETTER + 4
       const rect = { x: x - width / 2, y, width, height: 16 }
       const room = {
         x: rect.x - apart,
@@ -774,11 +774,7 @@ export default class MapScreen {
         text(
           value,
           {
-            position: 'absolute',
-            left: rect.x,
-            top: y,
-            width,
-            textAlign: 'center',
+            ...centred(rect),
             color,
             fontSize: bold ? 12 : 11,
             fontWeight: bold ? 'bold' : 'normal'
@@ -898,11 +894,7 @@ export default class MapScreen {
           text(
             country.name.toUpperCase(),
             {
-              position: 'absolute',
-              left: rect.x,
-              top: rect.y,
-              width,
-              textAlign: 'center',
+              ...centred(rect),
               color: colors.muted,
               fontSize: 10,
               fontWeight: 'bold',
@@ -950,7 +942,7 @@ export default class MapScreen {
     const [left, top] = [Math.max(0, rect.x), Math.max(0, rect.y)]
     const across = Math.min(right, rect.x + rect.width) - left
     const down = Math.min(height - BELOW, rect.y + rect.height) - top
-    const width = (cell.length + 1) * CODE + SIDES
+    const width = (cell.length + 1) * CODE + 4
     const fits = across >= width && down >= LINE + 4
     if (!fits && (!picked || across <= 0 || down <= 0)) return
     const x = left + (across - width) / 2
@@ -967,11 +959,7 @@ export default class MapScreen {
       text(
         '#' + cell,
         {
-          position: 'absolute',
-          left: at.x,
-          top: at.y,
-          width,
-          textAlign: 'center',
+          ...centred(at),
           color: this._chatColor(cell),
           opacity: picked ? 1 : NEXT,
           fontSize: 9.5,
@@ -1437,6 +1425,17 @@ function rank(map: MapScreen, mark: Mark): number {
   if (map._isPicked(mark.id)) return 0
   if (map._contact(mark.id)?.saved) return 1
   return map._lately(mark.id) ? 2 : 3
+}
+
+// Words in the middle of the room counted for them, and what's drawn over it.
+function centred({ x, y, width }: Rect): object {
+  return {
+    position: 'absolute',
+    left: x - SPARE,
+    top: y,
+    width: width + SPARE * 2,
+    textAlign: 'center'
+  }
 }
 
 function around(at: { x: number; y: number }, by: number): Rect {
