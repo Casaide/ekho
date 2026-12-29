@@ -564,7 +564,7 @@ test('how it stands, in words, and a waiting message', (t) => {
 
   ui.onNetwork = () => false
   ui.render()
-  t.ok(texts(ui.root).includes('waiting for internet'))
+  t.ok(texts(ui.root).includes('waiting'))
   t.ok(why().includes('offline'))
   t.notOk(why().includes('radio'), 'what waits never goes by radio')
 })

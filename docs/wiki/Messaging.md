@@ -11,7 +11,7 @@ The line at the top of **Chats** says how messages go out right now, such as `Ra
 3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it. If you two keep to one relay, it waits for that one.
 4. **IRC**, if they have a nick. A server with a gateway carries it into the mesh.
 
-If nothing else reaches someone you added in person, the message waits for their phone. A channel goes over the radio while others are heard, and over IRC otherwise, if it's on both.
+If no private way reaches someone right now, a private message waits, and goes by itself once one does. It never goes over IRC unless you tap it and say so. A channel goes over the radio while others are heard, and over IRC otherwise, if it's on both.
 
 A message never goes two ways at once: a gateway copies one path onto the other, so people would get it twice.
 
@@ -100,12 +100,12 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Now over IRC · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
 | `Now over Nostr · private`              | From here on, only the two of you can.                                                                                                                                     |
-| `Delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
+| `Delivered`                             | Their radio, or their phone, has it. It doesn't mean they read it.                                                                                                         |
 | `Read`                                  | They read it, and you both have read marks on. See below.                                                                                                                  |
 | `Relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
-| `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
-| `Waiting`                               | It can't reach them yet. Tap it to see each way it can go, and what each needs.                                                                                            |
-| `Waiting for internet`                  | The same, and your phone is offline.                                                                                                                                       |
+| `Sent`                                  | It's on its way: IRC took it, or a Nostr relay did. IRC never says more. Over Nostr it turns to **Delivered** if they use ekho too.                                        |
+| `Waiting`                               | No private way reaches them yet. Tap it to see each way it can go, to stop it, or to send it over IRC instead.                                                             |
+| `Not sent`                              | You stopped it while it was waiting. Tap it to send it after all.                                                                                                          |
 | `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself. Where there's one way only, it says just that.                                        |
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
@@ -117,6 +117,10 @@ Tap one that failed to see why, and to send it again: the way it was going, or t
 ### Ticks in place of words
 
 If you prefer ticks, turn on **Ticks** in **Settings** › **Messages**: one for sent, two for delivered, and two in your colour for read. They show only what ekho knows, so on IRC there's never more than one. A message that waits or didn't go still says so in words.
+
+### Delivery reports
+
+When a contact's message reaches your phone over the internet, ekho tells theirs, so they see **Delivered**. It never says you read it, and it goes only to people in your contacts. Turn it off in **Settings** › **Messages**, and they see **Sent** instead.
 
 ### Read marks
 

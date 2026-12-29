@@ -15,8 +15,8 @@ Android reports the loss some seconds later, up to about 20. Then the radio show
 **I see each IRC line twice.**
 The gateway's own radio (named `irc`) repeats IRC lines onto the mesh. While you're on IRC, ekho skips those copies. If you still see doubles from one person, join their node and nick into one person: see [[People]].
 
-**My direct message failed straight away.**
-Their node isn't known to your radio, and they have no IRC nick to fall back on. Add their nick to their contact, or wait until your radio hears them.
+**My message says Waiting.**
+No private way reaches them yet: you may be offline, or your radio hasn't heard theirs. It goes by itself once one does. If they have an IRC nick, tap the message to send it that way instead, where others can read it.
 
 **Translation says failed.**
 The model download needs the internet once. Tap **Translate** in **Settings** › **Messages** again to retry; it shows the error.

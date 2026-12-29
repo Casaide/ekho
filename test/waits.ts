@@ -38,7 +38,9 @@ const contact = (more = {}) =>
     onlyRelay: null,
     direct: null,
     conversations: [],
-    nostr: [],
+    nostr: ['b'.repeat(64)],
+    far: [],
+    bitchat: [],
     ...more
   }) as unknown as Contact
 const msg = (via: string, reason: string | null = null, state = 'sending') =>
@@ -49,7 +51,7 @@ const here = { offline: () => false, reached: false }
 
 test('by its time a message only says that it waits', (t: any) => {
   const waits = msg('nostr', 'RELAY_WAIT')
-  t.equal(waitsFor(waits, away), 'waiting for internet')
+  t.equal(waitsFor(waits, away), 'waiting')
   t.equal(waitsFor(waits, here), 'waiting')
   t.equal(waitsFor(msg('nostr'), away), null, 'on its way')
   t.equal(waitsFor(msg('nostr', null, 'sent'), away), null)

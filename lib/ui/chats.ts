@@ -485,7 +485,10 @@ export default class Chats {
                   view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                     view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
                       failed
-                        ? text(style.say('failed · '), { ...look.preview, color: colors.failed })
+                        ? text(
+                            style.say(msg!.reason === 'CANCELLED' ? 'not sent · ' : 'failed · '),
+                            { ...look.preview, color: colors.failed }
+                          )
                         : view({}),
                       ...(from === null || from.network === null
                         ? []

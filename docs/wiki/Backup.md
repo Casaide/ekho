@@ -61,4 +61,4 @@ What doesn't:
 - **How your [[Machines]] reach this phone.** They come back as contacts. On another phone, ekho tells each one its new address. One that only sends doesn't hear it: if its messages stop, run `anypath link` on it and add it again.
 - **Files on their way.** Ask for them, or send them, again. Files you saved are in your downloads, not in ekho.
 - **Messages from after the backup**, but for what relays, servers and other phones still have.
-- A Bluetooth message still waiting to be delivered shows as failed. Tap it to send it again.
+- A message still waiting to go shows as failed. Tap it to send it again.

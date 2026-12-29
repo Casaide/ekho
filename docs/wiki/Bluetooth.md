@@ -18,7 +18,7 @@ Matching words mean nobody sits between the two phones. You're saved in each oth
 
 ## How messages go
 
-When a saved contact's phone is close, ekho sends to them over Bluetooth first. It uses no airtime, needs no internet, and says **Delivered** once their phone has it. When they're not close, messages take the usual way (radio, Nostr, IRC). If no other way reaches them, the message waits on your phone and goes once one of their devices comes near.
+When a saved contact's phone is close, ekho sends to them over Bluetooth first. It uses no airtime, needs no internet, and says **Delivered** once their phone has it. When they're not close, messages take the usual way (radio, Nostr, IRC). If no other way reaches them, the message waits on your phone and goes by itself once one does.
 
 To save battery, ekho looks for your contacts for a few seconds every 5 minutes rather than all the time, so someone who just came close can take a few minutes to show. Opening a chat with someone no other way reaches looks for them at once. Once linked, you stay linked until you move apart.
 
