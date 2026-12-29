@@ -4,7 +4,7 @@ import type { Contact } from '../types.ts'
 import search from '../search.ts'
 import type { Found, Room } from '../search.ts'
 import { displayName } from '../contacts.ts'
-import { personRow, contactOf } from './people.ts'
+import { personRow, contactOf, howHeard, isNear } from './people.ts'
 import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
@@ -48,6 +48,7 @@ export default class Find {
       people: presence.people(),
       saved: messenger.contacts.all().filter((c) => c.saved && !c.channel),
       rooms: this.rooms(),
+      near: (node) => isNear(this.ui, node),
       window: messenger.heard.window,
       contactOf: (p) => contactOf(this.ui, p),
       nameOf: (p) => {
@@ -76,12 +77,14 @@ export default class Find {
     const person = (p: Person) => {
       const contact = contactOf(this.ui, p)
       const heard = p.nodes.map((n) => Math.round(n.heard / 60_000))
-      return [p.name, heard, p.nicks.map((n) => n.nick), contact && row(contact)].join()
+      const how = p.nodes.map((n) => howHeard(this.ui, n.id))
+      return [p.name, heard, how, p.nicks.map((n) => n.nick), contact && row(contact)].join()
     }
     const key = [
       query,
       this._limit,
       found.close.map(person).join(),
+      found.heard.slice(0, this._limit).map(person).join(),
       this.ui.closeBy().map(row).join(),
       found.people.slice(0, this._limit).map(person).join(),
       found.saved.map(row).join(),
@@ -116,12 +119,16 @@ export default class Find {
           ])
         )
       }
-      content.appendChild(label('close by now'))
-      // Phones in the room first, then radios heard.
+      // Phones in the room first, then radios heard. Only the phone knows how
+      // near those are, so a linked device says nothing of it.
       const near = this.ui.closeBy()
+      const known = !this.ui.messenger.mirrored || found.close.length + near.length > 0
+      if (known) content.appendChild(label('close by now'))
       for (const c of near) content.appendChild(this._saved(c))
-      for (const p of found.close) content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
-      if (found.close.length + near.length === 0) {
+      const radio = (p: Person) =>
+        personRow(this.ui, p, contactOf(this.ui, p), howHeard(this.ui, p.nodes[0].id))
+      for (const p of found.close) content.appendChild(radio(p))
+      if (known && found.close.length + near.length === 0) {
         content.appendChild(note('nobody close by right now'))
       }
       const saved = found.saved.filter((c) => !near.includes(c))
@@ -129,6 +136,9 @@ export default class Find {
       for (const c of saved) content.appendChild(this._saved(c))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))
       for (const room of found.rooms) content.appendChild(this._room(room))
+      if (found.heard.length > 0) content.appendChild(label('also heard by your radio'))
+      for (const p of found.heard.slice(0, this._limit)) content.appendChild(radio(p))
+      if (found.heard.length > this._limit) content.appendChild(this._more(query, found.heard))
       content.appendChild(
         view({ flexDirection: 'row' }, [
           button('public chats on the map', () => this.ui.open('map'), chip(colors.geo))
@@ -176,23 +186,25 @@ export default class Find {
       content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
     }
     if (found.people.length > this._limit) {
-      const more = Math.min(PAGE, found.people.length - this._limit)
-      content.appendChild(
-        button(
-          'show ' + more + ' more',
-          () => {
-            this._limit += PAGE
-            this.render(query)
-          },
-          chip(colors.muted)
-        )
-      )
+      content.appendChild(this._more(query, found.people))
     }
     for (const c of found.saved) content.appendChild(this._saved(c))
 
     if (found.rooms.length + found.people.length + found.saved.length === 0) {
       content.appendChild(note('nothing found'))
     }
+  }
+
+  _more(query: string, all: Person[]): any {
+    const more = Math.min(PAGE, all.length - this._limit)
+    return button(
+      'show ' + more + ' more',
+      () => {
+        this._limit += PAGE
+        this.render(query)
+      },
+      chip(colors.muted)
+    )
   }
 
   // A saved contact as seen now, on IRC say, or not seen.

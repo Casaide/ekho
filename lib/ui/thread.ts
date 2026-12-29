@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
+import { displayName, isPassing, isPerson, otherNames } from '../contacts.ts'
 import {
   EACH,
   RELAY_SEES,
@@ -13,9 +13,11 @@ import {
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
+import { waitsFor, waitsWhy } from '../waits.ts'
+import type { Reach } from '../waits.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
+import { isPlace, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -116,6 +118,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import Down from './down.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
@@ -150,7 +153,8 @@ const REASONS: Record<string, string> = {
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
-  NOSTR_OFFLINE: 'no nostr relay connected',
+  REFUSED: "your phone couldn't send it",
+  NOSTR_OFFLINE: 'no internet, or no relay could be reached',
   BLE_OFFLINE: 'bluetooth is off',
   NO_KEY: 'no nostr key for them',
   NTFY_OFFLINE: 'ntfy server not connected',
@@ -161,9 +165,10 @@ const REASONS: Record<string, string> = {
   NO_WAY: 'save it to your contacts to write to it again',
   'NTFY-PRIVATE_OFFLINE': "machines didn't start, restart ekho",
   NO_TOPIC: 'not an ntfy topic',
-  GEO_OFFLINE: 'no relay connected for places',
+  GEO_OFFLINE: 'no internet, or no relay for places could be reached',
   NO_CELL: 'not a place',
-  RELAY_OFFLINE: "the relay you two keep to isn't connected",
+  RELAY_CLOSED: 'the connection dropped before it went',
+  RELAY_OFFLINE: "the relay you two keep to couldn't be reached",
   NOT_FOLLOWED: 'not met in person yet'
 }
 
@@ -228,14 +233,9 @@ export function meaning(msg: Message): string {
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
-    if (msg.state === 'sending') {
-      return 'waiting on this phone until one of their devices is close or connected'
-    }
+    if (msg.state === 'sending') return 'on its way to one of their devices'
   }
-  if (isWaiting(msg)) {
-    return "waiting on this phone for a relay to take it. it's sent by itself then"
-  }
-  if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
+  if (msg.via === 'nostr' && msg.state === 'sending') return 'on its way over the internet'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'their phone said it has it, over your link'
   }
@@ -325,6 +325,7 @@ export default class Thread {
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
+  _replyingTo: string
   // Files shared from another app, to go with the next SEND, and their line
   // above the box.
   _adding: Picked[]
@@ -336,7 +337,16 @@ export default class Thread {
   _files: Map<Message, any>
   // The conversation and its length when last scrolled to the end, and until
   // when a scroll to the end is still settling.
-  _end: string
+  // The last line drawn, and the last one the reader was down at.
+  _last: number | null
+  _lastIn: string
+  _seen: number | null
+  // Just opened, so to its end; and for a moment after coming back to it.
+  _fresh: boolean
+  _backAt: number
+  // The last message drawn while there are more below than are drawn at once.
+  _held: number | null
+  _arrow: Down
   // The same, and how long the last one was, when translations were last asked for.
   _wanted: string
   _settling: number
@@ -470,12 +480,19 @@ export default class Thread {
     this._sheet = closed()
     this._replyTo = null
     this._replying = view({ display: 'none' })
+    this._replyingTo = ''
     this._adding = []
     this._added = view({ display: 'none' })
     this._addedKey = ''
     this._shown = ''
     this._files = new Map()
-    this._end = ''
+    this._last = null
+    this._lastIn = ''
+    this._fresh = true
+    this._seen = null
+    this._backAt = 0
+    this._held = null
+    this._arrow = new Down(() => this.toEnd())
     this._wanted = ''
     this._settling = 0
     this._stick = true
@@ -516,6 +533,11 @@ export default class Thread {
       else this._stay()
     })
     this._list.on('scroll', (offset: { y: number }) => {
+      // Off screen, or just back on: the platform's, not the reader's.
+      if (this.ui.page !== 'thread') return
+      if (Date.now() < this._backAt && offset.y < 1 && this._scrolled > this._viewHeight / 2) {
+        return this._restore()
+      }
       // Going to the end only ever goes down, so up is the reader's finger,
       // even while that settles: it's let go. Counted from where we put it, so
       // a slow drag adds up, and the least of it stops us going there again.
@@ -533,7 +555,9 @@ export default class Thread {
       if (this._rest !== null) clearTimeout(this._rest)
       this._rest = setTimeout(() => this._rested(), REST)
       if (Date.now() < this._quiet && !up) return
-      this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
+      // The end of what's drawn is no end while more is held back (`_rested`).
+      this._stick = this._held === null && offset.y >= this._contentHeight - this._viewHeight - 40
+      this._point()
       if (this._stick) return
       this._settling = 0
       this._drop()
@@ -658,7 +682,7 @@ export default class Thread {
       ]),
       this._told,
       this._request,
-      view({ flex: 1 }, [this._list, this._cover]),
+      view({ flex: 1 }, [this._list, this._arrow.root, this._cover]),
       this._detail,
       this._composer.root,
       this.offers.root,
@@ -676,6 +700,7 @@ export default class Thread {
     const mate =
       !request &&
       messenger.isForgettable(contact) &&
+      !contact.answered &&
       thread.length > 0 &&
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
@@ -789,7 +814,7 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(style.say(who + ' wants to connect directly', [who]), {
+          text(style.say(who + ' wants to send photos and files directly', [who]), {
             color: colors.text,
             fontSize: 12
           }),
@@ -961,6 +986,8 @@ export default class Thread {
 
   // The messages alone.
   _renderLines(contact: Contact): void {
+    const whole = this._whole(contact)
+    this._holdBack(whole)
     const thread = this._lines(contact)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
@@ -1000,6 +1027,7 @@ export default class Thread {
       // A picture often comes later, and saving someone puts a ring round theirs.
       ...thread.slice(-this._page).map((m) => this._lineFace(contact, m)),
       ...thread.map((m) => this._stands(contact, m)),
+      ...thread.filter((m) => m.state === 'sending').map((m) => waitsFor(m, this._toThem(contact))),
       // The radio's channels, or someone's radio, may be known only later.
       ...thread.slice(-this._page).map((m) => this._todo(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
@@ -1014,7 +1042,10 @@ export default class Thread {
     const kept = this._kept
     this._kept = false
     this._progress(contact)
-    if (shown === this._shown) return this._lockLines(contact)
+    if (shown === this._shown) {
+      if (this._held !== null) this._point(whole)
+      return this._lockLines(contact)
+    }
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
@@ -1030,8 +1061,7 @@ export default class Thread {
     // Opening a conversation, or a message in: its latest of theirs are
     // translated, apart from drawing; what comes back redraws once a batch.
     // Asked first, so each is drawn with room for it.
-    const at = contact.id + ':' + thread.length
-    const upTo = at + ':' + (thread.at(-1)?.text.length ?? 0)
+    const upTo = contact.id + ':' + thread.length + ':' + (thread.at(-1)?.text.length ?? 0)
     if (upTo !== this._wanted) {
       this._wanted = upTo
       this.ui.translator?.want(
@@ -1058,7 +1088,7 @@ export default class Thread {
     // at the top if that one's gone, unless it's only out of view.
     const hidden = new Map<string, Message[]>()
     const inView = new Set(recent.map((m) => m.id))
-    const inThread = new Set(thread.map((m) => m.id))
+    const inThread = new Set(whole.map((m) => m.id))
     for (const m of this.ui.messenger.hidden(contact)) {
       const after = this._shownBefore(contact, m.after ?? null)
       const at = after !== null && inView.has(after) ? String(after) : ''
@@ -1140,14 +1170,79 @@ export default class Thread {
     queueMicrotask(() => {
       if (!this._list.destroyed) this._stay()
     })
-    // To the end on opening a conversation and when a message is added;
-    // otherwise where the reader was. A rebuild while a scroll to the end is
+    // To the end on opening a conversation, and when a message is added while
+    // there; otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
     // halfway would scroll back up.
     // At the end already, or where the reader is, the layout keeps it
     // (`_toBottom`, `_stay`), with nothing to scroll later.
-    if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
-    this._end = at
+    const fresh = this._fresh || this._lastIn !== contact.id
+    this._fresh = false
+    this._lastIn = contact.id
+    const end = thread.at(-1) ?? null
+    const added = (end?.id ?? null) !== this._last
+    // Scrolled up, only one of yours takes you down: one of theirs is counted
+    // on the arrow there.
+    const ours = added && end !== null && end.state !== 'received' && end.notice !== true
+    if ((!kept && (fresh || (added && (this._stick || ours)))) || Date.now() < this._settling) {
+      this.toEnd()
+    }
+    this._last = end?.id ?? null
+    this._point(whole)
+  }
+
+  // Scrolled up, what comes in below takes nothing off the top, so more is
+  // drawn; past MOST it's only counted on the arrow until the reader gets
+  // there, as a phone holds only so many views. At the end, a page is enough.
+  _holdBack(whole: Message[]): void {
+    let last = this._still(whole, this._held ?? this._last)
+    this._seen = this._still(whole, this._seen)
+    // All that was drawn went, as older ones do: on from the oldest left.
+    const gone = this._held !== null && last === null && whole[0]?.contact === this._lastIn
+    if (gone && whole.length > PAGE) {
+      last = whole[PAGE - 1].id
+      this._seen ??= last
+    }
+    const from = whole.findIndex((m) => m.id === last)
+    this._held = null
+    const came = whole.slice(from + 1)
+    if (from === -1 || came.length === 0 || this._page < PAGE) return
+    if (this._stick || this._fresh) {
+      this._page = PAGE
+      return
+    }
+    // One of yours takes you down to it.
+    const end = came.at(-1)!
+    if (end.state !== 'received' && end.notice !== true) {
+      this._page = PAGE
+      return
+    }
+    if (this._page + came.length <= MOST) this._page += came.length
+    else this._held = last
+  }
+
+  // A message, or if it's gone since, the one drawn nearest it, before
+  // it if there is one.
+  _still(whole: Message[], id: number | null): number | null {
+    const ids = new Set(whole.map((m) => m.id))
+    if (id === null || ids.has(id)) return id
+    const drawn = [...this._views.keys()]
+    const at = drawn.indexOf(id)
+    const before = drawn.slice(0, at + 1).filter((other) => ids.has(other))
+    return before.at(-1) ?? drawn.slice(at + 1).find((other) => ids.has(other)) ?? null
+  }
+
+  // The reader got to the last one drawn: the next ones below it, and as many
+  // fewer above.
+  _further(whole: Message[]): void {
+    const at = whole.findIndex((m) => m.id === this._held)
+    // Gone just now: the redraw to come sees to it.
+    if (at === -1) return
+    this._held = whole[at + PAGE]?.id ?? null
+    this._last = this._held ?? whole.at(-1)!.id
+    this._page = Math.min(MOST, this._page + PAGE)
+    this._shown = ''
+    this.render()
   }
 
   // Just opened: the last few, whose screen shows at once, then as many as fill
@@ -1276,6 +1371,13 @@ export default class Thread {
     const put = this._anchor === null
     const more = put && !this._stick && top < this._viewHeight && thread.length > this._page
     if (more) return this.earlier()
+    const low = top >= this._contentHeight - this._viewHeight - 40
+    if (put && low && this._held !== null) return this._further(this._whole(contact))
+    // Got to the end while the list was still being placed.
+    if (put && low && !this._stick) {
+      this._stick = true
+      this._point()
+    }
     if (this._late) {
       this._late = false
       this._shown = ''
@@ -1312,7 +1414,7 @@ export default class Thread {
     const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
     if (node === undefined || node.destroyed || this._stick) {
       this._anchor = null
-      return
+      return this._allInView()
     }
     const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
@@ -1321,7 +1423,7 @@ export default class Thread {
     if (there() || this._tries-- === 0) {
       this._anchor = null
       this._list.nudge(0)
-      return
+      return this._allInView()
     }
     this._timers.push(setTimeout(() => this._stay(), 50))
   }
@@ -1344,6 +1446,12 @@ export default class Thread {
 
   // What the conversation shows as lines: all but the emoji shown on others.
   _lines(contact: Contact): Message[] {
+    const whole = this._whole(contact)
+    if (this._held === null) return whole
+    return whole.slice(0, whole.findIndex((m) => m.id === this._held) + 1)
+  }
+
+  _whole(contact: Contact): Message[] {
     return this.ui.messenger.thread(contact).filter((m) => !this._reacted.lines.has(m))
   }
 
@@ -1354,6 +1462,19 @@ export default class Thread {
     if (at === -1) return id
     while (at >= 0 && this._reacted.lines.has(thread[at])) at--
     return at === -1 ? null : thread[at].id
+  }
+
+  // In a channel each says who, as far as there's room; with one person there's
+  // no one else it could be.
+  _reactors(contact: Contact, on: Reaction[], mine: boolean): any {
+    return reactions(on, mine, (r) => (contact.channel ? this._reactor(r) : null))
+  }
+
+  _reactor(r: Reaction): string {
+    if (r.address === null) return style.say('you')
+    const { contacts } = this.ui.messenger
+    const known = contacts.byNode(r.address) ?? contacts.byNick(r.address)
+    return known === null ? (r.from ?? r.address) : displayName(known)
   }
 
   _reactions(msg: Message): Reaction[] {
@@ -1370,9 +1491,34 @@ export default class Thread {
   // them, unless they were at its end.
   keep(): void {
     this._kept = !this._stick
+    // Taken off the screen, a list can come back at its top.
+    this._backAt = Date.now() + BACK
+    this._restore()
+  }
+
+  _restore(): void {
+    if (this._stick) return this._toBottom()
+    this._anchor = this._reading(this._scrolled)
+    this._tries = TRIES
+    this._stay()
+  }
+
+  // The arrow to the latest, while the reader is up from it, with how many of
+  // theirs came in since they were there.
+  _point(thread: Message[] | null = null): void {
+    if (this._stick) {
+      this._seen = this._last
+      return this._arrow.show(false)
+    }
+    if (thread === null) return this._arrow.show(true, this._arrow.count)
+    const from = thread.findIndex((m) => m.id === this._seen)
+    const below = from === -1 ? [] : thread.slice(from + 1)
+    const theirs = below.filter((m) => m.state === 'received' && m.notice !== true)
+    this._arrow.show(true, theirs.length)
   }
 
   opened(contact: Contact, soon = false): void {
+    this._fresh = true
     // Not still open under another chat, where back would seem to do nothing.
     this._open = null
     this.menu.show(false)
@@ -1413,7 +1559,11 @@ export default class Thread {
     const line = this._lineOf(msg)
     // Gone since: only so many are kept.
     if (line === null) return
-    const thread = this._lines(this.ui.selected!)
+    const thread = this._whole(this.ui.selected!)
+    this._held = null
+    this._last = thread.at(-1)!.id
+    // In a chat just opened, what comes in from now on is new.
+    if (this._lastIn !== this.ui.selected!.id) this._seen = this._last
     // Drawn now, if a tap on the chat had yet to.
     this._opening = null
     this._drop()
@@ -1470,6 +1620,9 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
+    // The latest aren't drawn: they are now, and it's gone to.
+    if (this._held !== null) return this.render()
+    this._point()
     this._toBottom()
   }
 
@@ -1509,6 +1662,14 @@ export default class Thread {
 
   // How far down the list can be scrolled: its padding too, on every platform,
   // as `scroll` puts that on a view inside it.
+  // With nothing to scroll the reader is at the end, as when a chat was emptied
+  // while they were up in it.
+  _allInView(): void {
+    if (this._stick || this._held !== null || this._page < PAGE || !(this._reach() <= 40)) return
+    this._stick = true
+    this._point()
+  }
+
   _reach(): number {
     return this._list.content.measure().height - this._viewHeight
   }
@@ -1960,13 +2121,19 @@ export default class Thread {
         lockColor(lock.locked)
       )
     )
-    rows.push(
-      row(
-        'state',
-        style.say(msg.state + ' · ' + meaning(msg)),
-        msg.state === 'failed' ? colors.failed : colors.text
-      )
-    )
+    const reach = this._toThem(contact)
+    const waits = mine ? waitsFor(msg, reach) : null
+    const far = this.ui.messenger.relay !== null
+    const stands =
+      waits !== null
+        ? waits + ' · ' + waitsWhy(contact, msg, reach, far)
+        : msg.state + ' · ' + (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
+    rows.push(row('state', style.say(stands), msg.state === 'failed' ? colors.failed : colors.text))
+    // A fact, for whoever wonders what would have gone.
+    const radioless = isPerson(contact) && contact.nodes.length === 0
+    if (waits !== null && msg.via === 'nostr' && this.ui.setup.lora && radioless) {
+      rows.push(row('radio', style.say('with their radio added, messages can go without internet')))
+    }
     return rows
   }
 
@@ -2297,11 +2464,7 @@ export default class Thread {
             ? style.say('failed' + this._todo(contact, msg))
             : msg.bridged !== undefined
               ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
-              : isWaiting(msg)
-                ? style.say(
-                    onlyRelay(contact) !== null ? 'waiting for your relay' : 'waiting for a relay'
-                  )
-                : style.say(msg.state),
+              : style.say(waitsFor(msg, this._toThem(contact)) ?? msg.state),
           {
             color: failed
               ? colors.failed
@@ -2333,10 +2496,11 @@ export default class Thread {
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
-    // In a quiet look its details say so, with the original.
+    // In a quiet look it's in the bubble, as lines that follow on have nothing
+    // over them.
+    const inEnglish = coming ? 'translating' : 'translated'
     if ((translated || coming) && !style.message.quiet) {
-      const word = coming ? 'translating' : 'translated'
-      head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
+      head.push(text(style.say(inEnglish), { color: colors.muted, fontSize: 11 }))
     }
     const onlyNamed = head.length === withName
     if (nameFirst) head.push(time)
@@ -2480,7 +2644,15 @@ export default class Thread {
       )
     }
     const on = this._reactions(msg)
-    if (on.length > 0 && msg.file === undefined) children.push(reactions(on, mine))
+    // Both are there to read otherwise.
+    if ((translated || coming) && !both && style.message.quiet && children.length > 0) {
+      children.push(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
+          view({ transform: [{ scale: 0.7 }] }, [glyph('language', colors.muted)]),
+          text(style.say(inEnglish), { color: colors.muted, fontSize: 11 })
+        ])
+      )
+    }
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -2512,7 +2684,7 @@ export default class Thread {
       if (selected) card.style = { ...card.style, borderColor: colors.accent }
       // Its words aren't shown: its card is the message.
       bubble.destroy()
-      const whole = [...above, card, ...(on.length > 0 ? [reactions(on, mine)] : [])]
+      const whole = [...above, card, ...(on.length > 0 ? [this._reactors(contact, on, mine)] : [])]
       const node = view(
         { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' },
         under ? [...whole, top] : whole
@@ -2567,7 +2739,8 @@ export default class Thread {
     const choices = this.ui.messenger.choices(msg)
     if (choices !== null) cards.push(this._choices(msg, choices))
     if (children.length > 0) {
-      const node = view(whole, [...above, bubble, ...cards, ...(under ? [top] : [])])
+      const most = on.length === 0 ? [] : [this._reactors(contact, on, mine)]
+      const node = view(whole, [...above, bubble, ...most, ...cards, ...(under ? [top] : [])])
       this._bubbles.set(node, bubble)
       return node
     }
@@ -2575,6 +2748,7 @@ export default class Thread {
       borderRadius: style.corner.panel,
       backgroundColor: selected ? colors.panel : colors.ground
     }
+    if (on.length > 0) cards.push(this._reactors(contact, on, mine))
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
   }
 
@@ -3210,6 +3384,13 @@ export default class Thread {
     return !loads || urls.some((url) => this.ui.previews?.cleared.has(url))
   }
 
+  _toThem(contact: Contact): Reach {
+    const { messenger } = this.ui
+    // On a linked device it's the phone that sends.
+    const offline = () => messenger.relay === null && !this.ui.onNetwork()
+    return { offline, reached: this.ui.reached(contact) }
+  }
+
   // What the card of a line asking to connect says, '' for any other line.
   _stands(contact: Contact, msg: Message): string {
     const ask = this.ui.messenger.askStands(contact, msg)
@@ -3280,6 +3461,7 @@ export default class Thread {
       cards.join(','),
       this._mentioned(msg),
       this._stands(contact, msg),
+      msg.state === 'sending' ? waitsFor(msg, this._toThem(contact)) : '',
       this._positionKey(contact, msg),
       this.ui.networkIcons,
       Math.round(this._width)
@@ -3331,25 +3513,39 @@ export default class Thread {
   }
 
   _renderReplying(): void {
-    clear(this._replying)
     const msg = this._replyTo
+    const contact = this.ui.selected!
+    const key = msg === null ? '' : [msg.id, this._saidBy(contact, msg), this._saidIn(msg)].join()
+    if (key === this._replyingTo) return
+    this._replyingTo = key
+    clear(this._replying)
     if (msg === null) {
       this._replying.style = { display: 'none' }
       return
     }
-    this._replying.style = { flexDirection: 'row', alignItems: 'center', gap: 8 }
-    this._replying.appendChild(
-      text(
-        style.say(ANSWERS + ' replying to ') + this.ui.messenger.replyTo(msg).slice(3, -2),
-        {
-          color: colors.soft,
-          fontSize: 12,
-          flex: 1
-        },
-        1
-      )
-    )
-    this._replying.appendChild(link('cancel', () => this._reply(null)))
+    // As it is over a message once sent, larger: whose it is, and what it says.
+    this._replying.style = {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 6,
+      paddingLeft: 12,
+      borderRadius: style.corner.panel,
+      backgroundColor: colors.panel,
+      overflow: 'hidden'
+    }
+    const who = style.say('replying to ' + this._saidBy(contact, msg), [this._saidBy(contact, msg)])
+    const bar = { alignSelf: 'stretch', marginVertical: 8, width: 3, borderRadius: 2 }
+    for (const node of [
+      view({ ...bar, backgroundColor: colors.accent }),
+      view({ flex: 1, gap: 2, paddingVertical: 8 }, [
+        text(who, { color: colors.accent, fontSize: 13, fontWeight: 'bold' }, 1),
+        text(this._saidIn(msg), { color: colors.soft, fontSize: 13 }, 1)
+      ]),
+      icon('clear', () => this._reply(null), colors.soft, 44)
+    ]) {
+      this._replying.appendChild(node)
+    }
   }
 
   // What was shared from another app, into this conversation's message box,
@@ -4068,25 +4264,37 @@ function goes(via: Via): string {
 
 // Emoji on a message, each once with how many: yours lit, or red when it
 // didn't go out.
-function reactions(all: Reaction[], mine: boolean): any {
+// Reactions, each on a chip of its own that sits over the message's lower edge,
+// so none is taken for a line someone wrote.
+function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => string | null): any {
   const chips = byEmoji(all).map(([emoji, who]) => {
     const own = who.find((r) => r.address === null)
     const failed = own?.state === 'failed'
-    const color = failed ? colors.failed : own === undefined ? colors.edge : colors.accent
+    const names = who.map(called).filter((name): name is string => name !== null)
+    const more = who.length - Math.min(names.length, NAMED)
+    const words = [
+      ...(names.length === 0 ? [] : [names.slice(0, NAMED).join(', ')]),
+      ...(names.length === 0 ? (more > 1 ? [String(more)] : []) : more > 0 ? ['+' + more] : [])
+    ].join(' ')
     return view(
       {
         flexDirection: 'row',
+        alignItems: 'center',
         gap: 4,
-        paddingHorizontal: 7,
-        paddingVertical: 2,
+        flexShrink: 1,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
         borderWidth: 1,
-        borderColor: color,
-        borderRadius: 10,
+        borderColor: failed ? colors.failed : own === undefined ? colors.edge : colors.accent,
+        borderRadius: 13,
+        backgroundColor: colors.panel,
         opacity: own?.state === 'sending' ? 0.5 : 1
       },
       [
-        text(emoji, { color: colors.text, fontSize: 13 }),
-        ...(who.length > 1 ? [text(String(who.length), { color: colors.soft, fontSize: 11 })] : []),
+        text(emoji, { color: colors.text, fontSize: 14 }),
+        ...(words === ''
+          ? []
+          : [text(words, { color: colors.soft, fontSize: 11, flexShrink: 1 }, 1)]),
         ...(failed ? [text(style.say('failed'), { color: colors.failed, fontSize: 11 })] : [])
       ]
     )
@@ -4096,7 +4304,8 @@ function reactions(all: Reaction[], mine: boolean): any {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 6,
-      paddingHorizontal: style.message.inset,
+      marginTop: ONTO,
+      paddingHorizontal: 12,
       justifyContent: mine ? 'flex-end' : 'flex-start'
     },
     chips
@@ -4110,7 +4319,7 @@ function byEmoji(all: Reaction[]): [string, Reaction[]][] {
 }
 
 function reacted(all: Reaction[]): string {
-  return all.map((r) => r.emoji + (r.state ?? '')).join()
+  return all.map((r) => r.emoji + (r.from ?? '') + (r.state ?? '')).join()
 }
 
 // Written in Cyrillic already, so not English to translate.
@@ -4132,6 +4341,13 @@ const LIVE = 4
 // How long a message a reply led to stays lit, in milliseconds.
 const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
+// How many of those who reacted alike are named, and how far their chip sits
+// onto the message.
+const NAMED = 2
+const ONTO = -12
+// How long after coming back to a chat its list may still be put at its top by
+// the platform, in milliseconds.
+const BACK = 1_500
 const TRIES = 60
 // How many more come before those, 5 milliseconds apart, going to the end.
 const EARLY = 20
@@ -4150,6 +4366,8 @@ const FACE_ROOM = 42
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
+// How many are drawn at most by what comes in while the reader is scrolled up.
+const MOST = 5 * PAGE
 // Those drawn as a chat opens. The rest are laid above them: a screenful, then
 // this many at a time, once the chat has slid in and with a moment between.
 const FEW = 6

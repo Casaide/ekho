@@ -6,6 +6,7 @@ import { find } from '../theme.ts'
 import type Ui from './index.ts'
 import type { Page } from './index.ts'
 import {
+  ago,
   colors,
   view,
   scroll,
@@ -176,14 +177,14 @@ export default class Settings {
       to('devices', this._devices(), linking.devices),
       // A linked device shows its phone's: that's the one to back up.
       ...(this.ui.backups !== null && linking.role !== 'linked'
-        ? [to('backup', 'keep a copy, or bring one back')]
+        ? [to('backup', this._backup())]
         : []),
       ...(this.ui.storage === null ? [] : [this._storage(this.ui.storage)]),
       to(
         'messages',
         this.ui.translator === null
-          ? "links, and people you've muted"
-          : "translation, links, and people you've muted"
+          ? "older ones, links, and people you've muted"
+          : "translation, older ones, links, and people you've muted"
       ),
       to('look', this.ui.look + ', ' + theme.label),
       to(
@@ -191,6 +192,12 @@ export default class Settings {
         out === null ? 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy' : says(out)
       )
     ]
+  }
+
+  _backup(): string {
+    const newest = this.ui.backupFolder?.newest ?? null
+    if (newest === null) return 'keep a copy, or bring one back'
+    return 'last one ' + ago(Math.max(0, Date.now() - newest))
   }
 
   _storage({ sizes }: Storage): any {
@@ -341,7 +348,7 @@ export default class Settings {
       return via + setup.server.host + ' · as ' + (messenger.irc?.nick ?? setup.nick)
     }
     if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
-    if (irc.state === 'off') return via + 'not logged in'
+    if (irc.state === 'off') return via + (irc.detail || 'not logged in')
     return via + (irc.detail || irc.state)
   }
 

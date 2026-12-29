@@ -6,7 +6,7 @@ import { isBackup, normal, open, seal, suggest } from './backup.ts'
 import { pickedAt } from './downloads.ts'
 import type { Picked, Place, Saving } from './files.ts'
 import { isVault } from './notes.ts'
-import { drop, partsOf, stage, unstage } from './restore.ts'
+import { drop, partsOf, stage, unstage, whole } from './restore.ts'
 
 export interface BackupsOptions {
   // ekho's folder.
@@ -176,7 +176,7 @@ export default class Backups extends EventEmitter {
     const file = pickedAt(this._file)
     try {
       let vault: unknown = null
-      for await (const { name, bytes } of open(file.chunks, passphrase)) {
+      for await (const { name, bytes } of whole(open(file.chunks, passphrase))) {
         if (name === 'notes.json') vault = JSON.parse(b4a.toString(bytes)).vault ?? null
       }
       if (!isVault(vault) || vault.open === null) throw new Error('NO_KEY')
@@ -234,7 +234,7 @@ export default class Backups extends EventEmitter {
 
 // `2026-01-02-090507`, by the phone's clock: each has its own name, as each
 // may have its own passphrase.
-function stamp(at: Date): string {
+export function stamp(at: Date): string {
   const two = (n: number) => String(n).padStart(2, '0')
   const day = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join('-')
   return day + '-' + two(at.getHours()) + two(at.getMinutes()) + two(at.getSeconds())

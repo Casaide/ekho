@@ -201,14 +201,18 @@ export default class SecretsScreen {
     if (shown === this._shown) return
     this._shown = shown
 
-    const writing = standing === 'open' && this._writing && !picking
+    // Without a backup they work as well: it's asked for once there's one to
+    // lose.
+    const usable = standing === 'open' || standing === 'unbacked'
+    const writing = usable && this._writing && !picking
     clear(this._top)
     const top = (node: any) => this._top.appendChild(node)
     if (this._said !== null) top(this._saidLine())
     this._phrased.style = { display: picking && backups.restoring === 'asking' ? 'flex' : 'none' }
     if (picking) this._picking().forEach(top)
-    else if (standing !== 'open') this._first(standing).forEach(top)
+    else if (!usable) this._first(standing).forEach(top)
     else if (!writing) {
+      if (standing === 'unbacked') top(this._unbacked(all.length > 0))
       top(button('add a secret', () => this._add(), { ...primary(), alignSelf: 'flex-start' }))
     }
     this._form.style = { display: writing ? 'flex' : 'none', gap: 12 }
@@ -217,7 +221,7 @@ export default class SecretsScreen {
     if (writing) return
     const add = (node: any) => this._list.appendChild(node)
     if (all.length > 0 && found.length === 0) add(words('nothing found'))
-    for (const secret of found) add(this._row(secret, standing === 'open'))
+    for (const secret of found) add(this._row(secret, usable))
     // They're locked to the key in use then, so a backup has that one first.
     if (standing === 'open' && !picking && backups?.picks && secrets.older) {
       add(link('get an older key from a backup', () => this._pick(), quiet()))
@@ -246,30 +250,27 @@ export default class SecretsScreen {
         button('lock them with my screen lock', () => void this._setUp(), primary())
       ]
     }
-    if (standing === 'unbacked') {
-      return [
-        words(
-          'make a backup now, before the first one. if you lose this ' +
-            device() +
-            ', only a backup opens them.'
-        ),
-        backups === null
-          ? words("ekho can't make one here.")
-          : button('make a backup', () => this.ui.open('backup'), primary())
-      ]
-    }
     const some = secrets!.list().length > 0
+    const { backed } = this.ui.notes!.vault ?? { backed: false }
+    // Some may be locked with a key from before, which a backup may have.
+    const maybe = some && (backed || secrets!.older)
     return [
       words(
         "the key to your secrets isn't on this " +
           device() +
           ' any more. it goes when the screen lock is taken off.' +
-          (some ? ' a backup you made before still has it.' : '')
+          (!some
+            ? ''
+            : backed
+              ? ' a backup you made before still has it.'
+              : maybe
+                ? ' no backup had it, though one may still open the older ones.'
+                : ' no backup had it, so what they say is lost.')
       ),
       ...(!secrets!.lockable
         ? [words('set a screen lock again first.')]
         : [
-            ...(some && backups?.picks
+            ...(maybe && backups?.picks
               ? [button('get it from a backup', () => this._pick(), primary())]
               : []),
             link(
@@ -279,6 +280,25 @@ export default class SecretsScreen {
             )
           ])
     ]
+  }
+
+  // Locked to this device alone: said once there's something to lose, with the
+  // way to keep it.
+  _unbacked(some: boolean): any {
+    const says =
+      'locked to this ' +
+      device() +
+      '. if you lose it, or take its screen lock off, only a backup opens them.'
+    if (!some) return words(says)
+    return view({ ...style.group.box(), padding: 14, gap: 10 }, [
+      words(says),
+      this.ui.backups === null
+        ? words("ekho can't make one here.")
+        : button('make a backup', () => this.ui.open('backup'), {
+            ...chip(colors.accent),
+            alignSelf: 'flex-start'
+          })
+    ])
   }
 
   // A backup picked for the key in it, and its passphrase.
@@ -371,7 +391,7 @@ export default class SecretsScreen {
     const { secrets, notes } = this.ui
     // Locked to a key that's gone, it would open for nobody.
     secrets!.check()
-    if (secrets!.standing !== 'open') return this.render()
+    if (!['open', 'unbacked'].includes(secrets!.standing)) return this.render()
     const name = this._name.value.trim()
     const secret = this._words.value.trim()
     if (this._editing !== null && secrets!.get(this._editing) !== null) {
