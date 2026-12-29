@@ -2549,6 +2549,10 @@ export default class Messenger extends EventEmitter {
     for (const c of this._channels) {
       const id = this._rooms.get(c.index)
       if (id === undefined || !this._shows(c.index)) continue
+      // The first one's goes by its own name too, once the radio says it.
+      if (id === MESH && this.channel !== null) {
+        this.channel.name = c.name || (c.private === true ? 'Private channel' : this._channelName)
+      }
       if (this.contacts.get(id) === null) {
         this.contacts.add({ id, name: roomName(c), channel: true })
       }

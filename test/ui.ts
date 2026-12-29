@@ -209,7 +209,7 @@ test('errors show as a banner, NickServ notices show, and the log copies', async
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
-  t.deepStrictEqual(texts(ui._banner), ['Error: again', 'ok'], 'one line and a way to dismiss it')
+  t.deepStrictEqual(texts(ui._banner), ['Error: again', 'Ok'], 'one line and a way to dismiss it')
   const ok = ui._banner.children[1]
   ok.emit('pointerdown', { x: 2, y: 2 })
   ok.emit('pointerup', { x: 2, y: 2 })
@@ -309,7 +309,7 @@ test('the log is for developers: seven taps on the name show it, seven more hide
   t.ok(shown.includes('Connection log'))
   t.ok(shown.includes('ekho test build · developer options on'))
   ui.open('setup')
-  t.ok(texts(ui.root).includes('// log'))
+  t.ok(texts(ui.root).includes('Log'))
   ui.goBack()
 
   ui.open('log')
@@ -571,15 +571,15 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   const shown = results()
   t.equal(shown[0], '// rooms')
   t.ok(shown.includes('#general') && shown.includes('#geology'))
-  t.ok(shown.indexOf('// people') > shown.indexOf('#geology'), 'rooms, then people')
+  t.ok(shown.indexOf('People') > shown.indexOf('#geology'), 'rooms, then people')
   t.ok(shown.includes('georgi'))
 
   type('zzz')
-  t.ok(results().includes('nothing found'))
+  t.ok(results().includes('Nothing found'))
 
   // A room you're not in is joined on opening.
   type('geol')
-  t.ok(results().includes('join'))
+  t.ok(results().includes('Join'))
   ui.openChannel('#geology')
   t.deepStrictEqual(joined, ['#geology'])
   t.equal(ui.page, 'thread')
@@ -610,8 +610,8 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
 
   ui._chats.search(true)
   const shown = results()
-  t.ok(shown.indexOf('// saved contacts') > shown.indexOf('Ivan Petrov'), 'close by first')
-  t.ok(shown.indexOf('Ana') > shown.indexOf('// saved contacts'), 'then saved, not seen')
+  t.ok(shown.indexOf('Saved contacts') > shown.indexOf('Ivan Petrov'), 'close by first')
+  t.ok(shown.indexOf('Ana') > shown.indexOf('Saved contacts'), 'then saved, not seen')
 
   ui._chats._search.value = 'an'
   ui.render()
@@ -1247,14 +1247,14 @@ test('someone added in person is reached over bluetooth first, and their info sa
   })
   ui.showInfo(lena)
   const shown = () => texts(ui.root)
-  t.ok(shown().includes('// how ekho reaches lena · first that works'))
+  t.ok(shown().includes('How ekho reaches lena · first that works'))
   t.ok(
     shown().indexOf('Bluetooth') !== -1 && shown().indexOf('Bluetooth') < shown().indexOf('Nostr')
   )
   t.ok(shown().includes("When you're close by"))
   const direct = shown().indexOf('Direct')
   t.ok(direct > shown().indexOf('Bluetooth') && direct < shown().indexOf('Nostr'))
-  t.equal(shown()[direct + 2], 'phone to phone', 'messages go that way too')
+  t.equal(shown()[direct + 2], 'Phone to phone', 'messages go that way too')
 
   linked = [phone]
   ui.render()
@@ -1599,7 +1599,7 @@ test('a chat swiped left opens pin and remove, and only a long swipe removes by 
   ])
   t.equal(at(), -160, 'open on two')
   t.deepStrictEqual(cleared, [], 'with nothing removed')
-  await tapped(button('remove'))
+  await tapped(button('Remove'))
   await until(() => cleared.length === 1)
   t.deepStrictEqual(cleared, ['#sofia'])
 
@@ -1642,7 +1642,7 @@ test('a chat swiped off the list can be put back', async (t) => {
   const listed = () => texts(ui._chats._list).includes('#sofia')
   ui._chats._remove(sofia)
   t.notOk(listed())
-  t.ok(texts(ui._chats._removed).includes('removed #sofia. nothing in it is deleted.'))
+  t.ok(texts(ui._chats._removed).includes('Removed #sofia. Nothing in it is deleted.'))
   await tapped(pressable(ui._chats._removed, 'Undo'))
   t.ok(listed())
   t.equal(saved, 2, 'and saved both times')
@@ -1734,7 +1734,7 @@ test('how long chats are kept is asked once, and nothing goes before a yes', asy
   t.equal(ui.page, 'kept')
 
   await tapped(pressable(ui._kept.root, 'A month'))
-  t.ok(has('delete 2 messages older than a month?'))
+  t.ok(has('Delete 2 messages older than a month?'))
   t.equal(ui.trimmer.kept, null)
   await tapped(pressable(ui._kept.root, 'Not now'))
   t.notOk(has('2 messages are older'))
@@ -1743,7 +1743,7 @@ test('how long chats are kept is asked once, and nothing goes before a yes', asy
   // Asked and left: it isn't half agreed to when back.
   await tapped(pressable(ui._kept.root, 'A month'))
   ui.open('chats')
-  t.ok(has('keep older private messages'), 'asked until they say')
+  t.ok(has('Keep older private messages'), 'asked until they say')
   ui.open('kept')
   t.notOk(has('2 messages are older'))
 
@@ -1755,7 +1755,7 @@ test('how long chats are kept is asked once, and nothing goes before a yes', asy
   t.equal(ana.kept, 'all')
   ui.open('kept')
   await tapped(pressable(ui._kept.root, 'A month'))
-  t.ok(has('delete 1 message older than a month?'))
+  t.ok(has('Delete 1 message older than a month?'))
   await tapped(pressable(ui._kept.root, 'Yes, delete them'))
   t.equal(ui.trimmer.kept, 'month')
   t.equal(messenger.thread(mia).length, 1)
@@ -1974,7 +1974,7 @@ test('a message request swiped right goes back to chats', async (t) => {
     'pointerup',
     'mira'
   )
-  t.ok(button('remove'))
+  t.ok(button('Remove'))
   t.notOk(button('pin'), 'one thing to do with it')
 })
 
@@ -1987,7 +1987,7 @@ test('a pinned chat swiped left is only unpinned, however far it goes', async (t
   t.deepStrictEqual(cleared, [])
   t.equal(at(), -80, 'room for one')
   t.equal(button('remove'), null)
-  await tapped(button('unpin'))
+  await tapped(button('Unpin'))
   await until(() => ui.pinned.length === 0)
   t.deepStrictEqual(ui.pinned, [])
 })
@@ -2378,7 +2378,7 @@ test('a reaction reads as one on chats, with who from in a channel', (t) => {
   ui.render()
   t.ok(lines().includes('you reacted ✅ to “see you”'))
   ui.select(messenger.channel!)
-  t.ok(texts(ui.root).includes('reacted 😅'), 'and in the chat')
+  t.ok(texts(ui.root).includes('Reacted 😅'), 'and in the chat')
 })
 
 test('opening ekho shows who was around and the way it sent, until it is sure', async (t) => {
@@ -2588,7 +2588,7 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   t.equal(onboarding.step, 'look')
   onboarding.next()
   t.equal(onboarding.step, 'ways')
-  t.deepStrictEqual(onboarding.steps(), ['welcome', 'look', 'ways'])
+  t.deepStrictEqual(onboarding.steps(), ['Welcome', 'Look', 'Ways'])
   let shown = texts(ui.root)
   t.ok(shown.includes('A Meshtastic radio · off'))
   t.ok(shown.includes('A server you choose · off'))
@@ -2632,14 +2632,14 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   ui.render()
   t.deepStrictEqual(toggled, [])
   t.equal(ui.goBack(), true)
-  t.equal(onboarding.step, 'irc', 'back from channels to IRC')
+  t.equal(onboarding.step, 'IRC', 'back from channels to IRC')
   onboarding.goTo('channels')
   onboarding.next()
   t.equal(onboarding.step, 'ways', 'done comes back to the ways page')
   shown = texts(ui.root)
   t.ok(shown.includes('Not logged in yet'))
   const next = pressable(ui.root, 'Next')!
-  t.equal(next.style.alignSelf, 'stretch', 'as wide as the page')
+  t.equal(next.style.alignSelf, 'Stretch', 'as wide as the page')
   t.equal(next.style.alignItems, 'center', 'with its word in the middle')
 
   onboarding.next()
@@ -2793,7 +2793,7 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   t.teardown(() => window.hide())
 
   ui.open('nostr')
-  t.ok(texts(ui.root).includes('tap to turn on'))
+  t.ok(texts(ui.root).includes('Tap to turn on'))
   t.ok(
     texts(ui.root).some((s) => s.startsWith('Messages sent to you over Nostr wait')),
     'says what waits'
@@ -2904,7 +2904,7 @@ test('settings lists every path in the order tried, then a row for each other sc
   t.teardown(() => window.hide())
 
   const home = texts(ui.root)
-  t.ok(withIcon(ui.root, 'settings'), 'settings opens from chats')
+  t.ok(withIcon(ui.root, 'Settings'), 'settings opens from chats')
   for (const tab of ['channels', 'contacts', 'radio']) {
     t.notOk(home.includes(tab), 'no ' + tab + ' tab')
   }
@@ -2915,7 +2915,7 @@ test('settings lists every path in the order tried, then a row for each other sc
   t.notOk(shown.includes('Coming'), 'nothing shown as coming')
   t.notOk(shown.includes('Bluetooth'), 'no bluetooth row on a device without Bluetooth')
   for (const section of ['ways to send', 'more']) {
-    t.ok(shown.includes('// ' + section), section)
+    t.ok(shown.includes('' + section), section)
   }
   t.notOk(shown.includes('Connection log'), 'the log is hidden')
   t.notOk(shown.includes('Radio channel messages'), 'nor what is on a screen of its own')
@@ -3014,7 +3014,7 @@ test('an always-on device is linked with a code of its own, and says what it can
 
   ui.setLinking({ ...ui.linking, code: 'abcde-fghjk', codeKeeps: true })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.startsWith('for your always-on device')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('For your always-on device')))
 
   ui.setLinking({ ...ui.linking, role: 'hub', code: null, devices: ['pi'], keeper: 'pi' })
   ui.render()
@@ -3046,7 +3046,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
   ui.render()
   const settings = texts(ui.root)
   t.ok(
-    settings.some((value) => value.startsWith('via pi')),
+    settings.some((value) => value.startsWith('Via pi')),
     'the IRC path goes via the always-on device'
   )
   t.notOk(settings.includes('pi'), 'not a path of its own')
@@ -3059,17 +3059,17 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     devices.some((value) => value.includes('always-on')),
     'devices says it is always on'
   )
-  t.ok(devices.some((value) => value.includes('stays on irc while this phone sleeps')))
+  t.ok(devices.some((value) => value.includes('Stays on IRC while this phone sleeps')))
 
   ui.open('setup')
   const setup = texts(ui.root)
-  t.ok(setup.some((value) => value.includes('kept by pi')))
+  t.ok(setup.some((value) => value.includes('Kept by pi')))
   t.ok(
-    setup.some((value) => value.startsWith('logged in via pi')),
+    setup.some((value) => value.startsWith('Logged in via pi')),
     'logged in through it, not "not logged in"'
   )
   t.notOk(setup.includes('log in'), 'and no log in to fight it with')
-  t.ok(setup.some((value) => value.startsWith("the ones you're in, through pi")))
+  t.ok(setup.some((value) => value.startsWith("The ones you're in, through pi")))
 
   const line = ui.overview()
   t.equal(line.head, 'irc', 'the status line counts it as a path')
@@ -3261,8 +3261,8 @@ test('with no chats, chats offers adding someone in person, big', (t) => {
 
   ui.render()
   t.deepStrictEqual(texts(ui._chats._list.content), [
-    'no chats yet',
-    'add someone in person',
+    'No chats yet',
+    'Add someone in person',
     'or search for someone'
   ])
   ui.lookNearby() // what the button does
@@ -3496,7 +3496,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('about 5 km across'), 'its size, as a distance')
+  t.ok(screen.includes('About 5 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -3555,7 +3555,7 @@ test('a place shows by its town and its code', (t) => {
   const named = shown.indexOf('Near Bansko')
   t.deepStrictEqual(
     shown.slice(named, named + 2),
-    ['near Bansko', '#sx2ty'],
+    ['Near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
   t.notOk(shown.includes('Bitchat'), 'which keeps the room for its name')
@@ -3569,8 +3569,8 @@ test('a place shows by its town and its code', (t) => {
   ui.open('places')
   const listed = texts(ui._places.root)
   t.ok(listed.includes('near Bansko'))
-  t.ok(listed.includes('about 5 km across · #sx2ty in bitchat'))
-  t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
+  t.ok(listed.includes('About 5 km across · #sx2ty in Bitchat'))
+  t.ok(listed.includes('Town names adapted from geonames.org (cc by 4.0)'))
 })
 
 test('a place says who is there and when someone last wrote', (t) => {
@@ -3595,7 +3595,7 @@ test('a place says who is there and when someone last wrote', (t) => {
   }
   t.equal(ui._thread._title.text, 'near Bansko')
   t.equal(ui._thread._code.text, '#sx2ty', 'its code beside its town')
-  t.equal(under(), 'bitchat place', 'nobody counted is not said to be nobody')
+  t.equal(under(), 'Bitchat place', 'nobody counted is not said to be nobody')
 
   geo.busy.sx2ty = { here: 5, messages: 9, last: now - 3 * 60_000 }
   t.equal(under(), '5 people here · last message 3m ago')
@@ -3604,7 +3604,7 @@ test('a place says who is there and when someone last wrote', (t) => {
   geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
   t.equal(under(), 'last message 45m ago')
   messenger.send(messenger.contacts.get('geo:sx2ty')!, 'hello')
-  t.equal(under(), 'last message just now', 'your own counts too')
+  t.equal(under(), 'Last message just now', 'your own counts too')
 })
 
 test('leaving the map stops watching its places', async (t) => {
@@ -3745,22 +3745,22 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     const name = displayName(contact)
     // After its name: for a place, its code.
     const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
-    t.equal(after, tag, id + ': its mark in chats')
+    t.equal(after, tag, id + ': Its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
-    t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
+    t.ok(thread.includes(reach), id + ': ' + reach + ' Under its name')
     t.equal(
       thread.some((v) => route !== null && v.endsWith(route)),
       route !== null,
       id + ': ' + route
     )
-    t.equal(thread.includes('not private'), route !== null, id + ': not private')
+    t.equal(thread.includes('Not private'), route !== null, id + ': Not private')
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
     const info = texts(ui.root)
-    for (const p of paths) t.ok(info.includes(p), id + ': ' + p + ' in its info')
+    for (const p of paths) t.ok(info.includes(p), id + ': ' + p + ' In its info')
     t.notOk(
       id !== '#sofia' && info.some((v) => v.includes('irc only')),
       id + ': info never says irc'
@@ -3814,7 +3814,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(messenger, ivan, 'log').locked, true)
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
-  t.ok(privacy(messenger, sofia, 'irc').says.includes('Everyone in the channel'))
+  t.ok(privacy(messenger, sofia, 'IRC').says.includes('Everyone in the channel'))
   const says = (nick: string) =>
     privacy(messenger, messenger.addContact({ name: nick, nicks: [nick] }), 'irc').says
   t.equal(says('petar'), 'the irc server can read it.', 'no gateway where there is none')
@@ -3838,7 +3838,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   const mesh = new Messenger({ mesh: true })
   mesh.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
-  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('Anyone with a radio'))
+  t.ok(privacy(mesh, mesh.channel!, 'LoRa').says.includes('Anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
   t.equal(privacy(mesh, node, 'lora').word, "can't tell yet", 'before the radio says')
@@ -3871,7 +3871,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
     shown.some((v) => v.includes('🔓') || v.includes('🔒')),
     "with ekho's own lock, not an emoji"
   )
-  t.ok(hidden(ui.root, 'everyone in the channel'), 'who can read it waits for a tap')
+  t.ok(hidden(ui.root, 'Everyone in the channel'), 'who can read it waits for a tap')
   const route = pressable(ui.root, 'Not private')!
   route.emit('pointerdown', { x: 10, y: 10 })
   route.emit('pointerup', { x: 10, y: 10 })
@@ -3899,12 +3899,12 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   const lena = messenger.contacts.add({ node: '!a7c3e91f', nick: 'lena', name: 'Lena' })
   ui.select(lena)
   const shown = texts(ui.root)
-  t.ok(hidden(ui.root, 'goes over irc'))
+  t.ok(hidden(ui.root, 'Goes over IRC'))
   t.notOk(
     shown.some((v) => v.includes('node') && !hiddenText(ui.root, v)),
     'no word about nodes on screen'
   )
-  t.ok(hidden(ui.root, "their radio hasn't been heard"), 'why waits for a tap')
+  t.ok(hidden(ui.root, "Their radio hasn't been heard"), 'why waits for a tap')
   t.equal(ui.reachLine(lena), 'offline', 'one word under their name')
   t.ok(texts(ui.root).includes('Offline'))
 
@@ -3941,7 +3941,7 @@ test('everyone is online or offline, whichever way they are reached', (t) => {
   t.equal(ui.reachLine(maya), 'online', 'and close by')
   t.deepStrictEqual(
     texts(personRow(ui, { name: 'Maya', nodes: [], nicks: [] }, maya)).slice(-1),
-    ['online'],
+    ['Online'],
     'the same in a list'
   )
 })
@@ -3994,10 +3994,10 @@ test('search puts adding someone in person first, and says a place or topic you 
 
   ui._chats.search(true)
   const shown = texts(ui._chats._find.root.content)
-  t.equal(shown[0], '+ add someone in person', 'first, before who is close by')
+  t.equal(shown[0], 'Add someone in person', 'first, before who is close by')
   t.equal(shown[1], '// close by now')
   const after = (name: string) => shown[shown.indexOf(name) + 1]
-  t.equal(after('Bansko'), '#sx2ty · bitchat place', 'a place by its name and code, not irc')
+  t.equal(after('Bansko'), '#sx2ty · Bitchat place', 'a place by its name and code, not irc')
   t.equal(after('#sofia'), 'irc only')
 })
 
@@ -4037,11 +4037,11 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   ui.render()
   const offer = texts(ui.root)
   t.ok(
-    offer.includes('a gateway shares messages between this place and the irc channel #town.'),
+    offer.includes('A gateway shares messages between this place and the IRC channel #town.'),
     'what bridged means, where it is offered'
   )
-  t.ok(offer.includes('show as one chat'))
-  t.ok(offer.includes('keep apart'), 'and a way to say no')
+  t.ok(offer.includes('Show as one chat'))
+  t.ok(offer.includes('Keep apart'), 'and a way to say no')
 
   ui.select(messenger.contacts.get('#town')!)
   t.ok(texts(ui.root).includes('Yours · copied from Bitchat #sx2ty'), 'your echo is yours')
@@ -4054,21 +4054,21 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   geo.say('sx2ty', 'b'.repeat(64), 'check one', 'kuku')
   ui.render()
   const room = texts(ui.root)
-  t.ok(room.includes('[bitchat]'), 'each line says where it came from')
+  t.ok(room.includes('[Bitchat]'), 'each line says where it came from')
   t.ok(
-    room.some((v) => v.endsWith('goes over irc')),
+    room.some((v) => v.endsWith('goes over IRC')),
     'yours go over irc'
   )
   t.ok(
-    room.some((v) => v.includes('the gateway passes it on to bitchat #sx2ty')),
+    room.some((v) => v.includes('The gateway passes it on to Bitchat #sx2ty')),
     'and the gateway passes them on, said on tapping the line'
   )
-  t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
+  t.ok(room.includes('IRC and Bitchat'), 'its header says both, plainly')
 
   ui.open('contact')
   const info = texts(ui.root)
-  t.ok(info.includes('// bitchat places in this chat'))
-  t.ok(info.includes('split off'))
+  t.ok(info.includes('Bitchat places in this chat'))
+  t.ok(info.includes('Split off'))
 })
 
 test('who wrote it: nothing on an ordinary line, met or not, and what is known on a tap', (t) => {
@@ -4107,7 +4107,7 @@ test('who wrote it: nothing on an ordinary line, met or not, and what is known o
     info.some((s) => s.includes('added in person')),
     'a plain fact in their info'
   )
-  t.ok(info.includes('// keys of Maya'), 'and the keys ekho knows them by')
+  t.ok(info.includes('Keys of Maya'), 'and the keys ekho knows them by')
   t.notOk(
     info.some((s) => s.includes('✓')),
     'and no mark of it'
@@ -4209,7 +4209,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
   t.equal(ui._thread._reads.root.locked, true)
-  t.ok(told(ui._thread)[1].startsWith('only you and Ana can read it'))
+  t.ok(told(ui._thread)[1].startsWith('Only you and Ana can read it'))
   t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
 
@@ -5087,41 +5087,41 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
     thread._toggle(msg)
   }
   again()
-  t.deepStrictEqual(main(), ['reply'])
+  t.deepStrictEqual(main(), ['Reply'])
 
   msg.state = 'failed'
   again()
-  t.deepStrictEqual(main(), ['retry by radio'], 'sending it again comes first')
+  t.deepStrictEqual(main(), ['Retry by radio'], 'sending it again comes first')
   const [retry, irc, reply] = ['retry by radio', 'send via irc', 'reply'].map((what) =>
     sheet().indexOf(what)
   )
   t.ok(retry < irc && irc < reply, 'the other way beside it, answering after')
   const outlined = nodes(thread._detail, (node) => node.style?.borderColor === colors.irc)
-  t.ok(outlined.flatMap(texts).includes('send via irc'), 'in the colour of what others can read')
+  t.ok(outlined.flatMap(texts).includes('Send via IRC'), 'in the colour of what others can read')
 
   msg.via = 'irc'
   again()
-  t.deepStrictEqual(main(), ['retry via irc'], 'the way it was going')
-  t.ok(sheet().includes('retry by radio'))
+  t.deepStrictEqual(main(), ['Retry via IRC'], 'the way it was going')
+  t.ok(sheet().includes('Retry by radio'))
   lena.nodes = []
   again()
   t.notOk(sheet().includes('retry by radio'), 'they have no radio')
   const line = () => texts(thread._list).find((s) => s.startsWith('Failed'))
-  t.equal(line(), 'failed · tap to retry', 'the line offers no more than there is')
+  t.equal(line(), 'Failed · tap to retry', 'the line offers no more than there is')
 
   Object.assign(msg, { via: 'lora', reason: 'NO_NODE' })
   again()
-  t.deepStrictEqual(main(), ['send via irc'], 'the only way left')
+  t.deepStrictEqual(main(), ['Send via IRC'], 'the only way left')
   t.equal(line(), 'failed · tap to send via irc')
 
   msg.text = 'far '.repeat(200)
   again()
-  t.deepStrictEqual(main(), ['reply'], 'no way to send it again')
+  t.deepStrictEqual(main(), ['Reply'], 'no way to send it again')
 
   Object.assign(msg, { state: 'received', text: 'hi', from: 'lena' })
   again()
-  t.deepStrictEqual(main(), ['reply'])
-  t.equal(sheet().at(-1), 'close', 'close is always the last')
+  t.deepStrictEqual(main(), ['Reply'])
+  t.equal(sheet().at(-1), 'Close', 'close is always the last')
 })
 
 test('a linked device offers the radio for what the phone sent by it', (t) => {
@@ -5134,7 +5134,7 @@ test('a linked device offers the radio for what the phone sent by it', (t) => {
   t.notOk(sheet().includes('retry by radio'))
   messenger.mirrored = true
   ui.render()
-  t.ok(sheet().includes('retry by radio'))
+  t.ok(sheet().includes('Retry by radio'))
 })
 
 test('opening what to do with a message puts the keyboard away', (t) => {
@@ -5200,7 +5200,7 @@ test('an open message in a private chat, and a reaction of ours that failed, are
   let reactions = [ours('👍', 'failed')]
   thread._reactions = () => reactions
   thread._toggle(line)
-  t.ok(sheet().includes('your 👍 failed: try again'))
+  t.ok(sheet().includes('Your 👍 failed: try again'))
   reactions = [...reactions, ours('❤️', 'sent')]
   ui.render()
   t.notOk(sheet().includes('try again'), 'another went')
@@ -5410,9 +5410,9 @@ test('a card stands in for its link, once there is something to show', async (t)
   t.notOk(details().includes(video), 'not at once')
   openDetails(ui, messenger.thread(hills)[0])
   t.ok(details().includes(video), 'its address is in the details')
-  t.ok(details().includes('copy link'))
+  t.ok(details().includes('Copy link'))
   ui._thread._act(() => {})
-  await tap('video · example.test · clip.mp4')
+  await tap('Video · example.test · clip.mp4')
   t.ok(details().includes('copy'), 'under the player is a way to them, with no words to tap')
   ui._thread._act(() => {})
 
@@ -5488,7 +5488,7 @@ test("a contact's videos show without a tap, a stranger's or an open one's do no
   const bo = messenger.contacts.byNick('bo')!
   ui.select(bo)
   ui.render()
-  t.equal(count('show link'), 1)
+  t.equal(count('Show link'), 1)
   t.deepStrictEqual(players(), [], "a stranger's site hears nothing")
 
   messenger.save(bo, true)
@@ -5497,13 +5497,13 @@ test("a contact's videos show without a tap, a stranger's or an open one's do no
   t.deepStrictEqual(players(), ['https://example.test/1.mp4'])
 
   say('http://example.test/open.mp4')
-  t.equal(count('▶ play video'), 1, 'not over an open connection')
+  t.equal(count('▶ Play video'), 1, 'not over an open connection')
   t.equal(players().length, 1)
 
   say('again https://example.test/1.mp4')
   t.deepStrictEqual(players(), ['https://example.test/1.mp4'], 'said twice: the first keeps it')
   t.ok(ui._thread._playing.get('https://example.test/1.mp4')!.player.html !== '', 'undisturbed')
-  t.equal(count('▶ play video'), 2)
+  t.equal(count('▶ Play video'), 2)
 
   const twice = 'https://example.test/twice.mp4'
   say(twice + ' ' + twice)
@@ -5539,7 +5539,7 @@ test("a contact's videos show without a tap, a stranger's or an open one's do no
   const again = messenger.thread(bo).at(-1)!.id
   ui._thread._play(a, 'video', again)
   ui.render()
-  t.equal(count('■ stop'), 1, 'played in the last')
+  t.equal(count('■ Stop'), 1, 'played in the last')
   ui._thread._stop(a)
   ui.render()
   t.equal(count('■ stop'), 0)
@@ -5734,7 +5734,7 @@ test('a chat has a lock when every way it has is private', (t) => {
   lena.nicks = []
   ui.render()
   t.equal(ui._thread._reads.root.locked, true, 'nostr is off, and still the only way to them')
-  t.ok(told(ui._thread)[0].endsWith('nostr'), 'and so say the words for it')
+  t.ok(told(ui._thread)[0].endsWith('Nostr'), 'and so say the words for it')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -5842,7 +5842,7 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const [area] = map._areas
   t.equal(area.cell.length, 5, 'the grid of cities, this close')
   const shown = texts(map._panel)
-  t.ok(shown.includes('#' + area.cell) && shown.includes('city'), 'its code, and its size')
+  t.ok(shown.includes('#' + area.cell) && shown.includes('City'), 'its code, and its size')
   pressable(map._panel, 'Join')!.emit('pointerdown', { x: 2, y: 2 })
   pressable(map._panel, 'Join')!.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
@@ -7073,7 +7073,7 @@ test('the lock at the top and send say private or not, before it goes', (t) => {
   t.equal(send(), colors.irc)
   t.deepStrictEqual(
     told(thread),
-    ['goes over irc', 'the irc server can read it.'],
+    ['Goes over IRC', 'The IRC server can read it.'],
     'as it is, with nothing asked of you'
   )
 })
@@ -7183,7 +7183,7 @@ test('a yes to what was typed is none to what is shared into it since', (t) => {
   t.equal(thread._input.value, 'see you at 7 the door code is 4821')
   thread._send()
   t.deepStrictEqual(said(), [], 'asked again')
-  t.ok(thread._noteText.text.startsWith('not private any more'))
+  t.ok(thread._noteText.text.startsWith('Not private any more'))
   later()
   thread._send()
   t.deepStrictEqual(said(), [['see you at 7 the door code is 4821', 'irc']])
@@ -7249,8 +7249,8 @@ test('a line where a chat stops being private is a bar, and one says it is again
   messenger.send(lena, 'four', { via: 'log' })
   ui.render()
   const shown = texts(ui.root)
-  t.ok(shown.includes('now over irc · not private'))
-  t.ok(shown.includes('now over nostr · private'))
+  t.ok(shown.includes('Now over IRC · not private'))
+  t.ok(shown.includes('Now over Nostr · private'))
 
   // From one private way to another, nothing is said.
   const four = messenger.thread(lena).at(-1)!
@@ -7308,7 +7308,7 @@ test('a private message whose copy came an open way is a bar, named for that way
   two.also = 'irc'
   messenger.emit('update', two)
   ui.render()
-  t.deepStrictEqual(now(), ['now over irc · not private', 'now over nostr · private'])
+  t.deepStrictEqual(now(), ['Now over IRC · not private', 'Now over Nostr · private'])
 })
 
 test('after one still waiting in their log, going public is said', (t) => {
@@ -7317,7 +7317,7 @@ test('after one still waiting in their log, going public is said', (t) => {
   messenger.send(lena, 'one', { via: 'log' })
   messenger.send(lena, 'two')
   ui.render()
-  t.ok(texts(ui.root).includes('now over irc · not private'))
+  t.ok(texts(ui.root).includes('Now over IRC · not private'))
 })
 
 test('one in their log waits to reach them, until a device of theirs is linked', (t) => {
@@ -7513,7 +7513,7 @@ test('backing up from settings: words to keep, and a file in downloads', async (
   await go('Show the words')
   words.value = 'short'
   await go('Back up')
-  t.equal(await shows('use at least 12 characters'), true)
+  t.equal(await shows('Use at least 12 characters'), true)
   words.value = suggested
   await go('Back up')
   t.equal(await shows('Saved in your downloads: ekho-backup-'), true)
@@ -7644,7 +7644,7 @@ test('a backup is offered on the first page of the first run', async (t) => {
   const { ui, tap, shows, covers } = withBackups(t, { onboarded: false })
   await ui.backups!.make('amber otter pebble lagoon')
   ui.render()
-  tap('restore it ›')
+  tap('Restore it ›')
   t.equal(await shows('Restore a backup'), true)
   t.equal(ui.goBack(), true)
   t.equal(ui.onboarding.step, 'welcome')
@@ -7783,7 +7783,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   now('refused')
   t.ok(says('is offline'))
   now('broken')
-  t.ok(says('something went wrong'))
+  t.ok(says('Something went wrong'))
   now('starting')
   now('elsewhere')
   ui.linking.role = 'linked'
@@ -7793,8 +7793,8 @@ test("a machine's info says how it stands, and what to do", (t) => {
   ui.linking.role = 'alone'
   machines.installed = []
   now('app')
-  t.ok(says('install a push app'))
-  t.ok(says('find a push app'))
+  t.ok(says('Install a push app'))
+  t.ok(says('Find a push app'))
   now('refused')
   now('broken')
 })
@@ -8044,8 +8044,8 @@ test('a machine on relays is added from its link the same way, and says how it s
   ui._machines._link.emit('submit')
   t.ok(says('one.example.org'))
   t.ok(says('two.example.org'))
-  t.ok(says('your messages will go to'), 'it was on ntfy')
-  t.ok(says('turns nostr on'))
+  t.ok(says('Your messages will go to'), 'it was on ntfy')
+  t.ok(says('Turns Nostr on'))
   ui._machines._add()
   t.deepStrictEqual(on, [true])
   const contact = messenger.contacts.byMachine(key)!
@@ -8055,7 +8055,7 @@ test('a machine on relays is added from its link the same way, and says how it s
 
   machines.now = 'away'
   ui.render()
-  t.ok(says('none of its relays is connected'))
+  t.ok(says('None of its relays is connected'))
   machines.now = 'on'
   ui.render()
   t.ok(says('its messages wait'), 'nothing here brings it while closed')
@@ -8260,7 +8260,7 @@ function withLinks(t: any, now = Date.now) {
   const tap = async (label: string) => {
     ui.render()
     const node = pressable(ui.root, label)
-    if (node === null) return t.fail('nothing to tap says ' + label)
+    if (node === null) return t.fail('Nothing to tap says ' + label)
     node.emit('pointerdown', { x: 5, y: 5 })
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
@@ -8281,10 +8281,10 @@ test("a radio's link opens here: whose it is, added to who sent it only on a tap
   t.ok(has('1111…1111'), 'its key, to compare')
   t.deepStrictEqual(ana.nodes, [], 'nothing by itself')
 
-  await tap('add to ana')
+  await tap('Add to ana')
   t.deepStrictEqual(ana.nodes, ['!0badcafe'])
   t.equal(ana.verified, null)
-  t.ok(has('this is how ekho reaches ana.'))
+  t.ok(has('This is how ekho reaches ana.'))
   t.notOk(has('add to ana'))
   ui.back()
   t.equal(ui.page, 'thread', 'back to the chat')
@@ -8353,14 +8353,14 @@ test("a radio's link says when anyone could have sent it, and what adding it cha
   stream.serve(':ana!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
   ui.select(ana)
   await tap('Ana Pocket')
-  t.ok(has('sent as Ana'))
+  t.ok(has('Sent as Ana'))
   t.ok(
     has(
       'messages to Ana then go by radio when others are in range, unless your phones are connected'
     )
   )
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
-  t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
+  t.notEqual(filled('Add to Ana'), colors.accent, 'not the main button')
 
   // What it says of the way it goes is so, with only someone else heard.
   const radio = new KeepingRadio()
@@ -8388,7 +8388,7 @@ test("a radio's link signed by a key they hold is from them, met or not", async 
   ui.select(lena)
   await tap('Ana Pocket')
   t.notOk(has('sent as'))
-  t.equal(pressable(ui.root, 'add to Lena')!.style.backgroundColor, colors.accent)
+  t.equal(pressable(ui.root, 'Add to Lena')!.style.backgroundColor, colors.accent)
 })
 
 test("a link a bridge's radio repeats is never added to the bridge", (t) => {
@@ -8424,21 +8424,21 @@ test('a gateway, or your own radio, is never offered as someone to write to', (t
 
   ui.presence.self.node = radio.id
   ui.openLink(contactLink({ ...POCKET, id: radio.id }), ana)
-  t.ok(has('this is your own radio.'))
+  t.ok(has('This is your own radio.'))
   t.notOk(has('add to'))
 })
 
 test("your radio gets the link's key on a tap, and another key is never replaced quietly", async (t) => {
   const { messenger, ui, has, tap } = withLinks(t)
   ui.openLink(contactLink(POCKET))
-  t.ok(has('connect your radio to give it this key.'))
+  t.ok(has('Connect your radio to give it this key.'))
 
   const radio = new KeepingRadio()
   messenger.setRadio(radio as never)
   t.equal(radio.given.size, 0)
   await tap('Give my radio its key')
   t.equal(radio.given.get(POCKET.id), POCKET.key)
-  t.ok(has('sent to your radio.'))
+  t.ok(has('Sent to your radio.'))
   t.notOk(has('give my radio'))
 
   ui.openLink(contactLink({ ...POCKET, key: '3'.repeat(64) }))
@@ -8459,7 +8459,7 @@ test("your radio gets the link's key on a tap, and another key is never replaced
 
   radio.given.clear()
   radio.users.set(POCKET.id, POCKET)
-  t.ok(has('your radio has this key.'))
+  t.ok(has('Your radio has this key.'))
 })
 
 test("the radio behind someone's nick is one tap away, once irc says which it is", async (t) => {
@@ -8481,7 +8481,7 @@ test("the radio behind someone's nick is one tap away, once irc says which it is
   answer('Hill|mt', 'a1b2c3d4', 'Hill (!a1b2c3d4, router)')
   t.ok(has("Hill|mt is the radio !a1b2c3d4, which doesn't take messages."))
   t.deepStrictEqual(ana.nodes, [])
-  await tap('add radio !0badcafe')
+  await tap('Add radio !0badcafe')
   t.deepStrictEqual(ana.nodes, ['!0badcafe'])
   t.equal(ana.verified, null)
   t.notOk(has('add radio'))
@@ -8529,7 +8529,7 @@ test("a radio's link pasted in someone's info or in search opens it", async (t) 
   ui._contact._link.value = contactLink(POCKET)
   ui._contact._link.emit('submit')
   t.equal(ui.page, 'node')
-  t.ok(has('add to ana'))
+  t.ok(has('Add to ana'))
   t.deepStrictEqual(ana.nicks, ['ana'], 'never taken for a nick')
 
   ui.open('chats')
@@ -8556,11 +8556,11 @@ test('your own radio is shared as a code and a link, once it says who it is', as
     return { source: '/nowhere/code.bmp', squares: 57 }
   }
   await tap('Share your radio')
-  t.ok(has('scan this in meshtastic'))
+  t.ok(has('Scan this in Meshtastic'))
   t.deepStrictEqual(drawn, [contactLink({ ...POCKET, id: radio.id })], 'drawn once')
   await tap('Copy link')
   await tap('Close')
-  t.ok(has('share your radio'))
+  t.ok(has('Share your radio'))
 })
 
 // A radio that keeps channels, as lib/sync.ts has it: each change is said to
@@ -8707,7 +8707,7 @@ test('a name your radio already has is refused, whatever its case', async (t) =>
   ui.openChannels(null)
   ui._channel._name.value = 'hikers'
   await tap('Create')
-  t.ok(has('your radio already has a channel called hikers'))
+  t.ok(has('Your radio already has a channel called hikers'))
   t.equal(radio.channels.size, 2)
 })
 
@@ -8724,17 +8724,17 @@ test('a channel sent to you shows as a card, and goes on your radio only on a ta
   t.notOk(has('https://'), 'its key is not on show')
   await tap('Hikers')
   t.equal(ui.page, 'channel')
-  t.ok(has('from Ana'))
-  t.ok(has('private: only people with this link'))
+  t.ok(has('From Ana'))
+  t.ok(has('Private: only people with this link'))
   t.equal(radio.channels.size, 1, 'nothing by itself')
 
   radio.fails = 'REFUSED'
   await tap('Add to my radio')
-  t.ok(has("couldn't change your radio"))
+  t.ok(has("Couldn't change your radio"))
   radio.fails = null
   await tap('Add to my radio')
   t.deepStrictEqual(radio.channels.get(1)!.psk, HIKERS.psk)
-  t.ok(has('on your radio'))
+  t.ok(has('On your radio'))
   await tap('Open chat')
   t.equal(displayName(ui.selected!), 'Hikers')
   ui.back()
@@ -8760,8 +8760,8 @@ test('adding a channel by the name of one you left says your chat goes on there'
   t.notOk(has('your earlier chat'))
   messenger.send(ui.showChannel(await radio.addChannel(HIKERS))!, 'who is up for sunday?')
   await radio.dropChannel(1)
-  t.ok(has('your earlier chat Hikers goes on in this channel'))
-  t.ok(has('add to my radio'))
+  t.ok(has('Your earlier chat Hikers goes on in this channel'))
+  t.ok(has('Add to my radio'))
 })
 
 test('an invitation that failed is never offered over IRC, and one on its way says so', async (t) => {
@@ -8775,14 +8775,14 @@ test('an invitation that failed is never offered over IRC, and one on its way sa
   msg.state = 'sending'
   const chat = ui.showChannel(index)!
   ui.openChannels({ of: chat.id })
-  t.ok(has('waiting'))
+  t.ok(has('Waiting'))
   msg.state = 'failed'
-  t.ok(has('failed · again'))
+  t.ok(has('Failed · again'))
   ui.select(ana)
-  t.ok(has('failed · tap to retry'))
+  t.ok(has('Failed · tap to retry'))
   t.notOk(has('or use irc'))
   ui._thread._toggle(msg)
-  t.ok(has('retry privately'))
+  t.ok(has('Retry privately'))
   t.notOk(has('send via irc'))
 })
 
@@ -8797,8 +8797,8 @@ test("a channel's link says when it isn't private, or not proven who sent it", a
   stream.serve(':ana!u@host PRIVMSG sam :' + inviteTo(open) + '\r\n')
   ui.select(ana)
   await tap('Open')
-  t.ok(has('sent as Ana'))
-  t.ok(has('not private: anyone with a radio nearby can read it.'))
+  t.ok(has('Sent as Ana'))
+  t.ok(has('Not private: anyone with a radio nearby can read it.'))
 })
 
 test('leaving a channel takes it off the radio, after a second tap', async (t) => {
@@ -8838,7 +8838,7 @@ test('a linked device leaves channels to the phone', (t) => {
   const { messenger, ui, has } = withChannels(t)
   messenger.relay = () => {}
   ui.openChannels({ channels: [HIKERS], from: null, proven: true })
-  t.ok(has('do this on your phone'))
+  t.ok(has('Do this on your phone'))
   t.notOk(has('add to my radio'))
   ui.open('chats')
   ui._chats.search(true)
@@ -8849,7 +8849,7 @@ test("a channel's link pasted in the search opens it", async (t) => {
   const { ui, has, tap } = withChannels(t)
   ui.open('chats')
   ui._chats.search(true)
-  t.ok(has('+ new private radio channel'))
+  t.ok(has('New private radio channel'))
   ui._chats._search.value = channelLink(HIKERS)
   await tap('Hikers ›')
   t.equal(ui.page, 'channel')
@@ -8903,9 +8903,9 @@ test('sending a position: exact where only they read it, rough where anyone can'
   ui.select(lena)
   ui.choosePosition(lena)
   await laidOut(ui._map)
-  t.ok(has('send a position to Lena'))
+  t.ok(has('Send a position to Lena'))
   t.ok(has('where your radio is'))
-  t.ok(has('private: only you and Lena'))
+  t.ok(has('Private: only you and Lena'))
   await tap('Send')
   t.equal(ui.page, 'thread', 'back to the chat')
   t.equal(
@@ -8918,7 +8918,7 @@ test('sending a position: exact where only they read it, rough where anyone can'
   ui.select(sofia)
   ui.choosePosition(sofia)
   await laidOut(ui._map)
-  t.ok(has('not private: '))
+  t.ok(has('Not private: '))
   await tap('Send')
   const rough = '📍 https://www.openstreetmap.org/?mlat=46.36&mlon=14.11'
   t.equal(messenger.thread(sofia).at(-1)!.text, rough)
@@ -8935,7 +8935,7 @@ test('a position moved off your radio, or with no radio, is a rough area', async
   ui.choosePosition(lena)
   await laidOut(ui._map)
   ui._map.move(-400, 0)
-  t.ok(has('a rough area'))
+  t.ok(has('A rough area'))
   t.notOk(has('where your radio is'))
   await tap('Send')
   t.ok(/mlat=46\.\d\d&mlon=14\.\d\d$/.test(messenger.thread(lena).at(-1)!.text))
@@ -8943,7 +8943,7 @@ test('a position moved off your radio, or with no radio, is a rough area', async
   ui.where.own = null
   ui.where.spots.clear()
   ui.choosePosition(lena)
-  t.ok(has('zoom in to pick an area'))
+  t.ok(has('Zoom in to pick an area'))
   t.equal(pressable(ui._map._panel, 'Send'), null, 'nothing to send from far out')
   ui.goBack()
   ui.open('map')
@@ -8958,7 +8958,7 @@ test('a position is not sent when its chat stopped being private under the tap',
   ui.select(lena)
   ui.choosePosition(lena)
   await laidOut(ui._map)
-  t.ok(has('private: only'))
+  t.ok(has('Private: only'))
   const before = messenger.thread(lena).length
   const send = pressable(ui._map._panel, 'Send')!
   messenger.routeFor = () => 'irc'
@@ -8966,7 +8966,7 @@ test('a position is not sent when its chat stopped being private under the tap',
   send.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(messenger.thread(lena).length, before)
-  t.ok(has('not private: '), 'said first')
+  t.ok(has('Not private: '), 'said first')
   await tap('Send')
   t.equal(messenger.thread(lena).length, before, 'nor by the second of two quick taps')
   now += 650
@@ -8996,12 +8996,12 @@ test('choosing a position ends when the map is opened for anything else, or canc
   ui.where.spots.clear()
   ui.select(lena)
   ui.choosePosition(lena)
-  t.ok(has('zoom in to pick an area'))
+  t.ok(has('Zoom in to pick an area'))
   ui.open('map')
   t.notOk(has('send a position to Lena'))
   ui.choosePosition(lena)
   ui.showPosition(HUT, 'Lena')
-  t.ok(has('sent by Lena'))
+  t.ok(has('Sent by Lena'))
   t.notOk(has('send a position to Lena'))
   ui.choosePosition(lena)
   const cancel = pressable(ui._map._panel, 'Cancel')!
@@ -9019,7 +9019,7 @@ test("an iPhone's shared position: where that radio is, once ours has heard it",
   )
   const sofia = messenger.contacts.all().find((c) => c.channel && c.nicks.length > 0)!
   ui.select(sofia)
-  t.ok(has("your radio hasn't heard the position"))
+  t.ok(has("Your radio hasn't heard the position"))
 
   ui.presence.node({ id: '!51d6e0aa', longName: 'Ridge relay', shortName: null })
   await new Promise((r) => setTimeout(r, 200))
@@ -9164,12 +9164,12 @@ test('a chat whose days come round again shows each under its own heading', (t) 
   ui.select(messenger.contacts.get('#hills')!)
   const today = '── today ──'
   const before = '── yesterday ──'
-  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three'])
+  t.deepStrictEqual(said(), [today, 'One', before, 'Two', today, 'Three'])
   // Long enough after to be no paste.
   now += 60_000
   say('four')
   ui.render()
-  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three', 'four'])
+  t.deepStrictEqual(said(), [today, 'One', before, 'Two', today, 'Three', 'Four'])
 })
 
 test('a network icon follows who someone turns out to be, and quotes keep the whole nick', (t) => {

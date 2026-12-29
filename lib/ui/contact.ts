@@ -63,6 +63,7 @@ import {
   action,
   drawn,
   splits,
+  faces,
   list,
   listed,
   ruled,
@@ -70,6 +71,7 @@ import {
   MONTHS
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { nostrFix } from './parts.ts'
 import style from './style.ts'
 import Banner from './banner.ts'
 import card from './card.ts'
@@ -80,6 +82,8 @@ import type { Known } from '../cards/draw.ts'
 import { seedOf } from '../sigil.ts'
 
 // People listed under a channel; the contacts tab has everyone.
+// A channel's picture on its page.
+const SHOWN = 104
 const HERE = 40
 // Round what's on it, and between each two.
 const PAD = 18
@@ -118,6 +122,8 @@ export default class ContactScreen {
   _where: any
   // How a room is, under its name.
   _sub: any
+  // By a room's name while it's pinned; a person has the pin itself.
+  _pinned: any
   _banner: Banner
   _body: any
   // What's on it, while it's drawn.
@@ -212,12 +218,21 @@ export default class ContactScreen {
     this._page = this._body.content
     this._editButton = view({})
     this._pin = view({})
+    this._pinned = view({ display: 'none', marginLeft: 8 }, [glyph('pin', colors.soft)])
 
     this._sub = text('', { color: colors.text, fontSize: 14, display: 'none' }, 1)
     this._banner = new Banner([
       this._back,
       titled(
-        view({ gap: 1 }, [view({ flexDirection: 'row' }, [this._where, this._crumb]), this._sub])
+        // Clear of what stands in the landscape at the right.
+        view({ gap: 1, paddingRight: 84 }, [
+          view({ flexDirection: 'row', alignItems: 'center' }, [
+            this._where,
+            this._crumb,
+            this._pinned
+          ]),
+          this._sub
+        ])
       ),
       this._editButton,
       this._pin
@@ -232,7 +247,7 @@ export default class ContactScreen {
     if (nostr) return ''
     return bluetooth
       ? ' nostr is off, so ' + only + ' people you saved, close by over bluetooth.'
-      : ' nothing is shared until you turn on nostr or bluetooth.'
+      : ' nostr and bluetooth are off, so nobody gets it yet.'
   }
 
   // Null, or why it couldn't be: the radio may have lost the channel since.
@@ -244,9 +259,9 @@ export default class ContactScreen {
     return null
   }
 
-  // A channel's picture, for everyone in it: who set it, and setting it.
-  // Only where its key keeps others out; a linked device leaves that to the
-  // phone.
+  // A channel's picture, for everyone in it: who set it, and, while editing,
+  // setting it. Only where its key keeps others out; a linked device leaves
+  // that to the phone.
   _picture(contact: Contact, name: string): void {
     const content = this._page
     const { sharing, messenger } = this.ui
@@ -259,21 +274,24 @@ export default class ContactScreen {
           : by?.saved
             ? displayName(by)
             : 'someone in this channel'
+      const words = 'picture set by ' + who
       content.appendChild(
-        text(
-          style.say('picture set by ' + who + ' · ' + dayLabel(set.at, messenger.now()), [who]),
-          {
-            color: colors.muted,
-            fontSize: 13
-          }
-        )
+        view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
+          avatar(seedOf(contact), SHOWN, { picture: this.ui.picture(contact), height: SHOWN }),
+          view({ flex: 1, gap: 4 }, [
+            text(style.say(words, [who]), { color: colors.text, fontSize: 15 }),
+            text(dayLabel(set.at, messenger.now()), { color: colors.muted, fontSize: 14 })
+          ])
+        ])
       )
     }
+    if (!this._editing) return
     if (this.pick.error !== null) {
       content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
     }
     if (!sharing?.has(contact.id)) return
 
+    const { nostr, bluetooth } = this.ui.setup
     const note = 'everyone in ' + name + ' who uses ekho will see it'
     content.appendChild(
       this._pictureLinks(contact, set !== null, note, () => this._share(contact, null))
@@ -285,6 +303,7 @@ export default class ContactScreen {
         lineHeight: 19
       })
     )
+    if (!nostr && !bluetooth) content.appendChild(nostrFix(this.ui))
   }
 
   _pictureLinks(contact: Contact, set: boolean, note: string, remove: () => void): any {
@@ -362,7 +381,7 @@ export default class ContactScreen {
         else this.ui.goTo(messenger.addRoommate(member.key)!)
       })
     })
-    content.appendChild(list(rows))
+    content.appendChild(faces(rows))
     if (members.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (members.length - HERE) + ' more'), {
@@ -750,6 +769,8 @@ export default class ContactScreen {
 
     const width = this._side ? SIDE : ui.compact ? ui.width : ui.width - SIDE
     this._sub.style = { ...this._sub.style, display: contact.channel ? 'flex' : 'none' }
+    const pinned = contact.channel && ui.isPinned(contact)
+    this._pinned.style = { marginLeft: 8, display: pinned ? 'flex' : 'none' }
     if (contact.channel) {
       this._sub.text = style.say(roomOf(messenger, contact).info, [contact.id, contact.room ?? ''])
       this._banner.wear(seedOf(contact), width)
@@ -761,10 +782,8 @@ export default class ContactScreen {
     this._shared(contact)
     this._older(contact)
 
-    if (this._editing) {
-      if (givenKey(contact) !== null) this._givePicture(contact)
-      else if (contact.channel) this._picture(contact, name)
-    }
+    if (contact.channel && givenKey(contact) === null) this._picture(contact, name)
+    else if (this._editing && givenKey(contact) !== null) this._givePicture(contact)
     if (contact.channel) {
       this._members(contact)
       this._notify(contact)
@@ -1225,7 +1244,7 @@ export default class ContactScreen {
     const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
     content.appendChild(label('here now · ' + count))
     const shown = here.slice(0, HERE)
-    content.appendChild(list(shown.map((p) => personRow(this.ui, p, contactOf(this.ui, p)))))
+    content.appendChild(faces(shown.map((p) => personRow(this.ui, p, contactOf(this.ui, p)))))
     if (here.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (here.length - HERE) + ' more: see contacts'), {
@@ -1243,7 +1262,7 @@ export default class ContactScreen {
     content.appendChild(
       label('wrote here · ' + (wrote.length === 0 ? 'nobody yet' : wrote.length + ' · tap to open'))
     )
-    content.appendChild(list(wrote.slice(0, HERE).map((writer) => writerRow(this.ui, writer))))
+    content.appendChild(faces(wrote.slice(0, HERE).map((writer) => writerRow(this.ui, writer))))
     if (wrote.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (wrote.length - HERE) + ' more'), {
@@ -1408,7 +1427,11 @@ export default class ContactScreen {
         : at === 'asks'
           ? link('allow', set, { color: colors.accent })
           : toggleButton(on, set)
-    return [seen, colors.ble, end, says(directly(contact, name, { connected, failing }), [name])]
+    const words = says(directly(contact, name, { connected, failing }), [name])
+    // With no way to ask them yet.
+    const stuck = at === 'asked' && contact.direct!.sent === 0 && !this.ui.setup.nostr
+    const under = stuck ? view({ gap: 10 }, [words, nostrFix(this.ui)]) : words
+    return [seen, colors.ble, end, under]
   }
 
   // Keeping your messages to a relay of your own, or the one they ask for:
@@ -1759,7 +1782,7 @@ export function directly(
   if (at === 'off') return EACH + ' ' + name + ' has to agree too.'
   if (at === 'asked') {
     const { sent, seen, said } = contact.direct!
-    if (sent === 0) return name + " hasn't been asked yet. turn on nostr, or meet over bluetooth."
+    if (sent === 0) return name + " hasn't been asked yet."
     return seen >= said.at
       ? 'waiting for ' + name + ' to accept.'
       : name + " hasn't got it yet. they need to open ekho and have you in their contacts."

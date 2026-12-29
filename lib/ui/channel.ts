@@ -26,6 +26,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { radioFix } from './parts.ts'
 import { picture } from './radio.ts'
 import style from './style.ts'
 
@@ -139,6 +140,7 @@ export default class ChannelScreen {
     content.appendChild(text(name, { color: colors.text, fontSize: 18, fontWeight: '600' }, 1))
     if (slot === undefined || slot.name === null || slot.psk === null) {
       content.appendChild(says('connect your radio to add people.'))
+      content.appendChild(radioFix(this.ui))
       return
     }
     content.appendChild(says('on your radio', colors.accent))
@@ -305,7 +307,7 @@ export default class ChannelScreen {
       return false
     }
     content.appendChild(says('connect your radio first.', colors.irc))
-    content.appendChild(button('radio ›', () => this.ui.open('radio'), chip(colors.lora)))
+    content.appendChild(radioFix(this.ui))
     return false
   }
 

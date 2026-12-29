@@ -7,7 +7,7 @@
 # xvfb, xdotool, imagemagick and a C compiler, after npm install, as root (for
 # the radio's /dev/ttyACM0). Node 22.18 or later draws the link's card, and with
 # playwright it frames the listing's own pictures.
-# In calm, the look ekho starts in, but for the pictures that show signal; in
+# In
 # Roboto, as a phone draws it (Ubuntu's fonts-roboto-unhinted).
 #
 #   sudo sh scripts/screens-linux.sh                  every one, about four minutes

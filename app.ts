@@ -138,6 +138,8 @@ import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import letters from './lib/cards/letters.bin' with { type: 'binary' }
 import outlines from './lib/outlines.bin' with { type: 'binary' }
+import details from './lib/details.bin' with { type: 'binary' }
+import Details from './lib/details.ts'
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
@@ -490,7 +492,7 @@ const towns = starts.run('town names', () => new Towns(townList), null)
 // The map's coastlines and borders.
 const ground = starts.run(
   'map',
-  () => new GroundFile(new Ground(outlines), path.join(DATA, 'map')),
+  () => new GroundFile(new Ground(outlines, new Details(details)), path.join(DATA, 'map')),
   undefined
 )
 
@@ -1800,6 +1802,11 @@ const ui = new Ui(
         log.warn('app: could not open ' + url + ': ' + (err as Error).message)
       }
     },
+
+    phoneSettings:
+      Bare.platform === 'android' && openUrl !== null
+        ? (page: string) => this.openUrl('settings:' + page)
+        : null,
 
     openMaps(position: Position) {
       if (Bare.platform === 'android' && openUrl !== null) {

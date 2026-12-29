@@ -19,7 +19,7 @@ const SHARP = 3
 const SCENE_SHARP = 2
 
 // Raised when any of them is drawn another way, so none from before is shown.
-const DRAWN = 2
+const DRAWN = 4
 
 // Cards, and what goes with them, as files in `dir`: all an image view takes.
 // Each is drawn the first time it's wanted and kept. Null when one can't be

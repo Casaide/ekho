@@ -372,7 +372,9 @@ export interface Seen {
 
 // The name to show: the user's alias, else the name the network gave.
 export function displayName(contact: Contact): string {
-  return contact.alias ?? contact.name
+  if (contact.alias !== null) return contact.alias
+  // The radio's own public channel has no name of its own.
+  return contact.id === 'mesh' && contact.name === 'mesh' ? 'In radio range' : contact.name
 }
 
 // What else they go by, beside the name shown and `but`, each with where, and

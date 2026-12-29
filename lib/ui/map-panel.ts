@@ -1,17 +1,15 @@
-import { colors, view } from './kit.ts'
+import { colors, horizon, view } from './kit.ts'
 
 // What the map says at its bottom.
 export function panel(children: any[]): any {
   return view(
     {
-      padding: 14,
-      gap: 8,
-      backgroundColor: colors.panel,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      borderRadius: 8
+      backgroundColor: colors.ground
     },
-    children
+    [
+      horizon(),
+      view({ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16, gap: 10 }, children)
+    ]
   )
 }
 

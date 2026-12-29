@@ -12,6 +12,7 @@ import {
   spinner,
   status,
   label,
+  primary,
   ago,
   pathRow,
   press
@@ -118,7 +119,7 @@ export class DeviceCard {
         ? button('disconnect', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
         : busy
           ? button('cancel', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
-          : button('connect radio', () => this.ui.actions.connectRadio(), chip(colors.accent))
+          : button('connect radio', () => this.ui.actions.connectRadio(), primary())
     )
     if (choice.chosen === null) return
     this._buttons.appendChild(
@@ -220,6 +221,36 @@ export class DeviceCard {
     }
     clear(this._buttons)
   }
+}
+
+// What stops Bluetooth and the button that puts it right, or null while
+// nothing does: off in ekho, off on the phone, or not allowed.
+export function bluetoothFix(ui: Ui): any {
+  const said = ui.setup.bluetooth ? ui.bluetoothProblem() : 'bluetooth is off in ekho'
+  if (ui.nearby === null || said === null) return null
+  const { setBluetooth, phoneSettings } = ui.actions
+  const denied = ui.nearby.radio === 'unauthorized'
+  const fix = !ui.setup.bluetooth
+    ? () => setBluetooth(true)
+    : phoneSettings && (() => phoneSettings(denied ? 'app' : 'bluetooth'))
+  return view({ gap: 10 }, [
+    text(style.say(said), { color: colors.text, fontSize: 15, lineHeight: 21 }),
+    ...(fix ? [button(denied ? 'allow it' : 'turn on bluetooth', fix, primary())] : [])
+  ])
+}
+
+// What to do about no radio, beside whatever needs one.
+export function radioFix(ui: Ui): any {
+  const connect = () => {
+    ui.open('radio')
+    if (ui.radio.state === 'off') ui.actions.connectRadio()
+  }
+  return button('connect radio', connect, primary())
+}
+
+// The same with Nostr off.
+export function nostrFix(ui: Ui): any {
+  return button('turn on nostr', () => ui.actions.setNostr(true), primary())
 }
 
 // After this long, a battery's reading says how old it is.

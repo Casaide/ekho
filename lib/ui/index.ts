@@ -200,6 +200,8 @@ export interface UiActions {
   forgetDevice(name: string): void
   // Open a link in the browser.
   openUrl(url: string): void
+  // A page of the phone's own settings; null where they can't be opened.
+  phoneSettings: ((page: 'bluetooth' | 'lock' | 'app') => void) | null
   // A position in the phone's own maps app, or a map in the browser.
   openMaps(position: Position): void
   // Being woken while ekho is closed (lib/waking.ts): the push app to use,
@@ -539,6 +541,8 @@ export default class Ui extends EventEmitter {
   _error: { message: string; action?: { label: string; fn: () => void } } | null
   _stage: any
   _pages: any
+  // Room under them for the phone's own bar, or its keyboard.
+  _below: string | number
   _scene: any
   _sceneKey!: string
   _left: any
@@ -559,6 +563,9 @@ export default class Ui extends EventEmitter {
   _found: () => void
 
   // Built by _build too.
+  // The town they said is theirs, by its area, while ekho is open: where the
+  // map starts with nothing better.
+  town: string | null = null
   _chats!: Chats
   _thread!: Thread
   // An ntfy topic's alerts, in the conversation's place.
@@ -744,10 +751,11 @@ export default class Ui extends EventEmitter {
     this._taps = 0
     this.root = view({
       flex: 1,
+      flexDirection: 'column-reverse',
       backgroundColor: colors.ground,
-      paddingTop: 'env(safe-area-inset-top)',
-      paddingBottom: 'env(safe-area-inset-bottom)'
+      paddingTop: 'env(safe-area-inset-top)'
     })
+    this._below = 'env(safe-area-inset-bottom)'
     this._build()
 
     // Lift everything above the on-screen keyboard while it's open. On
@@ -840,10 +848,8 @@ export default class Ui extends EventEmitter {
 
   _keyboard(height: number): void {
     this._typing = height > 0
-    this.root.style = {
-      ...this.root.style,
-      paddingBottom: height > 0 ? height : 'env(safe-area-inset-bottom)'
-    }
+    this._below = height > 0 ? height : 'env(safe-area-inset-bottom)'
+    this._pages.style = { ...this._pages.style, paddingBottom: this._below }
     // Typing a reply: the conversation moves up with the keyboard. Just back
     // on screen, Android opened it again, not the reader: they stay where
     // they were reading.
@@ -915,14 +921,16 @@ export default class Ui extends EventEmitter {
     // The landscape every page stands on, behind all of it.
     this._scene = new Image()
     this._sceneKey = ''
-    this._pages = view({ flex: 1, backgroundColor: colors.ground }, [
+    this._pages = view({ flex: 1, backgroundColor: colors.ground, paddingBottom: this._below }, [
       this._scene,
       this._stage,
       this._panes
     ])
 
-    this.root.appendChild(this._banner)
+    // Drawn last, as a page's landscape reaches up past its own top; the root
+    // stacks upwards, so it's over the page all the same.
     this.root.appendChild(this._pages)
+    this.root.appendChild(this._banner)
   }
 
   // A tap on the app's name in settings: the seventh turns developer
@@ -1588,7 +1596,7 @@ export default class Ui extends EventEmitter {
   // The same for Bitchat's.
   bitchatProblem(): string | null {
     const state = this.bitchat?.state
-    if (state === 'waiting') return "is your phone's bluetooth on?"
+    if (state === 'waiting') return "your phone's bluetooth is off"
     if (state === 'unsupported') return "this device can't"
     return null
   }
@@ -2195,7 +2203,7 @@ export default class Ui extends EventEmitter {
       gap: 12,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      backgroundColor: colors.tint
+      backgroundColor: colors.panel
     }
     this._banner.appendChild(
       text(style.say(message), { color: colors.soft, fontSize: 14, lineHeight: 20, flex: 1 }, 4)
@@ -2735,9 +2743,10 @@ export default class Ui extends EventEmitter {
     const { night } = theme.current
     const under = ground(traits(seed).paper, night)
     theme.current.page = under
-    const landscape = !split && (about ? banner : BANNERED.includes(this.page))
+    const finding = this.page === 'chats' && this._chats.searching
+    const landscape = !split && (about ? banner : BANNERED.includes(this.page) && !finding)
     this.root.style = { ...this.root.style, backgroundColor: landscape ? skyOf(seed) : under }
-    this._pages.style = { flex: 1, backgroundColor: under }
+    this._pages.style = { flex: 1, backgroundColor: under, paddingBottom: this._below }
 
     const width = Math.min(this.width, 480)
     const key = [seed, mast, width, night].join()

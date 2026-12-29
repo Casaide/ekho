@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
 import { colors, view, text, scroll, clear, label, back, button, primary } from './kit.ts'
+import { bluetoothFix } from './parts.ts'
 import style from './style.ts'
 import { titleBar, switchRow } from './radio.ts'
 
@@ -30,12 +31,9 @@ export default class BluetoothScreen {
     if (bluetooth) this._near(content)
 
     // The other way to a contact's phone, turned on for each of them.
-    content.appendChild(label('connected directly'))
     const { contacts, across } = this.ui.messenger
     const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
-    if (direct.length === 0) {
-      content.appendChild(note("nobody connected. turn it on from a contact's info."))
-    }
+    if (direct.length > 0) content.appendChild(label('connected directly'))
     for (const contact of direct) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 15 }))
     }
@@ -57,21 +55,15 @@ export default class BluetoothScreen {
         () => this.ui.actions.setBluetooth(!on)
       )
     )
-    const problem = this.ui.bluetoothProblem()
-    if (problem !== null) {
-      content.appendChild(
-        text(style.say(problem + " · turn it on in your phone's settings"), {
-          color: colors.failed,
-          fontSize: 14
-        })
-      )
-    }
+    const fix = on ? bluetoothFix(this.ui) : null
+    if (fix !== null) content.appendChild(fix)
+    if (!on) return
     content.appendChild(note('looks for contacts every few minutes while ekho is running.'))
 
     content.appendChild(label('close by now'))
     const near = this.ui.closeBy()
     if (near.length === 0) {
-      content.appendChild(note(on ? 'no contacts close by' : 'bluetooth is off'))
+      content.appendChild(note('no contacts close by'))
     }
     for (const contact of near) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 15 }))
