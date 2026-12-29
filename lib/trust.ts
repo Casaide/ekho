@@ -124,7 +124,7 @@ export function explain(
 ): string {
   const machine = msg.proof?.via === 'ntfy-private' || (sender?.machine ?? null) !== null
   if (trust === 'proven' && machine) {
-    return 'From ' + name + ': signed by its key, which you got when you added it.'
+    return 'From ' + name + ': signed by its key.'
   }
   if (msg.rekeyed === true) {
     return (

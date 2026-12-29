@@ -29,12 +29,11 @@ const PLACES: Record<Source, string> = {
   github: 'GitHub'
 }
 const HOW: Record<Source, string> = {
-  play: 'Updates come from Google Play, as for your other apps. It asks you first.',
-  store: 'Updates come from the app store you got ekho from. A tap on update opens it.',
-  github:
-    'Updates come from GitHub. A tap on update downloads the new one in your browser, and you open it from there.'
+  play: 'Updates come from Google Play.',
+  store: 'Updates come from the app store you got ekho from.',
+  github: 'Updates come from GitHub. Open the download to install it.'
 }
-const RESTART = 'It has downloaded. A restart closes ekho for a moment to put it in place.'
+const RESTART = 'Downloaded. Restart ekho to finish.'
 
 // One line over your chats: a newer ekho, or that this one is new. A tap on
 // the words says what's new, the button gets it, and the cross puts it away.

@@ -73,9 +73,7 @@ export default class FolderForm {
     if (this.step === 'words') this._write(add, folder)
     else if (this.step === 'check') this._check(add, folder)
     else if (folder.folder === null) {
-      add(
-        note('once a day, to a folder you pick. each one is locked with words that only you have.')
-      )
+      add(note('saves a locked copy to a folder once a day.'))
       add(button('pick a folder', () => void this._pick(), chip(colors.accent)))
       this._failed(add, folder)
     } else this._on(add, folder)
@@ -109,10 +107,10 @@ export default class FolderForm {
       if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
       add(
         note(
-          "write them down, or type your own. ekho doesn't keep them, so it can't show them again, and nobody can reset them."
+          "write these down, or type your own. ekho can't show them again, and nobody can open your backups without them."
         )
       )
-      add(button('i have them on paper', () => this._written(), primary()))
+      add(button('i wrote them down', () => this._written(), primary()))
     } else {
       add(note('some words open your backups. ' + SEEN))
       add(button('show the words', () => this._show(true), primary()))
@@ -142,7 +140,7 @@ export default class FolderForm {
 
   _on(add: (node: any) => void, folder: BackupFolder): void {
     this._where(add, folder.folder!)
-    add(note('once a day while ekho runs. the newest seven stay there.'))
+    add(note('once a day. keeps the newest seven.'))
     this._failed(add, folder)
     if (folder.lacking) add(note(keyless(this.ui) ? KEYLESS : LACKING))
     if (folder.busy) {
@@ -169,11 +167,7 @@ export default class FolderForm {
   _where(add: (node: any) => void, { name, here }: { name: string; here: boolean }): void {
     add(note('in ' + name, colors.accent, [name]))
     if (here) {
-      add(
-        note(
-          'this folder is on this phone. have it copied to your computer too, as a lost phone takes it along.'
-        )
-      )
+      add(note('copy this folder to your computer too, in case you lose this phone.'))
     }
   }
 
@@ -214,7 +208,7 @@ export default class FolderForm {
 
   async _turnOn(): Promise<void> {
     if (normal(this._typed.value) !== normal(this._words.value)) {
-      this._said = "those aren't the same words."
+      this._said = "the words don't match."
       return this.ui.render()
     }
     this._said = null
@@ -233,9 +227,7 @@ export default class FolderForm {
     }
     if (this.step !== 'test') return
     this._to(right ? 'on' : 'test')
-    this._said = right
-      ? 'those words open them.'
-      : "those words don't open them. if you've lost them, tap new words."
+    this._said = right ? 'those words open them.' : 'wrong words. lost them? tap new words.'
     this.ui.render()
   }
 
@@ -278,10 +270,10 @@ export default class FolderForm {
   }
 }
 
-const LACKING = "your secrets can't be opened with these yet. tap new words, and they can."
+const LACKING = "these can't open your secrets yet. tap new words to fix that."
 
 const KEYLESS =
-  "your secrets can't be opened with these: their key isn't on this phone. those made before stay in the folder. open secrets to get the key back from one."
+  "these can't open your secrets: the key isn't on this phone. open secrets to get it from an older backup."
 
 // One line over your chats, once none could be saved for a week.
 export function staleLine(ui: Ui, days: number): any {

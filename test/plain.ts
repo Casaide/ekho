@@ -23,10 +23,7 @@ test('a Bluetooth permission refused says what to do', (t) => {
       'java.lang.SecurityException: Need android.permission.BLUETOOTH_ADVERTISE permission for android.content.AttributionSource@6762b0f9: AdvertiseManager'
     )
   )
-  t.equal(
-    line,
-    "bluetooth isn't allowed: allow nearby devices in android settings, apps, ekho, permissions"
-  )
+  t.equal(line, 'allow nearby devices for ekho in android settings')
 })
 
 test('anything thrown that is not an error still reads', (t) => {

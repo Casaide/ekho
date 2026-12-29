@@ -1,3 +1,4 @@
+import { machineRelays, nostrKeys, onlyRelay } from './contacts.ts'
 import { isWaiting } from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 
@@ -8,26 +9,58 @@ export interface Reach {
   reached: boolean
 }
 
-// By a message that hasn't gone yet; null for one that's going, or went. What
-// it takes is in its details (`waitsWhy`).
-export function waitsFor(msg: Message, { reached }: Reach): string | null {
-  const inLog = msg.via === 'log' && msg.state === 'sending' && !reached
-  return inLog || isWaiting(msg) ? 'waiting' : null
+// A way a waiting message can go, and what keeps it from going now. `up`: it
+// works on this device, so what's missing is further off.
+export interface Way {
+  name: 'bluetooth' | 'radio' | 'internet'
+  up: boolean
+  says: string
 }
 
-// When it goes, for its details. No names of ours for what's in between: a
-// relay means nothing to whoever only wants to know when. `far`: it's on
-// another device of ours, which sends it.
-export function waitsWhy(contact: Contact, msg: Message, reach: Reach, far: boolean): string {
-  if (far) return 'your phone sends it by itself'
-  const written = !isWaiting(msg)
-  const internet = contact.nostr.length + contact.far.length > 0 || contact.machine !== null
-  if (internet && !written) {
-    return reach.offline() ? "goes by itself once you're online" : 'goes by itself once it can'
-  }
+// How each way stands on this device: what keeps Bluetooth, and Bitchat's, from
+// working, or null; how the radio stands for this message, null with none;
+// whether Nostr is on.
+export interface Here {
+  bluetooth: string | null
+  bitchat?: string | null
+  radio?: { up: boolean; says: string } | null
+  nostr?: boolean
+}
+
+// Said by a message that hasn't gone yet; null for one that's going, or went.
+// Only that it waits: that it goes later is taken as read, and why is a tap
+// away.
+export function waitsFor(msg: Message, { offline, reached }: Reach): string | null {
+  if (isWaiting(msg)) return msg.via === 'nostr' && offline() ? 'waiting for internet' : 'waiting'
+  return msg.via === 'log' && msg.state === 'sending' && !reached ? 'waiting' : null
+}
+
+// The ways it can go by itself, nearest first, for a tap on it: never IRC. One
+// that's in their log already goes only where a log does, and one that a relay
+// may have, only where they'd know it for the same (`Messenger._privateWay`).
+export function waysOut(contact: Contact, msg: Message, reach: Reach, here: Here): Way[] {
+  const { bluetooth, bitchat = null, radio = null, nostr = true } = here
+  const ways: Way[] = []
+  const free = isWaiting(msg) && msg.rumor === undefined
   if (contact.conversations.length > 0) {
-    return "goes by itself once they're close by or connected to you"
+    ways.push({ name: 'bluetooth', up: bluetooth === null, says: bluetooth ?? 'not close by' })
+  } else if (contact.bitchat.length > 0 && free) {
+    ways.push({ name: 'bluetooth', up: bitchat === null, says: bitchat ?? 'not close by' })
   }
-  if (contact.bitchat.length > 0) return "goes by itself once they're close by"
-  return 'goes by itself once your radio can send it privately'
+  if (contact.nodes.length > 0 && free && radio !== null) ways.push({ name: 'radio', ...radio })
+  const direct = contact.direct?.on === true && contact.direct.theirs?.on === true
+  const relays = isWaiting(msg) && (nostrKeys(contact).length > 0 || contact.machine !== null)
+  if (!direct && !relays) return ways
+  const off = reach.offline() ? 'offline' : relays && !nostr ? 'nostr is off' : null
+  const says = off ?? (relays ? stuck(contact) : 'not connected to them')
+  ways.push({ name: 'internet', up: off === null, says })
+  return ways
+}
+
+// What keeps it on a working internet. A relay may be out of reach or refuse
+// for now, so only that it can't take it.
+function stuck(contact: Contact): string {
+  if (machineRelays(contact).length > 0) return "its relay can't take it now"
+  if (onlyRelay(contact) !== null) return "the relay you both use can't take it now"
+  return 'no relay can take it now'
 }

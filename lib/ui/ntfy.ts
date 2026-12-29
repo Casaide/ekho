@@ -38,9 +38,7 @@ export default class NtfyScreen {
   _draw(content: Content): void {
     content.appendChild(
       text(
-        style.say(
-          'topics on your own ntfy server or ntfy.sh, each a feed of alerts, notified off screen too. not private: the server reads them.'
-        ),
+        style.say('alerts from topics on ntfy.sh or your own server. the server can read them.'),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )

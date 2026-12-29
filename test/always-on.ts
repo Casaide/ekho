@@ -300,7 +300,7 @@ test(
 
     await unreadable
     t.equal(messenger.paths.get('irc via pi'), null, 'the phone no longer goes through it')
-    t.ok(linker.error!.startsWith("pi's history broke"), linker.error!)
+    t.ok(linker.error!.startsWith("pi's history was damaged"), linker.error!)
     await renewed
     t.equal(older.irc.state, 'off', 'it let go of IRC, as it can record none of it')
     t.ok(older.devices.saved.fresh! > 0, 'new cores, to open next run')

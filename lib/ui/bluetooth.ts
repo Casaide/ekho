@@ -34,11 +34,7 @@ export default class BluetoothScreen {
     const { contacts, across } = this.ui.messenger
     const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
     if (direct.length === 0) {
-      content.appendChild(
-        note(
-          'nobody now. over the internet, straight to their phone: ask a contact for it in their info.'
-        )
-      )
+      content.appendChild(note("nobody connected. turn it on from a contact's info."))
     }
     for (const contact of direct) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
@@ -46,9 +42,7 @@ export default class BluetoothScreen {
 
     if (!bluetooth) return
     content.appendChild(label('add someone in person'))
-    content.appendChild(
-      note('both of you open this, and check that your phones show the same three words.')
-    )
+    content.appendChild(note('both open this, then check the three words match.'))
     content.appendChild(button('add in person', () => this.ui.lookNearby(), primary()))
   }
 
@@ -58,7 +52,7 @@ export default class BluetoothScreen {
     content.appendChild(
       switchRow(
         'phones close by',
-        "talk to contacts in the same room, bus or plane, with no radio or internet. while on, phones near you can tell an ekho phone is here; only your saved contacts' phones link.",
+        'message saved contacts close by, with no radio or internet. phones near you can tell you use ekho.',
         on,
         () => this.ui.actions.setBluetooth(!on)
       )
@@ -72,16 +66,12 @@ export default class BluetoothScreen {
         })
       )
     }
-    content.appendChild(
-      note(
-        'ekho looks for your contacts every few minutes, and when you open a chat with someone it can only reach this way. messages for them wait on your phone until they are close. ekho has to be running, on screen or not: closed, it hears nothing over bluetooth.'
-      )
-    )
+    content.appendChild(note('looks for contacts every few minutes while ekho is running.'))
 
     content.appendChild(label('close by now'))
     const near = this.ui.closeBy()
     if (near.length === 0) {
-      content.appendChild(note(on ? 'none of your contacts are close by' : 'bluetooth is off'))
+      content.appendChild(note(on ? 'no contacts close by' : 'bluetooth is off'))
     }
     for (const contact of near) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))

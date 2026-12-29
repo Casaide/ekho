@@ -366,7 +366,7 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
   ui.actions.setBluetooth(true)
   ui.render()
   t.equal(turned, true)
-  t.ok(texts(ui.root).includes('none of your contacts are close by'))
+  t.ok(texts(ui.root).includes('no contacts close by'))
 
   ui.open('settings')
   t.ok(texts(ui.root).includes('none of your contacts close by'))

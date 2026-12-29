@@ -119,9 +119,9 @@ export default class RadioScreen {
     if (rooms.length > 0) {
       content.appendChild(
         note(
-          (choose ? 'each channel is its own chat: tap one to hide or show it. ' : '') +
+          (choose ? 'tap a channel to show or hide its chat. ' : '') +
             (linked ? 'choose which ones show on your phone. ' : '') +
-            'private channels have their own key and never go over irc or any public path.'
+            'private channels never go over a public path.'
         )
       )
     }
@@ -149,8 +149,8 @@ export default class RadioScreen {
     content.appendChild(
       note(
         code === null
-          ? 'send this link to anyone with meshtastic or ekho, to add your radio.'
-          : 'anyone with meshtastic can scan this to add your radio. in ekho, they open the link.'
+          ? 'anyone with meshtastic or ekho can add your radio with this link.'
+          : 'scan this in meshtastic to add your radio, or open the link in ekho.'
       )
     )
     content.appendChild(
@@ -199,7 +199,7 @@ export function pairing(channel: RadioChannel, paired: string | null): string {
 export function meshSwitch(ui: Ui): any {
   return switchRow(
     'show radio channel messages',
-    "from everyone on your radio's channels, strangers too. off: only messages sent to you.",
+    "from strangers on your radio's channels too. off: only messages to you.",
     ui.setup.mesh,
     () => ui.toggleMesh()
   )

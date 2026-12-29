@@ -137,7 +137,7 @@ export default class Find {
         personRow(this.ui, p, contactOf(this.ui, p), howHeard(this.ui, p.nodes[0].id))
       for (const p of found.close) content.appendChild(radio(p))
       if (known && found.close.length + near.length + strangers.length === 0) {
-        content.appendChild(note('nobody close by right now'))
+        content.appendChild(note('nobody close by'))
       }
       const here = strangers.map((p) => p.address)
       const saved = found.saved.filter(
@@ -155,7 +155,7 @@ export default class Find {
           button('public chats on the map', () => this.ui.open('map'), chip(colors.geo))
         ])
       )
-      content.appendChild(note('type a name to find anyone, or any room.'))
+      content.appendChild(note('type a name to find people or rooms.'))
       return
     }
 

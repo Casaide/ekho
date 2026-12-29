@@ -1201,7 +1201,7 @@ export default class Messenger extends EventEmitter {
       displayName(holder) +
       ', ' +
       knownFrom(holder) +
-      '. if they are one person, join them with "same person as", under edit in their info'
+      '. same person? join them with "same person as", under edit in their info'
     if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
     this._push(contact, {
       id: randomId(),
@@ -3969,7 +3969,7 @@ export default class Messenger extends EventEmitter {
       const via = carrier as Via
       if (reach !== 'now') return null
       if (via === 'lora') {
-        if (msg.rumor !== undefined || size > RADIO_MOST) continue
+        if (msg.rumor !== undefined || !this.fitsRadio(msg)) continue
         if (this.radioLock(contact) !== 'locked') continue
         return this._airing(contact) ? null : via
       }
@@ -3981,6 +3981,11 @@ export default class Messenger extends EventEmitter {
       return via
     }
     return null
+  }
+
+  // Short enough to go by radio when it waits.
+  fitsRadio(msg: Message): boolean {
+    return b4a.byteLength(msg.text) <= RADIO_MOST
   }
 
   _airing(contact: Contact): boolean {

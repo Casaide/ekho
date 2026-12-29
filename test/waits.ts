@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import { onNetwork } from '../lib/internet.ts'
-import { waitsFor, waitsWhy } from '../lib/waits.ts'
+import { waitsFor, waysOut } from '../lib/waits.ts'
 import type { Contact, Message } from '../lib/types.ts'
 
 const { test } = tap
@@ -35,39 +35,74 @@ test('on a network by its Wi-Fi or mobile, never by a VPN or itself alone', (t: 
 const contact = (more = {}) =>
   ({
     machine: null,
-    nostr: ['b'.repeat(64)],
-    far: [],
-    bitchat: [],
+    onlyRelay: null,
+    direct: null,
     conversations: [],
+    nodes: [],
+    bitchat: [],
+    far: [],
+    nostr: [],
     ...more
   }) as unknown as Contact
 const msg = (via: string, reason: string | null = null, state = 'sending') =>
   ({ via, reason, state }) as Message
 
-test('what waits says so in a word, and when it goes in its details', (t: any) => {
+const away = { offline: () => true, reached: false }
+const here = { offline: () => false, reached: false }
+
+test('by its time a message only says that it waits', (t: any) => {
   const waits = msg('nostr', 'RELAY_WAIT')
-  const [here, away] = [
-    { offline: () => false, reached: false },
-    { offline: () => true, reached: false }
-  ]
-  t.equal(waitsFor(waits, away), 'waiting')
+  t.equal(waitsFor(waits, away), 'waiting for internet')
   t.equal(waitsFor(waits, here), 'waiting')
+  t.equal(waitsFor(msg('lora', 'RELAY_WAIT'), away), 'waiting', 'it needs no internet')
   t.equal(waitsFor(msg('nostr'), away), null, 'on its way')
   t.equal(waitsFor(msg('nostr', null, 'sent'), away), null)
   t.equal(waitsFor(msg('log'), away), 'waiting')
   t.equal(waitsFor(msg('log'), { offline: () => false, reached: true }), null)
   t.equal(waitsFor(msg('log', null, 'delivered'), away), null)
+})
 
-  const met = contact({ nostr: [], conversations: [{}] })
-  const machine = contact({ nostr: [], machine: { relays: ['wss://relay.example.net'] } })
-  const why = (who: Contact, m = waits, reach = here, far = false) => waitsWhy(who, m, reach, far)
-  t.ok(why(contact(), waits, away).includes('online'))
-  t.ok(why(contact()).endsWith('once it can'))
-  t.ok(why(machine).endsWith('once it can'))
-  t.ok(why(contact(), waits, here, true).startsWith('your phone sends it'))
-  t.ok(why(met, msg('log')).includes('close by'))
-  t.ok(why(contact({ conversations: [{}] }), msg('log')).includes('close by'), 'in their log')
-  t.ok(why(contact({ nostr: [], bitchat: ['a'] })).includes('close by'))
-  t.ok(why(contact({ nostr: [] })).includes('radio'))
-  for (const who of [contact(), met, machine]) t.notOk(why(who).includes('relay'))
+test('a tap says each way out, nearest first, and what keeps it from going', (t: any) => {
+  const waits = msg('nostr', 'RELAY_WAIT')
+  const met = { conversations: [{}] }
+  const agreed = { direct: { on: true, theirs: { on: true } } }
+  const says = (more: object, m: Message, reach = here, on = {}) =>
+    waysOut(contact(more), m, reach, { bluetooth: null, ...on }).map((w) => [w.name, w.up, w.says])
+  const key = { nostr: ['b'.repeat(64)] }
+
+  t.deepStrictEqual(says(key, waits, away), [['internet', false, 'offline']])
+  t.deepStrictEqual(says(key, waits), [['internet', true, 'no relay can take it now']])
+  t.deepStrictEqual(says({ machine: { relays: ['wss://relay.example.net'] } }, waits), [
+    ['internet', true, "its relay can't take it now"]
+  ])
+  t.deepStrictEqual(says(key, waits, here, { nostr: false }), [['internet', false, 'nostr is off']])
+  t.deepStrictEqual(says({ ...met, ...key }, waits, away), [
+    ['bluetooth', true, 'not close by'],
+    ['internet', false, 'offline']
+  ])
+  t.deepStrictEqual(
+    says({ ...met, ...key }, msg('log')),
+    [['bluetooth', true, 'not close by']],
+    'the internet is no way out until both agreed to connect'
+  )
+  t.deepStrictEqual(says({ ...met, ...agreed }, msg('log'), here, { bluetooth: 'off in ekho' }), [
+    ['bluetooth', false, 'off in ekho'],
+    ['internet', true, 'not connected to them']
+  ])
+
+  const radio = { up: false, says: 'not connected' }
+  const all = { nodes: ['!a7c3e91f'], bitchat: ['c'.repeat(64)], ...key }
+  t.deepStrictEqual(says(all, waits, here, { radio, bitchat: 'off in ekho' }), [
+    ['bluetooth', false, 'off in ekho'],
+    ['radio', false, 'not connected'],
+    ['internet', true, 'no relay can take it now']
+  ])
+  t.deepStrictEqual(says({ nodes: ['!a7c3e91f'] }, msg('lora', 'RELAY_WAIT'), away, { radio }), [
+    ['radio', false, 'not connected']
+  ])
+  t.deepStrictEqual(
+    says(all, { ...waits, rumor: 'd'.repeat(64) }, here, { radio }),
+    [['internet', true, 'no relay can take it now']],
+    'one a relay may have goes nowhere it would come twice'
+  )
 })

@@ -158,7 +158,7 @@ export default class StorageScreen {
           : [row('voice notes', 'they go with their messages', voices, colors.lora)]),
         row(
           'link previews',
-          'cleared ones load again at a tap',
+          'tap one to load it again',
           sizes.previews,
           colors.nostr,
           sizes.previews === 0 ? null : this._act('clear', () => storage!.clearPreviews())
@@ -208,7 +208,7 @@ export default class StorageScreen {
     const { messenger } = this.ui
     const gone = this._gone()
     if (gone.length === 0) return
-    content.appendChild(section('chats you left', 'join one again and its messages are back'))
+    content.appendChild(section('chats you left', 'join one again to get its messages back'))
     content.appendChild(
       group(
         gone.map(({ id, called, when }) => {
@@ -266,9 +266,7 @@ export default class StorageScreen {
       )
     )
     content.appendChild(
-      note(
-        'messages stay, and so does anything saved in your downloads. photos you sent show as file names after.'
-      )
+      note('messages stay, and so do photos in your downloads. photos you sent show as file names.')
     )
   }
 

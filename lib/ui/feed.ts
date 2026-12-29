@@ -264,7 +264,7 @@ export default class Feed {
     if (recent.length === 0) {
       wanted.push(
         reuse('none', () =>
-          text(style.say('nothing yet. alerts show here as they come.'), {
+          text(style.say('no alerts yet.'), {
             color: colors.muted,
             fontSize: 12
           })
@@ -550,9 +550,7 @@ export default class Feed {
     const translated = !this.ui.originals && this._said(msg) !== original
     if (translated) card.appendChild(row('original', original))
     if (alert?.buttons !== undefined) {
-      card.appendChild(
-        row('buttons', "it has some, which ekho doesn't offer: they can act on your network")
-      )
+      card.appendChild(row('buttons', 'not shown: they can act on your network'))
     }
     card.appendChild(button('copy', () => Clipboard.setString(msg.text), chip(colors.muted)))
   }

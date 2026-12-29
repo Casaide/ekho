@@ -416,7 +416,7 @@ test('with paths off, it says who a picture still reaches', (t) => {
   ui.setup.nostr = false
   t.ok(says('people you saved, close by over bluetooth'))
   ui.setup.bluetooth = false
-  t.ok(says('until you turn one on'))
+  t.ok(says('turn on nostr or bluetooth'))
 })
 
 test('everyone in a room sees your name and picture, and not your line', async (t) => {

@@ -27,19 +27,19 @@ interface Action {
 
 // What nothing here helps with.
 const FIXED = {
-  off: { short: 'not working', words: "files didn't start. close ekho and open it again." },
+  off: { short: 'not working', words: "files didn't start. restart ekho." },
   linked: {
     short: 'on your phone',
-    words: 'photos and files go from your phone. open this chat there.'
+    words: 'send photos and files from your phone.'
   },
-  computer: { short: 'not here yet', words: "ekho can't send files from this computer yet." },
-  channel: { short: 'private chats only', words: 'photos and files go only to one person.' },
+  computer: { short: 'not here yet', words: "can't send files from this computer yet." },
+  channel: { short: 'private chats only', words: 'send photos and files in private chats.' },
   machine: { short: 'not to machines', words: "machines can't take photos or files yet." }
 }
 
 const NOBODY = {
   short: 'nobody close by',
-  words: 'photos and files go here once someone with bitchat is close by.'
+  words: 'nobody with bitchat is close by.'
 }
 
 // Why a photo or a file can't go to someone, in words, and what to do about it.
@@ -50,15 +50,15 @@ export function unsendable(ui: Ui, contact: Contact, why: NoFile | 'off'): Unsen
   if (why === 'away' || why === 'old') {
     const words =
       why === 'away'
-        ? 'photos and files go to ' + name + " while you're close by, with bitchat."
-        : name + "'s bitchat can't take photos or files yet. it needs updating."
+        ? 'send ' + name + " photos and files while you're close by, with bitchat."
+        : name + "'s bitchat needs an update to take photos and files."
     const short = why === 'away' ? 'when close by' : 'not to an old bitchat'
     return { short, words, names: [name], action: null }
   }
   if (why !== 'unsaved') return { ...FIXED[why], names: [], action: null }
   return {
     short: 'contacts only',
-    words: 'photos and files go only to your contacts, and ' + name + " isn't one yet.",
+    words: 'save ' + name + ' to your contacts to send photos and files.',
     names: [name],
     action: {
       label: 'save to contacts',
@@ -77,13 +77,13 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
   const needs = 'to send ' + name + ' photos and files, connect on ekho first.'
 
   if (messenger.isBridge(contact)) {
-    const words = name + " passes on what everyone on irc says, so photos and files can't go to it."
+    const words = name + " is a gateway to irc, so it can't take photos or files."
     return { ...says(words), short: 'not to a bridge' }
   }
   if (!messenger.canConnect(contact)) {
-    return says(needs + ' add each other in person when you next meet.')
+    return says(needs + ' add each other in person.')
   }
-  if (!ui.setup.nostr) return says(needs + ' turn on nostr in settings, then ask them here.')
+  if (!ui.setup.nostr) return says(needs + ' turn on nostr to ask them.')
 
   const ask = messenger.asking(contact)
   if (ask !== null) {
@@ -100,13 +100,13 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
     }
   }
   if (messenger.asked(contact)) {
-    return says(needs + " you've asked: it's up to them to say yes.")
+    return says(needs + ' waiting for them to accept.')
   }
   return {
     ...says(needs),
     action: {
       label: 'ask to connect',
-      about: "this asks them with a short message. you'll see each other's profile too.",
+      about: "sends a short message. you'll see each other's profile.",
       done: true,
       go: () => messenger.connect(contact)
     }

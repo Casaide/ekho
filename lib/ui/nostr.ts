@@ -42,7 +42,7 @@ export default class NostrScreen {
     content.appendChild(
       text(
         style.say(
-          "private messages over the internet, for people you save. relays pass them on: they see your internet address, but can't read them."
+          "private messages over the internet. relays pass them on: they see your internet address, but can't read them."
         ),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
@@ -63,12 +63,11 @@ export default class NostrScreen {
     )
     if (!on) {
       content.appendChild(
-        text(
-          style.say(
-            "while it's off, messages sent to you over nostr wait until you turn it back on, and your picture reaches people you save only close by, with bluetooth on."
-          ),
-          { color: colors.muted, fontSize: 12, lineHeight: 18 }
-        )
+        text(style.say('messages sent to you over nostr wait until you turn it on.'), {
+          color: colors.muted,
+          fontSize: 12,
+          lineHeight: 18
+        })
       )
     }
 
@@ -86,9 +85,7 @@ export default class NostrScreen {
     if (relays.length > 1) {
       content.appendChild(
         text(
-          style.say(
-            'each message goes to all of these at once, none first. to someone you keep to one relay, only there.'
-          ),
+          style.say('each message goes to all of these, except to someone you keep to one relay.'),
           {
             color: colors.muted,
             fontSize: 12,
@@ -100,9 +97,7 @@ export default class NostrScreen {
     if (relays.length === 0) {
       content.appendChild(
         text(
-          style.say(
-            'add a relay to send and receive; your contacts need one of yours or theirs in common'
-          ),
+          style.say('add a relay to send and receive. you and your contacts need one in common'),
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )

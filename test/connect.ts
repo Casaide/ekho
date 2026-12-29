@@ -11,7 +11,7 @@ import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
 
 const { test } = tap
 
-const WAITING = 'once they say yes, new messages go privately. on irc, others can read them.'
+const WAITING = 'once they say yes, new messages are private.'
 
 const ANA = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 const EVE = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'
@@ -370,7 +370,7 @@ test('asked by someone with a radio, which may be private already, it says what 
   const { messenger } = person('ana', ANA)
   const byRadio = messenger.contacts.add({ name: 'bo', node: '!a7c3e91f' })
   const why = whyConnect(byRadio)
-  t.equal(why, 'you chat privately over the internet when the radio is out of reach.')
+  t.equal(why, 'you can chat privately over the internet too.')
   t.ok(messenger.canConnect(byRadio))
 })
 
@@ -405,7 +405,7 @@ test('only the last of two asks has the button, and none with nostr off', (t) =>
   ui.setup.nostr = false
   ui.render()
   t.equal(buttons(), 0)
-  t.ok(texts(ui._thread._list).includes('turn on nostr in settings to say yes'))
+  t.ok(texts(ui._thread._list).includes('turn on nostr to say yes'))
 })
 
 test('the card says they said yes with the radio still the way to them', (t) => {
@@ -421,7 +421,7 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   ui.render()
   t.ok(
     texts(ui._thread._list).includes(
-      'once they say yes, you chat privately over the internet when the radio is out of reach.'
+      'once they say yes, you can chat privately over the internet too.'
     )
   )
   t.equal(ana.messenger.routeFor(toBo), 'lora')
@@ -514,18 +514,18 @@ test('in a list or a notification an ask is said in words, without its code', (t
 test('how a direct connection stands, in words', (t) => {
   const { toBo } = pair()
   const now = { connected: false, failing: false }
-  t.ok(directly(toBo, 'bo', now).includes('bo has to say yes too'))
+  t.ok(directly(toBo, 'bo', now).includes('bo has to agree too'))
   const said = { on: true, key: 0, by: ANA, at: 5, wish: 5 }
   toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, owed: false, has: 0, theirs: null }
-  t.ok(directly(toBo, 'bo', now).includes('once nostr is on'))
+  t.ok(directly(toBo, 'bo', now).includes('turn on nostr'))
   toBo.direct.sent = 5
   t.ok(directly(toBo, 'bo', now).includes("hasn't got it yet"))
   toBo.direct.seen = 5
   t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
   toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
-  t.ok(directly(toBo, 'bo', now).endsWith('when you chat and you both have ekho open.'))
+  t.ok(directly(toBo, 'bo', now).endsWith('when you chat and both have ekho open.'))
   t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
-  t.ok(directly(toBo, 'bo', { ...now, connected: true }).startsWith('straight to each other'))
+  t.ok(directly(toBo, 'bo', { ...now, connected: true }).startsWith('connected straight'))
 })
 
 // The one switch on the page.
