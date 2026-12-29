@@ -12,8 +12,9 @@ import {
   primary,
   press,
   avatar,
-  dot,
-  redraw
+  redraw,
+  listed,
+  FACE
 } from './kit.ts'
 import type { Content } from './kit.ts'
 import { networkMark } from './icons.ts'
@@ -99,19 +100,12 @@ export function nearRow(ui: Ui, near: Near): any {
     contact === null ? ui.messenger.nearName(near.name, near.address) : ui.called(contact).name
   const open = () => ui.goTo(ui.messenger.nearPerson(near.address, near.name))
   return press(
-    view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
-      contact === null ? avatar(nameSeed(near.name), 38) : ui.face(contact),
-      view({ flex: 1, gap: 3 }, [
-        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          view({ flexShrink: 1 }, [
-            text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)
-          ]),
-          networkMark('bitchat'),
-          dot(true)
-        ]),
-        text(style.say('close by'), { color: colors.accent, fontSize: 13 }, 1)
-      ])
-    ]),
+    listed(
+      contact === null ? avatar(nameSeed(near.name), FACE) : ui.face(contact, FACE),
+      name,
+      style.say('close by'),
+      { beside: [networkMark('bitchat')] }
+    ),
     open
   )
 }

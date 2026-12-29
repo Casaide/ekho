@@ -19,7 +19,7 @@ import { rings } from './echo.ts'
 import type { Reach } from '../waits.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isNear, isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
+import { isNear, isPlace, isTopic, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -98,6 +98,7 @@ import {
   scroll,
   button,
   chip,
+  drawings,
   link,
   press,
   fitted,
@@ -115,16 +116,19 @@ import {
   back,
   lock as padlock,
   Reads,
-  topBar,
-  titled,
   primary,
   avatar,
   cardHeight,
-  redraw
+  redraw,
+  ruled
 } from './kit.ts'
 import type { Content } from './kit.ts'
 import Down from './down.ts'
 import Banner from './banner.ts'
+import theme from '../theme.ts'
+import { sceneHeight } from '../cards/draw.ts'
+
+const { Image } = native
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
@@ -326,6 +330,11 @@ export default class Thread {
   _drawn: { id: string; locked: boolean } | null
   _input: any
   _composer: any
+  // A chat with nothing in it yet: its landscape, large, and a few words.
+  _empty: any
+  _land: any
+  _landOf: string
+  _hello: any
   menu: MessageOptions
   offers: Offers
   // The box around the message input, lit while typing, and how many
@@ -693,11 +702,33 @@ export default class Thread {
       this._controls,
       this._about
     ])
+    // Behind the messages, until there are any.
+    this._land = new Image()
+    this._hello = text('', {
+      color: colors.text,
+      fontSize: 21,
+      fontWeight: '600',
+      textAlign: 'center',
+      paddingHorizontal: 40
+    })
+    this._landOf = ''
+    this._empty = view(
+      {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        paddingTop: 72,
+        display: 'none'
+      },
+      [this._land, this._hello]
+    )
     this.root = view({ flex: 1 }, [
       this._banner.root,
       this._told,
       this._request,
-      view({ flex: 1 }, [this._list, this._arrow.root, this._cover]),
+      view({ flex: 1 }, [this._empty, this._list, this._arrow.root, this._cover]),
       this._composer.root,
       this.offers.root,
       this.menu.root
@@ -750,34 +781,34 @@ export default class Thread {
     if (relay) return this._renderRelay(contact)
     if (!request && !mate) return
     this._request.appendChild(
-      view(
-        {
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderColor: colors.line
-        },
-        [
-          text(
-            mate
-              ? style.say('in ' + contact.room + ' with you · not in your contacts', [
-                  contact.room!
-                ])
-              : style.say('message request · not in your contacts · reply to accept'),
-            { color: colors.muted, fontSize: 13 }
-          ),
-          view({ flexDirection: 'row', gap: 8 }, [
-            button('save to contacts', () => messenger.save(contact, true), primary()),
-            mate
-              ? button(
-                  'mute and delete',
-                  () => messenger.muteRoommate(contact),
-                  chip(colors.failed)
-                )
-              : button('delete', () => messenger.forget(contact), chip(colors.failed))
-          ])
-        ]
+      ruled(
+        view(
+          {
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 14
+          },
+          [
+            text(
+              mate
+                ? style.say('in ' + contact.room + ' with you · not in your contacts', [
+                    contact.room!
+                  ])
+                : style.say('message request · not in your contacts · reply to accept'),
+              { color: colors.muted, fontSize: 13 }
+            ),
+            view({ flexDirection: 'row', gap: 8 }, [
+              button('save to contacts', () => messenger.save(contact, true), primary()),
+              mate
+                ? button(
+                    'mute and delete',
+                    () => messenger.muteRoommate(contact),
+                    chip(colors.failed)
+                  )
+                : button('delete', () => messenger.forget(contact), chip(colors.failed))
+            ])
+          ]
+        )
       )
     )
   }
@@ -787,32 +818,32 @@ export default class Thread {
     const { messenger } = this.ui
     const who = this.ui.called(contact).name
     this._request.appendChild(
-      view(
-        {
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderColor: colors.line
-        },
-        [
-          text(style.say(who + ' wants to connect on ekho', [who]), {
-            color: colors.text,
-            fontSize: 14
-          }),
-          text(style.say(whatConnects(messenger, ask), askNames(messenger, ask)), {
-            color: colors.muted,
-            fontSize: 13,
-            lineHeight: 19
-          }),
-          view({ flexDirection: 'row', gap: 8 }, [
-            button('connect', () => messenger.connect(contact, ask), primary()),
-            button('not now', () => this._putOff(contact), chip(colors.muted)),
-            ...(messenger.isRequest(contact)
-              ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
-              : [])
-          ])
-        ]
+      ruled(
+        view(
+          {
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 14
+          },
+          [
+            text(style.say(who + ' wants to connect on ekho', [who]), {
+              color: colors.text,
+              fontSize: 14
+            }),
+            text(style.say(whatConnects(messenger, ask), askNames(messenger, ask)), {
+              color: colors.muted,
+              fontSize: 13,
+              lineHeight: 19
+            }),
+            view({ flexDirection: 'row', gap: 8 }, [
+              button('connect', () => messenger.connect(contact, ask), primary()),
+              button('not now', () => this._putOff(contact), chip(colors.muted)),
+              ...(messenger.isRequest(contact)
+                ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
+                : [])
+            ])
+          ]
+        )
       )
     )
   }
@@ -822,25 +853,25 @@ export default class Thread {
     const { messenger } = this.ui
     const who = this.ui.called(contact).name
     this._request.appendChild(
-      view(
-        {
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderColor: colors.line
-        },
-        [
-          text(style.say(who + ' wants to send photos and files directly', [who]), {
-            color: colors.text,
-            fontSize: 14
-          }),
-          text(style.say(EACH), { color: colors.muted, fontSize: 13, lineHeight: 19 }),
-          view({ flexDirection: 'row', gap: 8 }, [
-            button('allow', () => messenger.setDirect(contact, true), primary()),
-            button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
-          ])
-        ]
+      ruled(
+        view(
+          {
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 14
+          },
+          [
+            text(style.say(who + ' wants to send photos and files directly', [who]), {
+              color: colors.text,
+              fontSize: 14
+            }),
+            text(style.say(EACH), { color: colors.muted, fontSize: 13, lineHeight: 19 }),
+            view({ flexDirection: 'row', gap: 8 }, [
+              button('allow', () => messenger.setDirect(contact, true), primary()),
+              button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
+            ])
+          ]
+        )
       )
     )
   }
@@ -851,26 +882,26 @@ export default class Thread {
     const url = contact.onlyRelay!.theirs!.url!
     const { name } = this.ui.called(contact)
     this._request.appendChild(
-      view(
-        {
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderColor: colors.line
-        },
-        [
-          text(style.say(name + ' wants your messages to use only this relay', [name]), {
-            color: colors.text,
-            fontSize: 14
-          }),
-          text(hostOf(url), { color: colors.nostr, fontSize: 14 }),
-          text(style.say(RELAY_SEES), { color: colors.muted, fontSize: 13, lineHeight: 19 }),
-          view({ flexDirection: 'row', gap: 8 }, [
-            button('allow', () => messenger.setOnlyRelay(contact, url), primary()),
-            button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
-          ])
-        ]
+      ruled(
+        view(
+          {
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 14
+          },
+          [
+            text(style.say(name + ' wants your messages to use only this relay', [name]), {
+              color: colors.text,
+              fontSize: 14
+            }),
+            text(hostOf(url), { color: colors.nostr, fontSize: 14 }),
+            text(style.say(RELAY_SEES), { color: colors.muted, fontSize: 13, lineHeight: 19 }),
+            view({ flexDirection: 'row', gap: 8 }, [
+              button('allow', () => messenger.setOnlyRelay(contact, url), primary()),
+              button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
+            ])
+          ]
+        )
       )
     )
   }
@@ -884,40 +915,36 @@ export default class Thread {
   // to read and write them as one chat.
   _renderBridge(contact: Contact, cell: string, channel: string): void {
     this._request.appendChild(
-      view(
-        {
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderColor: colors.line
-        },
-        [
-          text(
-            style.say(
-              'a gateway shares messages between this place and the irc channel ' + channel + '.',
-              [channel]
+      ruled(
+        view(
+          {
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 14
+          },
+          [
+            text(
+              style.say(
+                'a gateway shares messages between this place and the irc channel ' + channel + '.',
+                [channel]
+              ),
+              { color: colors.soft, fontSize: 14, lineHeight: 20 }
             ),
-            { color: colors.soft, fontSize: 14, lineHeight: 20 }
-          ),
-          text(
-            style.say(
-              'join them to see each message once. you can split them again in ' +
-                channel +
-                "'s details.",
-              [channel]
+            text(
+              style.say(
+                'join them to see each message once. you can split them again in ' +
+                  channel +
+                  "'s details.",
+                [channel]
+              ),
+              { color: colors.muted, fontSize: 13, lineHeight: 19 }
             ),
-            { color: colors.muted, fontSize: 13, lineHeight: 19 }
-          ),
-          view({ flexDirection: 'row', gap: 8 }, [
-            button(
-              'show as one chat',
-              () => this.ui.actions.linkPlace(channel, cell),
-              primary()
-            ),
-            button('keep apart', () => this.ui.actions.keepApart(cell), chip(colors.muted))
-          ])
-        ]
+            view({ flexDirection: 'row', gap: 8 }, [
+              button('show as one chat', () => this.ui.actions.linkPlace(channel, cell), primary()),
+              button('keep apart', () => this.ui.actions.keepApart(cell), chip(colors.muted))
+            ])
+          ]
+        )
       )
     )
   }
@@ -978,11 +1005,37 @@ export default class Thread {
     this._renderLines(contact)
   }
 
+  _renderEmpty(contact: Contact, empty: boolean): void {
+    restyle(this._empty, { display: empty ? 'flex' : 'none' })
+    if (!empty) return
+    const { name } = this.ui.called(contact)
+    this._hello.text = contact.channel
+      ? style.say('say hello')
+      : style.say('say hello to ' + name, [name])
+    const { night } = theme.current
+    const width = Math.min(this.ui.compact ? this.ui.width : 480, 480)
+    const of = [seedOf(contact), night, width].join()
+    if (of === this._landOf) return
+    this._landOf = of
+    const file = drawings()?.scene(seedOf(contact), night, true, width) ?? null
+    this._land.style = {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width,
+      height: sceneHeight(true),
+      display: file === null ? 'none' : 'flex'
+    }
+    if (file !== null) this._land.source = file
+  }
+
   // The messages alone.
   _renderLines(contact: Contact): void {
     const whole = this._whole(contact)
     this._holdBack(whole)
     const thread = this._lines(contact)
+    const talks = contact.machine === null && contact.fleet === null && !isTopic(contact)
+    this._renderEmpty(contact, whole.length === 0 && talks)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
 
@@ -1767,9 +1820,7 @@ export default class Thread {
       paddingTop: 10,
       paddingBottom: 6,
       gap: 10,
-      backgroundColor: colors.well,
-      borderBottomWidth: 1,
-      borderColor: colors.line
+      backgroundColor: colors.well
     }
     if (sheet.facts) content.appendChild(this._details(contact, msg))
     for (const node of this._wrongs(contact, msg)) content.appendChild(node)
@@ -1784,6 +1835,7 @@ export default class Thread {
     for (const row of this._actions(contact, msg, again.length === 0)) {
       content.appendChild(this._row(row))
     }
+    ruled(content)
   }
 
   // No wider than a hand's reach where the window is.
@@ -2447,10 +2499,7 @@ export default class Thread {
         const label =
           network === null
             ? [name]
-            : [
-                view({ flexShrink: 1 }, [name]),
-                networkMark(network, colors.muted)
-              ]
+            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.muted)]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
@@ -2627,9 +2676,7 @@ export default class Thread {
     const children =
       shownText === ''
         ? []
-        : [
-            view({ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start' }, [said])
-          ]
+        : [view({ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start' }, [said])]
     // Over the message; or under it, where no name is there to say whose it is.
     const under = !contact.channel || mine
     const above = under || goesOn ? [] : [top]
@@ -2660,11 +2707,7 @@ export default class Thread {
       children.unshift(answers(msg.reply.name, msg.reply.text, 0))
     } else if (quoted !== null) {
       children.unshift(
-        answers(
-          !mine && quoted.name === 'me' ? 'them' : bare(quoted.name),
-          quoted.words,
-          0
-        )
+        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, 0)
       )
     }
     const on = this._reactions(msg)
@@ -2689,7 +2732,10 @@ export default class Thread {
 
     const selected = this._open !== null && this._open.id === msg.id
     const bubble = press(
-      view({ ...look.box(selected), alignSelf: mine ? 'flex-end' : 'flex-start', cursor: 'pointer' }, children),
+      view(
+        { ...look.box(selected), alignSelf: mine ? 'flex-end' : 'flex-start', cursor: 'pointer' },
+        children
+      ),
       // A tap on a message with a link written out opens the link; the
       // message's details and actions are a hold away. A failed one still
       // opens its choices.
@@ -2775,6 +2821,8 @@ export default class Thread {
     if (shared !== null) cards.push(shared)
     const choices = this.ui.messenger.choices(msg)
     if (choices !== null) cards.push(this._choices(msg, choices))
+    // Not gone yet: its line has gaps in it.
+    if (mine && (isWaiting(msg) || msg.state === 'sending')) cards.push(gaps())
     if (children.length > 0) {
       const most = on.length === 0 ? [] : [this._reactors(contact, on, mine)]
       const node = view(whole, [...above, bubble, ...most, ...cards, ...(under ? [top] : [])])
@@ -3738,8 +3786,6 @@ export default class Thread {
     restyle(this._told, {
       ...style.composer.told().box,
       paddingHorizontal: 18,
-      borderBottomWidth: 1,
-      borderColor: colors.line,
       display: this._explained === contact.id ? 'flex' : 'none'
     })
   }
@@ -3763,6 +3809,7 @@ export default class Thread {
       this._explainRoute()
     )
     for (const node of [about, close]) this._told.appendChild(node)
+    ruled(this._told)
   }
 
   // What's typed is its conversation's: another one has its own, so nothing
@@ -4412,7 +4459,6 @@ function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => stri
         paddingVertical: 3,
         borderWidth: 1,
         borderColor: failed ? colors.failed : own === undefined ? colors.edge : colors.accent,
-        borderRadius: 13,
         backgroundColor: colors.panel,
         opacity: own?.state === 'sending' ? 0.5 : 1
       },
@@ -4430,8 +4476,7 @@ function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => stri
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 6,
-      marginTop: ONTO,
-      paddingHorizontal: 12,
+      marginTop: 2,
       justifyContent: mine ? 'flex-end' : 'flex-start'
     },
     chips
@@ -4470,7 +4515,6 @@ const LIT = 1500
 // How many of those who reacted alike are named, and how far their chip sits
 // onto the message.
 const NAMED = 2
-const ONTO = -12
 // How long after coming back to a chat its list may still be put at its top by
 // the platform, in milliseconds.
 const BACK = 1_500
@@ -4514,13 +4558,11 @@ const WORDS_LINE = 18
 const LETTER = 9
 const UNSEEN = 700
 
-const INPUT_SIZE = 15
-const INPUT_LINE = 20
-const INPUT_PAD = 10
+const INPUT_SIZE = 17
+const INPUT_LINE = 23
+const INPUT_PAD = 17
 const INPUT_LEFT = 8
 const INPUT_RIGHT = 4
-// Narrower than this, a phone has no room for both a name and the info.
-const SMALL = 360
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.
 const INPUT_CHAR = 0.62
@@ -4624,4 +4666,13 @@ function pathColor(via: Via): string {
 // What a position's card is headed.
 function pinned({ about }: { about: number }): string {
   return about > 0 ? PIN + ' rough area' : PIN + ' position'
+}
+
+function gaps(): any {
+  const line = view(
+    { flexDirection: 'row', justifyContent: 'flex-end', gap: 5 },
+    Array.from({ length: 7 }, () => view({ width: 7, height: 2, backgroundColor: colors.text }))
+  )
+  line.waits = true
+  return line
 }

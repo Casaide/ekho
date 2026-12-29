@@ -1,4 +1,3 @@
-import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
@@ -27,7 +26,8 @@ import {
   detach,
   when,
   drawn,
-  drawings
+  ruled,
+  lettered
 } from './kit.ts'
 import Banner from './banner.ts'
 import Start from './start.ts'
@@ -39,8 +39,6 @@ import style from './style.ts'
 import { newsLine } from './whats-new.ts'
 import { staleLine } from './backup-folder.ts'
 import { keptLine } from './kept.ts'
-
-const { Image } = native
 
 // The ways shown as up, by the carriers that are each.
 const WAYS: { icon: Drawn; names: string[] }[] = [
@@ -164,62 +162,69 @@ export default class Chats {
     ])
     const word = (kind: Drawn, name: string, onpress: () => void) =>
       press(
-        view(
-          {
-            width: 74,
-            alignSelf: 'stretch',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 3,
-            borderLeftWidth: 1,
-            borderColor: colors.line,
-            cursor: 'pointer'
-          },
-          [drawn(kind, 22), text(style.say(name), { color: colors.text, fontSize: 13 })]
+        ruled(
+          view(
+            {
+              width: 74,
+              alignSelf: 'stretch',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              cursor: 'pointer'
+            },
+            [drawn(kind, 22), text(style.say(name), { color: colors.text, fontSize: 13 })]
+          ),
+          'left'
         ),
         onpress
       )
     this._notes = word('note', 'notes', () => this.ui.showNotes())
-    this._foot = view(
-      {
-        height: 66,
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderTopWidth: 1,
-        borderColor: colors.text,
-        backgroundColor: colors.ground
-      },
-      [
-        press(
-          view(
-            {
-              flex: 1,
-              alignSelf: 'stretch',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 11,
-              paddingLeft: 18,
-              cursor: 'pointer'
-            },
-            [
-              drawn('find', 22),
-              text(style.say('find people and places'), {
-                color: colors.muted,
-                fontSize: 17,
-                flexShrink: 1
-              }, 1)
-            ]
+    this._foot = ruled(
+      view(
+        {
+          height: 66,
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: colors.ground
+        },
+        [
+          press(
+            view(
+              {
+                flex: 1,
+                alignSelf: 'stretch',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 11,
+                paddingLeft: 18,
+                cursor: 'pointer'
+              },
+              [
+                drawn('find', 22),
+                text(
+                  style.say('find people and places'),
+                  {
+                    color: colors.muted,
+                    fontSize: 17,
+                    flexShrink: 1
+                  },
+                  1
+                )
+              ]
+            ),
+            () => this.search(true)
           ),
-          () => this.search(true)
-        ),
-        word('map', 'map', () => this.ui.open('map')),
-        this._notes
-      ]
+          word('map', 'map', () => this.ui.open('map')),
+          this._notes
+        ]
+      ),
+      'top',
+      colors.text
     )
-    this._field = view({ flexDirection: 'row', alignItems: 'center', padding: 14, paddingRight: 0 }, [
-      this._searching,
-      this._cancel
-    ])
+    this._field = view(
+      { flexDirection: 'row', alignItems: 'center', padding: 14, paddingRight: 0 },
+      [this._searching, this._cancel]
+    )
 
     this.root = view({ flex: 1 }, [
       this._banner.root,
@@ -235,12 +240,7 @@ export default class Chats {
   _title(): any {
     const seed = this.ui.ownSeed()
     const { sky } = stripColors(traits(seed), theme.current.night)
-    const said = drawings()?.word('ekho', 'ptserif', 29, colors.text, sky) ?? null
-    if (said === null) return text('ekho', style.title(26))
-    const image = new Image()
-    image.style = { width: said.width, height: said.height }
-    image.source = said.file
-    return image
+    return lettered('ekho', 29, sky)
   }
 
   // Which ways are up: a small icon each. Why one isn't is on its own page.
@@ -443,56 +443,53 @@ export default class Chats {
     const look = style.row(unread > 0)
     const count = () => view(look.badge, [text(String(unread), look.count)])
 
-    const row = view(
-      { backgroundColor: selected ? colors.well : undefined, cursor: 'pointer' },
-      [
-        view(look.box, [
-          this.ui.face(contact, 60),
-          view({ flex: 1, gap: 3 }, [
-            view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
-              text(name, { ...look.name, flexShrink: 1 }, 1),
-              ...(network === null ? [] : [networkMark(network)]),
-              ...(code === '' ? [] : [text(code, { color: colors.muted, fontSize: 14 })]),
-              ...(allPrivate(messenger, contact)
-                ? [view({ alignSelf: 'center' }, [lock(true, 13, colors.soft)])]
-                : []),
-              view({ flex: 1 }),
-              this.ui.isPinned(contact)
-                ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
-                : view({}),
-              text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
-            ]),
-            // Nothing said yet: the name alone, level with the face.
-            ...(msg === null
-              ? []
-              : [
-                  view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-                    view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
-                      failed || isWaiting(msg)
-                        ? text(
-                            style.say(
-                              !failed
-                                ? 'waiting: '
-                                : msg.reason === 'CANCELLED'
-                                  ? 'not sent: '
-                                  : 'failed: '
-                            ),
-                            { ...look.preview, color: failed ? colors.failed : colors.muted }
-                          )
-                        : view({}),
-                      ...(from === null || from.network === null
-                        ? []
-                        : [view({ marginRight: 6 }, [networkMark(from.network, colors.muted)])]),
-                      text(preview, { ...look.preview, flex: 1 }, 1)
-                    ]),
-                    unread > 0 ? count() : view({})
-                  ])
+    const row = view({ backgroundColor: selected ? colors.well : undefined, cursor: 'pointer' }, [
+      view(look.box, [
+        this.ui.face(contact, 60),
+        view({ flex: 1, gap: 3 }, [
+          view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
+            text(name, { ...look.name, flexShrink: 1 }, 1),
+            ...(network === null ? [] : [networkMark(network)]),
+            ...(code === '' ? [] : [text(code, { color: colors.muted, fontSize: 14 })]),
+            ...(allPrivate(messenger, contact)
+              ? [view({ alignSelf: 'center' }, [lock(true, 13, colors.soft)])]
+              : []),
+            view({ flex: 1 }),
+            this.ui.isPinned(contact)
+              ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
+              : view({}),
+            text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
+          ]),
+          // Nothing said yet: the name alone, level with the face.
+          ...(msg === null
+            ? []
+            : [
+                view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+                  view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
+                    failed || isWaiting(msg)
+                      ? text(
+                          style.say(
+                            !failed
+                              ? 'waiting: '
+                              : msg.reason === 'CANCELLED'
+                                ? 'not sent: '
+                                : 'failed: '
+                          ),
+                          { ...look.preview, color: failed ? colors.failed : colors.muted }
+                        )
+                      : view({}),
+                    ...(from === null || from.network === null
+                      ? []
+                      : [view({ marginRight: 6 }, [networkMark(from.network, colors.muted)])]),
+                    text(preview, { ...look.preview, flex: 1 }, 1)
+                  ]),
+                  unread > 0 ? count() : view({})
                 ])
-          ])
-        ]),
-        view(look.divider)
-      ]
-    )
+              ])
+        ])
+      ]),
+      view(look.divider)
+    ])
     return new Swipe(
       contact.id,
       row,

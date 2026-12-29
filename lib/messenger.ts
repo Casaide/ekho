@@ -1261,6 +1261,7 @@ export default class Messenger extends EventEmitter {
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
     contact.reads ??= other.reads
     contact.saved = contact.saved || other.saved
+    contact.savedAt = first(contact.savedAt, other.savedAt)
     contact.room ??= other.room
     contact.kept ??= other.kept
     contact.answered ||= other.answered
@@ -1780,6 +1781,7 @@ export default class Messenger extends EventEmitter {
   // Save someone to the user's contacts, or take them out: their
   // conversation stays either way.
   save(contact: Contact, saved: boolean): void {
+    if (saved && !contact.saved) contact.savedAt = this.now()
     contact.saved = saved
     this.emit('contacts')
     this._ask({ type: 'save', contact: contact.id, saved })
@@ -5784,4 +5786,9 @@ function readParted(saved: unknown): Map<string, Parted> {
       ([, left]) => left && Number.isFinite(left.at) && typeof left.name === 'string'
     )
   )
+}
+
+// The earlier of two times, either of them unknown.
+function first(a: number | null, b: number | null): number | null {
+  return a === null || b === null ? (a ?? b) : Math.min(a, b)
 }

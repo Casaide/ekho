@@ -46,10 +46,7 @@ export default class Setup {
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 14 })
 
-    this.root = view({ flex: 1 }, [
-      topBar([this._back, titled(crumbs('irc'))]),
-      this._body
-    ])
+    this.root = view({ flex: 1 }, [topBar([this._back, titled(crumbs('irc'))]), this._body])
   }
 
   render(): void {

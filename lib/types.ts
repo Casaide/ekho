@@ -137,6 +137,8 @@ export interface Contact {
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+  // When they did, or null if that was before ekho kept it.
+  savedAt: number | null
   // The private channel you share, by name, if that's how you know them:
   // from their card there, or null.
   room: string | null

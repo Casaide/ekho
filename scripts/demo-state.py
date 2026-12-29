@@ -341,6 +341,9 @@ state = {
 if '--left' in sys.argv:
     threads['#ridge-walks'] = [msg('#ridge-walks', 'the gate is shut until friday, go round by the mill', 'irc', 'received', 3000 + n, sender='tomas') for n in range(40)]
     state['messenger']['parted'] = {'#ridge-walks': {'at': now - 2 * 24 * 60 * minute, 'name': '#ridge-walks', 'alias': None, 'notify': None}}
+# `--empty`: set up a moment ago, with nobody yet.
+if '--empty' in sys.argv:
+    state['messenger'] = {'contacts': [], 'threads': {}, 'read': {}}
 # `--theme=<name>`: the app by day or by night (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:
@@ -364,7 +367,7 @@ if '--map' in sys.argv:
         for id, (lat, lon, about, ago) in spots.items()}}
     state['messenger']['heard'] = {id: now - s[3] * minute for id, s in spots.items()}
 # A first run starts with nothing chosen.
-if '--first-run' not in sys.argv:
+if '--first-run' not in sys.argv and '--empty' not in sys.argv:
     state['setup'] = {
         'lora': True, 'irc': True,
         'server': {'host': 'irc.example.net', 'port': 6667 if online else 6697, 'tls': not online},

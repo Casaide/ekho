@@ -12,8 +12,8 @@ import {
   rule,
   label,
   back,
-  link,
-  avatar,
+  splits,
+  clear,
   button,
   primary,
   bytes,
@@ -22,6 +22,11 @@ import {
 import type { Content } from './kit.ts'
 import { switchRow, titleBar } from './radio.ts'
 import style from './style.ts'
+import card from './card.ts'
+
+// Round what's on the page, but for the card.
+const PAD = 18
+const PAUSE = 500
 
 // Your picture, name and a line about you, to edit: in settings, and as a
 // step of the first run. Saved only when asked. The screen holding the form
@@ -44,6 +49,10 @@ export class ProfileForm {
   // filled in: replaced as a better one comes, never once you type.
   _suggested: string
   _error: string | null
+  // Your card as it will be, and the picture on it.
+  _card: any
+  _shown: string | null
+  _typing: ReturnType<typeof setTimeout> | null
   // A picture and a name only, as on the first run.
   _short: boolean
 
@@ -60,6 +69,19 @@ export class ProfileForm {
     this._loaded = false
     this._suggested = ''
     this._error = null
+    this._shown = null
+    this._typing = null
+    this._card = view({ marginHorizontal: -PAD })
+    // Your name goes on the card as you type it, once you pause.
+    for (const field of [this._name, this._about]) {
+      field.on('change', () => {
+        if (this._typing !== null) clearTimeout(this._typing)
+        this._typing = setTimeout(() => {
+          this._typing = null
+          if (!this.root.destroyed) this._drawCard()
+        }, PAUSE)
+      })
+    }
     this.root = view({ gap: 10 })
     this.pick = new PicturePick(ui, (picture) => {
       this._picture = picture
@@ -69,7 +91,7 @@ export class ProfileForm {
   }
 
   render(): void {
-    redraw(this.root, [this._name, this._about], (content) => this._draw(content))
+    redraw(this.root, [this._name, this._about, this._card], (content) => this._draw(content))
   }
 
   _draw(content: Content): void {
@@ -100,17 +122,15 @@ export class ProfileForm {
 
     const shown = this._picture === undefined ? profiling.mine() : null
     const picked = this._picture !== undefined && this._picture !== null
-    content.appendChild(
-      view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
-        avatar(this.ui.ownSeed(), 120, {
-          picture: picked ? this._preview : shown
-        }),
-        view({ flexDirection: 'row', gap: 16 }, [
-          link(shown !== null || picked ? 'change picture' : 'add picture', () => this.pick.open()),
-          ...(shown !== null || picked ? [link('remove', () => this._remove())] : [])
-        ])
-      ])
-    )
+    this._shown = picked ? this._preview : shown
+    this._drawCard()
+    content.appendChild(this._card)
+    const has = shown !== null || picked
+    const does: [string, () => void][] = [
+      [has ? 'change photo' : 'add a photo', () => this.pick.open()]
+    ]
+    if (has) does.push(['remove photo', () => this._remove()])
+    content.appendChild(view({ marginHorizontal: -PAD, marginTop: -10 }, [splits(does)]))
     if (picked) {
       content.appendChild(
         text(style.say('new picture picked · save to share it'), {
@@ -134,6 +154,18 @@ export class ProfileForm {
     content.appendChild(filled)
     content.appendChild(label('about you · ' + ABOUT + ' letters'))
     content.appendChild(this._about)
+  }
+
+  _drawCard(): void {
+    const { ui } = this
+    clear(this._card)
+    this._card.appendChild(
+      card(ui.ownSeed(), ui.compact ? ui.width : ui.width - 320, {
+        name: line(this._name.value) || ui.messenger.mine.irc?.nick || 'ekho',
+        facts: [line(this._about.value)],
+        picture: this._shown
+      })
+    )
   }
 
   // What's been put in and not saved, to build it again in another look.
@@ -216,9 +248,9 @@ export default class ProfileScreen {
     this.form = new ProfileForm(ui)
     // Back while choosing the square goes back to the profile.
     this._back = back(() => (this.form.pick.cropping ? this.form.pick.cancel() : this.ui.back()))
-    this._body = scroll({ padding: 18, gap: 10 })
+    this._body = scroll({ padding: PAD, paddingTop: 0, gap: 10 })
     this.root = view({ flex: 1 }, [
-      titleBar(this._back, 'profile'),
+      titleBar(this._back, 'your card'),
       rule(),
       this._body,
       this.form.pick.root
@@ -249,12 +281,12 @@ export default class ProfileScreen {
       const mine = profiling.profiles.mine
       if (mine !== null) {
         content.appendChild(
-          view({ alignItems: 'center', gap: 6, paddingVertical: 6 }, [
-            avatar(this.ui.ownSeed(), 120, {
+          view({ marginHorizontal: -PAD }, [
+            card(this.ui.ownSeed(), this.ui.compact ? this.ui.width : this.ui.width - 320, {
+              name: mine.name,
+              facts: [mine.about],
               picture: profiling.mine()
-            }),
-            text(mine.name, { color: colors.text, fontSize: 16, fontWeight: '600' }),
-            ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 14 })] : [])
+            })
           ])
         )
       }
@@ -332,10 +364,10 @@ export default class ProfileScreen {
     if (this.ui.publics === null) return
     const { setup } = this.ui
     const on = setup.publicProfile
-    content.appendChild(label('public profile'))
+    content.appendChild(label('for everyone'))
     content.appendChild(
       switchRow(
-        'show my profile to everyone',
+        'show my card to everyone',
         on
           ? 'anyone on ekho can see your picture, name and line.'
           : 'only the people above see it.',

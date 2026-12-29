@@ -11,8 +11,22 @@ import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
 import { parseChannels } from '../channel-link.ts'
 import { named } from './node.ts'
-import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
-import { mark } from './echo.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  press,
+  clear,
+  avatar,
+  label,
+  button,
+  chip,
+  list,
+  listed,
+  splits,
+  FACE
+} from './kit.ts'
 import style from './style.ts'
 
 // Rows of people shown at first, and added by each "show more": the bridge
@@ -34,7 +48,7 @@ export default class Find {
     this.ui = ui
     this._limit = PAGE
     this._key = ''
-    this.root = scroll({ paddingHorizontal: 18, paddingVertical: 10, gap: 10 })
+    this.root = scroll({ paddingHorizontal: 18, paddingBottom: 18, gap: 10 })
   }
 
   // A new query starts from the first page again.
@@ -105,37 +119,27 @@ export default class Find {
     clear(content)
 
     if (!typed) {
-      // The way to add someone, first and plain to see.
-      if (this.ui.nearby !== null) {
-        const look = style.action()
-        content.appendChild(
-          press(
-            view(look.box, [mark(28), text(style.say('+ add someone in person'), look.label)]),
-            () => this.ui.lookNearby()
-          )
-        )
-      }
+      // The ways to add someone, or make a group, first and plain to see.
+      const does: [string, () => void][] = []
+      if (this.ui.nearby !== null) does.push(['add someone', () => this.ui.lookNearby()])
       if (this.ui.setup.lora && this.ui.messenger.relay === null) {
-        content.appendChild(
-          view({ flexDirection: 'row' }, [
-            button(
-              '+ new private radio channel',
-              () => this.ui.openChannels(null),
-              chip(colors.lora)
-            )
-          ])
-        )
+        does.push(['new private group', () => this.ui.openChannels(null)])
       }
+      if (does.length > 0) content.appendChild(list([splits(does)]))
       // Phones in the room first, then radios heard. Only the phone knows how
       // near those are, so a linked device says nothing of it.
       const known =
         !this.ui.messenger.mirrored || found.close.length + near.length + strangers.length > 0
       if (known) content.appendChild(label('close by now'))
-      for (const c of near) content.appendChild(this._saved(c))
-      for (const p of strangers) content.appendChild(nearRow(this.ui, p))
       const radio = (p: Person) =>
         personRow(this.ui, p, contactOf(this.ui, p), howHeard(this.ui, p.nodes[0].id))
-      for (const p of found.close) content.appendChild(radio(p))
+      content.appendChild(
+        list([
+          ...near.map((c) => this._saved(c)),
+          ...strangers.map((p) => nearRow(this.ui, p)),
+          ...found.close.map(radio)
+        ])
+      )
       if (known && found.close.length + near.length + strangers.length === 0) {
         content.appendChild(note('nobody close by'))
       }
@@ -144,18 +148,17 @@ export default class Find {
         (c) => !near.includes(c) && !c.bitchat.some((key) => here.includes(key))
       )
       if (saved.length > 0) content.appendChild(label('saved contacts'))
-      for (const c of saved) content.appendChild(this._saved(c))
+      content.appendChild(list(saved.map((c) => this._saved(c))))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))
-      for (const room of found.rooms) content.appendChild(this._room(room))
+      content.appendChild(list(found.rooms.map((room) => this._room(room))))
       if (found.heard.length > 0) content.appendChild(label('also heard by your radio'))
-      for (const p of found.heard.slice(0, this._limit)) content.appendChild(radio(p))
+      content.appendChild(list(found.heard.slice(0, this._limit).map(radio)))
       if (found.heard.length > this._limit) content.appendChild(this._more(query, found.heard))
       content.appendChild(
         view({ flexDirection: 'row' }, [
-          button('public chats on the map', () => this.ui.open('map'), chip(colors.geo))
+          button('public chats on the map', () => this.ui.open('map'), chip(colors.text))
         ])
       )
-      content.appendChild(note('type a name to find people or rooms.'))
       return
     }
 
@@ -190,16 +193,15 @@ export default class Find {
     }
 
     if (found.rooms.length > 0) content.appendChild(label('rooms'))
-    for (const room of found.rooms) content.appendChild(this._room(room))
+    content.appendChild(list(found.rooms.map((room) => this._room(room))))
 
     if (found.people.length + found.saved.length > 0) content.appendChild(label('people'))
-    for (const p of found.people.slice(0, this._limit)) {
-      content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
-    }
+    const people = found.people.slice(0, this._limit)
+    content.appendChild(list(people.map((p) => personRow(this.ui, p, contactOf(this.ui, p)))))
     if (found.people.length > this._limit) {
       content.appendChild(this._more(query, found.people))
     }
-    for (const c of found.saved) content.appendChild(this._saved(c))
+    content.appendChild(list(found.saved.map((c) => this._saved(c))))
 
     if (found.rooms.length + found.people.length + found.saved.length === 0) {
       content.appendChild(note('nothing found'))
@@ -234,29 +236,18 @@ export default class Find {
       null
     const reach = joined !== null ? roomOf(this.ui.messenger, joined) : null
     const name = joined !== null ? displayName(joined) : room.name
-    const color = reach?.tag?.color ?? (room.radio ? colors.lora : colors.irc)
     const paths = reach !== null ? reach.reach : room.radio ? 'radio and irc' : 'irc'
     const code = joined !== null ? codeOf(joined) : ''
     const where = [code, room.users > 0 ? room.users + ' here' : '', paths]
       .filter(Boolean)
       .join(' · ')
+    const join = text(style.say('join'), { color: colors.text, fontSize: 16, fontWeight: '600' })
     return press(
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingVertical: 8,
-          cursor: 'pointer'
-        },
-        [
-          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38),
-          view({ flex: 1, gap: 3 }, [
-            text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
-            text(style.say(where, [code]), { color, fontSize: 13 }, 1)
-          ]),
-          text(room.joined ? '' : style.say('join'), { color: colors.irc, fontSize: 14 })
-        ]
+      listed(
+        joined !== null ? this.ui.face(joined, FACE) : avatar(roomSeed(room.name), FACE),
+        name,
+        style.say(where, [code]),
+        room.joined ? {} : { end: join }
       ),
       () => this.ui.openChannel(room.name)
     )

@@ -29,7 +29,7 @@ import {
   crumbs,
   clock,
   when,
-  dayIndex,
+  dayIndex
 } from './kit.ts'
 
 const { Clipboard, TextFragment } = native

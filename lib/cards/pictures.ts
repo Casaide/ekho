@@ -9,7 +9,7 @@ import { drawIcon, drawTile } from './icons.ts'
 import type { Drawn } from './icons.ts'
 import type { FaceName } from './letters.ts'
 import Canvas from './canvas.ts'
-import { drawBoxes, drawCard, drawScene, drawSmall, drawStrip } from './draw.ts'
+import { drawBoxes, drawCard, drawLand, drawScene, drawSmall, drawStrip } from './draw.ts'
 
 // Pixels drawn for each of the screen's.
 const SHARP = 3
@@ -49,6 +49,12 @@ export default class Pictures {
   scene(seed: string, night: boolean, fresh: boolean, width: number, mast = false): string | null {
     return this._file(['scene', seed, night, fresh, width, mast], () =>
       drawScene(traits(seed, { mast }), night, fresh, width, SCENE_SHARP)
+    )
+  }
+
+  land(seed: string, width: number, height: number): string | null {
+    return this._file(['land', seed, width, height], () =>
+      drawLand(traits(seed), width, height, SHARP)
     )
   }
 

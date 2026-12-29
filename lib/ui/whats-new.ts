@@ -166,9 +166,7 @@ function drawn(notes: string): any[] {
   return lines.map(({ kind, lead, text: said }) => {
     if (kind === 'heading') return label(said.toLowerCase())
     return view({ gap: 2, paddingVertical: 4 }, [
-      ...(lead === ''
-        ? []
-        : [text(lead, { color: colors.text, fontSize: 16, fontWeight: '600' })]),
+      ...(lead === '' ? [] : [text(lead, { color: colors.text, fontSize: 16, fontWeight: '600' })]),
       ...(said === '' ? [] : [text(said, { color: colors.soft, fontSize: 15 })])
     ])
   })

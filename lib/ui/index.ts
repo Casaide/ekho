@@ -34,9 +34,6 @@ import {
   view,
   text,
   link,
-  button,
-  chip,
-  primary,
   swipeable,
   setSwipeBack,
   clear,
@@ -142,7 +139,7 @@ import type { LinkState } from './linking.ts'
 
 export type { Channel } from './setup.ts'
 
-const { Clipboard, Keyboard } = native
+const { Clipboard, Image, Keyboard } = native
 
 export interface UiActions {
   // A picture chosen by the user, cut square, small and as JPEG; null if
@@ -308,7 +305,6 @@ const CHAT: Page[] = ['thread', 'controls']
 const ABOUT: Page[] = [...CHAT, 'contact', 'gallery', 'chat-kept']
 
 const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
-
 
 // Being woken while ekho is closed, as the devices screen shows it: where
 // it stands, the push app in use, and those installed.
@@ -1946,7 +1942,9 @@ export default class Ui extends EventEmitter {
   // they were until it's sure (lib/steady.ts).
   wayUp(name: string): boolean {
     // A linked device's are its phone's.
-    if (this.linking.role === 'linked') return this._phoneStatus()?.live?.includes(name as Via) ?? false
+    if (this.linking.role === 'linked') {
+      return this._phoneStatus()?.live?.includes(name as Via) ?? false
+    }
     return this._waysUp().includes(name)
   }
 
@@ -2721,12 +2719,14 @@ export default class Ui extends EventEmitter {
   // phone's status bar.
   _dress(split: boolean): void {
     const { selected } = this
-    const about = CHAT.includes(this.page) && selected !== null && !split
+    const about = ABOUT.includes(this.page) && selected !== null && !split
+    const banner = CHAT.includes(this.page) || (this.page === 'contact' && selected?.channel)
     const seed = about ? seedOf(selected) : this._worn
     const mast = about && (selected.machine !== null || selected.fleet !== null)
     const { night } = theme.current
     const under = ground(traits(seed).paper, night)
-    const landscape = !split && (about || BANNERED.includes(this.page))
+    theme.current.page = under
+    const landscape = !split && (about ? banner : BANNERED.includes(this.page))
     this.root.style = { ...this.root.style, backgroundColor: landscape ? skyOf(seed) : under }
     this._pages.style = { flex: 1, backgroundColor: under }
 

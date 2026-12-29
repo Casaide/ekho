@@ -21,7 +21,8 @@ import { nearList } from './near.ts'
 import type Messenger from '../messenger.ts'
 import type { Person } from '../presence.ts'
 import { NETWORKS } from '../networks.ts'
-import { networkMark, glyph, pushpin } from './icons.ts'
+import type { Marked } from '../networks.ts'
+import { glyph, pushpin } from './icons.ts'
 import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
 import { sharedWith } from './gallery.ts'
@@ -52,22 +53,53 @@ import {
   back,
   link,
   press,
-  lock,
   group,
   pathRow,
   avatar,
-  topBar,
   titled,
   barButton,
   dayLabel,
-  date,
-  redraw
+  redraw,
+  action,
+  drawn,
+  splits,
+  list,
+  listed,
+  ruled,
+  FACE,
+  MONTHS
 } from './kit.ts'
 import type { Content } from './kit.ts'
 import style from './style.ts'
+import Banner from './banner.ts'
+import card from './card.ts'
+import traits from '../cards/traits.ts'
+import { TICK } from '../cards/draw.ts'
+import type { Drawn } from '../cards/icons.ts'
+import type { Known } from '../cards/draw.ts'
+import { seedOf } from '../sigil.ts'
 
 // People listed under a channel; the contacts tab has everyone.
 const HERE = 40
+// Round what's on it, and between each two.
+const PAD = 18
+const GAP = 14
+// Beside a conversation, and the list a wider window has beside this.
+const SIDE = 320
+// Each way as people know it, and what it's drawn as.
+const WAYS: Record<string, string> = { nostr: 'internet', ntfy: 'internet', irc: 'IRC' }
+const ICONS: Record<string, Drawn> = {
+  radio: 'radio',
+  bluetooth: 'bluetooth',
+  nostr: 'internet',
+  ntfy: 'internet',
+  irc: 'irc',
+  direct: 'direct',
+  bitchat: 'near',
+  geo: 'map',
+  room: 'machines'
+}
+const PRIVATE = ['nostr', 'log', 'bitchat']
 // People offered under "same person as" at once.
 const MATCHES = 8
 
@@ -80,9 +112,13 @@ export default class ContactScreen {
   // Picking a channel's picture, or one for a machine, topic or room.
   pick: PicturePick
 
+  _side: boolean
   _back: any
   _crumb: any
   _where: any
+  // How a room is, under its name.
+  _sub: any
+  _banner: Banner
   _body: any
   // What's on it, while it's drawn.
   _page: Content
@@ -171,21 +207,22 @@ export default class ContactScreen {
       button('post', () => this._publish(), primary())
     ])
 
-    this._body = scroll({ padding: 18, gap: 14 })
+    this._side = opts.side === true
+    this._body = scroll({ padding: PAD, gap: GAP })
     this._page = this._body.content
     this._editButton = view({})
     this._pin = view({})
 
-    this.root = view({ flex: 1 }, [
-      topBar([
-        this._back,
-        titled(view({ flexDirection: 'row' }, [this._where, this._crumb])),
-        this._editButton,
-        this._pin
-      ]),
-      this._body,
-      this.pick.root
+    this._sub = text('', { color: colors.text, fontSize: 14, display: 'none' }, 1)
+    this._banner = new Banner([
+      this._back,
+      titled(
+        view({ gap: 1 }, [view({ flexDirection: 'row' }, [this._where, this._crumb]), this._sub])
+      ),
+      this._editButton,
+      this._pin
     ])
+    this.root = view({ flex: 1 }, [this._banner.root, this._body, this.pick.root])
   }
 
   // Who a picture reaches with a path off. Bluetooth links are only ever to
@@ -306,43 +343,26 @@ export default class ContactScreen {
         ? 'nobody yet'
         : members.length + (this.ui.setup.nostr ? ' · tap to message' : '')
     content.appendChild(label('on ekho in this channel · ' + count))
-    for (const member of members.slice(0, HERE)) {
+    const rows = members.slice(0, HERE).map((member) => {
       const held = messenger.contacts.byNostr(member.key)
       const saved = held?.saved ? held : null
       const sender = 'nostr:' + member.key
       const muted = saved === null && messenger.muted().some((s) => s.key === sender)
       const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
       const face = saved
-        ? this.ui.face(saved)
-        : avatar('key:' + member.key, 38, { picture: profiling.member(member) })
-      content.appendChild(
-        press(
-          view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
-            face,
-            view({ flex: 1, gap: 3 }, [
-              text(called, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
-              text(
-                style.say(
-                  saved
-                    ? 'in your contacts'
-                    : muted
-                      ? 'muted · tap to unmute'
-                      : 'not in your contacts'
-                ),
-                {
-                  color: colors.muted,
-                  fontSize: 13
-                }
-              )
-            ])
-          ]),
-          () => {
-            if (muted) messenger.unmute(sender)
-            else this.ui.goTo(messenger.addRoommate(member.key)!)
-          }
-        )
-      )
-    }
+        ? this.ui.face(saved, FACE)
+        : avatar('key:' + member.key, FACE, { picture: profiling.member(member) })
+      const about = saved
+        ? 'in your contacts'
+        : muted
+          ? 'muted · tap to unmute'
+          : 'not in your contacts'
+      return press(listed(face, called, style.say(about)), () => {
+        if (muted) messenger.unmute(sender)
+        else this.ui.goTo(messenger.addRoommate(member.key)!)
+      })
+    })
+    content.appendChild(list(rows))
     if (members.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (members.length - HERE) + ' more'), {
@@ -458,21 +478,30 @@ export default class ContactScreen {
     const choices: Notify[] = isTopic(contact) ? ['all', 'none'] : ['all', 'names', 'none']
     content.appendChild(label('notify me about'))
     content.appendChild(
-      view(
-        { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-        choices.map((choice) =>
-          button(
-            NOTIFY[choice].name,
-            () => {
-              messenger.setNotify(contact, choice)
-              this.render()
+      list(
+        choices.map((choice) => {
+          const chosen = choice === now
+          const row = view(
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              height: 52,
+              paddingHorizontal: PAD,
+              cursor: 'pointer'
             },
-            choice === now ? primary() : chip(colors.muted)
+            [
+              text(style.say(NOTIFY[choice]), { color: colors.text, fontSize: 17, flex: 1 }),
+              ...(chosen ? [glyph('read', colors.text)] : [])
+            ]
           )
-        )
+          row.chosen = chosen
+          return press(ruled(row), () => {
+            messenger.setNotify(contact, choice)
+            this.render()
+          })
+        })
       )
     )
-    content.appendChild(says(NOTIFY[now].what))
   }
 
   // Words shared from another app, to post once they're looked over.
@@ -679,8 +708,7 @@ export default class ContactScreen {
     // Always: on a desktop the details take the middle pane, and back is the
     // way to the conversation.
     this._back.style = { ...this._back.style, display: 'flex' }
-    // The name is under the picture, unless that's being cut.
-    this._crumb.text = ''
+    this._crumb.text = name
     this._where.text = ''
 
     // By id: a linked device gets each contact anew from the phone.
@@ -691,7 +719,9 @@ export default class ContactScreen {
       this._offering = null
     }
     clear(this._editButton)
-    this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
+    if (!contact.channel) {
+      this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
+    }
     this._renderPin(contact)
 
     if (this._editing && this._alias.value === this._named) {
@@ -708,8 +738,9 @@ export default class ContactScreen {
 
   _draw(content: Content, contact: Contact): void {
     this._page = content
-    const { messenger } = this.ui
-    const { name, network } = this.ui.called(contact)
+    const { ui } = this
+    const { messenger } = ui
+    const { name, network } = ui.called(contact)
     // Picked for a channel, and another's details opened meanwhile.
     if (this.pick.cropping && this._picking !== contact) this.pick.cancel()
     if (this.pick.show(this._body)) {
@@ -717,62 +748,15 @@ export default class ContactScreen {
       return
     }
 
-    content.appendChild(
-      view({ alignItems: 'center', gap: 6, paddingTop: 6, paddingBottom: 4 }, [
-        this.ui.face(contact, 88),
-        view(
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            alignSelf: 'stretch',
-            marginTop: 8
-          },
-          [
-            // All the width there is, unless its network's icon sits beside it.
-            view(network === null ? { flex: 1 } : { flexShrink: 1 }, [
-              text(name, {
-                color: colors.text,
-                fontSize: 22,
-                fontWeight: '600',
-                textAlign: 'center'
-              })
-            ]),
-            ...(network === null ? [] : [networkMark(network)])
-          ]
-        ),
-        text(
-          style.say(
-            contact.channel
-              ? roomOf(messenger, contact).info
-              : [
-                  this.ui.reachLine(contact),
-                  // What the icon means, in words.
-                  ...(network === null || onlyInPlaces(contact) ? [] : ['on ' + NETWORKS[network]]),
-                  known(contact),
-                  ...added(contact, messenger.now())
-                ].join(' · '),
-            // What's wrong in a room begins with the name a thing gave itself.
-            [
-              contact.id,
-              contact.room ?? '',
-              contact.fleet !== null && roomLine(this.ui, contact).wrong
-                ? this.ui.reachLine(contact)
-                : ''
-            ]
-          ),
-          {
-            color: colors.soft,
-            fontSize: 15,
-            lineHeight: 20,
-            textAlign: 'center',
-            alignSelf: 'stretch'
-          }
-        )
-      ])
-    )
-
+    const width = this._side ? SIDE : ui.compact ? ui.width : ui.width - SIDE
+    this._sub.style = { ...this._sub.style, display: contact.channel ? 'flex' : 'none' }
+    if (contact.channel) {
+      this._sub.text = style.say(roomOf(messenger, contact).info, [contact.id, contact.room ?? ''])
+      this._banner.wear(seedOf(contact), width)
+    } else {
+      this._banner.bare()
+      this._card(contact, name, network, width)
+    }
     this._first(contact, name)
     this._shared(contact)
     this._older(contact)
@@ -853,27 +837,23 @@ export default class ContactScreen {
       if (rows.length > 0) content.appendChild(group(rows))
     }
 
-    let order = 1
     const row = (
       network: string,
       address: string,
       seen: string,
-      color: string,
+      _color: string,
       end: any = null,
-      under: any = null,
-      counted = true
+      under: any = null
     ) => {
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        ...(ways > 1 && counted
-          ? [text(String(order++), { color: colors.muted, fontSize: 15, width: 10 })]
-          : []),
-        view({ flex: 1, gap: 3 }, [
-          view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
-            text(style.say(network), { color, fontSize: 17, fontWeight: '600' }),
-            text(style.say(seen), { color: colors.muted, fontSize: 14, flexShrink: 1 }, 1)
-          ]),
-          text(address, { color: colors.text, fontSize: 15 }, 1)
+        drawn(ICONS[network] ?? 'people', 20),
+        view({ flex: 1, gap: 2 }, [
+          text(style.say(WAYS[network] ?? network), { color: colors.text, fontSize: 17 }, 1),
+          text(address, { color: colors.muted, fontSize: 14 }, 1)
         ]),
+        ...(seen === ''
+          ? []
+          : [text(style.say(seen), { color: colors.muted, fontSize: 15, flexShrink: 0 }, 1)]),
         ...(end === null ? [] : [end])
       ])
       return view({ paddingVertical: 11, gap: 8 }, under === null ? [line] : [line, under])
@@ -1009,7 +989,7 @@ export default class ContactScreen {
       }
       // Not met in person, there's no log of messages for it to carry.
       if (direct !== null && !goesDirect(contact)) {
-        rows.push(row('direct', style.say('for photos and files'), ...direct, false))
+        rows.push(row('direct', style.say('for photos and files'), ...direct))
       }
       listed()
       if (contact.machine !== null && contact.saved) {
@@ -1083,6 +1063,43 @@ export default class ContactScreen {
     }
   }
 
+  // Someone's card from edge to edge: what they say of themselves or how they were
+  // last heard, and for a person when you saved them, whether you two can write
+  // privately, and when you met.
+  _card(contact: Contact, name: string, network: Marked | null, width: number): void {
+    const { ui } = this
+    const person = isPerson(contact) && !onlyInPlaces(contact)
+    const told = ui.profiling?.from(contact)?.profile ?? null
+    const line = [
+      ui.reachLine(contact),
+      ...(network === null || onlyInPlaces(contact) ? [] : ['on ' + NETWORKS[network]])
+    ].join(' · ')
+    // What's wrong in a room begins with the name a thing gave itself.
+    const wrong = contact.fleet !== null && roomLine(ui, contact).wrong
+    const names = [contact.id, contact.room ?? '', wrong ? ui.reachLine(contact) : '']
+    this._page.appendChild(
+      view({ marginHorizontal: -PAD, marginTop: -PAD }, [
+        card(seedOf(contact), width, {
+          name,
+          facts: [told?.about ?? '', style.say(line, names)],
+          picture: ui.picture(contact),
+          mast: contact.machine !== null || contact.fleet !== null,
+          known: person ? this._known(contact) : null
+        })
+      ])
+    )
+  }
+
+  _known(contact: Contact): Known {
+    const { messenger } = this.ui
+    const day = (at: number | null) => (at === null || at === 0 ? TICK : shortDay(at))
+    return {
+      saved: contact.saved ? day(contact.savedAt ?? contact.verified) : null,
+      private: bothPrivate(messenger, contact) ? 'yes' : messenger.asked(contact) ? 'asked' : null,
+      met: contact.verified === null ? null : day(contact.verified)
+    }
+  }
+
   // What takes something away, at the end of the page.
   _last(words: string, onpress: () => void, names: string[] = []): void {
     this._page.appendChild(
@@ -1094,7 +1111,7 @@ export default class ContactScreen {
   // someone known from Bitchat places alone, who has no chat.
   _renderPin(contact: Contact): void {
     clear(this._pin)
-    if (onlyInPlaces(contact)) return
+    if (contact.channel || onlyInPlaces(contact)) return
     const pinned = this.ui.isPinned(contact)
     const box = {
       width: 44,
@@ -1104,23 +1121,27 @@ export default class ContactScreen {
       justifyContent: 'center',
       cursor: 'pointer'
     }
-    const node = press(
-      view(box, [pushpin(pinned ? colors.accent : colors.soft, 20, pinned)]),
-      () => {
-        this.ui.pin(contact, !pinned)
-        this.render()
-      }
+    const node = press(view(box, [pushpin(colors.text, 20, pinned)]), () =>
+      this._setPinned(contact, !pinned)
     )
     node.icon = 'pin'
     node.pinned = pinned
     this._pin.appendChild(node)
   }
 
+  _setPinned(contact: Contact, on: boolean): void {
+    this.ui.pin(contact, on)
+    this.render()
+  }
+
   // What this page is opened for most, side by side under the name.
   _first(contact: Contact, name: string): void {
-    const { messenger } = this.ui
+    const { ui } = this
+    const { messenger } = ui
     const content = this._page
-    const does: any[] = []
+    const { paper } = traits(seedOf(contact))
+    let main: any = null
+    const does: [string, () => void][] = []
     const rows: any[] = []
     // Known from Bitchat places alone, there's no writing to them but there.
     if (onlyInPlaces(contact)) {
@@ -1131,17 +1152,23 @@ export default class ContactScreen {
         const open = () => this.ui.goTo(chat)
         // Names of places don't fit beside each other: one under another.
         if (chats.size > 1) rows.push(act('open ' + called, open, colors.accent, [called]))
-        else does.push(tile('message', 'open ' + called, open, true, [called]))
+        else main = action('open ' + called, open, [called], paper)
       }
     } else {
       const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
-      does.push(tile('message', open, () => this.ui.goTo(contact), true))
+      main = action(open, () => this.ui.goTo(contact), [], paper)
     }
     if (this._open(contact)) {
-      does.push(tile('people', 'add people', () => this.ui.openChannels({ of: contact.id })))
+      does.push(['add people', () => this.ui.openChannels({ of: contact.id })])
+    }
+    // By a room's name is its landscape, so these are here.
+    if (contact.channel) {
+      const pinned = ui.isPinned(contact)
+      does.push([this._editing ? 'done' : 'edit', () => this._edit()])
+      does.push([pinned ? 'unpin' : 'pin to top', () => this._setPinned(contact, !pinned)])
     }
     if (!contact.saved && !contact.channel && contact.fleet === null) {
-      does.push(tile('people', 'save', () => this._save(true)))
+      does.push(['save', () => this._save(true)])
     }
     const connects = this._connects(contact)
     if (connects && messenger.asking(contact) === null && !messenger.asked(contact)) {
@@ -1150,12 +1177,14 @@ export default class ContactScreen {
         this._offering = offering ? null : contact.id
         this.render()
       }
-      does.push(tile('lock', 'connect', offer))
+      does.push(['ask to connect', offer])
     }
     if (rows.length > 0) content.appendChild(group(rows))
-    // Three don't fit beside each other: the first has a line of its own.
-    if (does.length > 2) content.appendChild(view({ flexDirection: 'row' }, [does.shift()]))
-    if (does.length > 0) content.appendChild(view({ flexDirection: 'row', gap: 10 }, does))
+    // From edge to edge, right under the card.
+    const under = view({ marginHorizontal: -PAD, marginTop: contact.channel ? -PAD : -GAP })
+    if (main !== null) under.appendChild(main)
+    if (does.length > 0) under.appendChild(splits(does))
+    content.appendChild(under)
     if (connects) this._connecting(contact, name)
   }
 
@@ -1195,9 +1224,8 @@ export default class ContactScreen {
     const here = this.ui.presence.inChannel(contact.id)
     const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
     content.appendChild(label('here now · ' + count))
-    for (const person of here.slice(0, HERE)) {
-      content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
-    }
+    const shown = here.slice(0, HERE)
+    content.appendChild(list(shown.map((p) => personRow(this.ui, p, contactOf(this.ui, p)))))
     if (here.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (here.length - HERE) + ' more: see contacts'), {
@@ -1215,7 +1243,7 @@ export default class ContactScreen {
     content.appendChild(
       label('wrote here · ' + (wrote.length === 0 ? 'nobody yet' : wrote.length + ' · tap to open'))
     )
-    for (const writer of wrote.slice(0, HERE)) content.appendChild(writerRow(this.ui, writer))
+    content.appendChild(list(wrote.slice(0, HERE).map((writer) => writerRow(this.ui, writer))))
     if (wrote.length > HERE) {
       content.appendChild(
         text(style.say('and ' + (wrote.length - HERE) + ' more'), {
@@ -1371,7 +1399,7 @@ export default class ContactScreen {
     const on = contact.direct?.on === true
     const connected = messenger.across.has(contact.id)
     const failing = direct?.failing(contact.id) ?? false
-    const seen = at === 'asked' ? 'asked' : !on ? 'off' : connected ? 'connected now' : 'on'
+    const seen = at === 'asked' ? 'asked' : on && connected ? 'connected now' : ''
     const set = () => messenger.setDirect(contact, !on)
     // Asked and not answered, it's neither on nor off: called back, or allowed.
     const end =
@@ -1567,46 +1595,12 @@ export function namesIn(messenger: Messenger, ask: Message): string[] {
 
 // One of the things to do under the name: an icon and a word, as wide as the
 // others beside it. `main`: what most come here for.
-function tile(
-  kind: 'message' | 'people' | 'lock',
-  words: string,
-  onpress: () => void,
-  main = false,
-  names: string[] = []
-): any {
-  const color = main ? colors.ground : colors.text
-  const icon = kind === 'lock' ? lock(true, 15) : glyph(kind, main ? color : colors.accent)
-  return press(
-    view(
-      {
-        flex: 1,
-        height: 48,
-        paddingHorizontal: 6,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 7,
-        borderRadius: style.corner.panel,
-        backgroundColor: main ? colors.accent : colors.panel,
-        cursor: 'pointer'
-      },
-      [
-        icon,
-        view({ flexShrink: 1 }, [
-          text(style.say(words, names), { color, fontSize: 16, fontWeight: '600' }, 1)
-        ])
-      ]
-    ),
-    onpress
-  )
-}
-
-// Something to do as a row of its own in a group.
 // Your name for them, or a machine's own, as its field has it.
 function named({ machine, name, alias }: Contact): string {
   return (machine === null ? alias : name) ?? ''
 }
 
+// Something to do as a row of its own in a group.
 function act(words: string, onpress: () => void, color: string, names: string[] = []): any {
   return press(
     view({ paddingVertical: 14, cursor: 'pointer' }, [
@@ -1631,11 +1625,11 @@ function says(words: string, names: string[] = []): any {
   return text(style.say(words, names), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }
 
-// The choices of what notifies you, and what each does.
-const NOTIFY: Record<Notify, { name: string; what: string }> = {
-  all: { name: 'all messages', what: 'every message' },
-  names: { name: 'only my name', what: 'only messages with your name' },
-  none: { name: 'nothing', what: 'nothing, even with your name' }
+// The choices of what notifies you.
+const NOTIFY: Record<Notify, string> = {
+  all: 'every message',
+  names: 'only my name',
+  none: 'nothing'
 }
 
 const PROOF_NAMES: Record<string, string> = {
@@ -1653,18 +1647,23 @@ const PROOF_COLORS: Record<string, 'nostr' | 'ble' | 'ntfy'> = {
   machine: 'ntfy'
 }
 
-// How you know them, if you do.
-function known(contact: Contact): string {
-  if (contact.saved) return 'in your contacts'
-  return contact.room === null ? 'not in your contacts' : 'in ' + contact.room + ' with you'
+// Whether you two can write privately, both ways: met, or a private message
+// has come from them or reached them. A key of theirs alone says nothing of
+// whether they have yours.
+function bothPrivate(messenger: Messenger, contact: Contact): boolean {
+  if (contact.verified !== null) return true
+  if (!hasPrivateWay(contact)) return false
+  return messenger
+    .thread(contact)
+    .some(
+      ({ via, state }) => PRIVATE.includes(via) && (state === 'received' || state === 'delivered')
+    )
 }
 
-// Added in person, and when: a fact like any other, no mark of trust. Saving
-// someone is that.
-function added(contact: Contact, now: number): string[] {
-  if (contact.machine !== null || contact.verified === null) return []
-  if (contact.verified === 0) return ['added in person']
-  return ['added in person ' + date(contact.verified, now)]
+// `12 Aug`, as written on a card.
+function shortDay(at: number): string {
+  const day = new Date(at)
+  return day.getDate() + ' ' + MONTHS[day.getMonth()]
 }
 
 function shortKey(key: string): string {

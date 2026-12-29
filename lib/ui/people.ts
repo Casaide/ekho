@@ -7,7 +7,7 @@ import { nameSeed } from '../sigil.ts'
 import type { Called } from '../networks.ts'
 import { calledSeen } from '../networks.ts'
 import { networkMark } from './icons.ts'
-import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
+import { press, avatar, ago, listed, FACE } from './kit.ts'
 import { apart, far } from '../map.ts'
 import style from './style.ts'
 
@@ -63,46 +63,25 @@ export function personRow(
     person.nicks.length > 0 ||
     (contact !== null && ui.isOnline(contact))
 
-  return press(
-    view(
-      {
-        flexDirection: 'row',
-        gap: 12,
-        paddingVertical: 8,
-        cursor: 'pointer'
-      },
-      [
-        contact !== null
-          ? ui.face(contact)
-          : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name), 38, {
-              picture: publicPicture(ui, person)
-            }),
-        view({ flex: 1, gap: 3 }, [
-          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-            view({ flexShrink: 1 }, [
-              text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)
-            ]),
-            ...(network === null ? [] : [networkMark(network)]),
-            dot(online)
-          ]),
-          text(
-            style.say(
-              how !== null
-                ? how
-                : online
-                  ? 'online'
-                  : contact !== null && onlyInPlaces(contact)
-                    ? 'on bitchat'
-                    : 'offline'
-            ),
-            { color: online ? colors.accent : colors.muted, fontSize: 13 },
-            1
-          )
-        ])
-      ]
-    ),
-    () => ui.pick(contact ?? addPerson(ui, person))
+  const seed = nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name)
+  const about =
+    how !== null
+      ? how
+      : online
+        ? 'online'
+        : contact !== null && onlyInPlaces(contact)
+          ? 'on bitchat'
+          : 'offline'
+  const row = listed(
+    contact !== null
+      ? ui.face(contact, FACE)
+      : avatar(seed, FACE, { picture: publicPicture(ui, person) }),
+    name,
+    style.say(about),
+    { beside: network === null ? [] : [networkMark(network)] }
   )
+  row.online = online
+  return press(row, () => ui.pick(contact ?? addPerson(ui, person)))
 }
 
 // Someone who wrote in a Bitchat place, by their last line there: tapping
@@ -111,19 +90,15 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   const { messenger } = ui
   const contact = messenger.sender(msg)
   const name = contact !== null && !isPassing(contact) ? displayName(contact) : who.name
-  const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
-    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38),
-    view({ flex: 1, gap: 3 }, [
-      text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
-      text(
-        style.say('wrote ' + ago(messenger.now() - msg.time)),
-        { color: colors.muted, fontSize: 13 },
-        1
-      )
-    ])
-  ])
-  if (!messenger.canOpen(msg)) return row
-  row.style = { ...row.style, cursor: 'pointer' }
+  const row = listed(
+    contact !== null ? ui.face(contact, FACE) : avatar(nameSeed(who.name), FACE),
+    name,
+    style.say('wrote ' + ago(messenger.now() - msg.time))
+  )
+  if (!messenger.canOpen(msg)) {
+    row.style = { ...row.style, cursor: 'auto' }
+    return row
+  }
   return press(row, () => ui.showInfo(messenger.placePerson(msg)))
 }
 

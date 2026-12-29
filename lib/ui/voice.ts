@@ -5,7 +5,6 @@ import type { Contact, Message } from '../types.ts'
 import { lasts, levelsOf, LEVELS } from '../voice.ts'
 import { view, text, press, colors } from './kit.ts'
 import { glyph } from './icons.ts'
-import style from './style.ts'
 
 // How tall the loudest is, and one with nothing said or nothing known.
 const TALL = 26

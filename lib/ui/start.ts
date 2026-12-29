@@ -10,13 +10,14 @@ import {
   avatar,
   clear,
   colors,
-  drawings,
   drawn,
   fitOnApple,
   input,
   press,
   text,
-  view
+  view,
+  ruled,
+  lettered
 } from './kit.ts'
 import { chevron } from './icons.ts'
 import style from './style.ts'
@@ -94,7 +95,7 @@ export default class Start {
     )
     this.root = view({}, [
       view({ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 14, gap: 12 }, [
-        this._title(),
+        lettered(style.say('find people near you'), 29, colors.ground),
         view(
           {
             height: 54,
@@ -116,16 +117,6 @@ export default class Start {
     ])
   }
 
-  _title(): any {
-    const words = style.say('find people near you')
-    const said = drawings()?.word(words, 'ptserif', 29, colors.text, colors.ground) ?? null
-    if (said === null) return text(words, style.title(27))
-    const image = new Image()
-    image.style = { width: said.width, height: said.height }
-    image.source = said.file
-    return image
-  }
-
   render(): void {
     this._look()
     this._drawLand()
@@ -144,7 +135,7 @@ export default class Start {
     for (const town of this.ui.messenger.towns?.find(typed).slice(0, 5) ?? []) {
       this._found.appendChild(
         press(
-          view(rowBox(), [
+          row({}, [
             view({ flex: 1, gap: 2 }, [
               text(town.name, { color: colors.text, fontSize: 17 }),
               text(town.where, { color: colors.muted, fontSize: 14 })
@@ -236,7 +227,7 @@ export default class Start {
 
   _row(spot: Spot): any {
     return press(
-      view({ ...rowBox(), paddingLeft: 0, paddingVertical: 0 }, [
+      row({ paddingLeft: 0, paddingVertical: 0 }, [
         avatar(roomSeed('geo:' + spot.cell), 52),
         view({ flex: 1, gap: 2 }, [
           text(spot.name, { color: colors.text, fontSize: 17, fontWeight: '500' }, 1),
@@ -287,17 +278,21 @@ export default class Start {
   }
 }
 
-function rowBox(): object {
-  return {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderColor: colors.line,
-    cursor: 'pointer'
-  }
+function row(own: object, children: any[]): any {
+  return ruled(
+    view(
+      {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingHorizontal: 18,
+        paddingVertical: 12,
+        cursor: 'pointer',
+        ...own
+      },
+      children
+    )
+  )
 }
 
 // The people you know already: beside you, or on another path.
@@ -326,7 +321,7 @@ export function others(ui: Ui): any {
       () => ui.lookNearby()
     ),
     press(
-      view(rowBox(), [
+      row({}, [
         view({ flex: 1, gap: 2 }, [
           text(style.say('ways to reach people'), { color: colors.text, fontSize: 17 }),
           text(style.say('a radio, irc and more'), { color: colors.muted, fontSize: 14 })

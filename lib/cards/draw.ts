@@ -212,7 +212,9 @@ export function drawSmall(t: Traits, w: number, h: number, sharp: number): Uint8
   if (t.sky === 'moon') {
     const [a, b] = [w * 0.2, w * 0.25]
     canvas.fill(
-      path(`M${mx} ${h * 0.1}a${a} ${a} 0 1 0 ${a} ${b}a${w * 0.17} ${w * 0.17} 0 0 1 ${-a} ${-b}Z`),
+      path(
+        `M${mx} ${h * 0.1}a${a} ${a} 0 1 0 ${a} ${b}a${w * 0.17} ${w * 0.17} 0 0 1 ${-a} ${-b}Z`
+      ),
       second
     )
   } else if (t.sky === 'streaks') {
@@ -488,11 +490,20 @@ export function drawCard(
   return canvas.image()
 }
 
+// The landscape alone, as large as a page takes it.
+export function drawLand(t: Traits, width: number, height: number, sharp: number): Uint8Array {
+  const canvas = new Canvas(width, height, sharp, t.paper[0])
+  view(canvas, t, 0, 0, width, height)
+  return canvas.image()
+}
+
 export function drawable(letters: Letters, { face }: Traits, name: string): boolean {
   return name !== '' && letters.has(face.name, face.capitals ? name.toUpperCase() : name)
 }
 
 export const BOXES = { height: 66 }
+// Written where there's no date for it: it was before ekho kept one.
+export const TICK = '✓'
 
 // What's filled in under a card: saved and met with a date in handwriting,
 // private with a stamp. Empty until each happens.
@@ -523,6 +534,11 @@ export function drawBoxes(
     }
   }
   const write = (words: string, i: number, alpha = 1) => {
+    if (words === TICK) {
+      const x = i * each + 22
+      const pen = [x, height - 22, x + 7, height - 14, x + 23, height - 34]
+      return canvas.stroke([pen], ink, 2.4)
+    }
     const size = Math.min(29, (each - 22) / letters.width('hand', words))
     const shape = letters.draw('hand', words, size, 0, 0)
     canvas.fill(turned(shape, -4, i * each + 14, height - 15), ink, { alpha })

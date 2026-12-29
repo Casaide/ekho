@@ -17,7 +17,8 @@ import {
   text,
   tile,
   titled,
-  view
+  view,
+  ruled
 } from './kit.ts'
 import Banner from './banner.ts'
 import { chevron } from './icons.ts'
@@ -82,9 +83,8 @@ function row({ name, icon, paper, detail, page, on = null, flip, names = [] }: R
     on === null || flip === undefined
       ? press(view({ paddingHorizontal: 18 }, [chevron(colors.muted)]), page)
       : press(view({ paddingHorizontal: 18, paddingVertical: 18 }, [toggle(on)]), flip)
-  const node = view(
-    { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line },
-    [press(words, page), end]
+  const node = ruled(
+    view({ flexDirection: 'row', alignItems: 'center' }, [press(words, page), end])
   )
   node.state = on
   return node
@@ -163,29 +163,33 @@ export default class Settings {
   _you(mine: { name: string; about?: string } | null, picture: string | null): any {
     const name = mine?.name ?? ''
     return press(
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 16,
-          borderBottomWidth: 1,
-          borderColor: colors.line,
-          cursor: 'pointer'
-        },
-        [
-          avatar(this.ui.ownSeed(), 60, { picture }),
-          view({ flex: 1, gap: 2 }, [
-            name === ''
-              ? text(style.say('your card'), { color: colors.text, fontSize: 17, fontWeight: '600' })
-              : text(name, { color: colors.text, fontSize: 17, fontWeight: '600' }, 1),
-            text(
-              mine?.about || style.say('add a photo and a few words'),
-              { color: colors.muted, fontSize: 14 },
-              1
-            )
-          ]),
-          view({ paddingHorizontal: 18 }, [chevron(colors.muted)])
-        ]
+      ruled(
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 16,
+            cursor: 'pointer'
+          },
+          [
+            avatar(this.ui.ownSeed(), 60, { picture }),
+            view({ flex: 1, gap: 2 }, [
+              name === ''
+                ? text(style.say('your card'), {
+                    color: colors.text,
+                    fontSize: 17,
+                    fontWeight: '600'
+                  })
+                : text(name, { color: colors.text, fontSize: 17, fontWeight: '600' }, 1),
+              text(
+                mine?.about || style.say('add a photo and a few words'),
+                { color: colors.muted, fontSize: 14 },
+                1
+              )
+            ]),
+            view({ paddingHorizontal: 18 }, [chevron(colors.muted)])
+          ]
+        )
       ),
       () => this.ui.open('profile')
     )
@@ -225,7 +229,12 @@ export default class Settings {
         ...to('day and night', 'night', 'look', find(ui.theme).label),
         paper: PAPER.day
       },
-      to('about', 'about', 'about', out === null ? 'ekho ' + (ui.version ?? 'test build') : says(out))
+      to(
+        'about',
+        'about',
+        'about',
+        out === null ? 'ekho ' + (ui.version ?? 'test build') : says(out)
+      )
     ]
   }
 

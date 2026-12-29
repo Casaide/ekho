@@ -161,8 +161,9 @@ const style = {
     }
   },
 
-  // The one thing a screen asks you to do: solid, as wide as the page.
-  action() {
+  // The one thing a screen asks you to do: solid, as wide as the page, in the
+  // colours of the card it's about.
+  action([paper, ink]: Paper = theme.current.paper) {
     return {
       box: {
         flexDirection: 'row',
@@ -170,10 +171,10 @@ const style = {
         gap: 14,
         paddingHorizontal: 18,
         paddingVertical: 17,
-        backgroundColor: colors.text,
+        backgroundColor: ink,
         cursor: 'pointer'
       },
-      label: { color: colors.ground, fontSize: 17, fontWeight: '600', flex: 1 }
+      label: { color: paper, fontSize: 17, fontWeight: '600', flex: 1 }
     }
   },
 
@@ -355,11 +356,11 @@ const style = {
   // is used along the bottom edge.
   composer: {
     frame() {
-      return { backgroundColor: colors.ground }
+      return { backgroundColor: colors.field }
     },
-    // Along its top edge, brighter while you type.
+    // Along its top edge, heavier while you type.
     rule(focused: boolean) {
-      return { height: 1, backgroundColor: focused ? colors.text : colors.edge }
+      return { height: focused ? 2 : 1, marginTop: focused ? 0 : 1, backgroundColor: colors.text }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
     // stays a line.
@@ -450,6 +451,7 @@ const style = {
     },
     // Send fills the end of the line once there's something to send.
     send(ready: boolean, _color: string, word = 'send') {
+      const [paper, ink] = theme.current.paper
       return {
         word: sentence(word),
         box: {
@@ -457,10 +459,10 @@ const style = {
           paddingHorizontal: 20,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: ready ? colors.text : undefined,
+          backgroundColor: ready ? ink : undefined,
           cursor: 'pointer'
         },
-        label: { color: ready ? colors.ground : colors.muted, fontSize: 17, fontWeight: '600' }
+        label: { color: ready ? paper : colors.muted, fontSize: 17, fontWeight: '600' }
       }
     },
     meter(color: string) {

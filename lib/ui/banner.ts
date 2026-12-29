@@ -25,6 +25,14 @@ export default class Banner {
     this.root = view({}, [this._picture, topBar(children)])
   }
 
+  // On a page whose card is on it already.
+  bare(): void {
+    if (this._shown === '') return
+    this._shown = ''
+    this.root.style = {}
+    this._picture.style = { display: 'none' }
+  }
+
   // `width`: the page's, in points.
   wear(seed: string, width: number, mast = false): void {
     const { night } = theme.current

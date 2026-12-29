@@ -1013,6 +1013,104 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
+// The one thing a page asks you to do: solid, from edge to edge, in the
+// colours of the card it's under.
+export function action(
+  words: string,
+  onpress: () => void,
+  names: string[] = [],
+  paper?: Paper
+): any {
+  const look = style.action(paper)
+  return press(
+    view({ ...look.box }, [
+      text(style.say(words, names), look.label, 1),
+      drawn('direct', 22, look.label.color, look.box.backgroundColor)
+    ]),
+    onpress
+  )
+}
+
+// What else there is to do, side by side, with a line under them all.
+export function splits(does: [string, () => void][]): any {
+  return ruled(
+    view(
+      { flexDirection: 'row' },
+      does.map(([words, onpress], i) => {
+        const one = view(
+          {
+            flex: 1,
+            height: 52,
+            paddingHorizontal: 6,
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer'
+          },
+          [text(style.say(words), { color: colors.text, fontSize: 16 }, 1)]
+        )
+        return press(i === 0 ? one : ruled(one, 'left'), onpress)
+      })
+    )
+  )
+}
+
+// Someone, or a room, in a list: their card flush with the page's edge, their
+// name with `beside` it, a line about them, and `end` at the other side.
+// Rows go in `list`, which takes them past the page's own padding.
+export function listed(
+  face: any,
+  name: string,
+  about: string,
+  opts: { beside?: any[]; end?: any } = {}
+): any {
+  return ruled(
+    view(
+      {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingRight: PAGE_PAD,
+        cursor: 'pointer'
+      },
+      [
+        face,
+        view({ flex: 1, gap: 2 }, [
+          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+            view({ flexShrink: 1 }, [
+              text(name, { color: colors.text, fontSize: 17, fontWeight: '500' }, 1)
+            ]),
+            ...(opts.beside ?? [])
+          ]),
+          ...(about === '' ? [] : [text(about, { color: colors.muted, fontSize: 14 }, 1)])
+        ]),
+        ...(opts.end === undefined ? [] : [opts.end])
+      ]
+    )
+  )
+}
+
+export function list(rows: any[]): any {
+  return view({ marginHorizontal: -PAGE_PAD }, rows)
+}
+
+// Between a page's words and its edges, and how wide a card in a list is.
+const PAGE_PAD = 18
+export const FACE = 52
+
+// `node` with a line along one of its edges, which bare-native has no border
+// for. Anything that clears the node takes the line with it.
+export function ruled(
+  node: any,
+  edge: 'top' | 'bottom' | 'left' = 'bottom',
+  color = colors.line
+): any {
+  const across =
+    edge === 'left' ? { top: 0, bottom: 0, width: 1 } : { left: 0, right: 0, height: 1 }
+  const to = edge === 'left' ? { left: 0 } : edge === 'top' ? { top: 0 } : { bottom: 0 }
+  node.appendChild(view({ position: 'absolute', backgroundColor: color, ...across, ...to }))
+  return node
+}
+
 // One path or setting as a row: its name with what it is under it, and its
 // state on the right: a switch where that's on or off. Tapping it does
 // `onpress`, if given.
@@ -1080,8 +1178,8 @@ export function titled(title: any, sub: any = null): any {
 // A top bar's word button, unboxed: `edit`, `copy`.
 export function barButton(label: string, onpress: () => void): any {
   return button(label, onpress, {
-    color: colors.soft,
-    fontSize: 15,
+    color: colors.text,
+    fontSize: 16,
     paddingHorizontal: 8,
     paddingVertical: 10,
     alignSelf: 'center'
@@ -1198,12 +1296,24 @@ export function drawn(
   kind: Drawn,
   size = 22,
   color: string = colors.text,
-  under: string = colors.ground
+  under: string = theme.current.page ?? colors.ground
 ): any {
   const image: any = new Image()
   image.style = { width: size, height: size }
   const file = pictures?.icon(kind, size, color, under) ?? null
   if (file !== null) image.source = file
+  return image
+}
+
+// A page's own words, in letters of ekho's; the system's where they can't be
+// drawn. `under`: what they're on.
+export function lettered(words: string, points: number, under: string): any {
+  const said = pictures?.word(words, 'ptserif', points, colors.text, under) ?? null
+  if (said === null) return text(words, style.title(points - 2))
+  const image: any = new Image()
+  image.style = { width: said.width, height: said.height }
+  image.source = said.file
+  image.says = words
   return image
 }
 
@@ -1231,15 +1341,22 @@ export function cardHeight(width: number): number {
 export function avatar(
   seed: string,
   width = 46,
-  opts: { picture?: string | null; mast?: boolean } = {}
+  opts: { picture?: string | null; mast?: boolean; height?: number } = {}
 ): any {
-  const height = cardHeight(width)
+  const height = opts.height ?? cardHeight(width)
   const [paper, ink] = traits(seed).paper
   const box = view({ width, height, overflow: 'hidden', backgroundColor: paper })
   box.seed = seed
   // One that can't be drawn is still in its colours.
   const plain = () =>
-    view({ position: 'absolute', left: 0, right: 0, bottom: 0, height: '30%', backgroundColor: ink })
+    view({
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: '30%',
+      backgroundColor: ink
+    })
   const show = (source: string | null, failed: () => void) => {
     if (source === null) return failed()
     const image = new Image()
@@ -1389,7 +1506,20 @@ export function date(ms: number, now: number): string {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+]
 
 export function dayIndex(ms: number): number {
   const d = new Date(ms)

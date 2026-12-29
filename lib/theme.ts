@@ -100,7 +100,13 @@ function shades(paper: Paper, night: boolean): Colors {
 
 const colors: Colors = shades(PAPERS[5], false)
 // What's on now, and whether it's the dark one.
-const current = { theme: themes[0], night: false, paper: PAPERS[5] }
+const current = {
+  theme: themes[0],
+  night: false,
+  paper: PAPERS[5],
+  // The ground of the page on screen, where it's another's colours.
+  page: null as string | null
+}
 
 // Whether the phone is dark, asked while the theme follows it. Set by the app,
 // where there's something to ask.
