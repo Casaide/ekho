@@ -89,6 +89,22 @@ public class Check {
       expect("seal: " + c.getString("name"), ok);
     }
 
+    // From an iPhone and from Android, as Bitchat publishes them, and letters
+    // as anypath writes them.
+    JSONArray letters = new JSONArray(read(args[2]));
+    for (int i = 0; i < letters.length(); i++) {
+      JSONObject c = letters.getJSONObject(i);
+      Sealed got = Sealed.open(c.getJSONObject("wrap"), Nip44.hex(c.getString("secret")));
+      boolean ok =
+          c.isNull("content")
+              ? got == null
+              : got != null
+                  && got.from.equals(c.getString("from"))
+                  && got.content.equals(c.getString("content"))
+                  && (got.letter != null) == c.getBoolean("letter");
+      expect("bitchat: " + c.getString("name"), ok);
+    }
+
     told();
     keys();
 
