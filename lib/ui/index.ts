@@ -382,6 +382,8 @@ export default class Ui extends EventEmitter {
   // Links people send show what they lead to by themselves, which tells each
   // site our address; off, each waits for a tap. Saved (`loadLinks`).
   loadLinks: boolean
+  // Whether this device is on any network (lib/internet.ts); set by the app.
+  onNetwork: () => boolean
   // Names show without the ending a bridge gives them (`lena|mt`), an icon of
   // the network in its place. Saved (`networkIcons`).
   networkIcons: boolean
@@ -616,6 +618,7 @@ export default class Ui extends EventEmitter {
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.loadLinks = opts.loadLinks ?? true
+    this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
@@ -2391,6 +2394,11 @@ export default class Ui extends EventEmitter {
     if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
       return true
     }
+    return this.reached(contact)
+  }
+
+  // Whether one of their devices is linked now, close by or directly.
+  reached(contact: Contact): boolean {
     return this.closeBy().includes(contact) || this.messenger.across.has(contact.id)
   }
 
