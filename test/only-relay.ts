@@ -531,7 +531,7 @@ test('offered in their info only for a relay of your own', async (t) => {
   t.notOk(texts(ui.root).some((line: string) => line.startsWith('Use only')))
   setup.relays.push(OURS)
   ui.render()
-  await press(ui, 'use only ours.test')
+  await press(ui, 'Use only ours.test')
   t.equal(standing(bos()), 'asked')
 })
 
@@ -560,12 +560,12 @@ test('how it stands, in words, and a waiting message', (t) => {
     return texts(ui._thread._detail).join('\n')
   }
   ui._thread._toggle(msg)
-  t.ok(why().includes("the relay you both use can't take it now"))
+  t.ok(why().includes("The relay you both use can't take it now"))
 
   ui.onNetwork = () => false
   ui.render()
-  t.ok(texts(ui.root).includes('waiting for internet'))
-  t.ok(why().includes('offline'))
+  t.ok(texts(ui.root).includes('Waiting for internet'))
+  t.ok(why().includes('Offline'))
   t.notOk(why().includes('radio'), 'nothing of a radio to who has none')
 })
 

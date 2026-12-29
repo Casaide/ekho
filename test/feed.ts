@@ -101,8 +101,8 @@ test('a topic is a feed: the newest at the end, titles apart, and no message box
   t.ok(at('Backup') !== -1 && at('Backup') < at('from an older ekho'))
   t.ok(at('from an older ekho') < at('⚠️ Freezer'))
   t.ok(shown.includes('warm'), 'its words under its title')
-  t.ok(shown.some((s) => s.startsWith('urgent · ')))
-  t.notOk(shown.includes('SEND'))
+  t.ok(shown.some((s) => s.startsWith('Urgent · ')))
+  t.notOk(shown.includes('Send'))
   t.notOk(shown.includes('Message'))
   t.equal(messenger.unread(alerts), 0, 'read by being open')
 })
@@ -169,7 +169,7 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   ui.toggleInfo()
   t.equal(ui.page, 'contact')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// post to this topic'))
+  t.ok(shown.includes('Post to this topic'))
   t.notOk(
     shown.some((s) => s.includes('tap to message')),
     'nobody is listed as in it'
@@ -186,7 +186,7 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   t.equal(_post.value, '')
   t.equal(ui.page, 'thread')
   t.ok(texts(ui.root).includes('bins out'))
-  t.ok(texts(ui.root).some((s) => s.startsWith('from you · ')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('From you · ')))
   t.equal(ui.goBack(), true)
   t.equal(ui.page, 'chats', 'one step back, not through its details')
 
@@ -221,7 +221,7 @@ test('a topic is unfollowed from its details, and chats are as they were', async
   t.equal(ui.page, 'chats')
 
   ui.select(lena)
-  t.ok(texts(ui.root).includes('SEND'), 'a person still has a message box')
+  t.ok(texts(ui.root).includes('Send'), 'a person still has a message box')
 })
 
 test('beside its details on a desktop, posting leaves both open', async (t: any) => {
@@ -230,7 +230,7 @@ test('beside its details on a desktop, posting leaves both open', async (t: any)
   ui.info = true
   ui.render()
   ;(ui as any)._side._post.value = 'from the desk'
-  await touch((ui as any)._side.root, 'post')
+  await touch((ui as any)._side.root, 'Post')
   t.equal(ntfy.sends[0].out.text, 'from the desk')
   t.equal(ui.page, 'thread')
   t.ok(texts((ui as any)._feed.root).includes('from the desk'))

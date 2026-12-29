@@ -380,7 +380,9 @@ export interface Seen {
 // The name to show: the user's alias, else the name the network gave.
 export function displayName(contact: Contact): string {
   if (contact.alias !== null) return contact.alias
-  // The radio's own public channel has no name of its own.
+  // Everyone close by with Bitchat, and the radio's own public channel, have no
+  // name of their own.
+  if (contact.id === 'nearby') return 'Everyone close by'
   return contact.id === 'mesh' && contact.name === 'mesh' ? 'In radio range' : contact.name
 }
 

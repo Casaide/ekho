@@ -10,7 +10,7 @@
 set -e
 
 apk=$1
-before=${2:-$(gh release view --json tagName -q .tagName)}
+before=${2:-$(gh release list --exclude-drafts --limit 1 --json tagName -q '.[0].tagName')}
 out=$(mktemp -d)
 gh release download "$before" -p '*.apk' -O "$out/before.apk"
 

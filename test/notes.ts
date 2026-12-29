@@ -309,7 +309,7 @@ test('notes: back closes what is open on them first, and what is typed stays', (
   t.equal(ui._notes._input.value, 'half a')
   ui.setTheme('night')
   t.equal(ui._notes._input.value, 'half a', 'and by night')
-  t.ok(shown(ui).includes('SAVE'))
+  t.ok(shown(ui).includes('Save'))
 })
 
 test('notes: too long for one is said, and not saved', (t) => {

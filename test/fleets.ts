@@ -680,10 +680,7 @@ test('what was last known stays as it is while it connects again', async (t) => 
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')
   ui.showInfo(contact)
-  t.ok(
-    texts(ui.root).some((line) => line.startsWith('attic computer is off · in your contacts')),
-    'the name it gave itself, as it is'
-  )
+  t.ok(texts(ui.root).includes('attic computer is off'), 'the name it gave itself, as it is')
   await same(() => fleets.things(key)[0].old === null)
   at.adopted = false
   say('subsystem', describe())
@@ -774,11 +771,11 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   await until(() => fleets.things(key)[0].state.photos === 'stopped')
   t.equal(ui.reachLine(contact), 'photos: stopped')
   await until(() => shown().includes('photos: stopped'))
-  await press(ui, 'Restart')
+  await press(ui, 'restart')
   t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
   fleets.onScreen(false)
   await press(ui, 'restart photos')
-  t.ok(shown().includes("Not sent: can't reach it."))
+  t.ok(shown().includes("not sent: can't reach it."))
   at.state = state
   at.caps = JSON.stringify(ATTIC)
   fleets.onScreen(true)
@@ -799,7 +796,7 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   t.notOk(shown().includes('tried'))
   await press(ui, 'photos ›')
   t.ok(shown().includes('tried') && shown().includes('3 times'))
-  await press(ui, 'Photos')
+  await press(ui, 'photos')
   t.notOk(shown().includes('tried'))
 
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
@@ -853,7 +850,7 @@ test('a press shows at once, and only what changed is drawn anew', async (t) => 
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
 
-  await tap('Restart')
+  await tap('restart')
   await tap('restart photos')
   t.ok(holding('restart …'), 'running, asked first')
   await tap('lights')
@@ -1023,7 +1020,7 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   fleets._fleets.get(key)!.log.clear()
   event(41)
   await until(() => shown().includes('n 41'))
-  t.notOk(shown().includes('Newer'), 'begun anew, it shows from its start')
+  t.notOk(shown().includes('newer'), 'begun anew, it shows from its start')
   await press(ui, 'Hide reports')
   t.notOk(shown().includes('n 41'))
 })
@@ -1161,7 +1158,7 @@ test('many buttons for one part all fit on a phone', async (t) => {
   const look = (node: any) => {
     const children = [...(node.children ?? [])]
     if (node.style?.flexDirection === 'row') {
-      rows.push(children.flatMap(texts).filter((s) => s === 'Photos' || names.includes(s)))
+      rows.push(children.flatMap(texts).filter((s) => s === 'photos' || names.includes(s)))
     }
     children.forEach(look)
   }
@@ -1233,7 +1230,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
   ui.open('machines')
   ui._machines._link.value = key
   ui._machines._paste()
-  t.ok(shown().includes('// control this room?'))
+  t.ok(shown().includes('Control this room?'))
   ui._machines._name.value = 'the lab'
   await press(ui, 'Add')
   t.equal(ui.page, 'controls', 'a room opens on what it can do')
@@ -1249,7 +1246,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
   await until(() => shown().includes('playing · 86 moves'))
   t.equal(ui.reachLine(contact), 'connected', 'it never says what is well')
   t.ok(shown().includes('play video ›'))
-  await press(ui, 'Show hints')
+  await press(ui, 'show hints')
   await until(() => asked.length === 1)
   t.deepStrictEqual(asked[0], ['showHints', { on: true }], 'no asking')
 
@@ -1297,7 +1294,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
   t.equal(messenger.thread(contact).at(-1)!.text, 'reset for the next team · you')
 
   ui.showInfo(contact)
-  t.notOk(shown().includes('Save to contacts'))
+  t.notOk(shown().includes('save to contacts'))
   await press(ui, 'Remove this room')
   t.equal(messenger.contacts.get(contact.id), null)
   t.equal(messenger.requests().length, 0)
