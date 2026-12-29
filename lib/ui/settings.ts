@@ -6,12 +6,14 @@ import { find } from '../theme.ts'
 import type Ui from './index.ts'
 import type { Page } from './index.ts'
 import {
+  FACE,
   ago,
   avatar,
   back,
   clear,
   colors,
   heading,
+  label,
   press,
   scroll,
   text,
@@ -68,9 +70,17 @@ interface Row {
 // opens its page; a switch at its end turns it on or off there and then.
 function row({ name, icon, paper, detail, page, on = null, flip, names = [] }: Row): any {
   const words = view(
-    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, cursor: 'pointer' },
+    {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingLeft: 18,
+      paddingVertical: 7,
+      cursor: 'pointer'
+    },
     [
-      tile(icon, PAPERS[paper]),
+      tile(icon, PAPERS[paper], FACE, FACE),
       view({ flex: 1, gap: 2 }, [
         text(style.say(name), { color: colors.text, fontSize: 17 }, 1),
         ...(detail === ''
@@ -154,8 +164,8 @@ export default class Settings {
 
   _list(name: string, rows: Row[]): void {
     if (rows.length === 0) return
-    const over = { color: colors.muted, fontSize: 15, padding: 18, paddingBottom: 10 }
-    this._body.content.appendChild(text(style.say(name), over))
+    const over = view({ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 }, [label(name)])
+    this._body.content.appendChild(over)
     for (const one of rows) this._body.content.appendChild(row(one))
   }
 
@@ -168,11 +178,13 @@ export default class Settings {
           {
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 16,
+            gap: 14,
+            paddingLeft: 18,
+            paddingVertical: 8,
             cursor: 'pointer'
           },
           [
-            avatar(this.ui.ownSeed(), 60, { picture }),
+            avatar(this.ui.ownSeed(), FACE, { picture }),
             view({ flex: 1, gap: 2 }, [
               name === ''
                 ? text(style.say('your card'), {
