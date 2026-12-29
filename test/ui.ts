@@ -1622,7 +1622,7 @@ test('a long swipe left removes a chat, though not one the list took', async (t)
     [150, 101],
     [-80, 120]
   ]
-  await touch(far, 'Pointercancel')
+  await touch(far, 'pointercancel')
   t.deepStrictEqual(cleared, [])
   t.equal(at(), -160, 'open, to say')
   await touch([], 'pointerup')
@@ -1999,7 +1999,7 @@ test('one chat is open at a time, and scrolling shuts it', async (t) => {
     [120, 104]
   ]
   await touch(open)
-  await touch(open, 'Pointerup', '#varna')
+  await touch(open, 'pointerup', '#varna')
   t.equal(at(), 0, 'the other opened')
   t.equal(at('#varna'), -160)
   ui._chats._list.emit('scroll', { x: 0, y: 0 })

@@ -14,13 +14,24 @@ const DRAWN = /^(signal|code|card)-.*\.bmp(\.new)?$/
 const ASIDE =
   /^(?:(?:state|profiles|rooms|files)\.json\.[\w-]+|(?:photos|voice)\.damaged)-(\d{13})$/
 
-// Drawn pictures older than a week, but those in use.
-export async function dropDrawn(dir: string, now = Date.now()): Promise<void> {
+// The most drawn pictures take together, those in use aside.
+const MOST = 64 * 1024 * 1024
+
+// Drawn pictures older than a week, and the oldest past `most` bytes, but those
+// in use.
+export async function dropDrawn(dir: string, now = Date.now(), most = MOST): Promise<void> {
+  const kept: { file: string; size: number; at: number }[] = []
   for (const name of await names(dir)) {
     if (!DRAWN.test(name) || used.has(name)) continue
     const file = path.join(dir, name)
-    const { mtimeMs } = await fs.promises.stat(file)
-    if (now - mtimeMs > 7 * DAY) await fs.promises.unlink(file)
+    const { mtimeMs, size } = await fs.promises.stat(file)
+    kept.push({ file, size, at: mtimeMs })
+  }
+  kept.sort((a, b) => b.at - a.at)
+  let total = 0
+  for (const { file, size, at } of kept) {
+    total += size
+    if (now - at > 7 * DAY || total > most) await fs.promises.unlink(file)
   }
 }
 

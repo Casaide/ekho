@@ -2397,6 +2397,10 @@ export default class Thread {
 
   _faceNow(contact: Contact, msg: Message): Face {
     const { messenger } = this.ui
+    if (!contact.channel && messenger.trust(msg) === 'suspect') {
+      const seed = nameSeed(this._named(contact, msg))
+      return { seed, saved: false, mast: false, picture: null }
+    }
     if (!contact.channel) {
       const mast = contact.machine !== null || contact.fleet !== null
       return { seed: seedOf(contact), saved: false, mast, picture: this.ui.picture(contact) }
