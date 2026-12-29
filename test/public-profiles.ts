@@ -510,10 +510,10 @@ test("someone you haven't connected with shows by their public profile", async (
   ui.open('contact')
   ui.render()
   const page = texts(ui.root)
-  t.ok(page.includes('their name: Ana Petrova'), 'by their nick')
+  t.ok(page.includes('Their name: Ana Petrova'), 'by their nick')
   t.ok(page.includes('radios and hills'))
   t.ok(page.some((s) => s.startsWith('From their public profile')))
-  t.equal(pictures(ui.root).length, 1)
+  t.ok(ui.picture(ana)!.endsWith('.jpg'))
   t.equal(ana.name, 'ana', 'still the nick everywhere else')
 
   // Their own, sent to you, comes first.
@@ -587,19 +587,19 @@ test('making your profile public is a switch, off, that says what it gives away'
   ui.open('profile')
   ui.render()
   t.equal(setup.publicProfile, false)
-  t.ok(texts(ui.root).includes('show my profile to everyone'))
+  t.ok(texts(ui.root).includes('Show my card to everyone'))
   t.ok(texts(ui.root).some((s) => s.includes('your IRC nick and Nostr key are both you')))
   t.ok(texts(ui.root).some((s) => s.startsWith('Who sees this · your contacts and private')))
 
   ;(ui as any)._profile.form._name.value = 'Dom W'
-  await press(ui, 'show my profile to everyone')
+  await press(ui, 'Show my card to everyone')
   t.deepStrictEqual(made, [true])
   t.equal(profiling.profiles.mine!.name, 'Dom W', 'what is typed is what goes out')
   t.ok(texts(ui.root).includes('Who sees this · everyone'))
-  await press(ui, 'show my profile to everyone')
+  await press(ui, 'Show my card to everyone')
   t.deepStrictEqual(made, [true, false])
 
   ui.publics = null
   ui.render()
-  t.notOk(texts(ui.root).includes('show my profile to everyone'), 'not on a linked device')
+  t.notOk(texts(ui.root).includes('Show my card to everyone'), 'not on a linked device')
 })

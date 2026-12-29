@@ -3832,12 +3832,7 @@ export default class Thread {
     const unknown = lock.word === UNKNOWN
     const shows = contact.fleet === null && !open && !unknown
     this._reads.show(shows ? lock.locked : null, colors.text)
-    this._tell(
-      contact,
-      lock,
-      [lock.more, why, this._how(contact)],
-      across ? DIRECTLY : goes(via)
-    )
+    this._tell(contact, lock, [lock.more, why, this._how(contact)], across ? DIRECTLY : goes(via))
     restyle(this._told, {
       ...style.composer.told().box,
       paddingHorizontal: 18,
