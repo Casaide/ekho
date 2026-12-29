@@ -517,9 +517,9 @@ const UNDO = 8000
 // How long a note may take to reach the relay before it's said to wait, in ms.
 const PATIENCE = 10_000
 
-const SIZE = 15
-const LINE = 20
-const PAD = 10
+const SIZE = 17
+const LINE = 23
+const PAD = 17
 const LEFT = 8
 const RIGHT = 4
 const CHAR = 0.62

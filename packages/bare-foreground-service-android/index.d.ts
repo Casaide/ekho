@@ -10,6 +10,7 @@ export function start(opts: StartOptions): void
 export function update(opts: StartOptions): void
 export function stop(): void
 export function background(): void
+export function bars(dark: boolean): void
 export function unrestricted(): boolean
 export function askUnrestricted(): void
 export function check(minutes: number): void

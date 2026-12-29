@@ -138,7 +138,7 @@ export default class Start {
           row({}, [
             view({ flex: 1, gap: 2 }, [
               text(town.name, { color: colors.text, fontSize: 17 }),
-              text(town.where, { color: colors.muted, fontSize: 14 })
+              text(town.where.replace(' region,', ','), { color: colors.muted, fontSize: 14 })
             ]),
             chevron(colors.muted)
           ]),
@@ -197,7 +197,7 @@ export default class Start {
     // the town, as someone there is likelier than in the town alone.
     const best = all.find((spot) => spot.live) ?? all.find(({ cell }) => cell === own.slice(0, 4))
     const rest = all
-      .filter((spot) => spot !== best)
+      .filter((spot) => spot !== best && spot.name !== best?.name)
       .filter(({ cell, live }) => live || own.startsWith(cell))
       .filter(({ cell }) => cell.length > 2)
       .slice(0, 3)

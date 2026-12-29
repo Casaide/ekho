@@ -25,6 +25,11 @@ exports.background = function background() {
   binding.background()
 }
 
+// The icons in the phone's own bars: light ones for a dark page, or dark.
+exports.bars = function bars(dark) {
+  binding.bars(dark)
+}
+
 // Whether battery optimisation leaves the app alone in the background.
 exports.unrestricted = function unrestricted() {
   return binding.unrestricted()

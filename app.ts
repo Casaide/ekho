@@ -80,7 +80,7 @@ import { clean } from './lib/saved.ts'
 import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
-import { followSystem } from './lib/theme.ts'
+import look, { followSystem } from './lib/theme.ts'
 import Cards from './lib/cards/pictures.ts'
 import { setHoldTouch, setKeepEdge, setPictures } from './lib/ui/kit.ts'
 import connectRadio from './lib/radio.ts'
@@ -1707,6 +1707,8 @@ function startsIn(): Contact | null {
   return saved?.open ? messenger.contacts.get(saved.open) : null
 }
 
+// The icons in the phone's own bars, once there's what changes them.
+let bars: (night: boolean) => void = () => {}
 const ui = new Ui(
   messenger,
   {
@@ -1922,6 +1924,10 @@ const ui = new Ui(
       syncGeo()
       save()
       ui.render()
+    },
+
+    wore(night) {
+      bars(night)
     },
 
     logOutIrc() {
@@ -3661,6 +3667,11 @@ const service =
     : null
 // How to keep each phone maker's own app killer away from an app.
 const DONT_KILL = 'https://dontkillmyapp.com/'
+
+if (service !== null) {
+  bars = (night) => guard('app: bars', () => service.bars(night))
+  bars(look.current.night)
+}
 
 if (service !== null) {
   let shown: string | null = null

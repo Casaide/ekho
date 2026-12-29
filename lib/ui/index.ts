@@ -149,6 +149,8 @@ export interface UiActions {
   // The square chosen of it, made small enough to send, or null if it won't
   // go that small.
   cropPicture(picture: Uint8Array, square: Square): Promise<Uint8Array | null>
+  // Now by night, or by day.
+  wore(night: boolean): void
   connectRadio(): void
   // Lists the radios around to pick from; one picked; or the list closed,
   // staying with the one already chosen.
@@ -957,6 +959,7 @@ export default class Ui extends EventEmitter {
     this._worn = this.ownSeed()
     wear(name, traits(this._worn).paper)
     this.theme = theme.current.theme.name
+    this.actions.wore(theme.current.night)
     const old = [...this._screens(), this.device, this.form, this.linkCard]
     const channels = this._setup.channels
     const joined = this._setup.joined

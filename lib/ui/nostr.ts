@@ -29,7 +29,7 @@ export default class NostrScreen {
     this._relay.returnKeyType = 'done'
     this._relay.on('submit', () => this._addRelay())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'nostr'), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'internet'), this._body])
   }
 
   render(): void {
@@ -54,8 +54,8 @@ export default class NostrScreen {
     const on = this.ui.setup.nostr
     content.appendChild(
       pathRow(
+        'private messages',
         'nostr',
-        on ? 'tap to turn off' : 'tap to turn on',
         on ? 'on' : 'off',
         colors.nostr,
         () => this.ui.actions.setNostr(!on)

@@ -127,7 +127,7 @@ shot() {
   [ $((shots % WORKERS)) = $((WORKER - 1)) ] || return 0
   # Online, but for what's to show how it is with no radio.
   case $state in
-    *--first-run* | *--no-places*) ;;
+    *--first-run* | *--no-places* | *--empty*) ;;
     *) state="$state --online" ;;
   esac
   # As ekho starts, unless the shot says.

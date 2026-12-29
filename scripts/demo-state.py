@@ -344,6 +344,8 @@ if '--left' in sys.argv:
 # `--empty`: set up a moment ago, with nobody yet.
 if '--empty' in sys.argv:
     state['messenger'] = {'contacts': [], 'threads': {}, 'read': {}}
+    state['wanted'] = {'radio': False, 'irc': False}
+    state['setup'] = {'lora': False, 'irc': False, 'channels': [], 'places': [], 'ntfy': []}
 # `--theme=<name>`: the app by day or by night (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:

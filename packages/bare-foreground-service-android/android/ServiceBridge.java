@@ -14,6 +14,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
+import android.view.WindowInsetsController;
 import java.io.File;
 
 public class ServiceBridge {
@@ -21,6 +23,8 @@ public class ServiceBridge {
 
   private static Application app;
   private static volatile Activity current;
+  // Whether the page is dark, once ekho has said.
+  private static volatile Boolean night;
 
   public static void init(Application a) {
     app = a;
@@ -36,6 +40,7 @@ public class ServiceBridge {
           @Override
           public void onActivityResumed(Activity a) {
             current = a;
+            if (night != null) dress(a, night);
           }
 
           @Override
@@ -98,6 +103,31 @@ public class ServiceBridge {
           Activity a = current;
           if (a != null) a.moveTaskToBack(true);
         });
+  }
+
+  // The icons in the phone's own bars: light over a dark page, dark over a
+  // light one.
+  public static void bars(boolean dark) {
+    main.post(
+        () -> {
+          night = dark;
+          Activity a = current;
+          if (a != null) dress(a, dark);
+        });
+  }
+
+  private static void dress(Activity a, boolean dark) {
+    // Only how it looks: never worth ending for.
+    try {
+      WindowInsetsController bars = a.getWindow().getInsetsController();
+      if (bars == null) return;
+      int both =
+          WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+              | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+      bars.setSystemBarsAppearance(dark ? 0 : both, both);
+    } catch (RuntimeException e) {
+      Log.w("ekho", "bars", e);
+    }
   }
 
   // Whether the system leaves the app alone in the background: not put to
