@@ -254,7 +254,7 @@ shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 # Photos in a chat, one of theirs and one of ours, and one large.
 shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
-shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
+shot docs/screenshots/phone-photo.png 390x844 '100,320' '--photos irc:jules'
 # All that was shared in a chat, from its info: photos, and links.
 shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
