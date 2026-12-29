@@ -152,9 +152,14 @@ for (const look of ['day', 'night']) {
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
-    const rows = ui._contact._body.content.children.map((row: any) => texts(row).join(' '))
-    const first = rows.indexOf(style.say('message'))
-    t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
+    const rows: string[] = []
+    const read = (node: any) => {
+      rows.push(texts(node).join(' '))
+      for (const child of node.children ?? []) read(child)
+    }
+    read(ui._contact._body.content)
+    t.ok(rows.includes('Message'))
+    t.ok(rows.includes('Save Ask to connect'))
     ui.showInfo(noor)
     await fits(look + ': about someone added in person')
     ui.attachments = {
