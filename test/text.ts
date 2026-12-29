@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import { fitted, roomy, text } from '../lib/ui/kit.ts'
+import { centring, roomy, text } from '../lib/ui/kit.ts'
 
 const { test } = tap
 
@@ -38,35 +38,41 @@ test("a long message's box holds every line Android draws", (t) => {
 // less puts its last word, or letter, on a line there's no room for.
 if (Bare.platform === 'darwin') {
   test('a text has all the room its field needs on a Mac', (t) => {
-    const names = ['#varna', '#blagoevgrad', '#bulgaria', 'ana', 'radio and irc', 'Иван Вазов']
-    const own = new Set<number>()
-    for (const words of [...names, '#varna · channel · radio and irc', 'a hut by the lake']) {
-      for (const fontSize of [11, 12, 13, 14, 15, 17, 18, 20, 22, 24, 28]) {
-        for (const fontWeight of ['normal', 'bold']) {
-          const node = text(words, { fontSize, fontWeight, textAlign: 'center' })
-          const { width } = node._layout.measure(NaN, 0, NaN, 0)
-          const needs = node._text.fittingSize.width
-          own.add(Math.round((needs - width + 1) * 100) / 100)
-          t.ok(width >= needs, [words, fontSize, fontWeight, width, needs].join(' '))
-          node.destroy()
+    for (const words of [
+      '#varna',
+      '#blagoevgrad',
+      'Иван Вазов',
+      '#varna · channel · radio and irc'
+    ]) {
+      for (const textAlign of ['left', 'center', 'right']) {
+        for (const fontSize of [11, 13, 14, 18, 24]) {
+          for (const fontWeight of ['normal', 'bold']) {
+            const node = text(words, { fontSize, fontWeight, textAlign })
+            const { width } = node._layout.measure(NaN, 0, NaN, 0)
+            const needs = node._text.fittingSize.width
+            t.equal(width, needs, [words, textAlign, fontSize, fontWeight].join(' '))
+            node.destroy()
+          }
         }
       }
     }
-    console.log('# short by, without a point to spare: ' + [...own].sort((a, b) => a - b).join(' '))
   })
 }
 
-test('a long text with a point to spare stays within its box', (t) => {
+test('centred words get more at their sides, within the width there is', (t) => {
   const asked: number[] = []
-  const long = fitted({
-    _layout: {
-      measure: (across: number) => {
-        asked.push(across)
-        return { width: Math.min(across, 500), height: 20 }
+  const made = (textAlign: string) =>
+    centring({
+      style: { textAlign },
+      _layout: {
+        measure: (across: number) => {
+          asked.push(across)
+          return { width: Math.min(across, 500), height: 20 }
+        }
       }
-    }
-  })
-  t.equal(long._layout.measure(300, 0, 0, 0).width, 300)
-  t.equal(long._layout.measure(900, 0, 0, 0).width, 501)
-  t.deepStrictEqual(asked, [299, 899])
+    })
+  t.equal(made('center')._layout.measure(300, 0, 0, 0).width, 300)
+  t.equal(made('center')._layout.measure(900, 0, 0, 0).width, 504)
+  t.equal(made('left')._layout.measure(900, 0, 0, 0).width, 500)
+  t.deepStrictEqual(asked, [296, 896, 900])
 })
