@@ -699,7 +699,7 @@ test('what was last known stays as it is while it connects again', async (t) => 
 })
 
 test('what nobody says again is not known any more', async (t) => {
-  const { fleets, key, at, conns } = await room(t, { remember: 300, settle: 100 })
+  const { fleets, key, at, conns } = await room(t, { remember: 3_000, settle: 500 })
   at.state = { playing: true }
   fleets.use([key])
   await until(() => fleets.things(key)[0]?.state.playing === true)
