@@ -1147,7 +1147,7 @@ export default class ContactScreen {
     if (!isPerson(contact) || onlyInPlaces(contact) || !this.ui.trims) return
     if (this.ui.messenger.isRequest(contact)) return
     const words = { month: 'kept a month', all: 'kept until you delete them' }
-    this._body.content.appendChild(
+    this._page.appendChild(
       group([
         pathRow('older messages', words[this.ui.trimmer!.keptIn(contact)], '›', colors.text, () =>
           this.ui.openKept(contact)
