@@ -176,7 +176,7 @@ jobs:
     # before a release goes to the store; PRs boot the Linux build instead.
     if: github.event_name == 'workflow_dispatch'
     env:
-      BOOT_ONLY: ${{ inputs.all && '' || 'current.json' }}
+      BOOT_ONLY: ${{ !inputs.all && 'current.json' || '' }}
     needs: apk
     runs-on: ubuntu-latest
     name: Boot the APK
