@@ -26,7 +26,8 @@ const WAITING = 50
 // called in its folder.
 const HELD = 50 * 1024 * 1024
 const WHOLE = 'whole'
-// Of those, the most from one person.
+// Of those, the most from one person who isn't a contact, and how many that
+// lost their place are remembered.
 const EACH = 20
 // Where a record has no core to open.
 const NONE = '0'.repeat(64)
@@ -363,7 +364,7 @@ export default class Files extends EventEmitter {
     this.records.push(record)
     const waits = (r: FileRecord) => r.near === true && r.way === 'in' && r.state === 'offered'
     const theirs = this.records.filter((r) => waits(r) && r.from === by.from)
-    for (const r of theirs.slice(0, -EACH)) this._full(r)
+    if (!by.saved) for (const r of theirs.slice(0, -EACH)) this._full(r)
     const alike = this.records.filter((r) => waits(r) && r.known === record.known)
     let bytes = alike.reduce((sum, r) => sum + r.size, 0)
     for (const r of alike) {
@@ -387,9 +388,14 @@ export default class Files extends EventEmitter {
     this.emit('update')
   }
 
+  // Saved by whoever calls it. Only so many are remembered.
   _full(record: FileRecord): void {
     record.problem = 'full'
-    this._end(record, 'failed')
+    record.state = 'failed'
+    record.moved = this._now()
+    this._discard(record)
+    const gone = this.records.filter((r) => r.problem === 'full')
+    for (const r of gone.slice(0, -EACH)) this.records.splice(this.records.indexOf(r), 1)
   }
 
   // One of ours that goes whole in a message, until `went` says how that was.

@@ -343,6 +343,7 @@ test('bitchat links: a phone that cannot be found still finds others', (t) => {
   p.air.refuses = false
   p.timers.tick(2 * 60_000)
   t.equal(p.links.found, true, 'tried again')
+  t.equal(p.links.refused, false)
 })
 
 test('bitchat links: a request from just before bluetooth went off does no harm', (t) => {
@@ -369,11 +370,13 @@ test('bitchat links: bluetooth off and on again, and stopped', (t) => {
   t.equal(p.links.count, 0)
   t.equal(p.air.scanning, null)
   const { central, server } = p.air
-  p.timers.tick(20_000)
+  p.timers.tick(30_000)
   p.power('poweredOn')
   p.timers.tick(0)
   t.notEqual(p.air.central, central, 'made anew')
   t.notEqual(p.air.server, server)
+  server.emit('error', failed('ADVERTISE_FAILED'))
+  t.equal(p.links.refused, false, 'nothing late from the old one')
   p.power('poweredOn')
   t.equal(p.air.scanning, 1)
   t.deepStrictEqual(p.air.advertised, [SERVICE])
@@ -396,9 +399,9 @@ test('bitchat links: starts its scan over seldom, and off screen rests', (t) => 
   t.ok(p.air.starts <= 9, p.air.starts + ' starts in five minutes')
   t.equal(p.air.scanning, 1)
 
-  p.timers.tick(20_000)
+  p.timers.tick(30_000)
   p.links.away(true)
-  p.timers.tick(20_000)
+  for (let i = 0; i < 30 && p.air.scanning === null; i++) p.timers.tick(1000)
   t.equal(p.air.scanning, 0)
   p.timers.tick(20_000)
   t.equal(p.air.scanning, null)
@@ -406,7 +409,7 @@ test('bitchat links: starts its scan over seldom, and off screen rests', (t) => 
   p.timers.tick(2 * 60_000)
   t.equal(p.air.scanning, 0)
   p.links.away(false)
-  p.timers.tick(20_000)
+  p.timers.tick(30_000)
   t.equal(p.air.scanning, 1)
 
   // In and out of ekho again and again.

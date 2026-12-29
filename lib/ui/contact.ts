@@ -1040,8 +1040,9 @@ export default class ContactScreen {
     }
     if (isNear(contact)) {
       // A linked device leaves it to the phone.
-      if (this.ui.linking.role !== 'linked')
+      if (this.ui.linking.role !== 'linked') {
         this._last('turn off', () => this.ui.actions.setBitchat(false))
+      }
     } else if (contact.channel) this._leave(contact, name)
     if (contact.fleet !== null) {
       // Where it's controlled: elsewhere it would be back in a moment.

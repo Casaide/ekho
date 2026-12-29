@@ -9,7 +9,7 @@ type Bluetooth = typeof import('bare-bluetooth')
 // without a word, so this starts over too, only seldom.
 const AGAIN = 40_000
 // Never two starts closer than this, whatever made it stop.
-const APART = 20_000
+const APART = 30_000
 // An advert that was refused is tried again.
 const ADVERTISE = 2 * 60_000
 // Off screen: a look now and then, as it's found by others all the while.
@@ -57,6 +57,8 @@ export default class BitchatLinks extends EventEmitter {
   // Whether others can find us: some phones can't be found by two things at
   // once, and then only those we find are talked to.
   found: boolean
+  // Being found was refused, and it's tried again.
+  refused: boolean
 
   _bluetooth: Bluetooth
   _timers: Timers
@@ -81,6 +83,7 @@ export default class BitchatLinks extends EventEmitter {
     super()
     this.state = 'off'
     this.found = false
+    this.refused = false
     this._bluetooth = bluetooth
     this._timers = opts.timers ?? {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -192,6 +195,7 @@ export default class BitchatLinks extends EventEmitter {
     this._shared = null
     this._characteristic = null
     this.found = false
+    this.refused = false
     this._left.clear()
   }
 
@@ -420,7 +424,9 @@ export default class BitchatLinks extends EventEmitter {
       server.stopAdvertising()
       // Refused, it says so itself, at once or later.
       this.found = true
+      this.refused = false
       server.startAdvertising({ serviceUUIDs: [SERVICE] })
+      this.emit('update')
     } catch (err) {
       this._unfound(server)
       this.emit('warning', err)
@@ -429,7 +435,9 @@ export default class BitchatLinks extends EventEmitter {
 
   // Something else may have the phone's last place for an advert now.
   _unfound(server: any): void {
+    if (this._server !== server) return
     this.found = false
+    this.refused = true
     this._timers.clearTimeout(this._advert)
     this._advert = this._timers.setTimeout(() => this._advertise(server), ADVERTISE)
     this.emit('update')

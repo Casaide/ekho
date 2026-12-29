@@ -180,6 +180,8 @@ test('near files: too many at once, and the oldest of theirs goes', (t) => {
   const [first] = files.records.filter((r) => r.from === LENA)
   t.deepStrictEqual([first.state, first.problem], ['failed', 'full'])
   t.equal(messenger.requests().length, 2)
+  for (let i = 30; i < 100; i++) send(LENA, i)
+  t.ok(files.records.length <= 42, 'those gone are soon forgotten')
 })
 
 test('near files: strangers cannot take the room of a contact', (t) => {
@@ -195,6 +197,9 @@ test('near files: strangers cannot take the room of a contact', (t) => {
   const waits = files.records.filter((r) => r.state === 'offered')
   t.equal(waits.filter((r) => r.from !== LENA).length, 8, '50 MB of them')
   t.equal(waits.filter((r) => r.from === LENA).length, 1)
+  for (let i = 0; i < 30; i++) near.tell(LENA, '', file('c.txt', 'text/plain', b4a.from('hi')))
+  const hers = files.records.filter((r) => r.state === 'offered' && r.from === LENA)
+  t.equal(hers.length, 31, 'and all of theirs is kept')
 })
 
 test('near files: turned off and on, what waited is still there', (t) => {

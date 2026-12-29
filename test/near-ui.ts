@@ -26,7 +26,7 @@ function open(t: any, { on = true, people = [BORO] } = {}) {
   const near = {
     state: on ? 'on' : 'off',
     carrier,
-    links: { found: true },
+    links: { refused: false },
     people: () => people.map((address) => ({ address, name: 'boro', linked: true }))
   }
   ui.bitchat = near as never

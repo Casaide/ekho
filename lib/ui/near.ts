@@ -66,7 +66,7 @@ export default class NearScreen {
       content.appendChild(text(style.say(problem), { color: colors.failed, fontSize: 12 }))
     }
 
-    if (on && this.ui.bitchat?.state === 'on' && !this.ui.bitchat.links.found) {
+    if (on && this.ui.bitchat?.links.refused === true) {
       content.appendChild(note("other phones can't find yours right now. yours still finds them."))
     }
 
@@ -99,7 +99,8 @@ export function nearList(ui: Ui, content: Content): void {
 
 export function nearRow(ui: Ui, near: Near): any {
   const contact = ui.messenger.contacts.byBitchat(near.address)
-  const name = contact === null ? near.name : ui.called(contact).name
+  const name =
+    contact === null ? ui.messenger.nearName(near.name, near.address) : ui.called(contact).name
   const open = () => ui.goTo(ui.messenger.nearPerson(near.address, near.name))
   return press(
     view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [

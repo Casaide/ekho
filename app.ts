@@ -1492,6 +1492,8 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
       preset: state.config?.preset ?? null,
       channels: radioChannels
     })
+    // The name for Bitchat too, with no other given.
+    guard('bitchat', callBitchat)
     log.info(
       'radio: channels ' +
         radioChannels
@@ -3247,6 +3249,9 @@ if (Bare.platform === 'android') {
 }
 
 // Its notifications, once there's somewhere to show them (above).
+messenger.on('turned-away', () => {
+  log.info('bitchat: someone new turned away, too many wrote in the last hour')
+})
 messenger.names = () => [presence.self.nick, setup.nick, ...radioNames, ...bitchatNames()]
 messenger.who = (node) => presence.who(node)
 const notifier =

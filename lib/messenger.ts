@@ -776,10 +776,10 @@ export default class Messenger extends EventEmitter {
   // call themselves now, until you say.
   nearPerson(key: string, name: string): Contact {
     const known = this.contacts.byBitchat(key)
-    const called = this._nearName(name, key)
+    const called = this.nearName(name, key)
     if (known === null) return this.addContact({ bitchat: [key], name: called })
     const goes = this.relay === null && onlyNear(known) && !known.saved
-    if (goes && called !== null && known.name !== called) this.named(known, called)
+    if (goes && name !== '' && known.name !== called) this.named(known, called)
     return known
   }
 
@@ -4059,9 +4059,9 @@ export default class Messenger extends EventEmitter {
     if (known?.saved !== true && this._muted.has('bitchat:' + m.from)) return
     if (known === null && !this._letIn()) return
     const contact =
-      known ?? this.contacts.add({ bitchat: [m.from], name: this._nearName(name, m.from) })
+      known ?? this.contacts.add({ bitchat: [m.from], name: this.nearName(name, m.from) })
     if (onlyNear(contact) && !contact.saved && name !== '') {
-      contact.name = this._nearName(name, m.from)
+      contact.name = this.nearName(name, m.from)
     }
     const msg: Message = {
       id: randomId(),
@@ -4086,15 +4086,18 @@ export default class Messenger extends EventEmitter {
   _letIn(): boolean {
     const since = this.now() - NEW_NEAR.within
     this._newNear = this._newNear.filter((at) => at > since)
-    if (this._newNear.length >= NEW_NEAR.most) return false
+    if (this._newNear.length >= NEW_NEAR.most) {
+      this.emit('turned-away')
+      return false
+    }
     this._newNear.push(this.now())
     return true
   }
 
   // What someone there calls themselves, told apart from a saved contact it
   // looks like.
-  _nearName(name: string, key: string): string | null {
-    if (name === '') return null
+  nearName(name: string, key: string): string {
+    if (name === '') return 'anon#' + key.slice(-4)
     return this._alike(name) === null ? name : name + ' (' + key.slice(-4) + ')'
   }
 

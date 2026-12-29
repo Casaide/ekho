@@ -274,7 +274,7 @@ export class FakeNtfy extends EventEmitter {
 
   reaches(peer: { addresses: Record<string, string[]> }): string {
     if ((peer.addresses.ntfy ?? []).length === 0) return 'no'
-    return this.live() ? 'now' : 'no'
+    return this.live() ? 'now' : 'maybe'
   }
 
   send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {
@@ -388,7 +388,7 @@ export class FakeBitchat extends EventEmitter {
   reaches(peer: { addresses: Record<string, string[]> }): string {
     const to = peer.addresses.bitchat ?? []
     if (to.length === 0) return 'no'
-    if (to[0] === 'nearby') return this.live() ? 'now' : 'maybe'
+    if (to[0] === 'nearby') return this.live() ? 'now' : 'no'
     return to.some((key) => this.near.has(key)) ? 'now' : 'no'
   }
 
