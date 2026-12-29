@@ -102,6 +102,16 @@ test('a tap says each way out, nearest first, and what keeps it from going', (t:
     ['radio', false, 'not connected']
   ])
   t.deepStrictEqual(
+    says({ ...all, ...met }, waits, here, { bluetooth: 'off in ekho' })[0],
+    ['bluetooth', true, 'not close by'],
+    'bitchat will do'
+  )
+  t.deepStrictEqual(says({ ...met, ...key, ...agreed }, waits, here, { nostr: false })[1], [
+    'internet',
+    true,
+    'not connected to them'
+  ])
+  t.deepStrictEqual(
     says(all, { ...waits, rumor: 'd'.repeat(64) }, here, { radio }),
     [['internet', true, 'no relay can take it now']],
     'one a relay may have goes nowhere it would come twice'

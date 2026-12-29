@@ -253,6 +253,8 @@ export function meaning(msg: Message): string {
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'their phone has it'
   }
+  if (msg.via === 'bitchat' && msg.state === 'delivered') return 'their phone has it'
+  if (msg.via === 'bitchat' && msg.state === 'sending') return 'waiting for their phone to confirm'
   if (msg.state === 'delivered') return 'their radio confirmed it'
   if (msg.state === 'relayed') return 'another radio passed it on'
   if (msg.state === 'sending') {
@@ -1868,8 +1870,12 @@ export default class Thread {
       : (this.ui.bluetoothProblem() ?? (working ? null : 'not working'))
     const near = this.ui.bitchat
     const bitchat =
-      near === null || near.state === 'off' ? 'bitchat is off' : this.ui.bitchatProblem()
-    const radio = setup.lora ? this._radioFor(contact, msg) : null
+      near === null
+        ? "this device can't"
+        : near.state === 'off'
+          ? 'bitchat is off'
+          : this.ui.bitchatProblem()
+    const radio = setup.lora ? this._radioFor(contact, msg) : { up: false, says: 'off in ekho' }
     const ways = waysOut(contact, msg, reach, { bluetooth, bitchat, radio, nostr: setup.nostr })
     if (ways.length === 0) return null
     const line = ({ name, says }: WayOut) =>
@@ -1889,8 +1895,9 @@ export default class Thread {
     const { messenger } = this.ui
     if (messenger.radio === null) return { up: false, says: 'not connected' }
     if (messenger.radioLock(contact) !== 'locked') return { up: true, says: "can't be private" }
-    if (messenger.fitsRadio(msg)) return { up: true, says: 'not heard lately' }
-    return { up: true, says: 'too long' }
+    if (!messenger.fitsRadio(msg)) return { up: true, says: 'too long' }
+    if (messenger.airing(contact)) return { up: true, says: 'sending another first' }
+    return { up: true, says: 'not heard lately' }
   }
 
   // What matters before anything is done with it: that it failed and why, that
