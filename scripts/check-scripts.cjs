@@ -1,7 +1,7 @@
 // Every file in the packed app that Android's Bare reads as a script must be
-// one. Its Bare goes by the package.json beside a file alone; the newer one
-// the tests run on also looks inside, so a package that ships modules without
-// saying so passes every test there and ends ekho on start on a phone.
+// one. Its Bare goes by the package.json beside a file alone; a newer one goes
+// by what the packing found the file to be. So a package that ships modules
+// without saying so passes every test there and ends ekho on start on a phone.
 //
 //   node scripts/check-scripts.cjs android-arm64
 // Needs what the APK build needs (scripts/qvac-hosts.sh).
