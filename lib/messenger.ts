@@ -3913,7 +3913,7 @@ export default class Messenger extends EventEmitter {
     for (const id of new Set([...this._waiting.keys()].map((msg) => msg.contact))) {
       const contact = this.contacts.get(id)
       const waiting = contact === null ? [] : this._waitingFor(contact)
-      // Those of a contact deleted meanwhile go too.
+      // Deleted meanwhile, alone or with their conversation: dropped here too.
       for (const msg of [...this._waiting.keys()]) {
         if (msg.contact === id && !waiting.includes(msg)) this._waiting.delete(msg)
       }

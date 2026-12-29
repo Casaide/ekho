@@ -1157,7 +1157,7 @@ function allSaved(): boolean {
 }
 
 messenger.on('message', save)
-messenger.saving = () => void saveNow({ sync: true })
+messenger.saving = () => guard('messages', () => void saveNow({ sync: true }))
 // What was just written is kept before it's sent, which may take longer than
 // ekho has left.
 function saveAndSend(): void {
