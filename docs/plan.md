@@ -88,6 +88,7 @@ Upstream, in bare-meshtastic (see `docs/design.md` for detail):
 - [ ] Whether a packet was encrypted per contact, and asking for it (done here meanwhile)
 
 - [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every PR boots the Linux build with old, damaged and wrong-typed state (an Android emulator does the same by hand before a store release)
+- [x] Opens quicker from closed: the code joined into two files, each page drawn once, what was drawn kept (docs/design.md, Opening quickly); timed on an emulator only
 
 ## Phase 2a: your devices share one history (design in docs/design.md)
 

@@ -687,6 +687,18 @@ A messenger that only ever keeps grows until someone deletes it. So ekho deletes
 
 What JS can't catch is a native abort: a JNI call left with a Java exception pending, or a Java exception on a broadcast receiver's thread. So addons keep every Java call inside a try, and every PR boots the Linux build with every saved state in `test/boot/` (none, current, first run, an old save, damaged, wrong types at the top and inside), all at once. Before a store release the APK boots on an Android emulator with the same states (Actions › APK › Run workflow): about 15 minutes, so it isn't run for every PR or tester build.
 
+### Opening quickly
+
+An app opened from closed shows nothing until its first page is drawn, and all of ekho runs on the thread that draws. On an emulator, slower than a phone, that took 8.7 seconds and now takes 6.3. What it took, most first, and what's done about it:
+
+- **Reading the code.** ekho and its modules are a thousand files, and Bare reads, lexes and links each before the first line runs. `scripts/build.cjs` is `bare-build` with one step more, `scripts/join.cjs`: every file of code is joined into two, ours and the modules in one, CommonJS in the other. Names are kept and nothing is shortened, so a stack in `errors.log` can be read, and a comment over each file's code says which it was. A file that asks where it is (an addon's) stays a file, with all it loads. Shortening the code gained 15 ms on a desktop and made stacks unreadable, so it isn't done. Tests run on the files as they are; the build that's joined is what every PR boots with each saved state.
+- **Drawing twice for the dark.** The theme that goes by the phone was guessed light until the window had something in it, and every page was then built again. `lib/night/` asks Android itself, before the first page.
+- **Drawing cards again.** What ekho draws (`card-…` in its pictures: faces, icons, landscapes) is kept from one start to the next. Starting the profiles once cleared that whole folder, so every start drew all of it again. Now only profile pictures and codes shown go (`isDrawn`), and the clean-up takes what's no longer used.
+- **Drawing the chats again and again.** Each thing started gave the screen something and drew it anew. `Ui` is made `held`: nothing is drawn before `release()`, called once the chat to open in is known, and drawn then once. It lets go by itself as that turn ends, so a start that goes wrong still shows a page.
+- **Pages nobody opened.** Find and the first day's page are made when they're asked for, or a second after (`warm`).
+
+`scripts/start-android.sh` times a build beside the release before (Actions › APK › Run workflow, `start`).
+
 ## Telling people about updates
 
 One line at the top of chats says a newer ekho is out, where it comes from (a tester didn't expect a store), with what's new a tap away and a button to get it (`lib/updates.ts`, `lib/ui/whats-new.ts`). After an update, the same place says so once, with what's new in this one. Nothing pops up, and nothing is fetched or installed without a tap. A line put away stays away, the next release waits at least a day after that, and settings keep both.
