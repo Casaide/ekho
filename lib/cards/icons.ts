@@ -30,7 +30,14 @@ const DRAWN = {
     'M3 6H13M8 3V6M11 6C10 11 7 14 3 16M5 9C6 12 9 14 12 15M12 21L16.5 11L21 21M13.5 18H19.5',
   about: circle(12, 12, 9) + 'M12 11V17M12 7V9',
   people: circle(12, 8, 4) + 'M4 21A8 8 0 0 1 20 21',
+  mark: 'M16.99 14.58A6.72 6.72 0 0 0 16.99 5.58M7.01 5.58A6.72 6.72 0 0 0 7.01 14.58M19.85 17.15A10.56 10.56 0 0 0 19.85 3.01M4.15 3.01A10.56 10.56 0 0 0 4.15 17.15',
   direct: 'M3 12H20M13 5L20 12L13 19'
+}
+
+// ekho's own mark, the sun over a peak and sending: what of it is solid, under
+// its waves (assets/mark.svg).
+const SOLID: Partial<Record<Drawn, string>> = {
+  mark: 'M8.64 10.08A3.36 3.36 0 0 1 15.36 10.08A3.36 3.36 0 0 1 8.64 10.08ZM1.12 24.48Q7.84 22.56 12 15.52Q16.16 22.56 22.88 24.48Z'
 }
 
 export type Drawn = keyof typeof DRAWN
@@ -48,6 +55,8 @@ export function drawIcon(
 ): Uint8Array {
   const canvas = new Canvas(size, size, sharp, ground)
   canvas.stroke(strokes(kind, 0, 0, size), ink, (LINE * size) / BOX)
+  const solid = SOLID[kind]
+  if (solid) canvas.fill(path(solid, { x: 0, y: 0, scale: size / BOX }), ink)
   return canvas.image()
 }
 
