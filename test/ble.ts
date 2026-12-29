@@ -7,6 +7,7 @@ import NoiseSecretStream from '@hyperswarm/secret-stream'
 import LogCarrier from 'anypath/log'
 import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
+import Notifier from '../lib/notifier.ts'
 import Messenger, { AGAIN, isWaiting } from '../lib/messenger.ts'
 import type { Contact } from '../lib/types.ts'
 import { FakeNostr, FakeRadio, clock } from './helpers.ts'
@@ -183,6 +184,30 @@ test('a friend close by gets messages over Bluetooth, delivered', async (t) => {
   await delivered
   t.equal(msg.state, 'delivered')
   unlink()
+})
+
+test('what a friend says over Bluetooth notifies while ekho is off screen', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const shown: any[] = []
+  const sink = { show: (_: number, said: any) => shown.push(said), cancel() {} }
+  const notifier = new Notifier(theirs.messenger, sink)
+  notifier.foreground = false
+  // Written while apart, and with the phones linked.
+  mine.messenger.send(friend, 'left it at the hut', { via: 'log' })
+  await link(mine, theirs)
+  await until(() => shown.length === 1)
+  mine.messenger.send(friend, 'on my way')
+  await until(() => shown.length === 2)
+  t.deepStrictEqual(
+    shown.map(({ title, body }) => [title, body]),
+    [
+      ['Me', 'left it at the hut'],
+      ['Me · 2', 'on my way']
+    ]
+  )
+  t.equal(shown[0].person.key, me.id, 'as from someone you met')
 })
 
 test('Bluetooth comes before the radio, even with their node heard', async (t) => {

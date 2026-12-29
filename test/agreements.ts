@@ -125,6 +125,27 @@ test('asking gives out no key, and only a yes from both does', (t) => {
   t.equal(ana.agreements.people()[0].by, BO)
 })
 
+test('asked before they had us in their contacts, it goes again once they write', (t) => {
+  const { ana, bo, bos, anas } = pair()
+  bo.messenger.save(anas(), false)
+  ana.messenger.setDirect(bos(), true)
+  talk(ana, bo)
+  t.equal(standing(anas()), 'off', 'not taken from someone not in their contacts')
+  t.equal(standing(bos()), 'asked')
+
+  bo.messenger.save(anas(), true)
+  ana.clock.now += 11 * 60_000
+  bo.clock.now = ana.clock.now
+  bo.messenger.send(anas(), 'hi')
+  talk(ana, bo)
+  t.equal(standing(anas()), 'asks')
+  const { length } = ana.nostr.sends
+  ana.clock.now += 11 * 60_000
+  bo.messenger.send(anas(), 'still here')
+  talk(ana, bo)
+  t.equal(ana.nostr.sends.length, length, 'they have it: not asked again and again')
+})
+
 test('not now stays no until they ask anew', (t) => {
   const { ana, bo, bos, anas } = pair()
   ana.messenger.setDirect(bos(), true)

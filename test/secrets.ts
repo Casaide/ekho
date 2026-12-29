@@ -177,10 +177,23 @@ test('secrets: nothing of them is in the feed, and only locked on the relay', as
 
 // AGENTS.md, decision 21: what sends to other devices never handles them.
 test('notes and secrets are out of reach of everything that sends device to device', (t) => {
-  const senders = ['hub', 'mirror', 'nearby', 'direct', 'files', 'file-core', 'rooms', 'logbook']
+  const senders = [
+    'live',
+    'hub',
+    'mirror',
+    'nearby',
+    'direct',
+    'files',
+    'file-core',
+    'rooms',
+    'logbook'
+  ]
   senders.push('devices', 'linker', 'keep', 'keeping', 'always-on', 'profiling', 'agreements')
+  // The tests run from an app built inside test/native, which a Mac doesn't start
+  // in the repository.
+  const root = decodeURI(import.meta.url.slice('file://'.length)).split('/test/native/')[0]
   for (const name of senders) {
-    const code = fs.readFileSync('lib/' + name + '.ts', 'utf8') as string
+    const code = fs.readFileSync(root + '/lib/' + name + '.ts', 'utf8') as string
     t.notOk(/from '\.\/(notes|secrets)\.ts'/.test(code), name)
   }
 })
@@ -541,6 +554,35 @@ test('secrets: the page gets a lost key back from a backup, and nothing else of 
   t.ok(/the key is back/i.test(shown(ui)))
 })
 
+test('secrets: one can be kept before there is a backup, asked for once it is', async (t) => {
+  const { ui, secrets, phone, notes } = await screen(t)
+  notes.setVault({ ...notes.vault!, backed: false })
+  t.equal(secrets.standing, 'unbacked')
+  ui.setSecrets(secrets)
+  ui.backups = Object.assign(new EventEmitter(), {
+    picks: true,
+    wrong: null,
+    shown: '',
+    cancel() {}
+  }) as never
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.ok(/only a backup opens them/i.test(shown(ui)))
+  t.notOk(/make a backup/i.test(shown(ui)), 'nothing to lose yet')
+  await press(ui, 'Add a secret')
+  type(ui, 'garage', 'sesame')
+  await press(ui, 'Save')
+  t.equal(secrets.list().length, 1)
+  t.ok(/make a backup/i.test(shown(ui)))
+  await ui._secrets._ask(secrets.list()[0].id)
+  t.ok(shown(ui).includes('sesame'))
+
+  phone.keys.clear()
+  ui._secrets.left()
+  ui.render()
+  t.ok(/no backup had it/i.test(shown(ui)), 'never told a backup has what it has not')
+})
+
 test('secrets: an older key is offered back only once a backup has the one in use', async (t) => {
   const { ui, notes, secrets, phone, file } = await screen(t)
   ui.setSecrets(secrets)
@@ -552,7 +594,7 @@ test('secrets: an older key is offered back only once a backup has the one in us
   await secrets.setUp()
   ui.showNotes()
   await press(ui, 'Secrets')
-  t.ok(/make a backup now/i.test(shown(ui)))
+  t.ok(/only a backup opens them/i.test(shown(ui)))
   t.notOk(/get an older key/i.test(shown(ui)))
   await backUp(notes, secrets)
   ui.render()

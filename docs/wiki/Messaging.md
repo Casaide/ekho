@@ -103,8 +103,9 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `Delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
 | `Relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
 | `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
-| `Waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
-| `Waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
+| `Waiting for internet`                  | You keep to one relay with someone, or it's for a machine on a relay, and you're not on the internet. It goes by itself once you're back online.                           |
+| `Waiting to connect`                    | The same, but you're online and no relay that surely reaches them can take it now. It goes by itself once one can.                                                         |
+| `Waiting to reach them`                 | It goes straight to one of their devices, once it's close by with Bluetooth on or connected to yours.                                                                      |
 | `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself. Where there's one way only, it says just that.                                        |
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
@@ -182,7 +183,13 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 
 A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
-Your phone keeps private chats whole. Channels, places, ntfy topics, machines, rooms to control and message requests you haven't answered keep their newest 500 messages, and so does every chat on a linked Mac.
+Your phone keeps private chats for **a month**, or **everything**, as you choose in **Settings** › **Messages** › **Older messages**. If you had ekho before there was a choice, it keeps everything until you say, and tells you how many messages would go before they do. One chat can have its own way: tap its name, then **Older messages**, where you can also delete all its messages.
+
+Messages that go are gone for good from your phone, your linked computer and their photos. The other person still has theirs. What you haven't read, or wasn't sent, stays. Your linked computer needs an ekho that's up to date.
+
+ekho doesn't clear photos in your downloads, backups you made before, what an always-on device kept from IRC, or its own files of what you wrote on your linked computer.
+
+Channels, places, ntfy topics, machines, rooms to control and message requests you haven't answered keep their newest 500 messages, and so does every chat on a linked Mac.
 
 ## Tidy up
 

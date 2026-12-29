@@ -74,7 +74,7 @@ export default class BluetoothScreen {
     }
     content.appendChild(
       note(
-        'ekho looks for your contacts every few minutes, and when you open a chat with someone it can only reach this way. messages for them wait on your phone until they are close.'
+        'ekho looks for your contacts every few minutes, and when you open a chat with someone it can only reach this way. messages for them wait on your phone until they are close. ekho has to be running, on screen or not: closed, it hears nothing over bluetooth.'
       )
     )
 

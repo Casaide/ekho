@@ -147,7 +147,24 @@ export default class Setup {
   chips(): any {
     const wrap = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
     if (this.channels === null) {
-      wrap.appendChild(text(style.say('log in to see them'), { color: colors.muted, fontSize: 12 }))
+      // Those you're in, whoever holds the nick; the server lists the rest to
+      // whoever is logged in.
+      for (const name of this.ui.setup.channels) {
+        wrap.appendChild(
+          button(name, () => this.ui.actions.toggleChannel(name), {
+            ...chip(colors.accent),
+            names: [name]
+          })
+        )
+      }
+      const via = this.ui.ircVia()
+      const rest =
+        via === null
+          ? 'log in to see them'
+          : "the ones you're in, through " +
+            via +
+            '. the rest show when this device logs in itself.'
+      wrap.appendChild(text(style.say(rest, [via ?? '']), { color: colors.muted, fontSize: 12 }))
       return wrap
     }
     if (this.channels.length === 0) {

@@ -22,7 +22,8 @@ export interface Kept {
   awake: boolean
   // Minutes between short wakes to check connections, 0 for none: relays
   // and topics are sockets the phone can't tell have dropped while it
-  // sleeps (CHECK_MINUTES).
+  // sleeps (CHECK_MINUTES), and looking for contacts close by is a timer, which
+  // stands still then.
   check: number
   stopped: string
 }
@@ -39,7 +40,8 @@ const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 // it needn't stay awake for it. `bluetooth`: on, so saved contacts close by
 // stay linked while ekho is off screen; Android freezes an app without a
 // service, and their phones would see you go offline. Bluetooth links
-// keep themselves alive, so no staying awake for them. `relays`: Nostr
+// keep themselves alive, so no staying awake for them, only the wakes that
+// look for whoever came close. `relays`: Nostr
 // relays or ntfy topics on: frozen, ekho hears nothing from them.
 // `listening`: the listener tells of direct messages once ekho is gone. No staying
 // awake for them: relays keep what was sent, and a dropped socket reconnects
@@ -63,7 +65,7 @@ export function background(
         : '',
     awake: wanted.irc && !woken,
     // Awake anyway needs no wakes.
-    check: relays && !(wanted.irc && !woken) ? CHECK_MINUTES : 0,
+    check: (relays || opts.bluetooth === true) && !(wanted.irc && !woken) ? CHECK_MINUTES : 0,
     stopped:
       woken && wanted.radio
         ? 'Stopped listening to the radio. IRC still reaches you. Tap to start again.'

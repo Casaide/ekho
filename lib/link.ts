@@ -115,11 +115,12 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._open()
   }
 
-  // No longer wanted: close it, and stop retrying.
-  stop(): void {
+  // No longer wanted: close it, and stop retrying. `why`, if there's something
+  // to say about it.
+  stop(why = ''): void {
     this.wanted = false
     this._close()
-    this._set('off', '')
+    this._set('off', why)
   }
 
   // Close for now, as when Android pauses the app, but keep wanting it.

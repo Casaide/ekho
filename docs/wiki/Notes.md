@@ -20,7 +20,7 @@ Nothing in notes goes to anyone by itself, and they're kept until you delete the
 Passwords, codes and keys go in the other half of the page, on Android. Tap **Secrets** at the top.
 
 1. Tap **Lock them with my screen lock**, and give your fingerprint, face or PIN. The phone needs a screen lock for this.
-2. **Make a backup.** If you lose the phone, or take its screen lock off, only a backup opens them again.
+2. **Make a backup** once you have one in there. If you lose the phone, or take its screen lock off, only a backup opens them again.
 3. Tap **Add a secret**: a name to find it by, and the secret.
 
 Tap one to open it: it asks for your screen lock each time, and shuts by itself after half a minute or when you leave ekho. After **Copy**, ekho clears the clipboard in a minute, as long as it's still running. Screenshots don't work on this page.

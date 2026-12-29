@@ -98,6 +98,7 @@ import type Attachments from '../attachments.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
+import KeptScreen from './kept.ts'
 import NotesScreen from './notes.ts'
 import NotesInfo from './notes-info.ts'
 import SecretsScreen from './secrets.ts'
@@ -105,6 +106,8 @@ import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
 import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
+import type Trimmer from '../trimmer.ts'
+import type BackupFolder from '../backup-folder.ts'
 import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -126,7 +129,7 @@ import type { LinkState } from './linking.ts'
 
 export type { Channel } from './setup.ts'
 
-const { Keyboard } = native
+const { Clipboard, Keyboard } = native
 
 export interface UiActions {
   // A picture chosen by the user, cut square, small and as JPEG; null if
@@ -256,6 +259,8 @@ const PAGES = [
   'channel',
   'photo',
   'gallery',
+  'kept',
+  'chat-kept',
   'notes',
   'secrets',
   'notes-info',
@@ -281,7 +286,7 @@ const TABS: Page[] = ['chats', 'settings']
 const CHAT: Page[] = ['thread', 'controls']
 
 // Every screen about whoever is selected.
-const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
+const ABOUT: Page[] = [...CHAT, 'contact', 'gallery', 'chat-kept']
 
 const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
 
@@ -338,8 +343,6 @@ const ROOM = 100
 
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
-// Wide enough for the contact beside the conversation.
-const THREE_PANES = 1100
 
 // Events: select (contact | null), when the open conversation changes; whois
 // (nick, info), a linked device's answer from the phone; clear
@@ -382,6 +385,8 @@ export default class Ui extends EventEmitter {
   // Links people send show what they lead to by themselves, which tells each
   // site our address; off, each waits for a tap. Saved (`loadLinks`).
   loadLinks: boolean
+  // Whether this device is on any network (lib/internet.ts); set by the app.
+  onNetwork: () => boolean
   // Names show without the ending a bridge gives them (`lena|mt`), an icon of
   // the network in its place. Saved (`networkIcons`).
   networkIcons: boolean
@@ -401,6 +406,10 @@ export default class Ui extends EventEmitter {
   looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
+  // Those saved by themselves, and when the last one was.
+  backupFolder: BackupFolder | null
+  // How long private chats are kept; null until it's started.
+  trimmer: Trimmer | null
   // What ekho takes on the disk; the app sets it once it starts.
   storage: Storage | null
   // Your notes, once they've loaded; null on a linked device.
@@ -423,10 +432,8 @@ export default class Ui extends EventEmitter {
   visible: boolean
   // When it last came back on screen.
   _returned: number
-  wide: boolean
-  // The info pane beside a conversation, as the user last set it; null
-  // until then, when it follows the window's width.
-  info: boolean | null
+  // The info pane beside a conversation: only once asked for, then until closed.
+  info: boolean
   page: Page
   // False until onboarding is finished, by its last step or by leaving it.
   onboarded: boolean
@@ -541,6 +548,8 @@ export default class Ui extends EventEmitter {
   _node!: NodeScreen
   _photo!: PhotoScreen
   _gallery!: GalleryScreen
+  _kept!: KeptScreen
+  _chatKept!: KeptScreen
   _notes!: NotesScreen
   _notesInfo!: NotesInfo
   _secrets!: SecretsScreen
@@ -616,6 +625,7 @@ export default class Ui extends EventEmitter {
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.loadLinks = opts.loadLinks ?? true
+    this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
@@ -627,6 +637,8 @@ export default class Ui extends EventEmitter {
     this.attachments = null
     this.looking = null
     this.backups = null
+    this.backupFolder = null
+    this.trimmer = null
     this.storage = null
     this.notes = null
     this.secrets = null
@@ -638,8 +650,7 @@ export default class Ui extends EventEmitter {
     this.compact = opts.compact ?? false
     this.visible = true
     this._returned = 0
-    this.wide = false
-    this.info = null
+    this.info = false
     this.onboarded = opts.onboarded !== false
     this.page = this.onboarded ? 'chats' : 'onboarding'
     this.tab = 'chats'
@@ -828,6 +839,8 @@ export default class Ui extends EventEmitter {
     this._node = new NodeScreen(this)
     this._photo = new PhotoScreen(this)
     this._gallery = new GalleryScreen(this)
+    this._kept = new KeptScreen(this, false)
+    this._chatKept = new KeptScreen(this, true)
     this._notes = new NotesScreen(this)
     this._notesInfo = new NotesInfo(this)
     this._secrets = new SecretsScreen(this)
@@ -1402,6 +1415,13 @@ export default class Ui extends EventEmitter {
     if (this.page === 'backup') this.render()
   }
 
+  // What opens a backup, on the clipboard: as a secret is where there's a way
+  // to, as it opens them all.
+  copyWords(said: string): void {
+    if (this.secrets === null) Clipboard.setString(said)
+    else this.secrets.copy(said)
+  }
+
   // Out of screenshots and the list of recent apps: secrets, and the words that
   // open a backup.
   _cover(on: boolean): void {
@@ -1462,6 +1482,18 @@ export default class Ui extends EventEmitter {
   showGallery(): void {
     this._gallery.opened()
     this.open('gallery')
+  }
+
+  // Whether how long chats are kept is chosen here: a linked device leaves that
+  // to its phone.
+  get trims(): boolean {
+    return this.trimmer !== null && this.linking.role !== 'linked'
+  }
+
+  // How long one chat is kept.
+  openKept(contact: Contact): void {
+    this.selected = contact
+    this.open('chat-kept')
   }
 
   // From one of those to the message it came in.
@@ -1704,10 +1736,10 @@ export default class Ui extends EventEmitter {
   }
 
   // A conversation's info: its own page on a phone; on a desktop, a pane
-  // beside the conversation, shown by default when the window is wide.
+  // beside the conversation, as it was left.
   toggleInfo(): void {
     if (!this.compact) {
-      this.info = !(this.info ?? this.wide)
+      this.info = !this.info
       return this.render()
     }
     if (this.page === 'contact') this.back()
@@ -1764,7 +1796,6 @@ export default class Ui extends EventEmitter {
   setWidth(width: number): void {
     this.width = width
     this.compact = width < COMPACT
-    this.wide = width >= THREE_PANES
     this.render()
   }
 
@@ -2391,6 +2422,11 @@ export default class Ui extends EventEmitter {
     if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
       return true
     }
+    return this.reached(contact)
+  }
+
+  // Whether one of their devices is linked now, close by or directly.
+  reached(contact: Contact): boolean {
     return this.closeBy().includes(contact) || this.messenger.across.has(contact.id)
   }
 
@@ -2502,6 +2538,11 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'secrets') this._secrets.left()
     if (this.page !== 'backup') this._backup.left()
+    if (this.page !== 'kept') this._kept.left()
+    if (this.page !== 'chat-kept') this._chatKept.left()
+    // Linked to a phone since: it's the phone's to choose.
+    if (this.page === 'kept' && !this.trims) this.page = this.tab
+    if (this.page === 'chat-kept' && !this.trims) this.page = 'contact'
     this._cover(this.page === 'secrets' || this.page === 'backup' || this._restoring())
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
@@ -2522,8 +2563,7 @@ export default class Ui extends EventEmitter {
 
     // What goes where. Views move only when this changes: moving a view
     // cancels a touch on it.
-    const side =
-      split && (this.info ?? this.wide) && CHAT.includes(this.page) && this.selected !== null
+    const side = split && this.info && CHAT.includes(this.page) && this.selected !== null
     const detail = TABS.includes(this.page) ? null : this._screenFor(this.page)
     const layout: [any, any[]][] = split
       ? [
@@ -2596,6 +2636,8 @@ export default class Ui extends EventEmitter {
       this._node,
       this._photo,
       this._gallery,
+      this._kept,
+      this._chatKept,
       this._notes,
       this._notesInfo,
       this._secrets,
@@ -2633,6 +2675,8 @@ export default class Ui extends EventEmitter {
       node: this._node,
       photo: this._photo,
       gallery: this._gallery,
+      kept: this._kept,
+      'chat-kept': this._chatKept,
       notes: this._notes,
       'notes-info': this._notesInfo,
       secrets: this._secrets,

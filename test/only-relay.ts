@@ -553,7 +553,38 @@ test('how it stands, in words, and a waiting message', (t) => {
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
   ui.select(bos())
   ui.render()
-  t.ok(texts(ui.root).includes('waiting for your relay'))
+  t.ok(texts(ui.root).includes('waiting to connect'))
+  const msg = ana.messenger.thread(bos()).at(-1)!
+  const why = () => {
+    ui._thread._sheet.facts = true
+    ui._thread._renderDetail(bos())
+    return texts(ui._thread._detail).join('\n')
+  }
+  ui._thread._toggle(msg)
+  t.ok(why().includes("the relay you two keep to can't take it now"))
+  t.notOk(why().includes('radio'), 'nothing of a radio to who has none')
+
+  ui.onNetwork = () => false
+  ui.setup.lora = true
+  ui.render()
+  t.ok(texts(ui.root).includes('waiting for internet'))
+  t.ok(why().includes("it goes by itself once you're back online"))
+  t.ok(why().includes('with their radio added, messages can go without internet'))
+  ana.messenger.contacts.link(bos(), { node: '!00000007' })
+  t.notOk(why().includes('with their radio added'), 'it is')
+})
+
+test('on a linked device, what its phone has yet to send says so', (t) => {
+  const { ana, bos } = pair()
+  ana.messenger.relay = () => {}
+  const msg = ana.messenger.send(bos(), 'from the mac')
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(bos())
+  ui.render()
+  ui._thread._toggle(msg)
+  ui._thread._sheet.facts = true
+  ui._thread._renderDetail(bos())
+  t.ok(texts(ui._thread._detail).join('\n').includes('through your phone'))
 })
 
 test('joined into someone with a key of their own: the other key hears it is over', (t) => {

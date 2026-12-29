@@ -20,6 +20,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { toggle } from './toggle.ts'
 import style from './style.ts'
 
 const { Clipboard, Image } = native
@@ -204,7 +205,7 @@ export function meshSwitch(ui: Ui): any {
   )
 }
 
-// A setting in words, with on or off on the right; tapping flips it. `names`:
+// A setting in words, with a switch on the right; tapping flips it. `names`:
 // those in it, shown as they are.
 export function switchRow(
   title: string,
@@ -230,10 +231,7 @@ export function switchRow(
           text(style.say(title, names), { color: colors.text, fontSize: 13 }),
           text(style.say(what, names), { color: colors.soft, fontSize: 11, lineHeight: 16 })
         ]),
-        text(style.say(on ? 'on' : 'off'), {
-          color: on ? colors.accent : colors.muted,
-          fontSize: 12
-        })
+        toggle(on)
       ]
     ),
     onpress
