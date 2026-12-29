@@ -2087,13 +2087,7 @@ export default class Thread {
           quiet('language', 'translate', translate)
         } else if (english !== this._question(msg) && !this.ui.originals) {
           const original = this._original.has(msg.id)
-          const swap = () => {
-            if (original) this._original.delete(msg.id)
-            else this._original.add(msg.id)
-            this._shown = ''
-            this.render()
-          }
-          quiet('language', original ? 'english' : 'original', swap)
+          quiet('language', original ? 'english' : 'original', () => this._swap(msg))
         }
       }
     }
@@ -2572,16 +2566,11 @@ export default class Thread {
       : (this.ui.translator?.translation(this._question(msg)) ?? null)
     // How well someone was heard: numbers, put in one quiet line of our own.
     const report = mine ? null : parseReport(msg.text)
-    const translated =
-      report === null &&
-      english !== null &&
-      english !== this._question(msg) &&
-      !this._original.has(msg.id)
+    const inOther = report === null && english !== null && english !== this._question(msg)
+    const translated = inOther && !this._original.has(msg.id)
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
-    // With the words, as lines that follow on have nothing over them.
-    const inEnglish = coming ? 'translating' : 'translated'
     const onlyNamed = head.length === withName
     if (saysWho || mine) head.push(time)
     else time.destroy()
@@ -2599,6 +2588,10 @@ export default class Thread {
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
+    // Otherwise a globe says it was translated, and a tap on that shows the
+    // original in its place: beside theirs, and under ours with how it stands.
+    const globe = (inOther || coming) && !this.ui.originals ? this._globe(msg, coming) : null
+    if (globe !== null && mine) head.unshift(globe)
     // A link its card shows isn't written out too.
     const carded = this._carded(contact, msg)
     // What a reply answers goes above it, and a tap there leads to it. Where
@@ -2711,15 +2704,6 @@ export default class Thread {
       )
     }
     const on = this._reactions(msg)
-    // Both are there to read otherwise.
-    if ((translated || coming) && !both && children.length > 0) {
-      children.push(
-        view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
-          view({ transform: [{ scale: 0.7 }] }, [glyph('language', colors.muted)]),
-          text(style.say(inEnglish), { color: colors.muted, fontSize: 13 })
-        ])
-      )
-    }
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -2825,7 +2809,12 @@ export default class Thread {
     if (mine && (isWaiting(msg) || msg.state === 'sending')) cards.push(gaps())
     if (children.length > 0) {
       const most = on.length === 0 ? [] : [this._reactors(contact, on, mine)]
-      const node = view(whole, [...above, bubble, ...most, ...cards, ...(under ? [top] : [])])
+      let line = bubble
+      if (globe !== null && !mine) {
+        bubble.style = { ...bubble.style, flexShrink: 1 }
+        line = view({ flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, [bubble, globe])
+      }
+      const node = view(whole, [...above, line, ...most, ...cards, ...(under ? [top] : [])])
       this._bubbles.set(node, bubble)
       return node
     }
@@ -2834,6 +2823,25 @@ export default class Thread {
     }
     if (on.length > 0) cards.push(this._reactors(contact, on, mine))
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
+  }
+
+  // Faint while its translation is on its way, in ink while the original shows.
+  _globe(msg: Message, coming: boolean): any {
+    const original = this._original.has(msg.id)
+    const middle = { height: 23, alignItems: 'center', justifyContent: 'center' }
+    const mark = view({ ...middle, width: 22, opacity: coming ? 0.4 : 1 }, [
+      view({ transform: [{ scale: 0.75 }] }, [
+        glyph('language', original ? colors.text : colors.muted)
+      ])
+    ])
+    return coming ? mark : press(mark, () => this._swap(msg))
+  }
+
+  // The original in the translation's place, or back.
+  _swap(msg: Message): void {
+    if (!this._original.delete(msg.id)) this._original.add(msg.id)
+    this._shown = ''
+    this.render()
   }
 
   // A message as a reply to it shows it.

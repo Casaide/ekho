@@ -293,8 +293,7 @@ async function screen(t: any) {
   const actions = { cover: (on: boolean) => covered.push(on), openUrl() {} }
   const ui = new Ui(new Messenger(), actions as never, {
     compact: true,
-    setup: fresh(),
-    look: 'calm'
+    setup: fresh()
   })
   const window = new Window(380, 800)
   window.content(ui.root)

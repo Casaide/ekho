@@ -316,15 +316,15 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   deliver(bo, ana)
   ui.render()
   t.ok(asks())
-  await press(ui, 'not now')
+  await press(ui, 'Not now')
   t.notOk(asks())
 
   // Still there in their info.
   ui.open('contact')
   ui.render()
-  await press(ui, 'connect on ekho')
+  await press(ui, 'Connect on ekho')
   t.deepStrictEqual(toBo.nostr, [BO])
-  t.notOk(texts(ui.root).includes('ask to connect on ekho'))
+  t.notOk(texts(ui.root).includes('Ask to connect on ekho'))
 })
 
 test('asking to connect shows as a card on both sides, and says once they say yes', async (t) => {
@@ -355,7 +355,7 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   t.ok(list(theirs).includes(whatConnects(bo.messenger, bo.messenger.asking(toAna)!)))
   t.notOk(list(ui).includes('connect'), 'nothing for the one who asked to tap')
 
-  await press(theirs, 'connect')
+  await press(theirs, 'Connect')
   t.deepStrictEqual(toAna.nostr, [ANA])
   relay(bo, ana)
   ui.render()
@@ -400,12 +400,12 @@ test('only the last of two asks has the button, and none with nostr off', (t) =>
   bo.messenger.connect(toAna)
   deliver(bo, ana)
   ui.render()
-  const buttons = () => texts(ui._thread._list).filter((s) => s === 'connect').length
+  const buttons = () => texts(ui._thread._list).filter((s) => s === 'Connect').length
   t.equal(buttons(), 1)
   ui.setup.nostr = false
   ui.render()
   t.equal(buttons(), 0)
-  t.ok(texts(ui._thread._list).includes('turn on nostr to say yes'))
+  t.ok(texts(ui._thread._list).includes('Turn on Nostr to say yes'))
 })
 
 test('the card says they said yes with the radio still the way to them', (t) => {
@@ -429,7 +429,7 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   relay(bo, ana)
   t.equal(ana.messenger.routeFor(toBo), 'lora')
   ui.render()
-  t.ok(texts(ui._thread._list).includes('connected. you can chat privately over the internet now'))
+  t.ok(texts(ui._thread._list).includes('Connected. You can chat privately over the internet now'))
 })
 
 test('how an ask stands is never more than is known', (t) => {
@@ -478,7 +478,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   ui.render()
   t.ok(asks())
   t.ok(texts(ui.root).includes(EACH))
-  await press(ui, 'not now')
+  await press(ui, 'Not now')
   t.notOk(asks())
 
   ui.open('contact')
@@ -496,11 +496,11 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   t.equal(on[on.indexOf('direct') + 1], 'on')
   ana.messenger.across = new Set([toBo.id])
   ui.render()
-  t.ok(texts(ui.root).includes('connected now'))
+  t.ok(texts(ui.root).includes('Connected now'))
   await flip(ui)
   t.equal(toBo.direct!.on, false)
   ui._contact._edit()
-  t.notOk(texts(ui.root).includes('direct'), 'not while editing')
+  t.notOk(texts(ui.root).includes('Direct'), 'not while editing')
   ui._contact._edit()
   await flip(ui)
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')

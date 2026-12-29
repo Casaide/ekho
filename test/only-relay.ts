@@ -466,7 +466,7 @@ test('a linked device leaves the asking to its phone', (t) => {
   const ui = new Ui(bo.messenger, {} as never, { compact: true })
   ui.select(anas())
   ui.render()
-  t.notOk(texts(ui.root).includes('allow'))
+  t.notOk(texts(ui.root).includes('Allow'))
   bo.messenger.setOnlyRelay(anas(), OURS)
   t.equal(standing(anas()), 'asks')
 })
@@ -516,9 +516,9 @@ test('asked in the chat, with whose relay sees what, and taken with a tap', asyn
   ui.select(anas())
   ui.render()
   t.ok(texts(ui.root).includes('ours.test'))
-  await press(ui, 'allow')
+  await press(ui, 'Allow')
   t.equal(standing(anas()), 'trying')
-  t.notOk(texts(ui.root).includes('allow'))
+  t.notOk(texts(ui.root).includes('Allow'))
 })
 
 test('offered in their info only for a relay of your own', async (t) => {
@@ -528,7 +528,7 @@ test('offered in their info only for a relay of your own', async (t) => {
   ui.select(bos())
   ui.open('contact')
   ui.render()
-  t.notOk(texts(ui.root).some((line: string) => line.startsWith('use only')))
+  t.notOk(texts(ui.root).some((line: string) => line.startsWith('Use only')))
   setup.relays.push(OURS)
   ui.render()
   await press(ui, 'use only ours.test')
@@ -553,7 +553,7 @@ test('how it stands, in words, and a waiting message', (t) => {
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
   ui.select(bos())
   ui.render()
-  t.ok(texts(ui.root).includes('waiting'))
+  t.ok(texts(ui.root).includes('Waiting'))
   const msg = ana.messenger.thread(bos()).at(-1)!
   const why = () => {
     ui._thread._renderDetail(bos())
@@ -564,7 +564,7 @@ test('how it stands, in words, and a waiting message', (t) => {
 
   ui.onNetwork = () => false
   ui.render()
-  t.ok(texts(ui.root).includes('waiting'))
+  t.ok(texts(ui.root).includes('Waiting'))
   t.ok(why().includes('offline'))
   t.notOk(why().includes('radio'), 'what waits never goes by radio')
 })

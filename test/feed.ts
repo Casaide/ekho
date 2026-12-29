@@ -82,7 +82,7 @@ function pictures(node: any): string[] {
 test('a topic is a feed: the newest at the end, titles apart, and no message box', (t) => {
   const { ntfy, messenger, ui, alerts } = setup(t)
   ui.select(alerts)
-  t.ok(texts(ui.root).some((s) => s.startsWith('no alerts yet')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('No alerts yet')))
 
   const now = Date.now()
   ntfy.hear(ALERTS, 'Backup: done', now - 3000, { title: 'Backup', body: 'done', priority: 2 })
@@ -103,7 +103,7 @@ test('a topic is a feed: the newest at the end, titles apart, and no message box
   t.ok(shown.includes('warm'), 'its words under its title')
   t.ok(shown.some((s) => s.startsWith('urgent · ')))
   t.notOk(shown.includes('SEND'))
-  t.notOk(shown.includes('message'))
+  t.notOk(shown.includes('Message'))
   t.equal(messenger.unread(alerts), 0, 'read by being open')
 })
 
@@ -176,12 +176,12 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   )
 
   const { _post } = (ui as any)._contact
-  await touch(ui.root, 'post')
+  await touch(ui.root, 'Post')
   t.equal(ntfy.sends.length, 0, 'nothing to post')
   _post.value = 'bins out'
   ui.render()
   t.equal(_post.value, 'bins out', 'kept across a redraw')
-  await touch(ui.root, 'post')
+  await touch(ui.root, 'Post')
   t.equal(ntfy.sends[0].out.text, 'bins out')
   t.equal(_post.value, '')
   t.equal(ui.page, 'thread')
@@ -194,8 +194,8 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   msg.state = 'failed'
   msg.reason = 'NTFY_UNREACHABLE'
   ui.select(alerts)
-  t.ok(texts(ui.root).includes('not delivered: ntfy server unreachable'))
-  await touch(ui.root, 'post again')
+  t.ok(texts(ui.root).includes('Not delivered: ntfy server unreachable'))
+  await touch(ui.root, 'Post again')
   t.equal(ntfy.sends.length, 2)
 })
 
@@ -215,7 +215,7 @@ test('a topic is unfollowed from its details, and chats are as they were', async
   const lena = messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
   ui.select(alerts)
   ui.toggleInfo()
-  t.ok(await touch(ui.root, 'unfollow'))
+  t.ok(await touch(ui.root, 'Unfollow'))
   ui.render()
   t.deepStrictEqual(unfollowed, [ALERTS])
   t.equal(ui.page, 'chats')
@@ -243,10 +243,10 @@ test('many alerts show a page at a time', async (t: any) => {
   ui.render()
   t.ok(texts(ui.root).includes('alert 49'))
   t.notOk(texts(ui.root).includes('alert 9'))
-  await touch(ui.root, 'show earlier alerts')
+  await touch(ui.root, 'Show earlier alerts')
   ui.render()
   t.ok(texts(ui.root).includes('alert 0'))
-  t.notOk(texts(ui.root).includes('show earlier alerts'))
+  t.notOk(texts(ui.root).includes('Show earlier alerts'))
 })
 
 test('it opens on as many as fill the screen, and the rest are laid above them', async (t: any) => {
@@ -408,7 +408,7 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   // Earlier ones go in above what's shown.
   await scrolled(_feed)
   const at = _feed._reading(300)
-  await touch(ui.root, 'show earlier alerts')
+  await touch(ui.root, 'Show earlier alerts')
   const from = () => _feed._cards.get(at.id).measure().y - _list.contentOffset.y
   await until(() => _list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
   t.ok(_list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
@@ -448,7 +448,7 @@ test('a whole page of earlier alerts leaves the reader where they were', async (
   await until(() => _feed._list.contentOffset.y === 0)
   const at = _feed._reading(0)
   const from = () => _feed._cards.get(at.id).measure().y - _feed._list.contentOffset.y
-  await touch(ui.root, 'show earlier alerts')
+  await touch(ui.root, 'Show earlier alerts')
   await until(() => _feed._list.contentOffset.y > 1000 && Math.abs(from() - at.from) < 1)
   t.ok(Math.abs(from() - at.from) < 1, 'the same alert where it was')
 })

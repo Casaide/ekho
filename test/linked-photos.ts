@@ -269,7 +269,7 @@ test('a copy the phone cannot read is said not to be there', async (t: any) => {
   const { phone, mac, ana, tell } = both(t)
   const { id } = await photo(phone, ana)
   tell()
-  t.ok(await until(() => phone.attachments.find('in-' + id)))
+  t.ok(await until(() => phone.attachments.find('In-' + id)))
   fs.rmSync(phone.photos.get('in', id)!.file)
   connected(t, phone, mac)
   mac.attachments.photo(line(mac, id))

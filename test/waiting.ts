@@ -448,7 +448,7 @@ test('waiting: the message says so in a word, and a tap stops it or sends it ope
   t.ok(says().includes('waiting'))
   ui._thread._toggle(msg)
   t.ok(says().includes('send via irc · not private'))
-  await press(ui, "don't send")
+  await press(ui, "Don't send")
   t.equal(msg.reason, 'CANCELLED')
   t.ok(says().some((said) => said.startsWith('not sent · tap to')))
 })

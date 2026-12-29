@@ -13,7 +13,7 @@ const { Window } = native
 // A reader scrolled up in a chat stays there, whatever comes in below.
 test('scrolled up, a message in is counted on the arrow, not gone to', async (t) => {
   const { ui, thread, says, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
   t.ok(shows(thread), 'an arrow to the latest')
   t.equal(thread._arrow.count, 0)
@@ -21,19 +21,19 @@ test('scrolled up, a message in is counted on the arrow, not gone to', async (t)
   says('the hut is open')
   says('come up')
   await laid()
-  t.equal(thread._list.contentOffset.y, 900, 'still reading there')
+  t.equal(thread._list.contentOffset.y, 400, 'still reading there')
   t.equal(thread._arrow.count, 2)
 
   thread.toEnd()
   await laid()
-  t.ok(thread._list.contentOffset.y > 900, 'to the latest')
+  t.ok(thread._list.contentOffset.y > 400, 'to the latest')
   t.notOk(shows(thread))
 
   says('and bring bread')
   await laid()
   t.ok(atEnd(thread), 'there already, it follows')
   t.notOk(shows(thread))
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
   t.equal(thread._arrow.count, 0, 'those were seen')
   ui.render()
@@ -41,16 +41,16 @@ test('scrolled up, a message in is counted on the arrow, not gone to', async (t)
 
 test('scrolled up in a busy channel, only so much is drawn, and the rest once gone to', async (t) => {
   const { ui, thread, says, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
-  const held = thread._reading(900).id
+  const held = thread._reading(400).id
   for (let i = 0; i < 400; i++) says('busy ' + i)
   ui.render()
   await laid()
   t.ok(thread._views.size <= 200, thread._views.size + ' drawn')
   t.equal(thread._arrow.count, 400, 'all counted')
   t.ok(thread._views.has(held), 'what was being read is still there')
-  t.equal(thread._list.contentOffset.y, 900)
+  t.equal(thread._list.contentOffset.y, 400)
 
   const drawn = [...thread._views.keys()].at(-1)
   thread._list.contentOffset = { y: thread._reach() }
@@ -75,9 +75,9 @@ test('scrolled up in a busy channel, only so much is drawn, and the rest once go
 
 test('with more below than is drawn, muting who wrote there leaves the reader where they are', async (t) => {
   const { ui, messenger, hills, thread, says, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
-  const at = thread._reading(900).id
+  const at = thread._reading(400).id
   says('the last one drawn', 'petar')
   ui.render()
   for (let i = 0; i < 400; i++) says('busy ' + i, i % 2 === 0 ? 'petar' : 'lena')
@@ -104,7 +104,7 @@ test('with more below than is drawn, muting who wrote there leaves the reader wh
 
 test('a chat emptied while the reader was up in it is at its end again', async (t) => {
   const { ui, messenger, hills, thread, says, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
   t.ok(shows(thread))
   ui.toggleInfo()
@@ -118,7 +118,7 @@ test('a chat emptied while the reader was up in it is at its end again', async (
 
 test('all that was drawn gone, those below are still counted', async (t) => {
   const { ui, messenger, hills, thread, says, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
   for (let i = 0; i < 400; i++) says('busy ' + i)
   ui.render()
@@ -132,7 +132,7 @@ test('all that was drawn gone, those below are still counted', async (t) => {
 
 test('sending goes to the end, from wherever the reader was', async (t) => {
   const { thread, laid } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
   thread._input.value = 'on my way'
   thread._send()
@@ -143,9 +143,9 @@ test('sending goes to the end, from wherever the reader was', async (t) => {
 
 test('back from another screen, a chat is where it was left', async (t) => {
   const { ui, thread, laid, says, hills } = await reading(t)
-  thread._list.contentOffset = { y: 900 }
+  thread._list.contentOffset = { y: 400 }
   await wait(300)
-  const at = thread._reading(900)
+  const at = thread._reading(400)
   ui.toggleInfo()
   await wait(50)
   // As Android has a list taken off the screen and put back.
@@ -179,7 +179,7 @@ test('left at the end, a chat is still there on coming back', async (t) => {
   t.notOk(shows(thread))
 })
 
-test('in a channel a reaction says who; translated, a line in calm says so', (t) => {
+test('in a channel a reaction says who; a translated line shows its original on a tap', (t) => {
   const messenger = new Messenger({ mesh: true, ircChannel: '#hills' })
   const radio = new FakeRadio()
   messenger.setRadio(radio as never)
@@ -191,7 +191,6 @@ test('in a channel a reaction says who; translated, a line in calm says so', (t)
   })
   const ui = new Ui(messenger, {} as never, {
     compact: true,
-    look: 'calm',
     setup: fresh(),
     translator: translator as never
   })
@@ -207,8 +206,15 @@ test('in a channel a reaction says who; translated, a line in calm says so', (t)
   ui.select(messenger.channel!)
   const shown = texts(ui._thread._list.content)
   t.ok(shown.includes('Come up'))
-  t.ok(shown.includes('Translated'))
+  t.notOk(shown.includes('Ела горе'), 'only a mark says it was translated')
   t.ok(shown.includes('Petar, Al +1'), shown.join())
+
+  const swapped = () => {
+    ui._thread._swap(messenger.thread(messenger.channel!)[0])
+    return texts(ui._thread._list.content)
+  }
+  t.ok(swapped().includes('Ела горе'), 'the original, on a tap')
+  t.ok(swapped().includes('Come up'), 'and back')
 })
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
