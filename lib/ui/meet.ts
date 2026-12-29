@@ -84,7 +84,7 @@ export default class MeetScreen {
         'check that ' +
           (name ?? 'their') +
           (name ? "'s" : '') +
-          ' phone shows the same three words. you then save each other as contacts.'
+          ' phone shows the same three words. if they match, you save each other.'
       )
     )
     content.appendChild(

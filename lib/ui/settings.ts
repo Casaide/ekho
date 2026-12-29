@@ -334,8 +334,8 @@ export default class Settings {
         detail: this._irc(keeper),
         names: [keeper ?? '', server.host, messenger.irc?.nick ?? nick],
         page: () => ui.open('setup'),
-        // Nothing to turn on until there's a server.
-        on: server.host === '' ? null : on,
+        // Nothing to turn on until there's a server, and a nick there.
+        on: server.host === '' || nick === '' ? null : on,
         flip: () =>
           on ? actions.logOutIrc() : actions.connectIrc({ server, nick, password, register: false })
       }
@@ -346,7 +346,11 @@ export default class Settings {
         name: 'internet',
         icon: 'internet',
         paper: PAPER.internet,
-        detail: relays === 0 ? 'no relay yet' : relays + (relays === 1 ? ' relay' : ' relays'),
+        detail: !setup.nostr
+          ? 'messages to you wait'
+          : relays === 0
+            ? 'no relay yet'
+            : relays + (relays === 1 ? ' relay' : ' relays'),
         page: () => ui.open('nostr'),
         on: setup.nostr,
         flip: () => actions.setNostr(!setup.nostr)

@@ -111,6 +111,12 @@ export default class Start {
         )
       ]),
       this._found,
+      text("Bitchat's servers see your internet address and the areas you look at.", {
+        color: colors.muted,
+        fontSize: 14,
+        paddingHorizontal: 18,
+        paddingBottom: 12
+      }),
       this._map,
       this._spots,
       others(ui)
@@ -121,11 +127,6 @@ export default class Start {
     this._look()
     this._drawLand()
     this._draw()
-  }
-
-  // Shown no more: nobody's asked about it.
-  left(): void {
-    this.ui.watching?.stop()
   }
 
   _typed(): void {

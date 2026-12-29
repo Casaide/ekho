@@ -26,7 +26,7 @@ import card from './card.ts'
 
 // Round what's on the page, but for the card.
 const PAD = 18
-const PAUSE = 500
+const PAUSE = 1000
 
 // Your picture, name and a line about you, to edit: in settings, and as a
 // step of the first run. Saved only when asked. The screen holding the form

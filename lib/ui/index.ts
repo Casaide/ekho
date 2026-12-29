@@ -551,6 +551,7 @@ export default class Ui extends EventEmitter {
   _gap: number
   _drawn: number
   _redraw: () => void
+  _darken: () => void
   // The next drawing of the room looked at, and when the last was.
   _room: ReturnType<typeof setTimeout> | null
   _roomDrawn: number
@@ -728,6 +729,7 @@ export default class Ui extends EventEmitter {
     this._gap = 0
     this._drawn = 0
     this._redraw = () => this.render()
+    this._darken = () => this.darkened()
     this._room = null
     this._roomDrawn = 0
     this._found = () => this.schedule()
@@ -949,7 +951,8 @@ export default class Ui extends EventEmitter {
 
   // The phone went dark or light.
   darkened(): void {
-    if (this.theme === 'auto') this._wear(this.theme)
+    if (this.theme !== 'auto' || whenUntouched(this._darken)) return
+    this._wear(this.theme)
   }
 
   // Put it on, and build every screen again in it: each reads the colours as
@@ -2618,13 +2621,16 @@ export default class Ui extends EventEmitter {
 
   render(): void {
     // Your keys came, or changed, and your card with them.
-    if (this.ownSeed() !== this._worn) return this._wear(this.theme)
+    if (this.ownSeed() !== this._worn) {
+      if (whenUntouched(this._redraw)) return
+      return this._wear(this.theme)
+    }
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
-      if (this.page !== 'chats') this.watching?.stop()
+      if (this.page !== 'chats' || !this._chats.starting) this.watching?.stop()
       this._map.left()
     }
     // Left some other way than back, with no way back to it.
@@ -2737,16 +2743,27 @@ export default class Ui extends EventEmitter {
     const key = [seed, mast, width, night].join()
     if (key === this._sceneKey) return
     this._sceneKey = key
-    const file = drawings()?.scene(seed, night, false, width, mast) ?? null
+    // One not drawn before takes a moment: the page first, then that.
+    const ready = drawings()?.sceneReady(seed, night, false, width, mast) ?? true
+    const show = () => this._setScene(drawings()?.scene(seed, night, false, width, mast), width)
+    if (ready) return show()
+    this._setScene(null, width)
+    setTimeout(() => {
+      if (key === this._sceneKey && !this.root.destroyed) show()
+    }, 60)
+  }
+
+  _setScene(file: string | null | undefined, width: number): void {
+    const none = file === null || file === undefined
     this._scene.style = {
       position: 'absolute',
       right: 0,
       bottom: 0,
       width,
       height: sceneHeight(false),
-      display: file === null ? 'none' : 'flex'
+      display: none ? 'none' : 'flex'
     }
-    if (file !== null) this._scene.source = file
+    if (!none) this._scene.source = file
   }
 
   // Put each container's children in place, touching only those that differ.

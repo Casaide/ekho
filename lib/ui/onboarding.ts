@@ -291,6 +291,11 @@ export default class Onboarding {
         ])
       ])
     )
+    if (setup.nostr && this.ui.messenger.nostr !== null) {
+      content.appendChild(
+        note('Relays carry your messages. They see your internet address, not what you write.')
+      )
+    }
     this._main('done', () => this.saveProfile())
   }
 

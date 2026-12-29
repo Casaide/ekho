@@ -1,3 +1,5 @@
+import fs from 'bare-fs'
+import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { drawnFile } from '../drawn-file.ts'
@@ -44,6 +46,12 @@ export default class Pictures {
     return this._file(['strip', seed, night, mast], () =>
       drawStrip(traits(seed, { mast }), night, SHARP)
     )
+  }
+
+  // Whether that's drawn already, so showing it takes no time.
+  sceneReady(seed: string, night: boolean, fresh: boolean, width: number, mast = false): boolean {
+    const name = this._name(['scene', seed, night, fresh, width, mast])
+    return fs.existsSync(path.join(this.dir, name))
   }
 
   scene(seed: string, night: boolean, fresh: boolean, width: number, mast = false): string | null {
@@ -101,10 +109,15 @@ export default class Pictures {
     return file === null ? null : { file, width, height }
   }
 
+  _name(what: unknown[]): string {
+    const hash = b4a.toString(sha256(b4a.from(JSON.stringify([DRAWN, ...what]))), 'hex')
+    return 'card-' + hash.slice(0, 32) + '.bmp'
+  }
+
+  // Only the small ones are given out, to notifications.
   _file(what: unknown[], draw: () => Uint8Array): string | null {
-    const name = b4a.toString(sha256(b4a.from(JSON.stringify([DRAWN, ...what]))), 'hex')
     try {
-      return drawnFile(this.dir, 'card-' + name.slice(0, 32) + '.bmp', draw)
+      return drawnFile(this.dir, this._name(what), draw, what[0] === 'small')
     } catch (err) {
       if (!this._warned) console.warn('cards: not drawn', err)
       this._warned = true

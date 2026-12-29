@@ -6,7 +6,7 @@ import b4a from 'b4a'
 import Corestore from 'corestore'
 import Irc from '../lib/irc.ts'
 import Hub from '../lib/hub.ts'
-import { signalFile } from '../lib/signal-image.ts'
+import { drawnFile } from '../lib/drawn-file.ts'
 import type { Command } from '../lib/types.ts'
 import Messenger, { PARTED } from '../lib/messenger.ts'
 import Cleaner from '../lib/cleaner.ts'
@@ -344,7 +344,7 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   put('code-b.bmp', old)
   put('signal-c.bmp')
   put('mine.bmp', old)
-  const face = path.basename(signalFile(root, 'ana', '#ffffff', '#000000')!)
+  const face = path.basename(drawnFile(root, 'card-held.bmp', () => new Uint8Array(1)))
   fs.utimesSync(path.join(root, face), old / 1000, old / 1000)
   // The only key to someone's notes may be in it.
   put('notes.json', old)
@@ -373,6 +373,14 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
     ].sort()
   )
   await dropAside(path.join(root, 'nowhere'), now)
+
+  // Past what they may take together, the oldest go first; those held stay.
+  put('card-old.bmp', now - 2000)
+  put('card-new.bmp', now - 1000)
+  const { size } = fs.statSync(path.join(root, 'card-new.bmp'))
+  await dropDrawn(root, now, size)
+  const left = fs.readdirSync(root).filter((name: string) => name.endsWith('.bmp'))
+  t.deepStrictEqual(left.sort(), [face, 'mine.bmp', 'signal-c.bmp'].sort())
 })
 
 test('a copy put aside of your notes is never let go', async (t) => {

@@ -88,6 +88,8 @@ export default class Chats {
   _forget: ReturnType<typeof setTimeout> | null
   _empty: any
   _start: Start
+  // Whether that's what shows, with no chats yet.
+  starting: boolean
   _field: any
   // Showing message requests instead of chats.
   requests: boolean
@@ -145,6 +147,7 @@ export default class Chats {
     this._requestsKey = ''
     this._empty = text('', { color: colors.muted, fontSize: 14, padding: 18 })
     this._start = new Start(ui)
+    this.starting = false
     this._list = scroll({})
     this._top = 0
     // Said again as rows come and go, too, with nothing scrolled.
@@ -336,7 +339,9 @@ export default class Chats {
     if (contacts.length === 0 && this.requests) {
       this._empty.text = style.say('no message requests')
       wanted.push(this._empty)
-    } else if (contacts.length === 0) {
+    }
+    this.starting = contacts.length === 0 && !this.requests
+    if (this.starting) {
       wanted.push(this._start.root)
       this._start.render()
     }
