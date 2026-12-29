@@ -204,15 +204,15 @@ shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 362,37 ''
 # Notes to yourself, written there and then.
-shot docs/screenshots/phone-notes.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
+shot docs/screenshots/phone-notes.png 390x844 "305,37 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
 # One tapped, and who could read it in each chat it could go to.
-shot docs/screenshots/phone-notes-note.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
-shot docs/screenshots/phone-notes-share.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
+shot docs/screenshots/phone-notes-note.png 390x844 "305,37 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
+shot docs/screenshots/phone-notes-share.png 390x844 "305,37 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
 # Where they're kept, with a relay picked to copy them to.
-shot docs/screenshots/phone-notes-info.png 390x844 '354,812 352,28 195,224' ''
-shot docs/screenshots/phone-map.png 390x844 '283,812' '--map'
-shot docs/screenshots/phone-map-areas.png 390x844 '283,812 200,300' '--map'
-shot docs/screenshots/phone-map-world.png 390x844 '283,812' '--no-places'
+shot docs/screenshots/phone-notes-info.png 390x844 '305,37 352,28 195,224' ''
+shot docs/screenshots/phone-map.png 390x844 '256,37' '--map'
+shot docs/screenshots/phone-map-areas.png 390x844 '256,37 200,300' '--map'
+shot docs/screenshots/phone-map-world.png 390x844 '256,37' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 # The same with the last message failed.
 shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'

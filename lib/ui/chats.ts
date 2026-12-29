@@ -1,10 +1,8 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
-import theme from '../theme.ts'
-import traits from '../cards/traits.ts'
+import { mix } from '../theme.ts'
 import type { Drawn } from '../cards/icons.ts'
-import { stripColors } from '../cards/draw.ts'
 import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { onlyInPlaces } from '../contacts.ts'
@@ -26,12 +24,11 @@ import {
   detach,
   when,
   drawn,
-  ruled,
   lettered,
   topBar,
   back
 } from './kit.ts'
-import Banner from './banner.ts'
+import Banner, { skyOf, FAINT } from './banner.ts'
 import Start from './start.ts'
 import { MESH } from '../radio-rooms.ts'
 import { glyph, icon, networkMark, coming } from './icons.ts'
@@ -54,12 +51,10 @@ const WAYS: { icon: Drawn; names: string[] }[] = [
 
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
-// How tall the bar at its foot is.
-export const FOOT = 66
 
 // The home screen: every conversation, the most recent first, each with who,
 // when and the last words. Over them your own landscape, with the ways that are
-// up; a tap there opens settings. Under them finding people, the map and notes.
+// up; a tap there opens settings. The map and notes are beside them, and finding people is the field under that.
 export default class Chats {
   ui: Ui
   root: any
@@ -69,7 +64,7 @@ export default class Chats {
   // The ways that are up, as icons, and which are drawn.
   _ways: any
   _waysKey: string
-  _foot: any
+  _tap: any
   _search: any
   // A newer ekho, or what's new in this one; and what it shows.
   _news: any
@@ -107,7 +102,7 @@ export default class Chats {
   constructor(ui: Ui) {
     this.ui = ui
 
-    this._ways = view({ flexDirection: 'row', gap: 16 })
+    this._ways = view({ flexDirection: 'row', gap: 12 })
     this._waysKey = ''
     this._news = view({ display: 'none' })
     this._newsKey = ''
@@ -142,9 +137,8 @@ export default class Chats {
         flexDirection: 'row',
         alignItems: 'center',
         paddingLeft: 12,
-        borderWidth: 2,
-        borderColor: colors.text,
-        backgroundColor: colors.field
+        borderRadius: 24,
+        backgroundColor: colors.tint
       },
       [this._search, this._cancel]
     )
@@ -169,6 +163,7 @@ export default class Chats {
       this._top = y
     })
 
+    this._notes = icon('note', () => this.ui.showNotes(), colors.soft, 40)
     this._banner = new Banner([
       press(
         view(
@@ -179,69 +174,36 @@ export default class Chats {
             paddingRight: 24,
             cursor: 'pointer'
           },
-          [this._mark(), view({ gap: 5 }, [this._title(), this._ways])]
+          [view({ gap: 5 }, [this._title(), this._ways])]
         ),
         () => this.ui.open('settings')
       ),
       press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile')),
-      icon('settings', () => this.ui.open('settings'))
+      icon('map', () => this.ui.open('map'), colors.soft, 40),
+      this._notes,
+      icon('settings', () => this.ui.open('settings'), colors.soft, 40)
     ])
-    const word = (kind: Drawn, name: string, onpress: () => void) =>
-      press(
-        view(
-          {
-            width: 74,
-            alignSelf: 'stretch',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 3,
-            cursor: 'pointer'
-          },
-          [drawn(kind, 22), text(style.say(name), { color: colors.text, fontSize: 13 })]
-        ),
-        onpress
-      )
-    this._notes = word('note', 'notes', () => this.ui.showNotes())
-    this._foot = ruled(
+    this._tap = press(
       view(
         {
-          height: FOOT,
+          height: 40,
+          marginHorizontal: 14,
+          marginTop: 10,
+          marginBottom: 6,
+          borderRadius: 20,
           flexDirection: 'row',
           alignItems: 'center',
-          backgroundColor: colors.ground
+          gap: 9,
+          paddingLeft: 14,
+          backgroundColor: colors.tint,
+          cursor: 'pointer'
         },
         [
-          press(
-            view(
-              {
-                flex: 1,
-                alignSelf: 'stretch',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 11,
-                paddingLeft: 18,
-                cursor: 'pointer'
-              },
-              [
-                drawn('find', 22),
-                text(
-                  style.say('find'),
-                  {
-                    color: colors.muted,
-                    fontSize: 17,
-                    flexShrink: 1
-                  },
-                  1
-                )
-              ]
-            ),
-            () => this.search(true)
-          ),
-          word('map', 'map', () => this.ui.open('map')),
-          this._notes
+          drawn('find', 16, colors.muted, mix(colors.text, colors.ground, 0.06)),
+          text(style.say('find'), { color: colors.muted, fontSize: 15 }, 1)
         ]
       ),
-      'top'
+      () => this.search(true)
     )
     // A page of its own, back from it as from any other.
     this._field = topBar([back(() => this.search(false)), this._searching])
@@ -249,23 +211,17 @@ export default class Chats {
     this.root = view({ flex: 1 }, [
       this._banner.root,
       this._field,
+      this._tap,
       this._news,
       this._list,
       this._removed,
-      this._find.root,
-      this._foot
+      this._find.root
     ])
   }
 
-  _mark(): any {
-    const { sky } = stripColors(traits(this.ui.ownSeed()), theme.current.night)
-    return drawn('mark', 40, colors.text, sky)
-  }
-
   _title(): any {
-    const seed = this.ui.ownSeed()
-    const { sky } = stripColors(traits(seed), theme.current.night)
-    return lettered('ekho', 29, sky)
+    const sky = skyOf(this.ui.ownSeed(), FAINT)
+    return lettered('ekho', 25, sky)
   }
 
   // Which ways are up: a small icon each, the radio's breathing while it's being
@@ -286,9 +242,9 @@ export default class Chats {
     if (key === this._waysKey) return
     this._waysKey = key
     clear(this._ways)
-    const { sky } = stripColors(traits(this.ui.ownSeed()), theme.current.night)
+    const sky = skyOf(this.ui.ownSeed(), FAINT)
     for (const { icon } of ways) {
-      const mark = drawn(icon, 19, colors.text, sky)
+      const mark = drawn(icon, 15, colors.muted, sky)
       this._ways.appendChild(icon === 'radio' && comes ? breathes(mark) : mark)
       if (icon === 'radio' && flat !== '') {
         this._ways.appendChild(text(flat, { color: colors.text, fontSize: 14 }))
@@ -301,7 +257,7 @@ export default class Chats {
 
   render(): void {
     this._notes.style = { ...this._notes.style, display: this.ui.keepsNotes ? 'flex' : 'none' }
-    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320)
+    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, FAINT)
     this._drawWays()
     this._renderNews()
     this._banner.root.style = {
@@ -313,7 +269,7 @@ export default class Chats {
       display: this._search.value === '' ? 'none' : 'flex'
     }
     this._field.style = { ...this._field.style, display: this.searching ? 'flex' : 'none' }
-    this._foot.style = { ...this._foot.style, display: this.searching ? 'none' : 'flex' }
+    this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
     this._find.root.style = {
       ...this._find.root.style,

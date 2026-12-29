@@ -4558,9 +4558,8 @@ function reactions(all: Reaction[], mine: boolean, called: (r: Reaction) => stri
         flexShrink: 1,
         paddingHorizontal: 8,
         paddingVertical: 3,
-        borderWidth: 1,
-        borderColor: failed ? colors.failed : own === undefined ? colors.edge : colors.accent,
-        backgroundColor: colors.tint,
+        borderRadius: 13,
+        backgroundColor: own === undefined ? colors.tint : colors.well,
         opacity: own?.state === 'sending' ? 0.5 : 1
       },
       [

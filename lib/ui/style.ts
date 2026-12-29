@@ -53,8 +53,8 @@ const style = {
   space: { edge: 18, row: 12, gap: 12, tight: 6 },
   size: { title: 24, heading: 19, name: 17, body: 16, small: 14, tiny: 13, input: 17 },
 
-  // Nothing is rounded: paper is cut straight.
-  corner: { panel: 0, button: 0 },
+  // Soft, as a card worn in a pocket.
+  corner: { panel: 14, button: 12 },
 
   // Words of the app's own, never anyone's, as sentences. `exact`: names and
   // words of other people in them, as they are.
@@ -120,7 +120,7 @@ const style = {
 
   // Under a top bar with no landscape in it.
   horizon() {
-    return { height: 1, backgroundColor: colors.edge }
+    return { height: 1, backgroundColor: colors.faint }
   },
 
   // One chat in the list: a card flush with the edge, its name, and the last
@@ -133,20 +133,20 @@ const style = {
         gap: 12,
         paddingLeft: 14,
         paddingRight: 16,
-        paddingVertical: 5
+        paddingVertical: 7
       },
       name: { color: colors.text, fontSize: 17, fontWeight: unread ? '600' : '500' },
-      preview: { color: colors.muted, fontSize: 14 },
-      time: { color: colors.muted, fontSize: 13 },
+      preview: { color: unread ? colors.text : colors.muted, fontSize: 14 },
+      time: { color: unread ? colors.on : colors.muted, fontSize: 13 },
       count: { color: colors.ground, fontSize: 13, fontWeight: '600' },
       badge: {
         minWidth: 20,
         height: 20,
-        borderRadius: 6,
-        paddingHorizontal: 5,
+        borderRadius: 10,
+        paddingHorizontal: 6,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.text
+        backgroundColor: colors.on
       }
     }
   },
@@ -178,7 +178,10 @@ const style = {
         alignItems: 'center',
         gap: 14,
         paddingHorizontal: 18,
-        paddingVertical: 17,
+        paddingVertical: 15,
+        marginHorizontal: 14,
+        marginVertical: 8,
+        borderRadius: 16,
         backgroundColor: box,
         cursor: 'pointer'
       },
@@ -191,6 +194,7 @@ const style = {
     return {
       borderWidth: 1,
       borderColor: colors.line,
+      borderRadius: 14,
       backgroundColor: colors.ground,
       padding: 16
     }
@@ -219,7 +223,9 @@ const style = {
         paddingVertical: 6,
         backgroundColor: colors.ground,
         borderWidth: 1,
-        borderColor: colors.text
+        borderColor: colors.line,
+        borderRadius: 18,
+        overflow: 'hidden'
       }
     },
     // A long list, as tall as so many of its rows, scrolling past a few.
@@ -297,7 +303,9 @@ const style = {
         paddingVertical: 6,
         backgroundColor: colors.ground,
         borderWidth: 1,
-        borderColor: colors.text
+        borderColor: colors.line,
+        borderRadius: 18,
+        overflow: 'hidden'
       }
     },
     row(lit: boolean) {
@@ -364,14 +372,14 @@ const style = {
   // is used along the bottom edge.
   composer: {
     frame() {
-      return { backgroundColor: colors.field }
+      return {}
     },
     // Along its top edge, heavier while you type.
     rule(focused: boolean) {
       return {
         height: focused ? 2 : 1,
         marginTop: focused ? 0 : 1,
-        backgroundColor: focused ? colors.text : colors.line
+        opacity: 0
       }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
@@ -420,6 +428,11 @@ const style = {
       return {
         flexDirection: 'row',
         alignItems: 'flex-end',
+        marginHorizontal: 12,
+        marginBottom: 8,
+        borderRadius: 26,
+        overflow: 'hidden',
+        backgroundColor: colors.tint,
         paddingLeft: options ? 0 : 10,
         gap: 4
       }
@@ -479,7 +492,14 @@ const style = {
     },
     meter(color: string) {
       return {
-        track: { flexDirection: 'row', height: 2 },
+        // Under the box, clear of its round ends.
+        track: {
+          flexDirection: 'row',
+          height: 2,
+          marginTop: -5,
+          marginBottom: 3,
+          marginHorizontal: 38
+        },
         used: { backgroundColor: color }
       }
     }

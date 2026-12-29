@@ -349,8 +349,7 @@ export default class MapScreen {
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.field,
-            borderWidth: 1.5,
-            borderColor: colors.text
+            borderRadius: 14
           },
           [text(label, { color: colors.text, fontSize: 19 })]
         ),
@@ -395,9 +394,8 @@ export default class MapScreen {
             flexDirection: 'row',
             alignItems: 'center',
             paddingHorizontal: 12,
-            borderWidth: 2,
-            borderColor: colors.text,
-            backgroundColor: colors.field
+            borderRadius: 23,
+            backgroundColor: colors.tint
           },
           [this._field]
         ),
@@ -1159,7 +1157,7 @@ export default class MapScreen {
     if (!followed && !lit && taken.some((t) => overlaps(t, rect))) return
     taken.push(rect)
     this._bubbles.push({ cell, called: called.join(''), rect: { ...rect, height: BUBBLE + POINT } })
-    const box = { borderWidth: 1.5, borderColor: colors.text }
+    const box = { borderWidth: 1, borderColor: lit ? colors.text : colors.edge }
     const backgroundColor = lit ? colors.text : colors.field
     this._ground.appendChild(
       view({
@@ -1185,6 +1183,7 @@ export default class MapScreen {
           gap: 5,
           alignItems: 'center',
           justifyContent: 'center',
+          borderRadius: BUBBLE / 2,
           ...box,
           backgroundColor
         },
@@ -1234,7 +1233,8 @@ export default class MapScreen {
             left: mark.x - width / 2 - (edge - 1.5),
             top: mark.y - height / 2 - (edge - 1.5),
             borderWidth: edge,
-            borderColor: colors.text
+            borderRadius: Math.round(CARD * 0.3) + 2,
+            borderColor: chosen ? colors.text : colors.field
           },
           [this.ui.face(contact, CARD)]
         )

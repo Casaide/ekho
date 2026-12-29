@@ -11,11 +11,12 @@ export function toggle(on: boolean): any {
       padding: 3,
       borderWidth: 1.5,
       borderColor: color,
+      borderRadius: 13,
       flexDirection: 'row',
       justifyContent: on ? 'flex-end' : 'flex-start',
       backgroundColor: on ? color : undefined
     },
-    [view({ width: 17, backgroundColor: on ? colors.ground : color })]
+    [view({ width: 17, borderRadius: 8.5, backgroundColor: on ? colors.ground : color })]
   )
   node.shows = on
   return node

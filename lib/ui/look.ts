@@ -45,6 +45,8 @@ function page({ name }: Theme, on: boolean): any {
       height: 84,
       flexDirection: 'row',
       borderWidth: 2,
+      borderRadius: 14,
+      overflow: 'hidden',
       borderColor: on ? colors.text : colors.line
     },
     name === 'auto' ? [day(), night()] : [name === 'day' ? day() : night()]
