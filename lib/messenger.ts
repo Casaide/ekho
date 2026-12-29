@@ -14,6 +14,7 @@ import Contacts, {
   waysTo,
   onlyInPlaces,
   isPassing,
+  onlyNear,
   isPerson,
   type Address,
   type ContactEntry,
@@ -183,7 +184,7 @@ export interface Status {
 }
 
 // The order paths are tried in.
-export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+export const PREFER = ['log', 'bitchat', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How far back the words a reply or an emoji quotes are looked for, where they
 // are all it says: older ones that begin alike are likelier another message,
@@ -331,6 +332,8 @@ export default class Messenger extends EventEmitter {
   machines: Carrier | null
   ntfy: Ntfy | null
   geo: Geo | null
+  // Bitchat's Bluetooth mesh, once lib/near.ts has started.
+  bitchat: Bitchat | null
   // Town names for places, when the app has its list.
   towns: Towns | null
   // Places seen copied onto a channel by a bridge, and not linked yet: the
@@ -454,6 +457,7 @@ export default class Messenger extends EventEmitter {
     this.machines = null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
+    this.bitchat = null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
     this.names = () => []
@@ -502,7 +506,9 @@ export default class Messenger extends EventEmitter {
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
                   : carrier === 'ntfy-private'
                     ? this.contacts.byMachine(address)
-                    : this.contacts.byNick(address)
+                    : carrier === 'bitchat'
+                      ? this.contacts.byBitchat(address)
+                      : this.contacts.byNick(address)
           return contact?.id ?? null
         }
       }
@@ -735,15 +741,17 @@ export default class Messenger extends EventEmitter {
         name: contact.name,
         nodes: contact.nodes,
         nicks: contact.nicks,
-        ...(contact.geo.length === 0 ? {} : { geo: contact.geo })
+        ...(contact.geo.length === 0 ? {} : { geo: contact.geo }),
+        ...(contact.bitchat.length === 0 ? {} : { bitchat: contact.bitchat })
       })
     }
     return contact
   }
 
-  // Whoever wrote a line in a Bitchat place, as a contact: someone new if the
-  // user hasn't said who they are.
+  // Whoever wrote a line in a Bitchat place, or near you, as a contact: someone
+  // new if the user hasn't said who they are.
   placePerson(msg: Message): Contact {
+    if (msg.via === 'bitchat') return this.nearPerson(msg.address!, msg.from!.slice(0, -5))
     const who = this._placeKey(msg)!
     const known = this.contacts.byGeo(who.key)
     if (known === null) return this.addContact({ geo: [who] })
@@ -751,6 +759,17 @@ export default class Messenger extends EventEmitter {
     if (this.relay === null && isPassing(known) && known.name !== who.name) {
       known.geo = [who]
       this.named(known, who.name)
+    }
+    return known
+  }
+
+  // Someone on Bitchat's Bluetooth mesh, by their key there: called what they
+  // call themselves now, until you say.
+  nearPerson(key: string, name: string): Contact {
+    const known = this.contacts.byBitchat(key)
+    if (known === null) return this.addContact({ bitchat: [key], name: name || null })
+    if (this.relay === null && onlyNear(known) && name !== '' && known.name !== name) {
+      this.named(known, name)
     }
     return known
   }
@@ -1129,6 +1148,7 @@ export default class Messenger extends EventEmitter {
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
+    for (const bitchat of other.bitchat) this.contacts.link(contact, { bitchat })
     for (const ble of other.ble) this.contacts.link(contact, { ble })
     // All moved before anyone hears of it, so none looks dropped.
     for (const conversation of other.conversations) {
@@ -1240,6 +1260,36 @@ export default class Messenger extends EventEmitter {
     carrier.on('message', (m: any) => this._onmachine(m))
     this.paths.add(carrier)
     this.emit('status')
+  }
+
+  // Bitchat's Bluetooth mesh, once its feature has started (lib/near.ts).
+  setBitchat(carrier: Bitchat): void {
+    this.bitchat = carrier
+    carrier.on('message', (m: any) => this._onbitchat(m))
+    this.paths.add(carrier)
+    // Anyone saved stays known there, however many strangers pass by.
+    const keep = () => {
+      carrier.keep(this.contacts.all().flatMap((c) => (c.saved && !c.channel ? c.bitchat : [])))
+    }
+    this.on('contacts', keep)
+    keep()
+    this.emit('status')
+  }
+
+  // The chat everyone near you with Bitchat is in, while the user has it on.
+  openNear(): Contact {
+    const contact =
+      this.contacts.get(NEAR) ?? this.contacts.add({ id: NEAR, name: NEAR, channel: true })
+    this.emit('contacts')
+    this._rejoined(contact)
+    return contact
+  }
+
+  closeNear(): void {
+    const contact = this.contacts.get(NEAR)
+    if (contact === null) return
+    this._part(contact)
+    this.emit('contacts')
   }
 
   // A machine, from the address it shows: saved, as you chose it, with the key
@@ -2432,7 +2482,7 @@ export default class Messenger extends EventEmitter {
   // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (!SEALED.includes(via)) return null
-    if (via === 'ntfy-private') return via
+    if (via === 'ntfy-private' || via === 'bitchat') return via
     const live = this.remote?.live ?? []
     if (nostrKeys(contact).length === 0) return 'log'
     const linked = this.near.has(contact.id) || this.across.has(contact.id)
@@ -2464,12 +2514,13 @@ export default class Messenger extends EventEmitter {
   // read.
   sealsNow(contact: Contact): boolean {
     const via = this.routeFor(contact)
-    if (via !== 'lora') return SEALED.includes(via)
+    if (via !== 'lora') return SEALED.includes(via) && !isNear(contact)
     return !contact.channel && this.radioLock(contact) === 'locked'
   }
 
   // Whether a message between two people went, or was to go, by such a way.
   sealed(msg: Message): boolean {
+    if (msg.via === 'bitchat') return !isNear(this._of(msg))
     if (msg.via !== 'lora') return SEALED.includes(msg.via)
     return msg.key === 'private' && !this._of(msg).channel
   }
@@ -2500,12 +2551,13 @@ export default class Messenger extends EventEmitter {
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
-  // Bluetooth reaches only the phones in the room, and a machine's way only
-  // machines, so neither sets the route for everyone else.
+  // Bluetooth, ekho's own or Bitchat's, reaches only the phones around, and a
+  // machine's way only machines, so none sets the route for everyone else.
   route(): Via {
     if (this.remote !== null) return this.remote.route
     const on = this.paths.carriers.filter(
-      (c) => c !== this.logs && c !== this.machines && this.paths.enabled(c.name)
+      (c) =>
+        c !== this.logs && c !== this.machines && c !== this.bitchat && this.paths.enabled(c.name)
     )
     const carrier = on.find((c) => c.live()) ?? on.at(-1)
     return (carrier === undefined ? null : networkOf(carrier)) as Via
@@ -2524,7 +2576,8 @@ export default class Messenger extends EventEmitter {
         log: contact.conversations.map((c) => c.id).reverse(),
         'ntfy-private': inboxOf(contact) === null ? [] : [contact.machine!.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
-        geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
+        geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : [],
+        bitchat: isNear(contact) ? [NEAR] : contact.bitchat
       }
     }
   }
@@ -2934,8 +2987,10 @@ export default class Messenger extends EventEmitter {
       this.sendWaiting()
       return
     }
-    if (!this.sealed(msg)) msg.via = isPlace(this._of(msg)) ? 'geo' : 'lora'
-    else if (SEALED.includes(now)) {
+    if (!this.sealed(msg)) {
+      const contact = this._of(msg)
+      msg.via = isPlace(contact) ? 'geo' : isNear(contact) ? 'bitchat' : 'lora'
+    } else if (SEALED.includes(now)) {
       msg.via = now
       // Only the radio says what it answers apart from the text.
       if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
@@ -3961,6 +4016,49 @@ export default class Messenger extends EventEmitter {
     this._public(contact, msg, m.old === true)
   }
 
+  // From Bitchat's Bluetooth mesh: the chat of everyone near, each named with
+  // the end of their key as in places, or a private message, from whoever has
+  // that key or someone new, waiting with the other requests.
+  _onbitchat(m: Incoming): void {
+    const name = [...(m.name ?? '')].slice(0, NAME).join('').trim()
+    if (m.direct !== true) {
+      const chat = this.contacts.get(NEAR)
+      if (chat === null) return
+      const msg: Message = {
+        id: randomId(),
+        contact: chat.id,
+        from: (name || 'anon') + '#' + m.from.slice(-4),
+        text: m.text,
+        via: 'bitchat',
+        state: 'received',
+        reason: null,
+        address: m.from,
+        ...(m.id === undefined ? {} : { rumor: m.id }),
+        ...when(m.written, this.now()),
+        ...proofOf(m, 'bitchat')
+      }
+      return this._public(chat, msg, m.old === true)
+    }
+
+    const known = this.contacts.byBitchat(m.from)
+    if (known?.saved !== true && this._muted.has('bitchat:' + m.from)) return
+    const contact = known ?? this.contacts.add({ bitchat: [m.from], name: name || null })
+    if (onlyNear(contact) && name !== '') contact.name = name
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'bitchat',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...when(m.written, this.now()),
+      ...proofOf(m, 'bitchat')
+    })
+  }
+
   // Whether a line is a bridge's copy, between a place and a channel, of
   // one already here: the same words, just now, from the same name however
   // the bridge writes it (`kuku#cc3e` in the place, `kuku|ns` on IRC), or
@@ -4093,6 +4191,11 @@ export default class Messenger extends EventEmitter {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
     if (msg.via === 'geo') return this.contacts.byGeo(msg.address!)
+    // By their key only once it's known to be the one that signed it: anyone
+    // near can say another's.
+    if (msg.via === 'bitchat') {
+      return msg.proof?.kind === 'key' ? this.contacts.byBitchat(msg.address!) : null
+    }
     if (msg.from === null) return null
     const placed = msg.place === undefined ? null : this.contacts.byGeo(msg.place.key)
     return this.contacts.byNick(msg.from) ?? placed
@@ -4447,6 +4550,12 @@ export type Nostr = Carrier & {
   ref(peer: Peer, out: Outgoing & { written: number }): string
   send(peer: Peer, out: Outgoing, opts?: { relays?: string[]; too?: string[] }): Sent
 }
+export type Bitchat = Carrier & {
+  nick: string
+  // Ours there, as others address us.
+  address: string
+  keep(addresses: string[]): void
+}
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
 
 export type Geo = Carrier & {
@@ -4464,6 +4573,14 @@ export interface Writer {
 
 // A place's conversation: a channel known by `geo:` and its cell.
 const PLACE = 'geo:'
+
+// The chat of everyone near you with Bitchat, over Bluetooth: its id, and what
+// anypath's BitchatCarrier calls it.
+export const NEAR = 'nearby'
+
+export function isNear(contact: Contact): boolean {
+  return contact.channel && contact.id === NEAR
+}
 
 export function isPlace(contact: Contact): boolean {
   return contact.channel && contact.id.startsWith(PLACE)
@@ -4515,7 +4632,7 @@ function take(ours: Message, msg: Message): void {
 function shares(a: Contact, b: Contact): boolean {
   const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
   if (a.machine !== null && a.machine.key === b.machine?.key) return true
-  const keys = (c: Contact) => c.geo.map((g) => g.key)
+  const keys = (c: Contact) => [...c.geo.map((g) => g.key), ...c.bitchat]
   return (
     both(keys(a), keys(b)) ||
     both(a.nostr, b.nostr) ||
@@ -4546,8 +4663,9 @@ export function isWaiting(msg: Message): boolean {
 }
 
 // The ways only the two people talking can read, whatever radio they have. A
-// radio message is one too when it's locked to their radio (`sealed`).
-export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
+// radio message is one too when it's locked to their radio (`sealed`), and
+// what's said to everyone near over Bitchat isn't.
+export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private', 'bitchat']
 
 // A reply as text (anypath/replies), for where nothing else says what it
 // answers.

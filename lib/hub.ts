@@ -10,7 +10,7 @@ import type { Spot } from './where.ts'
 import type { Unlocked } from './radio-lock.ts'
 import { cleanName } from 'anypath/ways'
 import { readCommand, writeEntry } from './older.ts'
-import { isName, lastKnown } from './messenger.ts'
+import { PREFER, isName, lastKnown } from './messenger.ts'
 import { isMachine, isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
@@ -422,9 +422,10 @@ export default class Hub extends EventEmitter {
       const nodes = command.nodes.filter((node) => contacts.byNode(node) === null)
       const nicks = command.nicks.filter((nick) => contacts.byNick(nick) === null)
       const geo = (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
+      const bitchat = (command.bitchat ?? []).filter((key) => contacts.byBitchat(key) === null)
       // Joined into someone here meanwhile: nobody new.
-      if (nodes.length + nicks.length + geo.length === 0) return
-      messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
+      if (nodes.length + nicks.length + geo.length + bitchat.length === 0) return
+      messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo, bitchat })
       return
     }
     if (command.type === 'drop') {
@@ -648,8 +649,7 @@ function valid(command: any): boolean {
       typeof command.contact === 'string' &&
       typeof command.text === 'string' &&
       command.text.length <= 1000 &&
-      (command.via === null ||
-        ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
+      (command.via === null || PREFER.includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.sealed === undefined || command.sealed === true) &&
@@ -698,7 +698,13 @@ function valid(command: any): boolean {
       addresses(command.nodes) &&
       addresses(command.nicks) &&
       (command.geo === undefined || placeKeys(command.geo)) &&
-      command.nodes.length + command.nicks.length + (command.geo?.length ?? 0) > 0
+      (command.bitchat === undefined ||
+        (addresses(command.bitchat) && command.bitchat.every((k: string) => MESH.test(k)))) &&
+      command.nodes.length +
+        command.nicks.length +
+        (command.geo?.length ?? 0) +
+        (command.bitchat?.length ?? 0) >
+        0
     )
   }
   if (command?.type === 'machine') {
@@ -775,6 +781,9 @@ function valid(command: any): boolean {
 function short(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= 200
 }
+
+// A key on Bitchat's Bluetooth mesh.
+const MESH = /^[0-9a-f]{64}$/
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))

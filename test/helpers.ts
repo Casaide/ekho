@@ -360,6 +360,60 @@ export class FakeGeo extends FakeNtfy {
   }
 }
 
+// Bitchat's Bluetooth mesh as anypath's carrier gives it: who's near is what
+// the test says, and private messages wait for it to say they came.
+export class FakeBitchat extends EventEmitter {
+  name = 'bitchat'
+  caps = { text: 4000, direct: true, broadcast: true, private: false, receipts: 'delivered' }
+  state = 'on'
+  nick = 'me'
+  address = 'f'.repeat(64)
+  near = new Set<string>()
+  kept: string[] = []
+  sends: { peer: any; out: any }[] = []
+
+  live(): boolean {
+    return this.near.size > 0
+  }
+
+  reaches(peer: { addresses: Record<string, string[]> }): string {
+    const to = peer.addresses.bitchat ?? []
+    if (to.length === 0) return 'no'
+    if (to[0] === 'nearby') return this.live() ? 'now' : 'maybe'
+    return to.some((key) => this.near.has(key)) ? 'now' : 'no'
+  }
+
+  send(peer: { channel: boolean; addresses: Record<string, string[]> }, out: { text: string }) {
+    this.sends.push({ peer, out })
+    const id = this.sends.length
+    const base = { id, via: 'bitchat', address: peer.addresses.bitchat[0], as: 'native', next: [] }
+    if (this.reaches(peer) !== 'now') return { ...base, state: 'failed', reason: 'NOT_NEAR' }
+    const state = peer.channel ? 'sent' : 'sending'
+    return { ...base, state, reason: null, ref: 'ref' + id }
+  }
+
+  arrived(id: number): void {
+    this.emit('sent', { id, via: 'bitchat', state: 'delivered', reason: null, address: null })
+  }
+
+  keep(keys: string[]): void {
+    this.kept = keys
+  }
+
+  peers(): unknown[] {
+    return []
+  }
+
+  say(from: string, text: string, m: object = {}): void {
+    const proof = { kind: 'key', key: from }
+    this.emit('message', { via: 'bitchat', from, to: 'nearby', text, proof, ...m })
+  }
+
+  tell(from: string, text: string, m: object = {}): void {
+    this.say(from, text, { to: this.address, direct: true, ...m })
+  }
+}
+
 // Messages as a Meshtastic radio sends them (FromRadio), for the parts of
 // ekho that read them: its own number, a node in its list, its telemetry,
 // and the end of the list.
