@@ -3089,7 +3089,7 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   ui.open('nostr')
   t.ok(texts(ui.root).includes('tap to turn on'))
   t.ok(
-    texts(ui.root).some((s) => s.startsWith('messages to you wait')),
+    texts(ui.root).some((s) => s.startsWith('messages sent to you over nostr wait')),
     'says what waits'
   )
   t.deepStrictEqual(turned, [])

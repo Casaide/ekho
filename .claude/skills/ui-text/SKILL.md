@@ -31,6 +31,8 @@ Shorter never means hiding what someone would be upset to find out later. Keep, 
 - **Be concise.** Short, scannable pieces, one idea each.
 - **Write simply and directly.** Common words. No jargon and no names of our own for things.
 - **Say "you" and "your".** Never "we". Never "my" and "your" in one phrase.
+- **Most important first.** People skim in an F shape, and the end gets cut off.
+- **Say what an action does, neutrally,** and how to undo it. No alarm, and no steering what they choose.
 - **Start with the goal,** then the action: "To add people, connect your radio".
 - **Reveal detail as needed.** The state on screen, the reason a tap away.
 - **Present tense.** "Messages wait", not "messages will be waiting".
@@ -38,7 +40,9 @@ Shorter never means hiding what someone would be upset to find out later. Keep, 
 - **Name a control by its label,** not its kind: "Tap Add", not "tap the Add button".
 - **Numerals:** "3 messages".
 - **Sentence case.** Contractions. No exclamation marks.
-- **No full stop** on a label, button, status or row. Full sentences in a note have one.
+- **No full stop** after a label, a button, a status or a sentence on its own. Two sentences or more have them.
+- **No em dashes,** no colon after a heading, no dots on a button ("Add", not "Add…"). Brackets only to explain a word.
+- **Spell it out.** "For example", not "e.g.". Never all capitals.
 
 ## How long
 
@@ -51,9 +55,12 @@ Shorter never means hiding what someone would be upset to find out later. Keep, 
 | Error                 | What happened, then what to do. Up to 12 words      |
 | Note                  | One sentence. Two if the second is from "Never cut" |
 | Question before doing | The action as a question, then what can't be undone |
-| Notification          | What happened, then what a tap does                 |
+| Notification title    | Under 29 characters                                 |
+| Notification text     | Under 40 characters shut, 80 open                   |
 
-Over that, cut again or move it behind a tap. Don't shrink the font.
+A notification says what happened, then what to do. Leave out the app's name, which the system shows already, and name the day ("Friday"), as "tomorrow" may be read tomorrow.
+
+Over a length, cut again or move it behind a tap. Don't shrink the font.
 
 ## What gives it away as machine-written
 
@@ -98,9 +105,10 @@ A status is a word, not an explanation. When it raises a question, a tap answers
 
 - Write text in small letters and put it through `style.say`, with names, nicks and addresses in its second argument.
 - State who can read a message as a fact. No alarm, and no push towards another way to send.
+- A note under a setting keeps its full stop, even on its own, as all of them have one.
 - Say "radio", not "LoRa" or "node". A relay is named only where someone picks relays.
 - Change the tests and wiki pages that quote a line along with it.
 
 ## Sources
 
-[Material 3 content design](https://m3.material.io/foundations/content-design/overview), Google's course on [Material's communication principles](https://codelabs.developers.google.com/codelabs/material-communication-guidance), and the original [Material writing guide](https://m1.material.io/style/writing.html).
+Material 3's content design: [best practices](https://m3.material.io/foundations/content-design/style-guide/ux-writing-best-practices), [word choice](https://m3.material.io/foundations/content-design/style-guide/word-choice), [grammar and punctuation](https://m3.material.io/foundations/content-design/style-guide/grammar-and-punctuation) and [notifications](https://m3.material.io/foundations/content-design/notifications). Also Google's course on [Material's communication principles](https://codelabs.developers.google.com/codelabs/material-communication-guidance), and the original [Material writing guide](https://m1.material.io/style/writing.html).
