@@ -80,7 +80,9 @@ threads = {
         msg(lena['id'], '200W panel and a 100Ah battery, relay runs all night', 'lora', 'received', 12, hops=1),
         msg(lena['id'], 'on the train now, no radios about', 'nostr', 'received', 7, key=LENA),
         msg(lena['id'], 'ok, kettle goes on when I hear you', 'nostr', 'sent', 6),
-        msg(lena['id'], 'back in range!', 'lora', 'received', 4, hops=1),
+        msg(lena['id'], 'back in range!', 'lora', 'received', 5, hops=1),
+        msg(lena['id'], 'Can you bring the long cable and the spare antenna? I want to try the higher mast before it gets dark', 'lora', 'delivered', 5),
+        msg(lena['id'], 'sure, both are in the car', 'lora', 'received', 4),
         msg(lena['id'], 'leaving at 9, see you at the hut', 'lora', 'delivered', 3),
     ],
     tomas['id']: [
@@ -213,6 +215,7 @@ if '--networks' in sys.argv:
             ('anyone hearing the valley tonight?', 14, 'Rowan|mt'),
             ('loud and clear on this side', 12, 'Rowan|mc'),
             ('nothing here, but I am indoors', 11, 'ana'),
+            ('I can hear you both from the ridge', 10, 'Lena_Novak|mt'),
             ('is the hut open on saturday?', 9, 'kit|bc'),
             ('yes, from ten', 6, 'otis|ns'),
             ('see you all there', 2, 'Fern|mc'),

@@ -209,15 +209,16 @@ test('in a channel a reaction says who; a translated line shows its original on 
   ui.select(messenger.channel!)
   const shown = texts(ui._thread._list.content)
   t.ok(shown.includes('Come up'))
-  t.notOk(shown.includes('Ела горе'), 'only a mark says it was translated')
+  t.notOk(shown.includes('Ела горе'), 'only a line says it was translated')
   t.ok(shown.includes('Petar, Al +1'), shown.join())
 
-  const swapped = () => {
-    ui._thread._swap(messenger.thread(messenger.channel!)[0])
+  const lena = messenger.thread(messenger.channel!)[0]
+  const tapped = () => {
+    ui._thread._toggle(lena)
     return texts(ui._thread._list.content)
   }
-  t.ok(swapped().includes('Ела горе'), 'the original, on a tap')
-  t.ok(swapped().includes('Come up'), 'and back')
+  t.ok(tapped().includes('Ела горе'), 'the original under it, on a tap')
+  t.notOk(tapped().includes('Ела горе'), 'and away again')
 })
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))

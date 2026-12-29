@@ -72,6 +72,7 @@ import type {
   Via
 } from './types.ts'
 import { doubted, vouched, proves, trust, type Trust } from './trust.ts'
+import { isPacketText } from './packet-text.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
@@ -701,6 +702,10 @@ export default class Messenger extends EventEmitter {
     // recheck, never the saved messages (ekho starts this part as a whole).
     try {
       this._recheck()
+    } catch {}
+    // Said before ekho knew them for what they are.
+    try {
+      this.rechecked += this._sweep('packet', (m) => isPacketText(m.text))
     } catch {}
 
     this.channel = null
@@ -2663,21 +2668,33 @@ export default class Messenger extends EventEmitter {
   muteSender(key: string, name: string): void {
     this._muted.set(key, name)
     this.shield.muted.add(key)
+    this._sweep('muted', (m) => senderKey(m) === key)
+    this.emit('contacts')
+    // Lines left the threads: linked devices take the whole state again.
+    this.emit('linked')
+    this._ask({ type: 'mute', key, name: name.slice(0, 200) })
+  }
+
+  // Lines already shown in public chats, hidden now: those picked, but never
+  // from someone known. How many.
+  _sweep(why: Hidden, picked: (msg: Message) => boolean): number {
+    let count = 0
     for (const [id, thread] of this._threads) {
       const contact = this.contacts.get(id)
       if (contact === null || !contact.channel) continue
-      const gone = (m: Message) => senderKey(m) === key && this._mutes(contact, m)
-      if (!thread.some(gone)) continue
+      const gone = (m: Message) => picked(m) && this._mutes(contact, m)
+      const out = new Set(thread.filter(gone))
+      if (out.size === 0) continue
       const kept: Message[] = []
       let after: number | null = null
       const read = this._read.get(id)
       for (const m of thread) {
-        if (!gone(m)) {
+        if (!out.has(m)) {
           kept.push(m)
           after = m.id
           continue
         }
-        this._hide(contact, m, 'muted', after)
+        this._hide(contact, m, why, after)
         // Read up to a line now hidden: read up to the one before it.
         if (m.id === read) {
           if (after === null) this._read.delete(id)
@@ -2685,12 +2702,10 @@ export default class Messenger extends EventEmitter {
         }
       }
       this._threads.set(id, kept)
+      count += out.size
       this.emit('hidden', contact)
     }
-    this.emit('contacts')
-    // Lines left the threads: linked devices take the whole state again.
-    this.emit('linked')
-    this._ask({ type: 'mute', key, name: name.slice(0, 200) })
+    return count
   }
 
   // Their muted lines go back where they were.
@@ -5376,13 +5391,18 @@ export default class Messenger extends EventEmitter {
     // written, so then how fast they come says nothing.
     const paced = old || !this.shield.catching
     if (standing === 'trusted') return this._push(contact, msg, paced)
-    const why = this.shield.judge(contact.id, senderKey(msg), standing, { text: msg.text, old })
+    const pasted = paced && this._continues(contact, msg)
+    const why = this.shield.judge(contact.id, senderKey(msg), standing, {
+      text: msg.text,
+      old,
+      pasted
+    })
     if (why !== null) return this._hide(contact, msg, why)
 
     // An emoji on a message is one from each person, however alike they read.
     // Nor is a line of a paste a copy of one before it there, as in code: only
     // the same one over and over is.
-    const block = paced && this._continues(contact, msg) ? this._blocks.get(contact.id)! : null
+    const block = pasted ? this._blocks.get(contact.id)! : null
     const again = block !== null && same(block.last) === same(msg.text)
     if (foldable(msg.text) && !isReaction(msg.text)) {
       const words = same(msg.text).toLowerCase()

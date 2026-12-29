@@ -44,8 +44,8 @@ export function sentence(words: string, exact: string[] = []): string {
   return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
 }
 
-// The look every screen is drawn in: flat, square, in ink on the page's own
-// ground, with lines between things rather than boxes round them. The colour
+// The look every screen is drawn in: flat, in ink on the page's own ground,
+// soft at the corners, with a tone of the page for what holds words. The colour
 // is the cards' (lib/cards/). Screens and components ask here for sizes and
 // styles rather than writing them inline; the colours come from the theme, so
 // read them when building.
@@ -84,19 +84,60 @@ const style = {
     divider: () => ({ height: 1, backgroundColor: colors.line })
   },
 
-  // A message in a conversation: words on the page, with nothing round them.
+  // A message in a conversation. Theirs are words on the page, beside their
+  // picture; ours are in a soft shape, in our card's colour, against the right,
+  // so it's plain at once whose is whose. Every line starts at the left: words
+  // set against the right are hard to read once they wrap.
   message: {
     size: 16,
     line: 22,
     // The most a letter takes across.
     letter: 10,
-    // Ours are set against the right.
-    align: (mine: boolean) => (mine ? 'right' : 'left'),
-    box(selected: boolean): object {
+    inside: 13,
+    box(selected: boolean, mine: boolean): object {
+      if (!mine) {
+        return {
+          gap: 4,
+          paddingVertical: 2,
+          backgroundColor: selected ? colors.well : undefined
+        }
+      }
       return {
         gap: 4,
-        paddingVertical: 2,
-        backgroundColor: selected ? colors.well : undefined
+        paddingVertical: 8,
+        paddingHorizontal: this.inside,
+        borderRadius: 18,
+        backgroundColor: selected ? colors.line : colors.mine
+      }
+    }
+  },
+
+  // How it goes and who can read it, under the top of a chat once asked for.
+  told() {
+    return {
+      box: {
+        flexDirection: 'row',
+        gap: 12,
+        marginHorizontal: 12,
+        marginTop: 10,
+        marginBottom: 2,
+        paddingLeft: 14,
+        paddingRight: 6,
+        paddingVertical: 10,
+        borderRadius: 16,
+        backgroundColor: colors.tint
+      },
+      path: { color: colors.text, fontSize: 15, fontWeight: '600' },
+      how: { color: colors.muted, fontSize: 14 },
+      words: { color: colors.soft, fontSize: 14, lineHeight: 20 },
+      close: {
+        width: 32,
+        height: 32,
+        marginTop: -5,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ scale: 0.6 }],
+        cursor: 'pointer'
       }
     }
   },
@@ -367,20 +408,12 @@ const style = {
     }
   },
 
-  // The message area: edge to edge along the bottom, the route on top, the
-  // text, a row of tools with send at its right, and how much of the limit
-  // is used along the bottom edge.
+  // The message area: a rounded box at the bottom of the page, with the
+  // options, the text and send, what it answers above it, and under it how
+  // much of the limit is used.
   composer: {
     frame() {
       return {}
-    },
-    // Along its top edge, heavier while you type.
-    rule(focused: boolean) {
-      return {
-        height: focused ? 2 : 1,
-        marginTop: focused ? 0 : 1,
-        opacity: 0
-      }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
     // stays a line.
@@ -450,21 +483,12 @@ const style = {
         color: on ? colors.text : colors.soft
       }
     },
-    // Who can read what's sent, once asked for: marked in its lock's colour.
-    told() {
-      return {
-        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 12 },
-        path: { color: colors.text, fontSize: 16, lineHeight: 23, fontWeight: '600' },
-        words: { color: colors.soft, fontSize: 15, lineHeight: 21 }
-      }
-    },
     // Something to know about what was just asked for.
     note() {
-      const { box, words } = this.told()
       return {
-        box: { ...box, cursor: 'pointer' },
+        box: { flexDirection: 'row', gap: 12, paddingVertical: 12, cursor: 'pointer' },
         bar: { width: 3, backgroundColor: colors.edge },
-        words: { ...words, color: colors.text, flex: 1 },
+        words: { color: colors.text, fontSize: 15, lineHeight: 21, flex: 1 },
         close: {
           width: 18,
           height: 18,

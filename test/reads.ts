@@ -245,6 +245,55 @@ test('reads: a restored phone says anew that it is on, and is believed', (t) => 
   t.equal(last(ana).read, true)
 })
 
+test('reads: chosen for one person, whatever it is for everyone', (t) => {
+  const { ana, bo } = couple(false, true)
+  ana.reads.setWith(ana.contact, true)
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(ana.reads.on, false, 'off for everyone else')
+  t.equal(last(ana).read, true)
+
+  // Off for one, though on for everyone; and turning that off and on is not about them.
+  bo.reads.setWith(bo.contact, false)
+  talk(ana, bo)
+  t.equal(ana.contact.reads!.theirs!.on, false, 'they are told')
+  bo.reads.set(false)
+  bo.reads.set(true)
+  ana.messenger.send(ana.contact, 'more')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.notEqual(last(ana).read, true)
+
+  const state = JSON.parse(JSON.stringify([bo.messenger.toJSON(), bo.reads]))
+  const messenger = new Messenger({ nostr: new FakeNostr() as never, state: state[0] })
+  const again = new Reads(messenger, { state: state[1], gather: 0 })
+  t.equal(again.with(messenger.contacts.byNostr(ANA)!).on, false, 'kept')
+  t.equal(again.on, true)
+})
+
+test('reads: on for one person alone, it is said anew by a restored phone', (t) => {
+  const { ana, bo } = couple(true, false)
+  bo.reads.setWith(bo.contact, true)
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(last(ana).read, true)
+  const saved = { messenger: bo.messenger.toJSON(), reads: bo.reads.toJSON() }
+  const backup = portable(JSON.parse(JSON.stringify(saved)), bo.messenger.now())
+  bo.contact.reads = backup.messenger.contacts[0].reads
+  bo.reads = new Reads(bo.messenger, { state: backup.reads, gather: 0 })
+  t.ok(bo.contact.reads!.mine!.at > 0)
+  ana.messenger.send(ana.contact, 'back?')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(last(ana).read, true)
+})
+
 test('ticks in place of words, for how far ours got', async (t) => {
   const { ana, bo } = couple()
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
@@ -281,4 +330,11 @@ test('ticks in place of words, for how far ours got', async (t) => {
     ),
     'what waits is still in words'
   )
+
+  ui.open('contact')
+  ui.render()
+  await settle()
+  await press(ui, 'Read marks')
+  t.equal(ana.reads.with(ana.contact).on, true, 'for one person, on their own page')
+  t.equal(ana.reads.on, false)
 })

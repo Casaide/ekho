@@ -515,8 +515,13 @@ export function onlyRelay(contact: Contact): string | null {
 function isReads(r: any): r is ReadsState {
   if (typeof r !== 'object' || r === null) return false
   const { theirs, said, last } = r
-  const heard = typeof theirs?.on === 'boolean' && Number.isSafeInteger(theirs.at)
-  return (theirs === null || heard) && Number.isSafeInteger(said) && (last === null || isText(last))
+  const choice = (c: any) => typeof c?.on === 'boolean' && Number.isSafeInteger(c.at)
+  if (r.mine !== undefined && !choice(r.mine)) return false
+  return (
+    (theirs === null || choice(theirs)) &&
+    Number.isSafeInteger(said) &&
+    (last === null || isText(last))
+  )
 }
 
 // As saved, or from a phone's feed.

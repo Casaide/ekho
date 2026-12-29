@@ -23,9 +23,16 @@ export default class LookSettings {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     clear(content)
     content.appendChild(dayPicker(this.ui))
-    const icons = this.ui.networkIcons
+    const { networkIcons: icons, nameColors } = this.ui
     content.appendChild(
       group([
+        pathRow(
+          'colour every name',
+          nameColors ? 'in rooms' : 'only your contacts have one',
+          nameColors ? 'on' : 'off',
+          colors.text,
+          () => this.ui.setNameColors(!nameColors)
+        ),
         pathRow(
           'icons',
           icons

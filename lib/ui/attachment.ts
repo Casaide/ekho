@@ -220,7 +220,8 @@ function voiceLine(
   const itself = note(root)
   root.appendChild(itself)
   if (speaks) {
-    root.appendChild(said)
+    // By its time already, where that's all there is to say.
+    if (r!.way === 'in' || r!.state !== 'stopped') root.appendChild(said)
     const actions = choices(r, now, doing)
     if (actions.length > 0) root.appendChild(row(actions))
   }

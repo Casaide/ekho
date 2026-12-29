@@ -797,6 +797,7 @@ export default class ContactScreen {
     }
     this._first(contact, name)
     this._shared(contact)
+    this._reads(contact)
     this._older(contact)
 
     if (contact.channel && givenKey(contact) === null) this._picture(contact, name)
@@ -1253,6 +1254,35 @@ export default class ContactScreen {
       group([
         pathRow('photos, files and links', has.join(' · '), '›', colors.text, () =>
           this.ui.showGallery()
+        )
+      ])
+    )
+  }
+
+  // Whether you two tell each other what was read.
+  _reads(contact: Contact): void {
+    const { reads } = this.ui
+    if (reads === null || reads.off || !contact.saved || !isPerson(contact)) return
+    // Never by radio or IRC.
+    if (contact.nostr.length === 0 && contact.conversations.length === 0) return
+    const { on } = reads.with(contact)
+    const { name } = this.ui.called(contact)
+    const both = on && contact.reads?.theirs?.on === true
+    const says = both
+      ? 'you both see what was read'
+      : on
+        ? 'once ' + name + ' has this on too'
+        : 'see what was read, once you both have this on'
+    this._page.appendChild(
+      group([
+        pathRow(
+          'read marks',
+          says,
+          on ? 'on' : 'off',
+          colors.text,
+          () => this.ui.setReadsWith(contact, !on),
+          null,
+          [name]
         )
       ])
     )

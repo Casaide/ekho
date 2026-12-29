@@ -2,7 +2,7 @@ import native from 'bare-native'
 import theme, { mix } from '../theme.ts'
 import traits from '../cards/traits.ts'
 import { STRIP, stripColors } from '../cards/draw.ts'
-import { drawings, topBar, view } from './kit.ts'
+import { colors, drawings, topBar, view } from './kit.ts'
 
 const { Image } = native
 
@@ -22,12 +22,15 @@ export function skyOf(seed: string, much = 1): string {
 export default class Banner {
   root: any
   _picture: any
+  // The page, under a picture that lets some of it through.
+  _page: any
   _shown: string
 
   constructor(children: any[]) {
     this._picture = new Image()
+    this._page = view({ display: 'none' })
     this._shown = ''
-    this.root = view({}, [this._picture, topBar(children)])
+    this.root = view({}, [this._page, this._picture, topBar(children)])
   }
 
   // On a page whose card is on it already.
@@ -36,6 +39,7 @@ export default class Banner {
     this._shown = ''
     this.root.style = {}
     this._picture.style = { display: 'none' }
+    this._page.style = { display: 'none' }
   }
 
   // `width`: the page's, in points.
@@ -49,14 +53,10 @@ export default class Banner {
     const across = Math.min(width, 480)
     const height = Math.round((STRIP.height * across) / STRIP.width)
     this.root.style = { backgroundColor: skyOf(seed, much) }
-    this._picture.style = {
-      position: 'absolute',
-      right: 0,
-      bottom: 0,
-      width: across,
-      height,
-      opacity: much
-    }
+    const place = { position: 'absolute', right: 0, bottom: 0, width: across, height }
+    this._page.style =
+      much === 1 ? { display: 'none' } : { ...place, backgroundColor: colors.ground }
+    this._picture.style = { ...place, opacity: much }
     const file = drawings()?.strip(seed, night, mast) ?? null
     if (file !== null) this._picture.source = file
   }

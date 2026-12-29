@@ -29,7 +29,8 @@ import {
 import { under } from '../lib/ui/swipe.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center } from 'anypath/geohash'
-import theme, { apply } from '../lib/theme.ts'
+import { nameSeed } from '../lib/sigil.ts'
+import theme, { apply, nameColor } from '../lib/theme.ts'
 import style from '../lib/ui/style.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
@@ -3491,7 +3492,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'Alerts')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).some((v) => v === 'Goes over Bitchat'))
+  t.ok(texts(ui.root).some((v) => v === 'Over Bitchat'))
 })
 
 test('a place shows by its town and its code', (t) => {
@@ -3697,9 +3698,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
 
   // How it goes is at the top, but for a topic, a feed, which has no message box.
   const kinds: [string, string, string, string | null, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'Goes over Bitchat', ['Bitchat', '#sx2ty']],
+    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'Over Bitchat', ['Bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'Alerts', null, ['Internet']],
-    ['#sofia', 'irc only', 'IRC channel', 'Goes over IRC', ['IRC', '#sofia']]
+    ['#sofia', 'irc only', 'IRC channel', 'Over IRC', ['IRC', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
@@ -3862,7 +3863,7 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   const lena = messenger.contacts.add({ node: '!a7c3e91f', nick: 'lena', name: 'Lena' })
   ui.select(lena)
   const shown = texts(ui.root)
-  t.ok(hidden(ui.root, 'Goes over IRC'))
+  t.ok(hidden(ui.root, 'Over IRC'))
   t.notOk(
     shown.some((v) => v.includes('node') && !hiddenText(ui.root, v)),
     'no word about nodes on screen'
@@ -3909,7 +3910,7 @@ test('everyone is online or offline, whichever way they are reached', (t) => {
   )
 })
 
-test("in a channel a saved contact's name takes the main colour, a stranger's and a lookalike's don't", (t) => {
+test("in a channel a contact's name has theirs, everyone else a colour each, or none", async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
   const window = new Window(380, 800)
@@ -3933,9 +3934,20 @@ test("in a channel a saved contact's name takes the main colour, a stranger's an
   say('lena', 'other')
   ui.select(messenger.contacts.get('#hills')!)
   const color = (name: string) => styleOf(ui.root, name)?.color
-  t.equal(color('maya'), colors.accent)
-  t.equal(color('georgi'), colors.text)
-  t.equal(color('lena'), colors.text, "someone else's account under her nick")
+  t.equal(color('maya'), colors.known)
+  t.equal(color('georgi'), nameColor(nameSeed('georgi')))
+  t.equal(color('lena'), nameColor(nameSeed('lena')), "someone else's account under her nick")
+
+  let saved = 0
+  ui.on('nameColors', () => saved++)
+  ui.open('look')
+  await tapped(pressable(ui.root, 'Colour every name'))
+  t.equal(saved, 1)
+  ui.back()
+  ui.select(messenger.contacts.get('#hills')!)
+  t.equal(color('maya'), colors.known)
+  t.equal(color('georgi'), colors.soft)
+  t.equal(color('lena'), colors.soft)
 })
 
 test('search offers adding someone in person, and says a place or topic you follow as itself', (t) => {
@@ -4029,7 +4041,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const room = texts(ui.root)
   t.ok(room.includes('[Bitchat]'), 'each line says where it came from')
   t.ok(
-    room.some((v) => v === 'Goes over IRC'),
+    room.some((v) => v === 'Over IRC'),
     'yours go over irc'
   )
   t.ok(
@@ -4182,7 +4194,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
   t.equal(ui._thread._reads.root.locked, true)
-  t.ok(told(ui._thread)[1].startsWith('Only you and Ana can read it'))
+  t.ok(told(ui._thread).some((line) => line.startsWith('Only you and Ana can read it')))
   t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s: string) => low(s).includes('⚠')))
 
@@ -4332,6 +4344,15 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
     'opened: why'
   )
 
+  geo.say('sx8dc', '2'.repeat(64), 'Echo !7b53a9d3>!ffffffff p67: 0dcf02f46a')
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(shown.includes('3 hidden · hide'))
+  t.ok(
+    shown.some((s) => s.includes('p67: 0dcf02f46a') && s.includes('radio data')),
+    'a packet written out as text'
+  )
+
   ui._thread._toggle(first)
   ui._thread._hold(first)
   t.notOk(low(texts(ui.root)).includes('mute kuku#1111'), 'not beside reply')
@@ -4341,7 +4362,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui._thread._act(() => messenger.mute(first))
   t.equal(messenger.thread(place).length, 0)
   ui.render()
-  t.ok(texts(ui.root).includes('17 hidden'))
+  t.ok(texts(ui.root).includes('18 hidden'))
 
   ui.open('settings')
   ui.open('messages')
@@ -4604,12 +4625,10 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.equal(shown.indexOf('Good morning'), shown.indexOf('Добро утро') + 1, 'the English under it')
   t.equal(shown.indexOf('Hello'), shown.indexOf('Здравей') + 1, 'ours too')
 
-  // Seen as it changes, with the conversation open; one showing only its
-  // original joins in.
+  // Seen as it changes, with the conversation open.
   ui.showOriginals(false)
   ui.render()
   t.notOk(low(texts(ui.root)).includes('здравей'))
-  ;(ui as any)._thread._original.add(messenger.thread(hills)[0].id)
   ui.showOriginals(true)
   ui.render()
   shown = texts(ui.root)
@@ -4923,7 +4942,7 @@ test('a photo taken with the camera turned is stood upright in its preview', (t)
   t.equal(style('side').top, apple ? undefined : -29)
 })
 
-test('a message that is only a link shows how to react and reply, and holding its card is one too', async (t) => {
+test('a message that is only a link is held or swiped to answer it, as its tap opens the link', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const opened: string[] = []
   const previews = {
@@ -4957,26 +4976,30 @@ test('a message that is only a link shows how to react and reply, and holding it
   }
   messenger.save(messenger.contacts.add({ nick: 'ivo' }), true)
   stream.serve(':ivo!u@h PRIVMSG #hills :https://example.test/ridge\r\n')
-  const [ours, , theirs] = messenger.thread(hills)
+  const [ours] = messenger.thread(hills)
   ui.render()
   const details = () => texts(ui._thread._detail).some((s) => s === 'Reply')
   const count = (kind: string) => icons(ui._thread._list, kind)
-  t.equal(count('reply').length, 2, 'only where a tap opens the link')
-  t.equal(count('react').length, 1, 'and only theirs can be reacted to')
-  await press(count('react')[0])
-  t.ok(texts(ui._thread._detail).includes('👍'), 'the reactions, and the rest')
-  t.equal(ui._thread._open, theirs)
-  ui._thread._act(() => {})
-  t.notOk(details())
-  await press(count('reply')[0])
-  t.equal(ui._thread._replyTo, ours, 'straight to a reply')
-  t.notOk(details(), 'with nothing opened first')
-  ui._thread._reply(null)
+  t.equal(count('reply').length + count('react').length, 0, 'nothing beside it to do')
 
   await press(pressable(ui.root, 'A hut'))
   t.deepStrictEqual(opened, ['https://example.test/hut'], 'a tap on the card opens the link')
   await press(pressable(ui.root, 'A hut'), 700)
   t.ok(details(), 'holding it opens the same')
+  t.equal(opened.length, 1)
+  t.equal(ui._thread._open, ours)
+  ui._thread._act(() => {})
+
+  await new Promise((r) => setTimeout(r, 50))
+  const card = pressable(ui.root, 'A hut')
+  card.emit('pointerdown', { x: 200, y: 10 })
+  card.emit('pointermove', { x: 160, y: 10 })
+  card.emit('pointermove', { x: 90, y: 10 })
+  card.emit('pointerup', { x: 90, y: 10 })
+  for (let i = 0; i < 100 && ui._thread._replyTo === null; i++) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  t.equal(ui._thread._replyTo, ours, 'swiped, it is answered')
   t.equal(opened.length, 1)
 })
 
@@ -5710,7 +5733,7 @@ test('a chat has a lock when every way it has is private', (t) => {
   lena.nicks = []
   ui.render()
   t.equal(ui._thread._reads.root.locked, true, 'nostr is off, and still the only way to them')
-  t.ok(told(ui._thread)[0].endsWith('Nostr'), 'and so say the words for it')
+  t.ok(told(ui._thread).includes('Over the internet'), 'and so say the words for it')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -6376,7 +6399,7 @@ function contrast(a: string, b: string): number {
   return (high + 0.05) / (low + 0.05)
 }
 
-test('one tap at the top shows a whole chat as it was written, and back', async (t) => {
+test('a tap on a translated message has the original under it, and another puts it away', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
@@ -6403,23 +6426,23 @@ test('one tap at the top shows a whole chat as it was written, and back', async 
   t.teardown(() => window.hide())
   const thread = ui._thread as any
   ui.select(messenger.contacts.get('#hills')!)
-  t.equal(thread._language.style.opacity, 0.4, 'faint while they are on their way')
+  const said = () => texts(thread._list.content)
   known.set('Добро утро', 'Good morning')
   known.set('Тръгваме в девет', 'We leave at nine')
   translator.emit('translated')
   await new Promise((r) => setTimeout(r, 400))
-  const said = () => texts(thread._list.content)
   t.ok(said().includes('Good morning') && said().includes('We leave at nine'))
-  t.equal(thread._language.style.opacity, 1)
-  t.equal(thread._language.style.display, 'flex')
+  t.notOk(said().includes('Добро утро'))
 
-  await tapped(thread._language)
-  t.ok(said().includes('Добро утро') && said().includes('Тръгваме в девет'))
-  t.notOk(said().includes('Good morning'))
-  thread._swap(messenger.thread(messenger.contacts.get('#hills')!)[0])
-  t.ok(said().includes('Good morning'), 'one alone the other way')
-  await tapped(thread._language)
-  t.ok(said().includes('Good morning') && said().includes('We leave at nine'))
+  await tapped(pressable(thread._list.content, 'Good morning'))
+  t.ok(said().includes('Good morning') && said().includes('Добро утро'))
+  t.notOk(said().includes('Тръгваме в девет'), 'that one alone')
+  await tapped(pressable(thread._list.content, 'Good morning'))
+  t.notOk(said().includes('Добро утро'))
+
+  ui.showOriginals(true)
+  ui.render()
+  t.ok(said().includes('Добро утро') && said().includes('Good morning'), 'both, once asked for')
 })
 
 test('translations coming in leave what is being read where it is', async (t) => {
@@ -6848,7 +6871,7 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
   const { height } = name.measure()
   t.ok(before.measure().width > 0 && height > 0, 'after the words before it')
 
-  type('hi @lena and @nobody ')
+  type('hi @lena, @who ')
   t.deepStrictEqual(named(), ['@lena'])
   type('hi @lenax ')
   t.deepStrictEqual(named(), [], 'and no longer once it is another')
@@ -7067,7 +7090,7 @@ test('the lock at the top says private or not, before it goes', (t) => {
   t.equal(thread._reads.root.locked, false)
   t.deepStrictEqual(
     told(thread),
-    ['Goes over IRC', 'The IRC server can read it.', 'Offline'],
+    ['Over IRC', 'Offline', 'The IRC server can read it.'],
     'as it is, with nothing asked of you'
   )
 })
@@ -7908,7 +7931,7 @@ test("a machine's conversation is private, and says how it goes", (t) => {
   const { messenger, ui } = withMachines(t)
   const contact = messenger.addMachine(NAS)
   ui.select(contact)
-  t.ok(texts(ui.root).includes('Only you and nas can read it.'))
+  t.ok(texts(ui.root).some((line) => line.startsWith('Only you and nas can read it.')))
   t.notOk(low(texts(ui.root)).includes('not private'))
   t.notOk(low(texts(ui.root)).includes('online'), 'which nothing says')
   t.notOk(low(texts(ui.root)).includes('offline'), 'nor this')
