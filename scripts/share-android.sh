@@ -157,7 +157,7 @@ check 'closed: asked who for' "$(on_screen 'Trail map https://example.com/trail'
 end
 share photo 25
 check 'photo: its name' "$(on_screen 'trip.jpg')"
-check 'photo: why not there' "$(on_screen 'only in private chats for now')"
+check 'photo: why not there' "$(on_screen 'private chats only')"
 shot share-photo
 press jules
 check 'photo: by the message box' "$(on_screen 'straight from your phone to jules')"
