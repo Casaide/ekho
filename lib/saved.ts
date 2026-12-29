@@ -41,6 +41,8 @@ const parts: Record<string, Check> = {
   voiceSpeed: (v) => typeof v === 'number',
   loadLinks: boolean,
   networkIcons: boolean,
+  ticks: boolean,
+  reads: (v) => object(v) && boolean(v.on) && Number.isSafeInteger(v.at),
   where: object,
   // What the screen showed as on, and the phone's status on a linked device.
   shown: (v) => array(v) && (v as unknown[]).every(string),

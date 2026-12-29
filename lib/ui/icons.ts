@@ -681,3 +681,21 @@ export function labelled(
     onpress
   )
 }
+
+// How far one of ours got, small enough for the line over it: one tick once it's
+// sent, two once they have it.
+export function ticks(two: boolean, color: string): any {
+  const tick = (x: number) => [stroke(x, 6.2, 4.6, 45), stroke(x + 2.2, 4.8, 8, -52)]
+  const stroke = (left: number, top: number, width: number, turn: number) =>
+    view({
+      position: 'absolute',
+      left,
+      top,
+      width,
+      height: 1.5,
+      borderRadius: 0.75,
+      backgroundColor: color,
+      transform: [{ rotate: turn + 'deg' }]
+    })
+  return view({ width: two ? 16 : 11, height: 11 }, [...tick(0), ...(two ? tick(5) : [])])
+}

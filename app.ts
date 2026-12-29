@@ -21,6 +21,7 @@ import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
 import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
+import Reads from './lib/reads.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
@@ -724,6 +725,13 @@ const onlyRelays = starts.run(
     }),
   null
 )
+// Which messages were read, told to those who have it on too. A linked device
+// leaves it to its phone.
+const reads = starts.run(
+  'read marks',
+  () => new Reads(messenger, { state: saved?.reads ?? null, off: linkedAtStart }),
+  null
+)
 if (onlyRelays !== null) {
   onlyRelays.oncheck = (urls) => {
     for (const url of urls) {
@@ -1083,6 +1091,8 @@ function state() {
     voiceSpeed: ui.voiceSpeed,
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
+    ticks: ui.ticks,
+    reads: reads ?? saved?.reads ?? null,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
@@ -1995,6 +2005,7 @@ const ui = new Ui(
     voiceSpeed: saved?.voiceSpeed ?? 1,
     loadLinks: saved?.loadLinks ?? true,
     networkIcons: saved?.networkIcons ?? true,
+    ticks: saved?.ticks ?? false,
     where,
     watching,
     steady,
@@ -2043,6 +2054,9 @@ ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('loadLinks', save)
 ui.on('networkIcons', save)
+ui.on('ticks', save)
+ui.on('reads', save)
+ui.reads = reads
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -3045,6 +3059,7 @@ linker.on('role', (role: string) => {
     ui.bitchat = null
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
+    if (reads !== null) reads.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -3089,6 +3104,7 @@ function unlinked() {
   } else messenger.closeNear()
   agreements?.own()
   onlyRelays?.own()
+  if (reads !== null) reads.off = false
   messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())

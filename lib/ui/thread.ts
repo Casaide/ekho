@@ -84,7 +84,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, labelled, networkMark } from './icons.ts'
+import { icon, glyph, labelled, networkMark, ticks } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -235,6 +235,7 @@ const closed = (): Sheet => ({
 // What a state means, for the details of a message.
 export function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + over(msg)
+  if (msg.read === true) return 'they read it'
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the gateway copied it here'
   }
@@ -1029,7 +1030,7 @@ export default class Thread {
           m.text.length
       ),
       // How each went, which can be known only later.
-      ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
+      ...thread.map((m) => [m.link, m.also, m.read].join()),
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
@@ -1050,7 +1051,8 @@ export default class Thread {
       ...this._unhidden,
       ...this._unlocked,
       this.ui.loadLinks,
-      this.ui.networkIcons
+      this.ui.networkIcons,
+      this.ui.ticks
     ].join('|')
     const kept = this._kept
     this._kept = false
@@ -2474,30 +2476,21 @@ export default class Thread {
     let stands: any = null
     if (mine && msg.file !== undefined) {
       const record = this.ui.attachments?.of(msg) ?? null
-      stands = text(style.say(word(record, msg.state, this._fileNow(contact, record))), {
-        color: wordColor(record, msg.state),
-        fontSize: 11
-      })
+      stands = this._fileStands(contact, msg, record)
       head.push(stands)
     } else if (mine) {
       // Failed says what to do; why is in the details.
-      head.push(
-        text(
-          failed
-            ? style.say('failed' + this._todo(contact, msg))
-            : msg.bridged !== undefined
-              ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
-              : style.say(waitsFor(msg, this._toThem(contact)) ?? msg.state),
-          {
-            color: failed
-              ? colors.failed
-              : msg.state === 'delivered' || msg.state === 'relayed'
-                ? colors.accent
-                : colors.muted,
-            fontSize: 11
-          }
-        )
-      )
+      const waits = waitsFor(msg, this._toThem(contact))
+      const word = waits ?? (msg.read === true ? 'read' : msg.state)
+      const said = failed
+        ? style.say('failed' + this._todo(contact, msg))
+        : msg.bridged !== undefined
+          ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
+          : style.say(word)
+      const plain = !failed && msg.bridged === undefined
+      const got = ['delivered', 'relayed', 'read'].includes(word)
+      const color = failed ? colors.failed : got ? colors.accent : colors.muted
+      head.push(this._ticks(plain ? word : '') ?? text(said, { color, fontSize: 11 }))
     }
 
     const look = style.message
@@ -3508,6 +3501,7 @@ export default class Thread {
       msg.state === 'sending' ? waitsFor(msg, this._toThem(contact)) : '',
       this._positionKey(contact, msg),
       this.ui.networkIcons,
+      msg.state === 'received' ? '' : [msg.read, this.ui.ticks].join(),
       Math.round(this._width)
     ].join('\u0000')
   }
@@ -3522,6 +3516,31 @@ export default class Thread {
       .filter((p) => p !== null)
       .map((p) => this._placed(p))
       .join()
+  }
+
+  // Ticks in place of the word for how far one of ours got, for who chose them.
+  // What waits, went wrong or takes doing something about is always in words.
+  _ticks(word: string): any {
+    if (!this.ui.ticks) return null
+    if (word === 'sent' || word === 'relayed') return ticks(false, colors.muted)
+    if (word === 'delivered') return ticks(true, colors.muted)
+    return word === 'read' ? ticks(true, colors.accent) : null
+  }
+
+  // The same for a file, written over as it goes (`progress`).
+  _fileStands(contact: Contact, msg: Message, record: FileRecord | null): any {
+    const node = view({ flexDirection: 'row' })
+    let shown: string | null = null
+    node.say = (now: string, color: string) => {
+      if (msg.read === true) [now, color] = ['read', colors.accent]
+      if (now === shown) return
+      shown = now
+      clear(node)
+      node.appendChild(this._ticks(now) ?? text(style.say(now), { color, fontSize: 11 }))
+    }
+    const now = this._fileNow(contact, record)
+    node.say(word(record, msg.state, now), wordColor(record, msg.state))
+    return node
   }
 
   // A file's own state, while it's known, is written over what's drawn: that its

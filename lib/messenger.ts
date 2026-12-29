@@ -1240,6 +1240,7 @@ export default class Messenger extends EventEmitter {
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
+    contact.reads ??= other.reads
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     contact.kept ??= other.kept
@@ -5057,6 +5058,34 @@ export default class Messenger extends EventEmitter {
       ...(mine ? {} : linkOf(m)),
       ...(mine ? {} : proofOf(m, via))
     })
+  }
+
+  // The newest of a contact's messages read here since a time, at most so many,
+  // by the names both ends know them by.
+  namesRead(contact: Contact, since: number, most: number): string[] {
+    const thread = this.thread(contact)
+    const last = this._read.get(contact.id)
+    const upto = thread.map((m) => m.id).lastIndexOf(last!)
+    const names: string[] = []
+    for (let i = upto; i >= 0 && names.length < most; i--) {
+      const m = thread[i]
+      if (m.state !== 'received' || m.later === true || m.unseen === true) continue
+      if ((m.came ?? m.time) < since) continue
+      const name = nameOf(m)
+      if (name !== undefined) names.unshift(name)
+    }
+    return names
+  }
+
+  // Ours that a contact said they read, by those names.
+  noteRead(contact: Contact, names: string[]): void {
+    const read = new Set(names)
+    for (const msg of this.thread(contact)) {
+      if (msg.state === 'received' || msg.read === true || !read.has(nameOf(msg)!)) continue
+      msg.read = true
+      this.rechecked++
+      this.emit('update', msg)
+    }
   }
 
   // A voice note of theirs was played.

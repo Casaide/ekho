@@ -97,6 +97,7 @@ import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Reads from '../reads.ts'
 import type Player from '../player.ts'
 import type Recorder from '../recorder.ts'
 import RecordingBar from './recording.ts'
@@ -404,6 +405,10 @@ export default class Ui extends EventEmitter {
   // Names show without the ending a bridge gives them (`lena|mt`), an icon of
   // the network in its place. Saved (`networkIcons`).
   networkIcons: boolean
+  // Ticks by our messages in place of words. Saved (`ticks`).
+  ticks: boolean
+  // Telling each other what was read (lib/reads.ts), on a device that sends.
+  reads: Reads | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   // Bitchat's Bluetooth chat, where this device can join it.
@@ -611,6 +616,7 @@ export default class Ui extends EventEmitter {
       voiceSpeed?: number
       loadLinks?: boolean
       networkIcons?: boolean
+      ticks?: boolean
       where?: Where
       watching?: Watching
       nearby?: Nearby
@@ -649,6 +655,8 @@ export default class Ui extends EventEmitter {
     this.loadLinks = opts.loadLinks ?? true
     this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
+    this.ticks = opts.ticks ?? false
+    this.reads = null
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
@@ -1801,6 +1809,18 @@ export default class Ui extends EventEmitter {
   setLoadLinks(on: boolean): void {
     this.loadLinks = on
     this.emit('loadLinks')
+    this.render()
+  }
+
+  setTicks(on: boolean): void {
+    this.ticks = on
+    this.emit('ticks')
+    this.render()
+  }
+
+  setReads(on: boolean): void {
+    this.reads!.set(on)
+    this.emit('reads')
     this.render()
   }
 

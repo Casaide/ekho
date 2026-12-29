@@ -162,6 +162,8 @@ export interface Contact {
   // Keeping your Nostr messages to one relay (lib/only-relay.ts), or null
   // when neither of you ever wanted to.
   onlyRelay: OnlyRelay | null
+  // Telling each other which messages were read (lib/reads.ts).
+  reads: ReadsState | null
   // A server, a script or a home that writes to you over ntfy
   // (lib/machines.ts), or null for anyone else.
   machine: MachineAddress | null
@@ -337,6 +339,14 @@ export type Via = 'log' | 'bitchat' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' 
 // over the internet.
 export type LinkKind = 'bluetooth' | 'direct'
 
+// `theirs`: whether they have it on, and since when, as they said. `said`: which
+// of our own changes they were told, and `last` the newest message told as read.
+export interface ReadsState {
+  theirs: { on: boolean; at: number } | null
+  said: number
+  last: string | null
+}
+
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
 // A file in a private chat, as it was offered: the sender's name for it,
@@ -410,6 +420,8 @@ export interface Message {
   rumor?: string
   // Ours over Nostr: how many copies of it went into our log with them.
   copies?: number
+  // Ours: they said they read it, as both of you share that (lib/reads.ts).
+  read?: true
   // Received long after its sender wrote it (a relay held it): placed where
   // it was written, by `time`, not at the end.
   late?: boolean

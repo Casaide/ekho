@@ -152,13 +152,7 @@ export function attachmentKey(
 export function progress(node: any, r: FileRecord, now: Now): void {
   const words = says(r, now)
   if (node.words.text !== words) node.words.text = words
-  if (node.word) {
-    const stands = style.say(word(r, 'sent', now))
-    if (node.word.text !== stands) {
-      node.word.text = stands
-      node.word.style = { ...node.word.style, color: wordColor(r, 'sent') }
-    }
-  }
+  if (node.word) node.word.say(word(r, 'sent', now), wordColor(r, 'sent'))
   if (node.over) {
     show(node.over.bar, moves(r))
     show(node.over.stop, stops(r, now))

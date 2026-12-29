@@ -42,6 +42,7 @@ export default class MessageSettings {
 
     const kept = this.ui.trimmer?.kept ?? null
     const loads = this.ui.loadLinks
+    const { reads } = this.ui
     const muted = this.ui.messenger.muted().length
     content.appendChild(
       group([
@@ -65,6 +66,26 @@ export default class MessageSettings {
           colors.text,
           () => this.ui.setLoadLinks(!loads)
         ),
+        pathRow(
+          'ticks',
+          'by your messages, in place of words',
+          this.ui.ticks ? 'on' : 'off',
+          colors.text,
+          () => this.ui.setTicks(!this.ui.ticks)
+        ),
+        ...(reads === null || reads.off
+          ? []
+          : [
+              pathRow(
+                'read marks',
+                reads.on
+                  ? 'you and contacts who have this on see what was read'
+                  : 'see what was read, once you both have this on',
+                reads.on ? 'on' : 'off',
+                colors.text,
+                () => this.ui.setReads(!reads.on)
+              )
+            ]),
         pathRow(
           'mesh',
           'radio channel messages',
