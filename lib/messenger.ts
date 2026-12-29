@@ -817,6 +817,13 @@ export default class Messenger extends EventEmitter {
           this.emit('update', msg)
         }
         this._reacting.clear()
+        // Still kept: connected again, the radio may say it arrived.
+        for (const [key, msg] of this._pending) {
+          if (!key.startsWith('lora:') || msg.state !== 'sending') continue
+          msg.state = 'failed'
+          msg.reason = 'INTERRUPTED'
+          this.emit('update', msg)
+        }
         this.emit('status')
       }
     })
@@ -4089,6 +4096,10 @@ export default class Messenger extends EventEmitter {
       // One that waited, or goes again, is the same message to them.
       out.written = msg.dated ??= this._datedAt(contact, msg)
       this._copiedTo.set(msg, this._copiesTo(contact))
+    }
+    // What the radio says of an earlier try isn't about this one.
+    for (const [key, m] of this._pending) {
+      if (m === msg && key.startsWith('lora:')) this._pending.delete(key)
     }
     let sent: Sent
     try {

@@ -253,6 +253,32 @@ test('a reply or reaction quotes who said it and two words, then answers', (t) =
   t.equal(stream.lines[2], 'PRIVMSG ivanp :↩️ "ivanp: ok": see you at 9', 'nothing cut, no …')
 })
 
+test('a message on its way when the radio goes away has failed, unless the radio says it arrived', (t) => {
+  const { radio, messenger, ivan } = setup()
+  hearIvan(radio)
+  const msg = messenger.send(ivan, 'hi')
+  const again = messenger.send(ivan, 'you there?')
+  const before = again.id
+  let said = 0
+  messenger.on('update', () => said++)
+
+  radio.emit('close')
+  t.equal(msg.state, 'failed')
+  t.equal(msg.reason, 'INTERRUPTED')
+  t.equal(again.state, 'failed')
+  t.equal(said, 2, 'and the screen and linked devices are told')
+
+  const back = new FakeRadio()
+  messenger.setRadio(back as never)
+  hearIvan(back)
+  messenger.retry(again)
+  t.equal(again.state, 'sending')
+  back.emit('ack', { id: before, delivered: false, reason: 'MAX_RETRANSMIT' })
+  t.equal(again.state, 'sending', 'what became of the first try is not this one')
+  back.emit('ack', { id: msg.id, delivered: true, reason: 'NONE' })
+  t.equal(msg.state, 'delivered')
+})
+
 test('state survives a restart, and unanswered sends come back failed', (t) => {
   const { radio, messenger, ivan } = setup()
 
