@@ -71,7 +71,7 @@ test('relays get a short wake every few minutes, to notice a dropped connection'
   const none = { radio: false, irc: false }
   const off = { radio: 'off' as const, irc: 'off' as const }
   t.equal(background(none, off, { relays: true })?.check, CHECK_MINUTES)
-  t.equal(background(none, off, { bluetooth: true })?.check, 0, 'bluetooth links need none')
+  t.equal(background(none, off, { bluetooth: true })?.check, 10, 'to look for whoever came close')
   t.equal(
     background({ radio: false, irc: true }, { radio: 'off', irc: 'on' }, { relays: true })?.check,
     0,
