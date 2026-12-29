@@ -86,7 +86,7 @@ import Cards from './lib/cards/pictures.ts'
 import Lands from './lib/cards/lands.ts'
 import { setLies } from './lib/cards/traits.ts'
 import relief from './lib/relief.bin' with { type: 'binary' }
-import { setHoldTouch, setKeepEdge, setPictures } from './lib/ui/kit.ts'
+import { setHoldTouch, setKeepEdge, setPictures, view } from './lib/ui/kit.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -152,6 +152,8 @@ import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
+const MARKS: [string, number][] = [['imports done', Date.now()]]
+const mark = (name: string) => MARKS.push([name, Date.now()])
 const { Window, Clipboard, Appearance } = native
 
 // Everything printed goes into the log too, readable and copyable in the app.
@@ -1750,6 +1752,7 @@ function startsIn(): Contact | null {
 
 // The icons in the phone's own bars, once there's what changes them.
 let bars: (night: boolean) => void = () => {}
+mark('before ui')
 const ui = new Ui(
   messenger,
   {
@@ -2114,7 +2117,10 @@ window.content(ui.root)
 // Only now can the phone be asked whether it's dark.
 windowed = true
 ui.darkened()
+mark('before show')
 window.show()
+mark('shown')
+setTimeout(() => mark('first turn'), 0)
 shownUi = ui
 shownWindow = window
 setTimeout(() => ui.warm(), 1000)
@@ -3903,3 +3909,71 @@ if (service !== null) {
 }
 
 function noop() {}
+
+// BENCH
+setTimeout(async () => {
+  const say = (...a: unknown[]) => console.error('BENCH', ...a)
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const u = ui as any
+  const at = () => Number((Bare as any).hrtime.bigint()) / 1e6
+  const file = (cards as any)._file.bind(cards)
+  ;(cards as any)._file = (what: any[], draw: any) => {
+    const a = at()
+    const out = file(what, draw)
+    if (at() - a > 15) say('drew', what[0], String(what[1]).slice(0, 20), (at() - a).toFixed(0))
+    return out
+  }
+  const lag = async (name: string, ms: number) => {
+    const end = at() + ms
+    let worst = 0
+    let sum = 0
+    let n = 0
+    while (at() < end) {
+      const a = at()
+      await wait(10)
+      const late = at() - a - 10
+      worst = Math.max(worst, late)
+      sum += late
+      n++
+    }
+    say('lag', name, 'mean', (sum / n).toFixed(1), 'worst', worst.toFixed(0), 'n', n)
+  }
+  try {
+    for (const [name, time] of MARKS) say('mark', name, time)
+    say('visible', ui.visible, 'radio', u.radio.state)
+    await lag('chats', 3000)
+    for (const id of ['mesh', 'radio:private:trail crew', ...messenger.contacts.all().filter((c: any) => !c.channel).slice(0, 2).map((c: any) => c.id)]) {
+      const contact = messenger.contacts.get(id)
+      if (contact === null) continue
+      const a = at()
+      u.goTo(contact)
+      say('open', id.slice(0, 12), (at() - a).toFixed(0), 'arriving', u.arriving(contact), 'lines', messenger.thread(contact).length)
+      await lag('in ' + id.slice(0, 12), 3000)
+      for (let i = 0; i < 4; i++) {
+        u._thread._input.value = 'bench ' + i
+        await wait(200)
+        const b = at()
+        u._thread._send()
+        const c = at()
+        await wait(0)
+        const d = at()
+        await wait(600)
+        const last = messenger.thread(contact).at(-1) as any
+        say('send', id.slice(0, 12), (c - b).toFixed(0), 'then', (d - c).toFixed(0), last.state, last.reason ?? '')
+      }
+      const node = view({ width: 10, height: 10 })
+      u._thread.root.appendChild(node)
+      let t = 0
+      const styled = setInterval(() => (node.style = { width: 10, height: 10, opacity: 0.5 + (t++ % 9) / 20 }), 80)
+      await lag('styled', 3000)
+      clearInterval(styled)
+      const painted = setInterval(() => node._paint({ opacity: 0.5 + (t++ % 9) / 20 }), 80)
+      await lag('painted', 3000)
+      clearInterval(painted)
+      u._thread.root.removeChild(node)
+    }
+  } catch (err) {
+    say('failed', String((err as Error).stack))
+  }
+  say('done')
+}, 12_000)
