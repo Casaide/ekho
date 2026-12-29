@@ -64,7 +64,7 @@ test('on, its page says who is near, each a tap from a chat with them', async (t
   t.equal(ui.page, 'thread')
   t.deepStrictEqual((ui.selected as Contact).bitchat, [BORO])
   t.equal(messenger.routeFor(ui.selected!), 'bitchat')
-  t.ok((await shown()).includes('private'))
+  t.ok((await shown()).includes('only you and boro can read it.'))
 })
 
 test('its chat says anyone near can read it, and is live while someone is', async (t) => {
@@ -75,7 +75,7 @@ test('its chat says anyone near can read it, and is live while someone is', asyn
   t.equal(ui.page, 'thread')
   const chat = ui.selected!
   const words = await shown()
-  t.ok(words.includes('not private'))
+  t.ok(words.includes('anyone close by can read it.'))
   t.ok(words.includes('everyone close by'))
   t.ok(ui.isLive(chat))
 

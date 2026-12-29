@@ -258,10 +258,10 @@ test('ticks in place of words, for how far ours got', async (t) => {
   ui.select(ana.contact)
   ui.render()
   const says = (word: string) => (ui.render(), texts(ui.root).includes(word))
-  t.ok(says('sent'))
+  t.ok(says('Sent'))
   bo.messenger.markRead(bo.contact)
   talk(ana, bo)
-  t.ok(says('read'))
+  t.ok(says('Read'))
 
   ui.open('messages')
   ui.render()

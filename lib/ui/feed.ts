@@ -505,7 +505,7 @@ export default class Feed {
       )
     }
     if (msg.state === 'failed') {
-      card.appendChild(text(meaning(msg), { color: colors.failed, fontSize: 13 }))
+      card.appendChild(text(style.say(meaning(msg)), { color: colors.failed, fontSize: 13 }))
       card.appendChild(
         button('post again', () => this.ui.messenger.send(contact, msg.text), chip(colors.text))
       )

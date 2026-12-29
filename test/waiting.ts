@@ -445,12 +445,12 @@ test('waiting: the message says so in a word, and a tap stops it or sends it ope
   ui.select(lena)
   const msg = messenger.send(lena, 'only for you', { via: 'nostr' })
   const says = () => (ui.render(), texts(ui.root))
-  t.ok(says().includes('waiting'))
+  t.ok(says().includes('Waiting'))
   ui._thread._toggle(msg)
-  t.ok(says().includes('send via irc · not private'))
+  t.ok(says().includes('Send via IRC · not private'))
   await press(ui, "Don't send")
   t.equal(msg.reason, 'CANCELLED')
-  t.ok(says().some((said) => said.startsWith('not sent · tap to')))
+  t.ok(says().some((said) => said.startsWith('Not sent · tap to')))
 })
 
 test('waiting: for the radio, a tap says what keeps it', (t) => {
@@ -463,9 +463,9 @@ test('waiting: for the radio, a tap says what keeps it', (t) => {
   ui.select(lena)
   ui._thread._toggle(two)
   const says = (words: string) => (ui.render(), texts(ui.root).includes(words))
-  t.ok(says('off in ekho'))
+  t.ok(says('Off in ekho'))
   ui.setup.lora = true
-  t.ok(says('not connected'))
+  t.ok(says('Not connected'))
   messenger.setRadio(new LockingRadio() as never)
-  t.ok(says('sending another first'))
+  t.ok(says('Sending another first'))
 })
