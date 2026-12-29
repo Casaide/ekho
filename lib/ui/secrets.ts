@@ -228,11 +228,19 @@ export default class SecretsScreen {
     }
   }
 
+  _locks(why: string): any[] {
+    const open = this.ui.actions.phoneSettings
+    return [
+      words(why),
+      ...(open ? [button('set a screen lock', () => open('lock'), primary())] : [])
+    ]
+  }
+
   // What's left to do before there can be any.
   _first(standing: string): any[] {
     const { secrets, backups } = this.ui
     if (standing === 'lockless') {
-      return [words('set a screen lock on your ' + device() + ' first.')]
+      return this._locks('set a screen lock on your ' + device() + ' first.')
     }
     if (standing === 'new') {
       return [
@@ -264,7 +272,7 @@ export default class SecretsScreen {
                 : " no backup has it, so these can't be recovered.")
       ),
       ...(!secrets!.lockable
-        ? [words('set a screen lock again first.')]
+        ? this._locks('set a screen lock again first.')
         : [
             ...(maybe && backups?.picks
               ? [button('get it from a backup', () => this._pick(), primary())]

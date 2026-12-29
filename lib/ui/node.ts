@@ -17,6 +17,7 @@ import {
   titled
 } from './kit.ts'
 import { fact } from './machines.ts'
+import { radioFix } from './parts.ts'
 import style from './style.ts'
 
 // Whose radio a Meshtastic contact link is, opened from a chat, pasted or
@@ -167,6 +168,7 @@ export default class NodeScreen {
     }
     if (radio?.give === undefined) {
       content.appendChild(says('connect your radio to give it this key.'))
+      content.appendChild(radioFix(this.ui))
       return
     }
     // The last it was given comes before what it said it had.

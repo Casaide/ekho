@@ -68,6 +68,17 @@ const THINGS: Record<Thing, Part[]> = {
     }
   ]
 }
+// How far each reaches to its left and right, so none is cut off by an edge.
+const REACH: Record<Thing, [number, number]> = {
+  mast: [10, 10],
+  firs: [18, 40],
+  peak: [52, 50],
+  reeds: [38, 34],
+  boat: [27, 27],
+  palm: [45, 45],
+  tree: [24, 27],
+  heron: [25, 39]
+}
 const BY_WATER: Thing[] = ['reeds', 'boat', 'palm']
 
 function put(
@@ -244,7 +255,17 @@ export function drawSmall(t: Traits, w: number, h: number, sharp: number): Uint8
   const scale = h / (t.thing === 'peak' || t.thing === 'palm' ? 84 : 74)
   // A sail on a low sun is in the paper's colour, or it's lost in it.
   const inks: Paper = t.thing === 'boat' && low ? [paper, ink, paper] : t.paper
-  put(canvas, t.thing, middle ? w * 0.5 : x, shore + 1, scale, inks)
+  // One whose outline is all it is stays whole; a hill or a tree may run on.
+  const [left, right] = REACH[t.thing]
+  const whole = Math.min(scale, (w - 6) / (left + right))
+  const held = ['heron', 'boat', 'tree', 'firs'].includes(t.thing)
+  const size = held ? whole : scale
+  const at = held
+    ? clamp(middle ? w / 2 : x, 3 + left * size, w - 3 - right * size)
+    : middle
+      ? w * 0.5
+      : x
+  put(canvas, t.thing, at, shore + 1, size, inks)
   if (flat) canvas.rect(0, shore, w, h - shore, ink)
   else {
     const f = lie[4]
@@ -323,7 +344,10 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
       ? `M0 110L236 105L${268 + q(2)} ${66 + q(2) * 2}L300 84L${342 + q(1)} ${58 + q(3) * 2}L390 80V112H0Z`
       : `M0 109Q200 108 244 ${98 - q(1)}T390 ${68 + q(2)}V112H0Z`
   canvas.fill(path(back), far)
-  put(canvas, t.thing, 306, 98, 0.82, [sky, land, night ? far : second])
+  // Clear of the hill it's on, and by night lighter than it: its shape is what
+  // tells whose page this is.
+  const thing = night ? mix(far, moonlit(pale), 0.72) : land
+  put(canvas, t.thing, 292, 96, 0.88, [sky, thing, night ? far : second])
   canvas.fill(
     path(`M0 108Q150 ${107 - q(4) / 2} 240 ${104 - q(5) / 2}T390 ${88 + q(6)}V112H0Z`),
     land
@@ -347,7 +371,9 @@ export function drawScene(
   const base = night ? mix(deep, '#8FA9DC', 0.3) : deep
   const far = mix(base, under, fresh ? 0.16 : night ? 0.09 : 0.05)
   const near = mix(base, under, fresh ? 0.34 : night ? 0.17 : 0.1)
-  const sun = mix(night ? '#C9D8F5' : t.paper[2], under, fresh ? 0.6 : 0.1)
+  const sun = night
+    ? mix('#C9D8F5', under, fresh ? 0.16 : 0.1)
+    : mix(t.paper[2], under, fresh ? 0.6 : 0.1)
   const canvas = new Canvas(width, height, sharp, under)
   const back = ridge(t, width, height * 0.98, height * (fresh ? 0.5 : 0.6), 0, t.land < 2)
   const front = ridge(t, width, height * 1.02, height * (fresh ? 0.3 : 0.42), 4, false)
@@ -364,6 +390,14 @@ export function drawScene(
   put(canvas, t.thing, x, heightAt(front, x) + 4, fresh ? 2.8 : 1.8, inks)
   canvas.fill(filled(front), near)
   return canvas.image()
+}
+
+function moonlit(pale: string): string {
+  return mix(pale, '#9DB2DC', 0.3)
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value))
 }
 
 export function sceneHeight(fresh: boolean): number {

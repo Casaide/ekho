@@ -34,6 +34,9 @@ export interface Colors {
   accent: string
   // A colour for what's switched on: your card's own.
   on: string
+  // A main button, and the words on it.
+  solid: string
+  onSolid: string
   // The ways a message goes. Words and icons tell them apart, not colours.
   lora: string
   irc: string
@@ -44,8 +47,10 @@ export interface Colors {
   failed: string
   // Behind a line saying a conversation is no longer private.
   warn: string
-  // The map: land (the sea is the ground), borders and coastlines.
+  // The map: water, land, roads, borders and coastlines.
+  water: string
   land: string
+  road: string
   border: string
   coast: string
 }
@@ -67,12 +72,20 @@ export const themes: Theme[] = [
 const INK = '#1A1918'
 const CHALK = '#EDF1F9'
 
+// Behind a main button, and its words, in a card's colours: its dark one, by
+// night a little lighter than the page and never a bright slab.
+export function solid(paper: Paper, night: boolean): [string, string] {
+  const [pale, deep] = ends(paper)
+  return night ? [mix(deep, '#7F9BD0', 0.74), mix(pale, '#EDF1F9', 0.3)] : [deep, pale]
+}
+
 function shades(paper: Paper, night: boolean): Colors {
   const under = ground(paper, night)
   const ink = night ? CHALK : INK
   const at = (much: number) => mix(ink, under, much)
   const [pale, deep] = ends(paper)
   const soft = at(0.82)
+  const [box, words] = solid(paper, night)
   return {
     ground: under,
     panel: at(0.06),
@@ -88,6 +101,8 @@ function shades(paper: Paper, night: boolean): Colors {
     hint: at(0.66),
     accent: ink,
     on: night ? pale : deep,
+    solid: box,
+    onSolid: words,
     lora: soft,
     irc: soft,
     nostr: soft,
@@ -96,9 +111,11 @@ function shades(paper: Paper, night: boolean): Colors {
     ble: soft,
     failed: night ? '#F09A8E' : '#A8322A',
     warn: at(0.06),
-    land: at(night ? 0.12 : 0.1),
-    border: at(0.28),
-    coast: at(0.4)
+    water: night ? mix('#3C6FA8', under, 0.42) : mix('#8FBAC4', under, 0.5),
+    land: under,
+    road: at(night ? 0.42 : 0.34),
+    border: at(0.4),
+    coast: at(0.3)
   }
 }
 
@@ -130,6 +147,8 @@ export function apply(name: string | null | undefined, paper: Paper = current.pa
   current.theme = find(name)
   current.night = current.theme.name === 'auto' ? dark() : current.theme.name === 'night'
   current.paper = paper
+  // Whose page it was had its ground of the day before.
+  current.page = null
   Object.assign(colors, shades(paper, current.night))
 }
 

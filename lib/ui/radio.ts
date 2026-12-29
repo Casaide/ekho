@@ -64,16 +64,18 @@ export default class RadioScreen {
     content.appendChild(this.ui.device.root)
     this._share(content)
 
+    // With no radio yet there's nothing to choose: only connecting one.
+    const rooms = this._rooms(info.channels)
+    if (rooms.length === 0) return
+
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
     content.appendChild(meshSwitch(this.ui))
 
     content.appendChild(label('channels on this radio'))
-    const rooms = this._rooms(info.channels)
     // Linked, the phone says which show.
     const linked = this.ui.messenger.relay !== null
     const choose = shown && !linked
-    if (rooms.length === 0) content.appendChild(note('connect the radio to see its channels'))
     for (const room of rooms) {
       const { channel } = room
       // The IRC channel it's one conversation with, if any.
@@ -116,15 +118,13 @@ export default class RadioScreen {
       )
       content.appendChild(choose ? press(row, () => this._show(room.id, !room.shown)) : row)
     }
-    if (rooms.length > 0) {
-      content.appendChild(
-        note(
-          (choose ? 'tap a channel to show or hide its chat. ' : '') +
-            (linked ? 'choose which ones show on your phone. ' : '') +
-            'private channels never go over a public path.'
-        )
+    content.appendChild(
+      note(
+        (choose ? 'tap a channel to show or hide its chat. ' : '') +
+          (linked ? 'choose which ones show on your phone. ' : '') +
+          'private channels never go over a public path.'
       )
-    }
+    )
 
     if (!linked) {
       content.appendChild(link('+ new private channel', () => this.ui.openChannels(null)))

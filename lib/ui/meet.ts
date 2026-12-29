@@ -17,6 +17,7 @@ import {
   titled,
   crumbs
 } from './kit.ts'
+import { bluetoothFix } from './parts.ts'
 import style from './style.ts'
 
 // `‹ ~/add in person`: someone next to you, the three words both phones
@@ -41,16 +42,13 @@ export default class MeetScreen {
     const content = this._body.content
     clear(content)
     if (meeting === null) {
-      const problem = this.ui.setup.bluetooth
-        ? this.ui.bluetoothProblem()
-        : 'bluetooth is off in ekho'
+      const fix = bluetoothFix(this.ui)
+      if (fix !== null) return content.appendChild(fix)
       content.appendChild(
         say(
           this.ui.nearby === null
             ? "this device can't use bluetooth."
-            : problem !== null
-              ? problem + '. turn it on to start looking.'
-              : 'looking… keep the phones close. your friend taps add someone too.'
+            : 'looking… keep the phones close. your friend taps add someone too.'
         )
       )
       return

@@ -1,4 +1,4 @@
-import theme, { apply } from '../theme.ts'
+import theme, { apply, solid } from '../theme.ts'
 import type { Paper } from '../cards/traits.ts'
 
 const { colors } = theme
@@ -64,7 +64,7 @@ const style = {
   label(words: string, exact: boolean | string[] = false) {
     return {
       words: exact === true ? words : sentence(words, exact || []),
-      style: { color: colors.muted, fontSize: 14, fontWeight: 'normal', marginTop: 16 }
+      style: { color: colors.text, fontSize: 15, fontWeight: '600', marginTop: 20 }
     }
   },
 
@@ -163,7 +163,8 @@ const style = {
 
   // The one thing a screen asks you to do: solid, as wide as the page, in the
   // colours of the card it's about.
-  action([paper, ink]: Paper = theme.current.paper) {
+  action(paper: Paper = theme.current.paper) {
+    const [box, words] = solid(paper, theme.current.night)
     return {
       box: {
         flexDirection: 'row',
@@ -171,10 +172,10 @@ const style = {
         gap: 14,
         paddingHorizontal: 18,
         paddingVertical: 17,
-        backgroundColor: ink,
+        backgroundColor: box,
         cursor: 'pointer'
       },
-      label: { color: paper, fontSize: 17, fontWeight: '600', flex: 1 }
+      label: { color: words, fontSize: 17, fontWeight: '600' }
     }
   },
 

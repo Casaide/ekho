@@ -81,9 +81,27 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
     return { ...says(words), short: 'not to a bridge' }
   }
   if (!messenger.canConnect(contact)) {
-    return says(needs + ' add each other in person.')
+    return {
+      ...says(needs),
+      action: ui.nearby && {
+        label: 'add in person',
+        about: '',
+        done: true,
+        go: () => ui.lookNearby()
+      }
+    }
   }
-  if (!ui.setup.nostr) return says(needs + ' turn on nostr to ask them.')
+  if (!ui.setup.nostr) {
+    return {
+      ...says(needs + ' nostr is off, so you can’t ask them yet.'),
+      action: {
+        label: 'turn on nostr',
+        about: '',
+        done: false,
+        go: () => ui.actions.setNostr(true)
+      }
+    }
+  }
 
   const ask = messenger.asking(contact)
   if (ask !== null) {

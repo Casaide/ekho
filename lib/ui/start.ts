@@ -87,9 +87,9 @@ export default class Start {
           alignSelf: 'stretch',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: colors.on
+          backgroundColor: colors.solid
         },
-        [drawn('direct', 22, colors.ground, colors.on)]
+        [drawn('direct', 22, colors.onSolid, colors.solid)]
       ),
       () => this._first()
     )
@@ -156,6 +156,7 @@ export default class Start {
 
   pick(town: Found): void {
     this.town = town
+    this.ui.town = town.cell
     this._field.value = town.name
     this._field.blur()
     Keyboard.dismiss()
@@ -210,15 +211,15 @@ export default class Start {
     const look = style.action()
     this._spots.appendChild(
       press(
-        view({ ...look.box, backgroundColor: colors.on }, [
+        view(look.box, [
           view({ flex: 1, gap: 2 }, [
-            text(style.say('join ' + best.name, [best.name]), { ...look.label, flex: 0 }),
+            text(style.say('join ' + best.name, [best.name]), look.label),
             text(style.say(best.says || 'nobody is talking now'), {
-              color: colors.ground,
+              color: colors.onSolid,
               fontSize: 14
             })
           ]),
-          drawn('direct', 22, colors.ground, colors.on)
+          drawn('direct', 22, colors.onSolid, colors.solid)
         ]),
         () => this._join(best)
       )
@@ -261,9 +262,8 @@ export default class Start {
       ui.ground?.draw(
         look,
         size,
-        { ...colors, town: colors.accent, grid: colors.geo },
+        { ...colors, town: colors.accent },
         town === null || towns === null ? [] : lived(look, size, towns),
-        null,
         'start'
       ) ?? null
     this._map.style = { ...this._map.style, display: picture === null ? 'none' : 'flex' }

@@ -26,6 +26,7 @@ import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
 import { meshSwitch } from './radio.ts'
+import { bluetoothFix } from './parts.ts'
 import style from './style.ts'
 import { toggle as square } from './toggle.ts'
 
@@ -332,8 +333,8 @@ export default class Onboarding {
           this.ui.actions.setBluetooth(!setup.bluetooth)
         )
       )
-      const problem = this.ui.bluetoothProblem()
-      if (problem !== null) content.appendChild(note(problem + '. Turn it on to use it.'))
+      const fix = setup.bluetooth ? bluetoothFix(this.ui) : null
+      if (fix !== null) content.appendChild(fix)
     }
 
     content.appendChild(label('if you have them'))

@@ -472,9 +472,9 @@ export function chipBox(color: string): object {
 // What a screen is for: solid, so nothing beside it is taken for it.
 export function primary(): { color: string } & object {
   return {
-    ...chip(colors.ground),
-    backgroundColor: colors.text,
-    borderColor: colors.text,
+    ...chip(colors.onSolid),
+    backgroundColor: colors.solid,
+    borderColor: colors.solid,
     fontWeight: '600'
   } as { color: string } & object
 }
@@ -1024,7 +1024,8 @@ export function action(
   const look = style.action(paper)
   return press(
     view({ ...look.box }, [
-      text(style.say(words, names), look.label, 1),
+      // In a box of its own: squeezed itself, Android cuts its letters short.
+      view({ flex: 1 }, [text(style.say(words, names), look.label, 1)]),
       drawn('direct', 22, look.label.color, look.box.backgroundColor)
     ]),
     onpress
@@ -1091,6 +1092,11 @@ export function listed(
 
 export function list(rows: any[]): any {
   return view({ marginHorizontal: -PAGE_PAD }, rows)
+}
+
+// People on a page of other things, their cards lined up with its words.
+export function faces(rows: any[]): any {
+  return view({ gap: 10 }, rows)
 }
 
 // Between a page's words and its edges, and how wide a card in a list is.

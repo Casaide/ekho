@@ -123,6 +123,7 @@ import {
   ruled
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { nostrFix } from './parts.ts'
 import Down from './down.ts'
 import Banner from './banner.ts'
 import theme from '../theme.ts'
@@ -302,6 +303,8 @@ export default class Thread {
 
   _back: any
   _title: any
+  // Beside it while it's pinned to the top of chats.
+  _pin: any
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
@@ -683,6 +686,7 @@ export default class Thread {
 
     this._about = icon('info', () => this.ui.toggleInfo())
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
+    this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
@@ -693,6 +697,7 @@ export default class Thread {
             view({ flexShrink: 1 }, [this._title]),
             this._network,
             this._code,
+            this._pin,
             this._reads.root
           ]),
           this._sub
@@ -969,6 +974,7 @@ export default class Thread {
     const code = codeOf(contact)
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
+    restyle(this._pin, { display: this.ui.isPinned(contact) ? 'flex' : 'none' })
     const mast = contact.machine !== null || contact.fleet !== null
     this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0, mast)
     // A machine's own words, when something in a room isn't right.
@@ -3252,7 +3258,7 @@ export default class Thread {
           ? yours
             ? whatConnects(messenger, msg)
             : 'waiting for you to say yes'
-          : 'turn on nostr to say yes',
+          : null,
       open: null
     }[ask]
     const words = view({ gap: 3, cursor: 'pointer' }, [
@@ -3296,6 +3302,7 @@ export default class Thread {
           () => this._toggle(msg),
           () => this._hold(msg)
         ),
+        ...(ask === 'waiting' && !mine && !this.ui.setup.nostr ? [nostrFix(this.ui)] : []),
         ...(yours ? [button('connect', () => messenger.connect(contact, msg), primary())] : [])
       ]
     )

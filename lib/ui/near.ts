@@ -64,7 +64,13 @@ export default class NearScreen {
     )
     const problem = this.ui.bitchatProblem()
     if (problem !== null) {
-      content.appendChild(text(style.say(problem), { color: colors.failed, fontSize: 14 }))
+      content.appendChild(text(style.say(problem), { color: colors.text, fontSize: 15 }))
+      const { phoneSettings } = this.ui.actions
+      if (this.ui.bitchat?.state === 'waiting' && phoneSettings) {
+        content.appendChild(
+          button('turn on bluetooth', () => phoneSettings('bluetooth'), primary())
+        )
+      }
     }
 
     if (on && this.ui.bitchat?.links.refused === true) {

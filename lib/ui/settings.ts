@@ -440,7 +440,7 @@ export default class Settings {
     if (near.length > 1) return near.length + ' contacts close by'
     const state = this.ui.nearby?.bt.state ?? 'on'
     // Also while the phone's radio is starting up or resetting.
-    if (state === 'waiting') return "is your phone's bluetooth on?"
+    if (state === 'waiting') return "your phone's bluetooth is off"
     if (state === 'unauthorized') return 'not allowed in android settings'
     if (state === 'unsupported') return "this device can't"
     if (state === 'starting' || state === 'off') return 'starting'

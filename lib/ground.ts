@@ -1,22 +1,24 @@
 import b4a from 'b4a'
-import { center } from 'anypath/geohash'
-import { tall, toScreen, wide } from './map.ts'
-import type { Grid, Look, Size } from './map.ts'
+import { toEarth, toScreen } from './map.ts'
+import type { Look, Size } from './map.ts'
+import { BUILT, LAKE, LANE, RIVER, ROAD, STREAM, reader } from './details.ts'
+import type Details from './details.ts'
+import type { Detail } from './details.ts'
 
-// The map's background as a picture: land, coastlines, borders, and where
+// The map's background as a picture: land, water, borders, roads, and where
 // people live. Drawn here from outlines inside the app
-// (`scripts/outlines.cjs`), because thousands of short lines are more than
+// (`scripts/outlines.cjs`, `scripts/details.cjs`), because thousands of short lines are more than
 // views can carry, and because nothing may be fetched.
 
 export interface Paints {
-  ground: string
+  // The sea, lakes and rivers.
+  water: string
   land: string
   border: string
   coast: string
   // Where people live, laid thinly over the land.
   town: string
-  // The lines between areas, fainter still.
-  grid: string
+  road: string
 }
 
 // Where people live: where, and how far out from it in degrees.
@@ -40,29 +42,24 @@ interface Line {
 const FINE = 24
 // Closer than this, borders between countries.
 const BORDERS = 6
+// Closer than this rivers, lakes, towns and main roads: about a country across.
+const NEAR = 90
+// And closer than this, a province, small roads and rivers.
+const CLOSE = 420
 // Each pixel is a byte: whether it's land, what's over it, and how much of
 // that covers it. The file's palette has the colour of each.
 const LAND = 128
 const COAST = 16
 const BORDER = 32
 const TOWN = 48
-const GRID = 64
-const EDGE = 80
+const WATER = 64
+const WAY = 80
 // Added to those two where people live, so they go over the tint there too.
 const LIVED = 32
 const COVER = 15
 const OVER = 112
 // How much a town tints the land, at most.
-const TINT = 0.2
-// And a grid line what's under it: there to be found, not to be read.
-const FAINT = 0.1
-// Around them all it's to be seen.
-const CLEAR = 0.55
-const TINTS = new Map([
-  [TOWN, TINT],
-  [GRID, FAINT],
-  [EDGE, CLEAR]
-])
+const TINT = 0.12
 // A border's dash, and as much again between two.
 const DASH = 4
 // The outlines run past the date line on either side, and so can the screen.
@@ -73,22 +70,23 @@ export default class Ground {
   _data: Uint8Array
   // Far, then near. Read the first time it's drawn.
   _levels: Line[][] | null
+  _details: Details | null
 
-  constructor(data: Uint8Array) {
+  constructor(data: Uint8Array, details: Details | null = null) {
     this._data = data
+    this._details = details
     this._levels = null
   }
 
   // What `look` shows on a screen of `size`, and half a screen more on every
   // side to drag in, as a BMP with `sharp` pixels to one of the screen's.
-  // `grid` is the areas to mark off.
   draw(
     look: Look,
     size: Size,
     paints: Paints,
-    opts: { sharp?: number; towns?: Patch[]; grid?: Grid | null } = {}
+    opts: { sharp?: number; towns?: Patch[] } = {}
   ): { image: Uint8Array; width: number; height: number } {
-    const { sharp = 1, towns = [], grid = null } = opts
+    const { sharp = 1, towns = [] } = opts
     // Rows are padded to four bytes, so the width is kept to that.
     const width = Math.ceil((size.width * 2 * sharp) / 4) * 4
     const height = Math.ceil(size.height * 2 * sharp)
@@ -117,12 +115,34 @@ export default class Ground {
       }
     }
     fill(pixels, width, height, shown, across, down, top)
+    const place = { left, top, across, down }
+    const details = this._around(look, size)
+    for (const { parts } of details.filter(({ kind }) => kind === BUILT)) {
+      area(pixels, width, height, parts, place, (at, count) => {
+        for (let i = at; i < at + count; i++) {
+          if (pixels[i] === LAND) pixels[i] = LAND | TOWN | COVER
+        }
+      })
+    }
+    for (const { parts } of details.filter(({ kind }) => kind === LAKE)) {
+      area(pixels, width, height, parts, place, (at, count) => pixels.fill(0, at, at + count))
+    }
+    // The rest, where nothing says how they lie: as wide as how many live there.
     for (const { lat, lon, about } of towns) {
       const x = left + lon * across
-      disc(pixels, width, height, x, top + lat * down, Math.max(1.5 * sharp, about * -down))
+      const y = top + lat * down
+      const at = Math.floor(y) * width + Math.floor(x)
+      const inside = x >= 0 && x < width && y >= 0 && y < height
+      if (inside && (pixels[at] & OVER) === TOWN) continue
+      disc(pixels, width, height, x, y, Math.max(1.5 * sharp, about * -down))
     }
-    // Under the outlines, so no coast or border is cut by it.
-    if (grid !== null) rule(pixels, width, height, grid, left, top, across, down, sharp)
+    for (const { kinds, over, thick } of WAYS) {
+      for (const { parts } of details.filter(({ kind }) => kinds === kind)) {
+        // Thicker as it's closer, as they are.
+        const half = (thick * sharp * Math.min(2.2, Math.max(1, look.scale / 1500))) / 2
+        for (const points of parts) trail(pixels, width, height, points, place, over, half)
+      }
+    }
     for (const border of look.scale < BORDERS ? [false] : [true, false]) {
       for (const { line, left } of shown) {
         if (line.border !== border || line.east * across + left < 0) continue
@@ -131,48 +151,94 @@ export default class Ground {
     }
     return { image, width, height }
   }
+
+  // What there is over all that's drawn, by how close it is.
+  _around(look: Look, size: Size): Detail[] {
+    if (this._details === null || look.scale < NEAR) return []
+    const from = toEarth(look, size, -size.width / 2, size.height * 1.5)
+    const to = toEarth(look, size, size.width * 1.5, -size.height / 2)
+    const east = to.lon < from.lon ? to.lon + 360 : to.lon
+    // Drawn from where it's looked at, as the outlines are.
+    const by = from.lon > look.lon ? -360 : 0
+    const found = this._details.within(
+      { lat: from.lat, lon: from.lon + by },
+      { lat: to.lat, lon: east + by }
+    )
+    if (look.scale >= CLOSE) return found
+    return found.filter(({ kind }) => kind !== STREAM && kind !== LANE)
+  }
 }
 
-// The lines between the areas inside a bigger one, and a clearer one around
-// it: outside there are none, so it's plain where it ends.
-function rule(
+// Where a degree falls, in pixels.
+interface Place {
+  left: number
+  top: number
+  across: number
+  down: number
+}
+
+// Lines, in the order they're drawn: roads go over rivers.
+const WAYS = [
+  { kinds: STREAM, over: WATER, thick: 1.1 },
+  { kinds: RIVER, over: WATER, thick: 2.4 },
+  { kinds: LANE, over: WAY, thick: 1 },
+  { kinds: ROAD, over: WAY, thick: 1.8 }
+]
+
+function trail(
   pixels: Uint8Array,
   width: number,
   height: number,
-  { length, within }: Grid,
-  left: number,
-  top: number,
-  across: number,
-  down: number,
-  sharp: number
+  points: Float32Array,
+  { left, top, across, down }: Place,
+  kind: number,
+  half: number
 ): void {
-  const middle = within === null ? { lat: 0, lon: 0 } : center(within)
-  const wider = within === null ? 360 : wide(within.length)
-  const taller = within === null ? 180 : tall(within.length)
-  const [columns, rows] = [Math.round(wider / wide(length)), Math.round(taller / tall(length))]
-  const north = top + (middle.lat + taller / 2) * down
-  const high = -taller * down
-  const broad = wider * across
-  for (const turn of TURNS) {
-    const west = left + (middle.lon - wider / 2 + turn) * across
-    if (west > width || west + broad < 0) continue
-    const line = (ax: number, ay: number, bx: number, by: number, edge: boolean) => {
-      const [kind, half] = edge ? [EDGE, sharp * 0.75] : [GRID, sharp / 2]
-      segment(pixels, width, height, ax, ay, bx, by, kind, half, 0, Infinity)
+  let ax = points[0] * across + left
+  let ay = points[1] * down + top
+  for (let i = 2; i < points.length; i += 2) {
+    const bx = points[i] * across + left
+    const by = points[i + 1] * down + top
+    segment(pixels, width, height, ax, ay, bx, by, kind, half, 0, Infinity)
+    ax = bx
+    ay = by
+  }
+}
+
+// Every run of pixels inside an area, a row at a time.
+function area(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  parts: Float32Array[],
+  { left, top, across, down }: Place,
+  paint: (at: number, count: number) => void
+): void {
+  const rows = new Map<number, number[]>()
+  for (const points of parts) {
+    const last = points.length - 2
+    for (let i = 0; i <= last; i += 2) {
+      const j = i === 0 ? last : i - 2
+      const [ax, ay] = [points[j] * across + left, points[j + 1] * down + top]
+      const [bx, by] = [points[i] * across + left, points[i + 1] * down + top]
+      const from = Math.max(0, Math.ceil(Math.min(ay, by) - 0.5))
+      const to = Math.min(height - 1, Math.ceil(Math.max(ay, by) - 0.5) - 1)
+      const slope = (bx - ax) / (by - ay)
+      for (let y = from; y <= to; y++) {
+        const x = ax + (y + 0.5 - ay) * slope
+        const cuts = rows.get(y)
+        if (cuts === undefined) rows.set(y, [x])
+        else cuts.push(x)
+      }
     }
-    const column = (i: number, edge = false) => {
-      const x = west + (i / columns) * broad
-      line(x, north, x, north + high, edge)
+  }
+  for (const [y, cuts] of rows) {
+    cuts.sort((a, b) => a - b)
+    for (let i = 1; i < cuts.length; i += 2) {
+      const from = Math.max(0, Math.round(cuts[i - 1]))
+      const to = Math.min(width, Math.round(cuts[i]))
+      if (to > from) paint(y * width + from, to - from)
     }
-    const row = (i: number, edge = false) => {
-      const y = north + (i / rows) * high
-      line(west, y, west + broad, y, edge)
-    }
-    for (let i = 0; i <= columns; i++) column(i)
-    for (let i = 0; i <= rows; i++) row(i)
-    if (within === null) continue
-    for (const i of [0, columns]) column(i, true)
-    for (const i of [0, rows]) row(i, true)
   }
 }
 
@@ -342,8 +408,10 @@ function disc(
 function put(pixels: Uint8Array, at: number, kind: number, cover: number): void {
   const was = pixels[at]
   const amount = Math.round(cover * COVER)
-  const marks = kind === GRID || kind === EDGE
-  if (marks && ((was & OVER) === TOWN || (was & OVER) >= GRID + LIVED)) kind += LIVED
+  const line = kind === WATER || kind === WAY
+  // No road or river shows over the sea or a lake.
+  if (line && (was & LAND) === 0) return
+  if (line && ((was & OVER) === TOWN || (was & OVER) >= WATER + LIVED)) kind += LIVED
   if ((was & OVER) === kind && (was & COVER) >= amount) return
   pixels[at] = (was & LAND) | kind | amount
 }
@@ -364,21 +432,21 @@ function bitmap(width: number, height: number, paints: Paints): Uint8Array {
   data.setUint16(28, 8, true)
   data.setUint32(34, width * height, true)
   data.setUint32(46, 256, true)
-  const [ground, land] = [rgb(paints.ground), rgb(paints.land)]
+  const [ground, land] = [rgb(paints.water), rgb(paints.land)]
   const over = new Map([
     [COAST, rgb(paints.coast)],
     [BORDER, rgb(paints.border)],
     [TOWN, rgb(paints.town)],
-    [GRID, rgb(paints.grid)],
-    [EDGE, rgb(paints.grid)]
+    [WATER, ground],
+    [WAY, rgb(paints.road)]
   ])
   for (let i = 0; i < 256; i++) {
-    const lived = (i & OVER) >= GRID + LIVED
+    const lived = (i & OVER) >= WATER + LIVED
     const kind = (i & OVER) - (lived ? LIVED : 0)
     const bare = i & LAND ? land : ground
     const under = lived ? mixed(bare, over.get(TOWN)!, TINT) : bare
     const paint = over.get(kind) ?? under
-    const color = mixed(under, paint, ((i & COVER) / COVER) * (TINTS.get(kind) ?? 1))
+    const color = mixed(under, paint, ((i & COVER) / COVER) * (kind === TOWN ? TINT : 1))
     // Blue, green, red.
     for (let c = 0; c < 3; c++) image[54 + i * 4 + c] = Math.round(color[2 - c])
   }
@@ -390,22 +458,10 @@ function mixed(under: number[], paint: number[], much: number): number[] {
 }
 
 function read(data: Uint8Array): Line[][] {
-  let at = 0
-  const varint = () => {
-    let value = 0
-    let shift = 0
-    while (data[at] > 127) {
-      value |= (data[at++] & 127) << shift
-      shift += 7
-    }
-    return value | (data[at++] << shift)
-  }
-  const signed = () => {
-    const n = varint()
-    return n & 1 ? -(n + 1) / 2 : n / 2
-  }
+  const from = reader(data, 0)
+  const { varint, signed } = from
   const levels: Line[][] = []
-  while (at < data.length) {
+  while (from.at < data.length) {
     const unit = varint()
     const lines = Array.from({ length: varint() }, () => {
       const head = varint()

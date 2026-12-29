@@ -9,7 +9,7 @@ import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { onlyInPlaces } from '../contacts.ts'
 import { isWaiting } from '../messenger.ts'
-import { codeOf } from './room.ts'
+import { codeOf, kindOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
@@ -19,7 +19,6 @@ import {
   text,
   input,
   scroll,
-  button,
   link,
   press,
   clear,
@@ -27,11 +26,14 @@ import {
   when,
   drawn,
   ruled,
-  lettered
+  lettered,
+  topBar,
+  back
 } from './kit.ts'
 import Banner from './banner.ts'
 import Start from './start.ts'
-import { glyph, networkMark } from './icons.ts'
+import { MESH } from '../radio-rooms.ts'
+import { glyph, icon, networkMark } from './icons.ts'
 import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import { calledLeft, leftWords } from './left.ts'
@@ -105,9 +107,9 @@ export default class Chats {
     this._waysKey = ''
     this._news = view({ display: 'none' })
     this._newsKey = ''
-    this._search = input('search people and rooms')
+    this._search = input('name, place or link')
     // Typed into on the same line the tap showed, not in a box.
-    this._search.style = style.search().field
+    this._search.style = { ...style.search().field, flex: 1 }
     this._search.focusRing = false
     this.searching = false
     this._find = new Find(ui)
@@ -122,18 +124,25 @@ export default class Chats {
         this.render()
       }, 250)
     })
-    this._cancel = button('cancel', () => this.search(false), style.search().cancel)
+    // In the box while there's something in it: empties it.
+    this._cancel = icon('clear', () => {
+      this._search.value = ''
+      this._find.reset()
+      this.render()
+      this._search.focus()
+    })
     this._searching = view(
       {
         flex: 1,
         height: 48,
-        justifyContent: 'center',
-        paddingHorizontal: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: 12,
         borderWidth: 2,
         borderColor: colors.text,
         backgroundColor: colors.field
       },
-      [this._search]
+      [this._search, this._cancel]
     )
     this._rows = new Map()
     this.swiped = {
@@ -161,7 +170,8 @@ export default class Chats {
         view({ gap: 5, paddingRight: 24, cursor: 'pointer' }, [this._title(), this._ways]),
         () => this.ui.open('settings')
       ),
-      press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile'))
+      press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile')),
+      icon('settings', () => this.ui.open('settings'))
     ])
     const word = (kind: Drawn, name: string, onpress: () => void) =>
       press(
@@ -224,10 +234,8 @@ export default class Chats {
       'top',
       colors.text
     )
-    this._field = view(
-      { flexDirection: 'row', alignItems: 'center', padding: 14, paddingRight: 0 },
-      [this._searching, this._cancel]
-    )
+    // A page of its own, back from it as from any other.
+    this._field = topBar([back(() => this.search(false)), this._searching])
 
     this.root = view({ flex: 1 }, [
       this._banner.root,
@@ -246,9 +254,11 @@ export default class Chats {
     return lettered('ekho', 29, sky)
   }
 
-  // Which ways are up: a small icon each. Why one isn't is on its own page.
+  // Which ways are up: a small icon each. Why one isn't is on its own page. The
+  // internet alone is how every app is, so it says nothing by itself.
   _drawWays(): void {
-    const ways = WAYS.filter(({ names }) => names.some((name) => this.ui.wayUp(name)))
+    const up = WAYS.filter(({ names }) => names.some((name) => this.ui.wayUp(name)))
+    const ways = up.some(({ icon }) => icon !== 'internet') ? up : []
     const key = ways.map(({ icon }) => icon).join()
     if (key === this._waysKey) return
     this._waysKey = key
@@ -262,6 +272,14 @@ export default class Chats {
     this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320)
     this._drawWays()
     this._renderNews()
+    this._banner.root.style = {
+      ...this._banner.root.style,
+      display: this.searching ? 'none' : 'flex'
+    }
+    this._cancel.style = {
+      ...this._cancel.style,
+      display: this._search.value === '' ? 'none' : 'flex'
+    }
     this._field.style = { ...this._field.style, display: this.searching ? 'flex' : 'none' }
     this._foot.style = { ...this._foot.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
@@ -283,6 +301,8 @@ export default class Chats {
       this._search.blur()
     }
     this.render()
+    // The phone's own bar over it takes the page's colour.
+    this.ui.schedule()
     if (on) this._search.focus()
   }
 
@@ -318,6 +338,8 @@ export default class Chats {
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !this.ui.isAway(c))
+      // The radio's own channel is news once there's a radio, or was one.
+      .filter((c) => c.id !== MESH || messenger.radio !== null || messenger.thread(c).length > 0)
       // No conversation with someone known only from a place.
       .filter((c) => !onlyInPlaces(c))
       // Pinned first, then by their last message.
@@ -411,6 +433,7 @@ export default class Chats {
       contact.id,
       this.requests,
       Object.values(this.ui.called(contact)).join(),
+      msg === undefined ? kindOf(messenger, contact) : '',
       msg?.from && contact.channel ? Object.values(this.ui.calledIn(contact, msg)).join() : '',
       this.ui.picture(contact),
       msg
@@ -444,6 +467,7 @@ export default class Chats {
     // A place's code says it's Bitchat's, and leaves room for its name.
     const code = codeOf(contact)
     const failed = msg !== null && msg.state === 'failed'
+    const kind = msg === null ? kindOf(messenger, contact) : ''
 
     const look = style.row(unread > 0)
     const count = () => view(look.badge, [text(String(unread), look.count)])
@@ -465,9 +489,11 @@ export default class Chats {
               : view({}),
             text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
           ]),
-          // Nothing said yet: the name alone, level with the face.
+          // Nothing said yet: what it is, or a person's name alone.
           ...(msg === null
-            ? []
+            ? kind === ''
+              ? []
+              : [text(style.say(kind), look.preview, 1)]
             : [
                 view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                   view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
