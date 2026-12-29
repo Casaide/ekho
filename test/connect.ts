@@ -458,7 +458,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
   ui.select(toBo)
   ui.render()
-  const asks = () => texts(ui.root).includes('bo wants to connect directly')
+  const asks = () => texts(ui.root).includes('bo wants to send photos and files directly')
   t.notOk(asks())
   const ask = say({ on: true, at: 5, wish: 5, seen: 0, acked: 0, by: BO }, null)
   ana.nostr.hearData(BO, { type: TYPE, body: ask })
@@ -477,21 +477,19 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
     way.some((words) => words.startsWith(EACH)),
     'and what it means'
   )
-  await press(ui, 'turn on')
+  await flip(ui)
   t.equal(standing(toBo), 'both')
   const on = texts(ui.root)
   t.equal(on[on.indexOf('direct') + 1], 'on')
   ana.messenger.across = new Set([toBo.id])
   ui.render()
   t.ok(texts(ui.root).includes('connected now'))
-  await press(ui, 'turn off')
+  await flip(ui)
   t.equal(toBo.direct!.on, false)
-  ui.render()
-  t.ok(texts(ui.root).includes('turn on'))
   ui._contact._edit()
   t.notOk(texts(ui.root).includes('direct'), 'not while editing')
   ui._contact._edit()
-  await press(ui, 'turn on')
+  await flip(ui)
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')
 })
 
@@ -508,9 +506,24 @@ test('how a direct connection stands, in words', (t) => {
   toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, owed: false, has: 0, theirs: null }
   t.ok(directly(toBo, 'bo', now).includes('once nostr is on'))
   toBo.direct.sent = 5
+  t.ok(directly(toBo, 'bo', now).includes("hasn't got it yet"))
+  toBo.direct.seen = 5
   t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
   toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
   t.ok(directly(toBo, 'bo', now).endsWith('when you chat and you both have ekho open.'))
   t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
   t.ok(directly(toBo, 'bo', { ...now, connected: true }).startsWith('straight to each other'))
 })
+
+// The one switch on the page.
+async function flip(ui: any): Promise<void> {
+  const find = (node: any): any =>
+    (node.children ?? []).some((child: any) => child.shows !== undefined)
+      ? node
+      : (node.children ?? []).reduce((found: any, child: any) => found ?? find(child), null)
+  const node = find(ui._contact.root)
+  node.emit('pointerdown', { x: 2, y: 2 })
+  node.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  ui.render()
+}

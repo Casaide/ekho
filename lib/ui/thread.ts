@@ -810,7 +810,7 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(style.say(who + ' wants to connect directly', [who]), {
+          text(style.say(who + ' wants to send photos and files directly', [who]), {
             color: colors.text,
             fontSize: 12
           }),

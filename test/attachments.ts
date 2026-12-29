@@ -152,7 +152,10 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   t.equal(bo.messenger.unread(bo.contact), 0, 'the chat is open')
   t.equal(bo.messenger.thread(bo.contact)[0].text, '📎 trip.jpg · 3.4 MB')
   t.equal(standing(bo.contact), 'asks')
-  t.notOk(shows(bo).includes('ana wants to connect directly'), 'one question, not two')
+  t.notOk(
+    shows(bo).includes('ana wants to send photos and files directly'),
+    'one question, not two'
+  )
   t.ok(shows(bo).some((s: string) => s.includes("you'll each see the other's internet address")))
   await press(bo.ui, 'download')
   t.equal(standing(bo.contact), 'both')

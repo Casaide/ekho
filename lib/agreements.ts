@@ -16,6 +16,8 @@ const AHEAD = 24 * 60 * 60_000
 // couldn't be sent is tried again: longer each time, up to an hour.
 const AGAIN = 24 * 60 * 60_000
 const RETRY = 60_000
+// And until it's said again to someone heard from, who can't have had it.
+const HEARD = 10 * 60_000
 const HOUR = 60 * 60_000
 
 // What one side says: whether they want a direct connection, and once both
@@ -156,6 +158,15 @@ export default class Agreements {
       else if (direct !== null) this._failed(id, direct)
     })
     messenger.on('contacts', () => this.settle())
+    // They write, or said yes to talking here: they may have us in their
+    // contacts only now, and what was said before that wasn't taken.
+    messenger.on('message', (msg: any, contact: any) => {
+      if (msg.state === 'received' && !contact.channel) this._heard(contact)
+    })
+    messenger.on('connected', (key: any) => {
+      const contact = messenger.contacts.byNostr(key)
+      if (contact !== null) this._heard(contact, 0)
+    })
     // A way to them came up.
     messenger.paths.on('update', () => this.settle())
     messenger.on('direct', (contact: any, on: any) => this.set(contact, on))
@@ -280,6 +291,14 @@ export default class Agreements {
     const direct = this._messenger.contacts.get(id)?.direct ?? null
     if (direct === null || this._messenger.now() - direct.sent < AGAIN) return
     direct.seen = 0
+    this.settle()
+  }
+
+  _heard(contact: Contact, wait = HEARD): void {
+    const { direct } = contact
+    if (direct === null || direct.said.at <= direct.seen) return
+    if (this._messenger.now() - direct.sent < wait) return
+    direct.owed = true
     this.settle()
   }
 
