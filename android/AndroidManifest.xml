@@ -35,7 +35,7 @@
     <activity android:name="bare.files.android.PhotosActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     <activity android:name="bare.files.android.TakeActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     <activity android:name="bare.files.android.FolderActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
-    <provider android:name="bare.files.android.Taken" android:authorities="casa.cassidy.ekho.taken" android:exported="false" android:grantUriPermissions="true" />
+    <provider android:name="bare.files.android.Taken" android:authorities="casa.cassidy.ekho.look.taken" android:exported="false" android:grantUriPermissions="true" />
     <activity android:name="bare.files.android.ShareActivity" android:exported="true" android:label="${name}" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
       <intent-filter>
         <action android:name="android.intent.action.SEND" />
@@ -55,7 +55,7 @@
     <activity android:name="bare.play.update.android.UpdateActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     <service android:name="bare.pick.image.android.PickService" android:exported="false" android:process=":pick" />
     <service android:name="bare.foreground.service.android.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|remoteMessaging" />
-    <provider android:name="bare.foreground.service.android.EdgeToEdge" android:authorities="casa.cassidy.ekho.edgetoedge" android:exported="false" />
+    <provider android:name="bare.foreground.service.android.EdgeToEdge" android:authorities="casa.cassidy.ekho.look.edgetoedge" android:exported="false" />
     <receiver android:name="bare.foreground.service.android.CheckReceiver" android:exported="false" />
     <service android:name="bare.foreground.service.android.ListenService" android:exported="false" android:process=":listen" android:foregroundServiceType="remoteMessaging" />
     <receiver android:name="bare.foreground.service.android.ListenAlarm" android:exported="false" android:process=":listen" />

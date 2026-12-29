@@ -184,7 +184,7 @@ Bare.on('unhandledRejection', crash)
 // Where state is kept: the app's private storage on Android, ~/.ekho elsewhere.
 const DATA =
   Bare.platform === 'android'
-    ? '/data/data/casa.cassidy.ekho/files'
+    ? '/data/data/casa.cassidy.ekho.look/files'
     : path.join(os.homedir(), '.ekho')
 
 // Warnings and errors also go to a file, with the run before's kept beside
