@@ -89,7 +89,7 @@ export default class MessageSettings {
                 'read marks',
                 reads.on
                   ? 'you and contacts who have this on see what was read'
-                  : 'see what was read, once you both have this on',
+                  : 'see what was read, once you both have this on. or choose it on one contact',
                 reads.on ? 'on' : 'off',
                 colors.text,
                 () => this.ui.setReads(!reads.on)

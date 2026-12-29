@@ -128,7 +128,7 @@ import type { Content } from './kit.ts'
 import { nostrFix } from './parts.ts'
 import Down from './down.ts'
 import Banner from './banner.ts'
-import theme from '../theme.ts'
+import theme, { nameColor } from '../theme.ts'
 import { sceneHeight } from '../cards/draw.ts'
 
 const { Image } = native
@@ -214,13 +214,12 @@ const WIDE = { flexGrow: 1, alignItems: 'center', justifyContent: 'center', heig
 // narrow phone too.
 const FITTING = 4
 // How wide and tall a button in the line over or under a message is.
-const LINE = [40, 32] as const
 
 // Someone's picture beside what they say in a channel.
 interface Face {
   seed: string
   // Someone you saved, and nothing says it isn't them.
-  saved: boolean
+  known: boolean
   // A machine: its card has a mast.
   mast: boolean
   picture: string | null
@@ -455,12 +454,6 @@ export default class Thread {
   _playingIn: string | null
   // Those of them that came up by themselves, waiting to be played.
   _waiting: Set<string>
-  // Messages shown as written though translated, by id.
-  _original: Set<number>
-  // Chats shown as they were written, by contact; `_original` has the messages
-  // shown the other way.
-  _written: Set<string>
-  _language: any
   // Strangers' lines whose links the reader chose to open up, and the
   // "hidden" rows opened, by the message they follow ('' for the top).
   _unlocked: Set<number>
@@ -607,8 +600,6 @@ export default class Thread {
     this._made = 0
     this._playingIn = null
     this._waiting = new Set()
-    this._original = new Set()
-    this._written = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
     this._preview = view({ display: 'none' })
@@ -700,14 +691,12 @@ export default class Thread {
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
     this._waited = view({ display: 'none' })
-    this._language = icon('language', () => this._turnOver())
-    restyle(this._language, { display: 'none', borderRadius: 10 })
     // A room to control has no way of its own to explain.
     const explain = () => (this.ui.selected?.fleet ? this.ui.toggleInfo() : this._explainRoute())
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
-      // reached, under it. Beside it, on open sky, what shows it as written.
+      // reached, under it.
       press(
         view({ flexShrink: 1, height: 48, justifyContent: 'center', cursor: 'pointer' }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 9 }, [
@@ -722,7 +711,6 @@ export default class Thread {
         ]),
         explain
       ),
-      this._language,
       press(view({ flex: 1, height: 48, cursor: 'pointer' }), explain),
       this._controls,
       this._about
@@ -1073,7 +1061,6 @@ export default class Thread {
     this._renderEmpty(contact, whole.length === 0 && talks)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
-    this._renderLanguage(contact)
 
     // Redraws come often (presence, status): the list is rebuilt only when
     // what it shows changed, and so it keeps its place otherwise.
@@ -1121,6 +1108,7 @@ export default class Thread {
       ...this._unlocked,
       this.ui.loadLinks,
       this.ui.networkIcons,
+      this.ui.nameColors,
       this.ui.ticks
     ].join('|')
     const kept = this._kept
@@ -2134,16 +2122,8 @@ export default class Thread {
       if (!mine && parseReport(msg.text) === null && translator?.state === 'on') {
         const english = translator.translation(this._question(msg))
         if (english === null) {
-          const translate = () =>
-            this._act(() => {
-              // Asked for by itself: in English in a chat shown as written too.
-              if (this._written.has(this.ui.selected!.id)) this._original.add(msg.id)
-              translator.translate(this._question(msg))
-            })
+          const translate = () => this._act(() => translator.translate(this._question(msg)))
           quiet('language', 'translate', translate)
-        } else if (english !== this._question(msg) && !this.ui.originals) {
-          const original = this._asWritten(contact, msg)
-          quiet('language', original ? 'english' : 'original', () => this._swap(msg))
         }
       }
     }
@@ -2248,13 +2228,8 @@ export default class Thread {
       rows.push(row('private', style.say(straight), lockColor(true)))
       return rows
     }
-    const english = mine
-      ? (msg.wrote ?? null)
-      : (this.ui.translator?.translation(this._question(msg)) ?? null)
     const report = mine ? null : parseReport(msg.text)
-    if (report === null && english !== null && english !== this._question(msg)) {
-      rows.push(row(mine ? 'sent' : 'original', msg.text))
-    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
+    if (this.ui.messenger.askStands(contact, msg) !== null) {
       rows.push(row(mine ? 'sent' : 'wrote', msg.text))
     }
     if (report !== null) {
@@ -2455,11 +2430,11 @@ export default class Thread {
     const { messenger } = this.ui
     if (!contact.channel && messenger.trust(msg) === 'suspect') {
       const seed = nameSeed(this._named(contact, msg))
-      return { seed, saved: false, mast: false, picture: null }
+      return { seed, known: false, mast: false, picture: null }
     }
     if (!contact.channel) {
       const mast = contact.machine !== null || contact.fleet !== null
-      return { seed: seedOf(contact), saved: false, mast, picture: this.ui.picture(contact) }
+      return { seed: seedOf(contact), known: false, mast, picture: this.ui.picture(contact) }
     }
     const doubtful = messenger.trust(msg) === 'suspect'
     const sender = doubtful ? null : messenger.sender(msg)
@@ -2472,7 +2447,7 @@ export default class Thread {
     const hidden = doubtful || this._alike(contact, msg) !== null
     return {
       seed,
-      saved,
+      known: saved && !hidden,
       mast: sender !== null && sender.machine !== null,
       picture: hidden ? null : sender === null ? this._published(msg) : this.ui.picture(sender)
     }
@@ -2481,7 +2456,7 @@ export default class Thread {
   // All that changes how it's drawn, but the look and its colour.
   _lineFace(contact: Contact, msg: Message): string {
     const face = this._faceOf(contact, msg)
-    return face === null ? '' : [face.seed, face.saved, face.picture].join(' ')
+    return face === null ? '' : [face.seed, face.known, face.picture].join(' ')
   }
 
   // The picture in the public profile of someone on IRC who's no contact.
@@ -2491,11 +2466,23 @@ export default class Thread {
   }
 
   // Drawn at the start of what they say.
-  _drawFace(contact: Contact, msg: Message, { seed, mast, picture }: Face): any {
+  _drawFace(contact: Contact, msg: Message, { seed, mast, picture, known }: Face): any {
     const wide = faceWidth(contact)
-    const box = view({ position: 'absolute', left: 0, top: 2 }, [
-      avatar(seed, wide, { picture, mast })
-    ])
+    const ringed = contact.channel && known
+    // A little into the space around it, so nothing beside it moves.
+    const face = avatar(seed, ringed ? wide + 2 * OUT - 8 : wide, { picture, mast })
+    const box = view(
+      {
+        position: 'absolute',
+        left: ringed ? -OUT : 0,
+        top: ringed ? 2 - OUT : 2,
+        padding: ringed ? 2 : 0,
+        borderWidth: ringed ? 2 : 0,
+        borderColor: colors.known,
+        borderRadius: 12
+      },
+      [face]
+    )
     if (!contact.channel || !this.ui.messenger.canOpen(msg)) return box
     box.style = { ...box.style, cursor: 'pointer' }
     return press(box, () => this._sender(msg))
@@ -2542,13 +2529,14 @@ export default class Thread {
         // On one line, cut where it must be: a radio's name can fill a small
         // phone, and may be known only later, which moves nothing where there's
         // only the time beside it.
+        const own = this.ui.nameColors ? nameColor(who!.seed) : colors.soft
         const look = {
-          color: colors.text,
-          fontSize: 16,
-          fontWeight: '600',
+          color: known ? colors.known : own,
+          fontSize: known ? 16 : 15,
+          fontWeight: known ? '600' : '500',
           flexShrink: 1
         }
-        const name = known ? penned(text(from, look, 1)) : text(from, look, 1)
+        const name = text(from, look, 1)
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
         const label =
           network === null
@@ -2627,30 +2615,22 @@ export default class Thread {
     // How well someone was heard: numbers, put in one quiet line of our own.
     const report = mine ? null : parseReport(msg.text)
     const inOther = report === null && english !== null && english !== this._question(msg)
-    const translated = inOther && !this._asWritten(contact, msg)
+    const translated = inOther
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
     const onlyNamed = head.length === withName
-    if (saysWho || mine) head.push(time)
+    // Ticks go after it, words before.
+    const stood = mine && this.ui.ticks && !failed && msg.bridged === undefined
+    if (saysWho || mine) head.splice(stood ? head.length - 1 : head.length, 0, time)
     else time.destroy()
-    // Where a tap opens the link, reacting and replying are here to see;
-    // holding anywhere on the message has them too, with the rest. No one reacts
-    // to their own.
-    // A photo opens on a tap too.
-    const photo = msg.file !== undefined && (this.ui.attachments?.photo(msg) ?? null) !== null
-    // So is a voice note.
-    const plays = this._isNote(msg)
-    if (photo || plays || (urls.length > 0 && !plain && !failed)) {
-      const does = [icon('reply', () => this._reply(msg), colors.soft, ...LINE)]
-      if (!mine) does.unshift(icon('react', () => this._hold(msg), colors.soft, ...LINE))
-      head.push(view({ flexDirection: 'row' }, does))
-    }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
-    // Otherwise the top of the chat says it for all of theirs. Ours, shown as
-    // typed, says by how it stands that it went out in another.
-    if (mine && inOther && !this.ui.originals) head.unshift(this._globe(contact, msg))
+    // Otherwise a line beside it says it isn't as it was written, there while
+    // the English is on its way too, so nothing moves when it comes. Open, the
+    // original is under it, as translation apps have it.
+    const lined = (translated || coming) && !both
+    const selected = this._open !== null && this._open.id === msg.id
     // A link its card shows isn't written out too.
     const carded = this._carded(contact, msg)
     // What a reply answers goes above it, and a tap there leads to it. Where
@@ -2688,11 +2668,7 @@ export default class Thread {
     // and the line then wraps once more than measured, drawing past the box
     // into the next message. A link's lines (`lines`) leave a character spare.
     // Here it's as wide as its words, and a little (`fitted`).
-    const place = (node: any) => {
-      node.style = { ...node.style, textAlign: look.align(mine) }
-      return fitted(node)
-    }
-    place(body)
+    fitted(body)
     // Above the message, not in it, so a tap on the name doesn't also tap
     // the message.
     const top = view(
@@ -2718,28 +2694,44 @@ export default class Thread {
         : plain
           ? text(unlinked(english!), { color: colors.soft, ...words() })
           : this._body(unlinked(english!), colors.soft)
-      place(under)
+      fitted(under)
       said = view({ flexShrink: 1, gap: 4 }, [
         view({ flexDirection: 'row' }, [body]),
         view({ flexDirection: 'row' }, [under])
       ])
     }
+    if (lined && shownText !== '') {
+      const parts = [view({ flexDirection: 'row' }, [body])]
+      if (translated && selected) {
+        const first = unlinked(mine ? msg.text : asked)
+        const wrote = plain
+          ? text(first, { color: colors.soft, ...words() })
+          : this._body(first, colors.soft)
+        fitted(wrote)
+        parts.push(
+          view({ height: 1, backgroundColor: colors.line }),
+          view({ flexDirection: 'row' }, [wrote])
+        )
+      }
+      said = view({ flexDirection: 'row', flexShrink: 1, gap: 10 }, [
+        view({ width: 2, borderRadius: 1, backgroundColor: coming ? colors.line : colors.edge }),
+        view({ flexShrink: 1, gap: 8 }, parts)
+      ])
+    }
     // Nothing but links with cards: the cards are the message.
-    const children =
-      shownText === ''
-        ? []
-        : [view({ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start' }, [said])]
+    const children = shownText === '' ? [] : [view({ flexDirection: 'row' }, [said])]
     // Over the message; or under it, where no name is there to say whose it is.
     const under = !contact.channel || mine
     const above = under || goesOn ? [] : [top]
-    const answers = (name: string, said: string, paddingHorizontal: number) =>
+    const answers = (name: string, said: string, inside: boolean) =>
       text(
         ANSWERS + ' ' + name + ': ' + said,
         {
-          color: colors.muted,
+          color: mine && inside ? colors.soft : colors.muted,
           fontSize: 14,
-          paddingHorizontal,
-          textAlign: mine ? 'right' : 'left'
+          // Over the words it's answered with.
+          paddingHorizontal: mine && !inside ? look.inside : 0,
+          textAlign: mine && !inside ? 'right' : 'left'
         },
         1
       )
@@ -2749,17 +2741,17 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(name, this._saidIn(original), 0)
+            answers(name, this._saidIn(original), false)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
         )
       )
     } else if (msg.reply !== undefined) {
-      children.unshift(answers(msg.reply.name, msg.reply.text, 0))
+      children.unshift(answers(msg.reply.name, msg.reply.text, true))
     } else if (quoted !== null) {
       children.unshift(
-        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, 0)
+        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, true)
       )
     }
     const on = this._reactions(msg)
@@ -2773,10 +2765,13 @@ export default class Thread {
       )
     }
 
-    const selected = this._open !== null && this._open.id === msg.id
     const bubble = press(
       view(
-        { ...look.box(selected), alignSelf: mine ? 'flex-end' : 'flex-start', cursor: 'pointer' },
+        {
+          ...look.box(selected, mine),
+          alignSelf: mine ? 'flex-end' : 'flex-start',
+          cursor: 'pointer'
+        },
         children
       ),
       // A tap on a message with a link written out opens the link; the
@@ -2827,19 +2822,20 @@ export default class Thread {
       : [...new Set(urls.slice(0, 2))].flatMap((url) => {
           if (url === opens) return []
           const hold = () => this._hold(msg)
+          const reply = () => this._reply(msg)
           const radio = parseLink(url)
           const open = () => this._openLink(url, contact, msg)
           if (radio !== null) {
-            return this._card('radio · ' + radio.id, named(radio), mine, open, hold)
+            return this._card('radio · ' + radio.id, named(radio), mine, open, hold, reply)
           }
           const at = parsePosition(url)
-          if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold)
+          if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold, reply)
           const channels = parseChannels(url)
-          if (channels === null) return this._link(url, msg.id, mine, hold)
+          if (channels === null) return this._link(url, msg.id, mine, hold, reply)
           const kind = channels.every((c) => isPrivate(c.psk))
             ? 'private radio channel'
             : 'radio channel'
-          return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
+          return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold, reply)
         })
     if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
     const whole = {
@@ -2868,60 +2864,6 @@ export default class Thread {
     }
     if (on.length > 0) cards.push(this._reactors(contact, on, mine))
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
-  }
-
-  // Whether it's shown as it was written, not in English.
-  _asWritten(contact: Contact, msg: Message): boolean {
-    return this._written.has(contact.id) !== this._original.has(msg.id)
-  }
-
-  // At the top while anything here is translated, faint while it's on its way:
-  // a tap shows the whole chat as it was written, or in English again.
-  _renderLanguage(contact: Contact): void {
-    const { translator } = this.ui
-    const theirs =
-      translator === null || this.ui.originals
-        ? []
-        : this._lines(contact).slice(-Math.max(this._page, 1))
-    const done = theirs.some((m) => {
-      if (m.state !== 'received' || parseReport(m.text) !== null) return false
-      const said = this._question(m)
-      const english = translator!.translation(said)
-      return english !== null && english !== said
-    })
-    const on = done || theirs.some((m) => this._coming(m))
-    restyle(this._language, {
-      display: on ? 'flex' : 'none',
-      opacity: done ? 1 : 0.4,
-      backgroundColor: this._written.has(contact.id) ? colors.edge : undefined
-    })
-  }
-
-  _turnOver(): void {
-    const { id } = this.ui.selected!
-    if (!this._written.delete(id)) this._written.add(id)
-    for (const msg of this.ui.messenger.thread(this.ui.selected!)) this._original.delete(msg.id)
-    this._shown = ''
-    this.render()
-  }
-
-  // By how one of ours stands: a tap shows what went out, or what was typed.
-  _globe(contact: Contact, msg: Message): any {
-    const original = this._asWritten(contact, msg)
-    const middle = { height: 23, alignItems: 'center', justifyContent: 'center' }
-    const mark = view({ ...middle, width: 22 }, [
-      view({ transform: [{ scale: 0.75 }] }, [
-        glyph('language', original ? colors.text : colors.muted)
-      ])
-    ])
-    return press(mark, () => this._swap(msg))
-  }
-
-  // The original in the translation's place, or back.
-  _swap(msg: Message): void {
-    if (!this._original.delete(msg.id)) this._original.add(msg.id)
-    this._shown = ''
-    this.render()
   }
 
   // A message as a reply to it shows it.
@@ -3147,7 +3089,7 @@ export default class Thread {
   // and gap, with one to spare.
   _linkWidth(): number {
     const room = this._width - 32
-    const width = Math.min(room * 0.85, room - 40 - FACE_GAP) - 24
+    const width = Math.min(room * 0.85, room - 40 - FACE_GAP) - 2 * style.message.inside
     return Math.max(12, Math.floor(width / style.message.letter) - 1)
   }
 
@@ -3220,9 +3162,9 @@ export default class Thread {
   // A link's card: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
-  _link(url: string, id: number, mine: boolean, hold: () => void): any {
+  _link(url: string, id: number, mine: boolean, hold: () => void, reply: () => void): any {
     const kind = media(url)
-    if (kind !== null) return this._media(url, kind, id, mine, hold)
+    if (kind !== null) return this._media(url, kind, id, mine, hold, reply)
     const previews = this.ui.previews
     const preview = previews?.get(url) ?? null
     const open = () => this.ui.actions.openUrl(url)
@@ -3266,7 +3208,8 @@ export default class Thread {
       return press(
         view({ ...card, padding: 4, gap: 4, alignSelf: side }, [inside, from]),
         open,
-        hold
+        hold,
+        reply
       )
     }
 
@@ -3304,7 +3247,7 @@ export default class Thread {
     } else if (preview.image) {
       row.insertBefore(image(preview.image, preview.turn, 56, 56, 'cover'), about)
     }
-    return press(row, open, hold)
+    return press(row, open, hold, reply)
   }
 
   // In the browser, or for a radio's here, with who sent it.
@@ -3395,7 +3338,14 @@ export default class Thread {
 
   // A radio or its channel from a Meshtastic link, or a position: nothing to
   // fetch, as the link itself says what it is.
-  _card(what: string, name: string, mine: boolean, open: () => void, hold: () => void): any {
+  _card(
+    what: string,
+    name: string,
+    mine: boolean,
+    open: () => void,
+    hold: () => void,
+    reply?: () => void
+  ): any {
     const card = view(
       {
         gap: 3,
@@ -3414,12 +3364,19 @@ export default class Thread {
         text(name, { color: colors.text, fontSize: 15, fontWeight: '600' }, 1)
       ]
     )
-    return press(card, open, hold)
+    return press(card, open, hold, reply)
   }
 
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
-  _media(url: string, kind: Media, id: number, mine: boolean, hold: () => void): any {
+  _media(
+    url: string,
+    kind: Media,
+    id: number,
+    mine: boolean,
+    hold: () => void,
+    reply: () => void
+  ): any {
     const name = fileName(url)
     const card = (children: any[]) =>
       view(
@@ -3461,7 +3418,8 @@ export default class Thread {
           about
         ]),
         () => this._play(url, kind, id),
-        hold
+        hold,
+        reply
       )
     }
     detach(playing.player)
@@ -3534,11 +3492,8 @@ export default class Thread {
     this._waiting.delete(url)
   }
 
-  // Both languages from now on, or not: drawn again, and none left showing
-  // only its original.
+  // Both languages from now on, or not: drawn again.
   showOriginals(): void {
-    this._original.clear()
-    this._written.clear()
     this.invalidate(null)
   }
 
@@ -3648,7 +3603,6 @@ export default class Thread {
       this._lineFace(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
-      this._asWritten(contact, msg) ? 'original' : '',
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
@@ -3680,7 +3634,7 @@ export default class Thread {
     if (!this.ui.ticks) return null
     if (word === 'sent' || word === 'relayed') return ticks(false, colors.muted)
     if (word === 'delivered') return ticks(true, colors.muted)
-    return word === 'read' ? ticks(true, colors.accent) : null
+    return word === 'read' ? ticks(true, colors.on) : null
   }
 
   // The same for a file, written over as it goes (`progress`).
@@ -3881,10 +3835,9 @@ export default class Thread {
     const unknown = lock.word === UNKNOWN
     const shows = contact.fleet === null && !open && !unknown
     this._reads.show(shows ? lock.locked : null, colors.text)
-    this._tell(contact, lock, [lock.more, why, this._how(contact)], across ? DIRECTLY : goes(via))
+    this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
     restyle(this._told, {
-      ...style.composer.told().box,
-      paddingHorizontal: 18,
+      ...style.told().box,
       display: this._explained === contact.id ? 'flex' : 'none'
     })
   }
@@ -3900,26 +3853,34 @@ export default class Thread {
     return this.ui.reachLine(contact)
   }
 
-  // How it goes, then who can read it and why. Plain facts, whatever the path:
-  // no warning, and nothing that asks for another.
+  // How it goes and whether they're here, then who can read it and why. Plain
+  // facts, whatever the path: no warning, and nothing that asks for another.
   _tell(contact: Contact, lock: Privacy, why: string[], path: string): void {
-    const lines = why.filter((line) => line !== '')
-    const as = [contact.id, lock.locked, lock.who, ...lines, path].join('\n')
+    const names = [this.ui.called(contact).name, displayName(contact)]
+    const words = [lock.who, ...why]
+      .filter((line) => line !== '')
+      .map((line) => style.say(line, names))
+      .join(' ')
+    const how = this._how(contact)
+    const as = [contact.id, words, how, path].join('\n')
     if (as === this._toldAs) return
     this._toldAs = as
     clear(this._told)
-    const look = style.composer.told()
-    const names = [this.ui.called(contact).name, displayName(contact)]
-    const about = view({ flex: 1, gap: 4 }, [
-      text(style.say(path), look.path),
-      text(style.say(lock.who, names), look.words),
-      ...lines.map((line) => text(style.say(line, names), look.words))
-    ])
-    const close = press(view(style.composer.note().close, [glyph('clear', colors.muted)]), () =>
+    const look = style.told()
+    const close = press(view(look.close, [glyph('clear', colors.muted)]), () =>
       this._explainRoute()
     )
-    for (const node of [about, close]) this._told.appendChild(node)
-    ruled(this._told)
+    const top = [
+      text(style.say(path), look.path),
+      ...(how === '' ? [] : [text(style.say(how), look.how)])
+    ]
+    this._told.appendChild(
+      view({ flex: 1, gap: 2 }, [
+        view({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 }, top),
+        text(words, look.words)
+      ])
+    )
+    this._told.appendChild(close)
   }
 
   // What's typed is its conversation's: another one has its own, so nothing
@@ -4523,23 +4484,20 @@ function turn(now: string, sealed: boolean): any {
   ])
 }
 
-// A line drawn by hand under the name of someone saved.
-function penned(name: any): any {
-  name.style = { ...name.style, textDecorationLine: 'underline' }
-  return name
-}
-
 // Before what's answered: as text, or a phone draws it as an emoji's box.
 const ANSWERS = '↩\uFE0E'
 
-const DIRECTLY = 'straight to their phone · direct connection'
+// How far the ring round a contact's picture goes past anyone else's picture.
+const OUT = 2
+
+const DIRECTLY = 'direct connection'
 
 function goes(via: Via): string {
-  if (via === 'nostr') return 'over the internet · nostr'
-  if (via === 'log') return 'straight to their phone when close by · bluetooth'
-  if (via === 'lora') return 'by radio · lora'
-  if (via === 'ntfy-private') return 'through its ntfy server · encrypted'
-  return 'goes over ' + pathName(via)
+  if (via === 'nostr') return 'over the internet'
+  if (via === 'log') return 'over bluetooth'
+  if (via === 'lora') return 'by radio'
+  if (via === 'ntfy-private') return 'through its ntfy server'
+  return 'over ' + pathName(via)
 }
 
 // Emoji on a message, each once with how many: yours lit, or red when it

@@ -531,7 +531,6 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
   ana.ui.goBack()
   t.equal(ana.ui.page, 'thread')
   shows(ana)
-  t.equal(icons(ana.ui._thread._list, 'reply').length, 1, 'with a way to answer it')
   t.equal(
     fs.readdirSync(ana.photos.dir).filter((name: any) => name.endsWith('.copy')).length,
     0,

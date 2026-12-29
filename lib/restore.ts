@@ -61,9 +61,10 @@ export function portable(saved: any, now = Date.now()): any {
   state.direct = (state.direct ?? 0) + 1
   // Turned off since, perhaps, and heard to be: said anew, as of when
   // it's restored.
-  if (state.reads?.on) {
-    state.reads.at = 0
-    for (const { reads } of state.messenger.contacts) if (reads) reads.said = 0
+  if (state.reads?.on) state.reads.at = 0
+  for (const { reads } of state.messenger.contacts) {
+    if (reads?.mine) reads.mine.at = 0
+    if (reads && (reads.mine?.on ?? state.reads?.on)) reads.said = 0
   }
   // They may have added you since: told again, and they say.
   for (const { added } of state.messenger.contacts) for (const a of added ?? []) a.sent = 0

@@ -19,6 +19,8 @@ export interface Colors {
   // A box on a page, and what stands out a little: a breath of ink, over
   // whoever's colours the page is in.
   tint: string
+  // Behind what you wrote: a breath of your own card's colour.
+  mine: string
   well: string
   line: string
   // Row dividers, a shade fainter than section lines.
@@ -34,6 +36,8 @@ export interface Colors {
   accent: string
   // A colour for what's switched on: your card's own.
   on: string
+  // Someone you saved, in every room alike: the sun in the logo.
+  known: string
   // A main button, and the words on it.
   solid: string
   onSolid: string
@@ -72,6 +76,25 @@ export const themes: Theme[] = [
   { name: 'night', label: 'night' }
 ]
 
+// Names in a room by day and by night: told apart at a glance, none of them the
+// colour of someone you saved or of what failed.
+const NAMES = [
+  ['#90355E', '#F39DBE'],
+  ['#7C3E85', '#DCA3E5'],
+  ['#5E499D', '#BCAEFC'],
+  ['#3057A3', '#96BBFE'],
+  ['#036387', '#6AC7F5'],
+  ['#016869', '#53D1D0'],
+  ['#036D3D', '#7ED09C']
+]
+
+// Someone's own, the same in every room.
+export function nameColor(seed: string): string {
+  let sum = 0
+  for (const letter of seed) sum = (sum * 31 + letter.codePointAt(0)!) >>> 0
+  return NAMES[sum % NAMES.length][current.night ? 1 : 0]
+}
+
 const INK = '#2B2927'
 const CHALK = '#D5DDEC'
 
@@ -93,6 +116,7 @@ function shades(paper: Paper, night: boolean): Colors {
     ground: under,
     panel: at(0.06),
     tint: ink + '0F',
+    mine: mix(night ? '#5B78B8' : deep, under, night ? 0.3 : 0.13),
     well: ink + '17',
     line: ink + '33',
     faint: ink + '24',
@@ -104,6 +128,7 @@ function shades(paper: Paper, night: boolean): Colors {
     hint: at(0.64),
     accent: ink,
     on: night ? pale : deep,
+    known: night ? '#F2C063' : '#8A5600',
     solid: box,
     onSolid: words,
     lora: soft,

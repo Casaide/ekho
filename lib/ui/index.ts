@@ -488,6 +488,8 @@ export default class Ui extends EventEmitter {
   // Names show without the ending a bridge gives them (`lena|mt`), an icon of
   // the network in its place. Saved (`networkIcons`).
   networkIcons: boolean
+  // A colour for every name in a room, or only for contacts'. Saved (`nameColors`).
+  nameColors: boolean
   // Ticks by our messages in place of words. Saved (`ticks`).
   ticks: boolean
   // Telling each other what was read (lib/reads.ts), on a device that sends.
@@ -714,6 +716,7 @@ export default class Ui extends EventEmitter {
       voiceSpeed?: number
       loadLinks?: boolean
       networkIcons?: boolean
+      nameColors?: boolean
       ticks?: boolean
       where?: Where
       watching?: Watching
@@ -750,6 +753,7 @@ export default class Ui extends EventEmitter {
     this.loadLinks = opts.loadLinks ?? true
     this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
+    this.nameColors = opts.nameColors ?? true
     this.ticks = opts.ticks ?? false
     this.reads = null
     this.arrivals = null
@@ -1940,9 +1944,21 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // For one person, whatever it is for everyone.
+  setReadsWith(contact: Contact, on: boolean): void {
+    this.reads!.setWith(contact, on)
+    this.render()
+  }
+
   setArrivals(on: boolean): void {
     this.arrivals!.set(on)
     this.emit('arrivals')
+    this.render()
+  }
+
+  setNameColors(on: boolean): void {
+    this.nameColors = on
+    this.emit('nameColors')
     this.render()
   }
 

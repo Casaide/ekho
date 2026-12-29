@@ -1146,7 +1146,9 @@ function state() {
     voiceSpeed: ui.voiceSpeed,
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
-    ticks: ui.ticks,
+    nameColors: ui.nameColors,
+    // By this name since they became the default: `ticks` was saved off for everyone.
+    words: !ui.ticks,
     offered: ui.offered?.on ?? saved?.offered ?? true,
     reads: reads ?? saved?.reads ?? null,
     arrivals: arrivals ?? saved?.arrivals ?? null,
@@ -2103,7 +2105,8 @@ const ui = new Ui(
     voiceSpeed: saved?.voiceSpeed ?? 1,
     loadLinks: saved?.loadLinks ?? true,
     networkIcons: saved?.networkIcons ?? true,
-    ticks: saved?.ticks ?? false,
+    nameColors: saved?.nameColors ?? true,
+    ticks: !(saved?.words ?? false),
     where,
     watching,
     streets: streets ?? undefined,
@@ -2151,6 +2154,7 @@ ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('loadLinks', save)
 ui.on('networkIcons', save)
+ui.on('nameColors', save)
 ui.on('ticks', save)
 ui.on('reads', save)
 ui.on('arrivals', save)

@@ -19,6 +19,8 @@ const GATHER = 1500
 // How long until one that couldn't be sent is tried again.
 const RETRY = 60_000
 
+const NONE = { theirs: null, said: 0, last: null }
+
 // As saved: whether it's on, and since when.
 export interface ReadsJSON {
   on: boolean
@@ -52,7 +54,8 @@ export function hear(body: string, now: number): Said | null {
 }
 
 // Read marks: off until turned on, and nobody sees any of the other's before
-// both have. Someone who has it on says so to a contact the first time there's
+// both have. It's for everyone, but where one person's was chosen apart
+// (`setWith`). Someone who has it on says so to a contact the first time there's
 // something of theirs to tell, and what was read is named only to those who said
 // so too (`Contact.reads`). It goes over whatever private way reaches them now
 // (Nostr, a conversation's log), never by radio or IRC.
@@ -87,6 +90,11 @@ export default class Reads {
     this._gather = opts.gather ?? GATHER
     this._owed = new Map()
 
+    // The same for those chosen apart.
+    for (const { reads } of messenger.contacts.all()) {
+      if (reads?.mine?.at === 0) reads.mine.at = messenger.now()
+    }
+
     messenger.on('read', (contact: any) => this._onread(contact))
     messenger.on('data', (m: any, contact: any) => {
       if (m.data.type === TYPE) this._onsaid(m, contact)
@@ -104,23 +112,46 @@ export default class Reads {
     this._everyone()
   }
 
+  // As it is with one person: as chosen for them, else as for everyone.
+  with(contact: Contact): ReadsJSON {
+    return contact.reads?.mine ?? this.toJSON()
+  }
+
+  // For one person, whatever it is for everyone.
+  setWith(contact: Contact, on: boolean): void {
+    if (this.off || on === this.with(contact).on) return
+    const known = contact.reads ?? NONE
+    // Later than what they were told last, or they'd take it for an old one.
+    const at = Math.max(
+      this._messenger.now(),
+      this.at + 1,
+      known.said + 1,
+      this.with(contact).at + 1
+    )
+    contact.reads = { ...known, mine: { on, at } }
+    this._messenger.emit('contacts')
+    this.settle(contact)
+  }
+
   // Tells a contact what they should have heard and haven't: that it's on, once
   // there's something read to tell; what was, once they have it on too; and that
   // it's off, if they were told it's on.
   settle(contact: Contact): void {
     if (this.off || !contact.saved || contact.channel || contact.machine !== null) return
     const { theirs = null, said = 0, last = null } = contact.reads ?? {}
-    const read = this.on ? this._messenger.namesRead(contact, this.at, NAMED) : []
-    const both = this.on && theirs?.on === true
+    const { on, at } = this.with(contact)
+    const read = on ? this._messenger.namesRead(contact, at, NAMED) : []
+    const both = on && theirs?.on === true
     const news = both && read.length > 0 && read.at(-1) !== last
-    const changed = said !== this.at && (this.on ? both || read.length > 0 : said > 0)
+    const changed = said !== at && (on ? both || read.length > 0 : said > 0)
     if (!news && !changed) return
     if ([...this._saying.values()].some((s) => s.contact === contact.id)) return
     this._say(contact, both ? read.slice(Math.max(0, read.lastIndexOf(last!) - AGAIN)) : [])
   }
 
-  _onread({ id }: Contact): void {
-    if (!this.on || this._gathering.has(id)) return
+  _onread(from: Contact): void {
+    const { id } = from
+    if (!this.with(from).on || this._gathering.has(id)) return
     const settle = () => {
       this._gathering.delete(id)
       const contact = this._messenger.contacts.get(id)
@@ -157,7 +188,7 @@ export default class Reads {
       this._owed.set(contact.id, 0)
       return
     }
-    const { on, at } = this
+    const { on, at } = this.with(contact)
     const body = JSON.stringify({ v: 1, on, at, read })
     const sent = paths.send(peer, { text: '', data: { type: TYPE, body } }, { via: way.carrier })
     const saying = { contact: contact.id, at, last: read.at(-1) ?? null }
@@ -182,7 +213,7 @@ export default class Reads {
       this._owed.set(id, this._messenger.now() + RETRY)
       return
     }
-    const known = contact.reads ?? { theirs: null, said: 0, last: null }
+    const known = contact.reads ?? NONE
     contact.reads = { ...known, said: at, last: last ?? known.last }
     this._messenger.emit('contacts')
     // Read since it was said.
@@ -196,14 +227,14 @@ export default class Reads {
     const said = hear(m.data.body, now)
     if (said === null || this.off) return
     if (contact.verified !== null && !proven(contact, m, now)) return
-    const known = contact.reads ?? { theirs: null, said: 0, last: null }
+    const known = contact.reads ?? NONE
     // Relays replay old ones.
     if (known.theirs !== null && said.at < known.theirs.at) return
     if (known.theirs?.at !== said.at) {
       contact.reads = { ...known, theirs: { on: said.on, at: said.at } }
       this._messenger.emit('contacts')
     }
-    if (this.on && said.on) this._messenger.noteRead(contact, said.read)
+    if (this.with(contact).on && said.on) this._messenger.noteRead(contact, said.read)
     this.settle(contact)
   }
 }

@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import theme, { apply, find, followSystem, mix } from '../lib/theme.ts'
+import theme, { apply, find, followSystem, mix, nameColor } from '../lib/theme.ts'
 import { sentence } from '../lib/ui/style.ts'
 import { PAPERS } from '../lib/cards/traits.ts'
 import { thumb, offsetAt } from '../lib/ui/kit.ts'
@@ -38,12 +38,19 @@ test('words can be read on the paper of any card, by day and by night', (t) => {
   for (const of of PAPERS) {
     for (const name of ['day', 'night']) {
       apply(name, of)
-      const { ground, text, soft, muted, hint } = theme.colors
+      const { ground, text, soft, muted, hint, mine } = theme.colors
       // On the page, and in the boxes that are a tone of it.
       for (const under of [ground, mix(text, ground, 0.06)]) {
         for (const words of [text, soft, muted]) t.ok(contrast(words, under) >= 4.5, name)
         t.ok(contrast(hint, under) >= 3, name)
       }
+      // Names in a room, a contact's and anyone's.
+      const names = Array.from({ length: 40 }, (_, i) => nameColor('name:' + i))
+      t.equal(new Set(names).size, 7)
+      for (const words of [theme.colors.known, ...names]) {
+        t.ok(contrast(words, ground) >= 4.5, words + ' ' + name)
+      }
+      for (const words of [text, soft]) t.ok(contrast(words, mine) >= 4.5, name)
     }
   }
 })

@@ -307,7 +307,7 @@ export default class NotesScreen {
     }
     const small = { color: colors.muted, fontSize: 13 }
     const bubble = press(
-      view({ ...look.box(open), alignSelf: 'flex-end', cursor: 'pointer' }, [
+      view({ ...look.box(open, true), alignSelf: 'flex-end', cursor: 'pointer' }, [
         body,
         ...(words === note.text
           ? []

@@ -367,6 +367,8 @@ export type LinkKind = 'bluetooth' | 'direct'
 // `theirs`: whether they have it on, and since when, as they said. `said`: which
 // of our own changes they were told, and `last` the newest message told as read.
 export interface ReadsState {
+  // Yours for this one person, where you chose it apart from everyone's.
+  mine?: { on: boolean; at: number }
   theirs: { on: boolean; at: number } | null
   said: number
   last: string | null
