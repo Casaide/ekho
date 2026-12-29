@@ -7,7 +7,7 @@ The Mac mirrors your phone: same conversations, channels and people, and what yo
 1. On the phone, go to **Settings** › **Devices** and tap **Link a device ›**. It shows a ten-character code, which works for 10 minutes and for one device. The other device gets your chats, the newest 500 messages of each, so type it only on your own.
 2. On the Mac, type the code. On a Mac that's new to ekho, tap **Link this one to it ›** on the welcome screen, and the rest of setup is skipped. On one that's set up already, it's under **Settings** › **Devices** › **Or link this device to your phone**.
 
-The Mac then shows "via your phone" with what the phone can send on, and your contacts' and channels' pictures and your own profile as the phone has them. The link is encrypted end to end, phone to Mac, with no server in between; it uses Holepunch's peer-to-peer stack.
+The Mac then shows "via your phone" with what the phone can send on, and your contacts' and channels' pictures, the photos in your chats and your own profile as the phone has them. The link is encrypted end to end, phone to Mac, with no server in between; it uses Holepunch's peer-to-peer stack.
 
 **Anything you do on the Mac happens on the phone too:** saving, renaming or deleting someone, muting someone in a public chat, following a place or ntfy topic, joining a channel. Reading a chat on one reads it on the other, so neither keeps notifying. Lines hidden as spam show as "N hidden" on both.
 

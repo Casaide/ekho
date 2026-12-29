@@ -684,3 +684,20 @@ test('a busy chat is not saved for each line', lots, async (t) => {
   t.ok(saves <= 4, saves + ' saves in two seconds')
   t.ok(await until(() => lines(mac).length === 21))
 })
+
+test(
+  'each connection is offered for photos, but never to a device that keeps irc',
+  lots,
+  async (t) => {
+    const { phone, mac } = await linked(t)
+    const ends: string[] = []
+    phone.linker.on('link', (_conn: any, key: any) => ends.push('phone ' + phone.linker.shows(key)))
+    mac.linker.on('link', () => ends.push('mac'))
+    connect(phone.linker.devices, mac.linker.devices)
+    t.ok(await until(() => ends.length === 2))
+    t.deepStrictEqual(ends.sort(), ['mac', 'phone true'])
+    const [device] = phone.linker.devices.saved.devices
+    phone.linker.forget(device.name)
+    t.notOk(phone.linker.shows(device.swarm))
+  }
+)

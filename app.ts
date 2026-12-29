@@ -22,6 +22,7 @@ import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import LinkedPhotos from './lib/linked-photos.ts'
 import type { Chosen } from './lib/attachments.ts'
 import Photos, { setAside } from './lib/photos.ts'
 import Backups from './lib/backups.ts'
@@ -2395,6 +2396,14 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     settleLinker()
   })
   ui.attachments = known
+  // Those in chats, for a linked device to show, or from the phone.
+  const lent = new LinkedPhotos(known, (err) => log.warn('photos: ' + err.message))
+  linker.on('link', (conn, key) =>
+    guard('photos', () => {
+      if (linker.linked) lent.ask(conn)
+      else lent.answer(conn, () => linker.shows(key as string))
+    })
+  )
 }
 function makePhotos(): Photos {
   const dir = path.join(DATA, 'photos')

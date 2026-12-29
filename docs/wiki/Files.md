@@ -73,4 +73,4 @@ A photo you haven't downloaded yet is under **Files**.
 
 ## Not yet
 
-Files in channels, and sending from a linked Mac (you see that there was one; the file, and a photo's picture, are on your phone).
+Files in channels, and sending from a linked Mac. You see photos there, in the chat and under **Photos, files and links**, as small copies your phone sends while both are on; the files themselves are on your phone, and videos show as files.

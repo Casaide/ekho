@@ -3,7 +3,7 @@ import path from 'bare-path'
 import crypto from 'hypercore-crypto'
 import b4a from 'b4a'
 import type { FileRecord, Picked } from './files.ts'
-import { jpegSize } from './jpeg.ts'
+import { jpegSize, jpegWithin } from './jpeg.ts'
 import { SPARE } from './sizes.ts'
 
 // Makes a small copy of the picture at `from`, a path or what `Place` calls a
@@ -21,7 +21,8 @@ export interface PhotosOptions {
 }
 
 export interface Photo {
-  // For the chat, how big it is in pixels, and for looking at it large.
+  // For the chat, how big it is in pixels, and for looking at it large: the same
+  // one on a linked device, until the large one is here.
   file: string
   width: number
   height: number
@@ -30,8 +31,8 @@ export interface Photo {
 
 // How big each copy is: the large one fills a phone's screen, and drawn takes
 // no more than 10 MB of memory.
-const LARGE = { size: 1600, max: 1024 * 1024 }
-const SMALL = { size: 640, max: 200 * 1024 }
+export const LARGE = { size: 1600, max: 1024 * 1024 }
+export const SMALL = { size: 640, max: 200 * 1024 }
 // A bigger file stays a file: no photo a phone takes is.
 const MOST = 100 * 1024 * 1024
 
@@ -100,8 +101,9 @@ export default class Photos {
       const cleared = CLEARED.exec(name)?.[1]
       if (cleared !== undefined) this._cleared.add(cleared)
       const [, key, width, height] = NAME.exec(name) ?? []
-      if (key !== undefined && names.has(key + '.jpg')) {
-        this._known.set(key, this._photo(key, Number(width), Number(height)))
+      if (key !== undefined) {
+        const photo = this._photo(key, Number(width), Number(height))
+        this._known.set(key, names.has(key + '.jpg') ? photo : { ...photo, large: photo.file })
       }
     }
   }
@@ -115,6 +117,41 @@ export default class Photos {
     const key = way + '-' + id
     if (this._shrink === null || this._cleared.has(key)) return false
     return isPhoto(name) && size <= MOST && !this._known.has(key) && !this._tried.has(key)
+  }
+
+  // On a linked device: whether the phone may have a photo this one lacks.
+  lacks(key: string, name: string): boolean {
+    const over = this._known.has(key) || this._cleared.has(key) || this._tried.has(key)
+    return isPhoto(name) && !over
+  }
+
+  // A copy as the phone made it, to keep here. Rejects for one that isn't what
+  // the phone makes.
+  take(key: string, large: boolean, data: Uint8Array): Promise<void> {
+    const taking = this._making.then(async () => {
+      const size = jpegSize(data)
+      if (size === null || !jpegWithin(data, (large ? LARGE : SMALL).size)) {
+        // Not asked for again this run.
+        this._tried.add(key)
+        throw new Error('UNREADABLE')
+      }
+      const known = this._known.get(key)
+      // Cleared while it was on its way.
+      if (this._cleared.has(key) || (large && known === undefined)) return
+      const photo = known ?? this._photo(key, size.width, size.height)
+      const to = large ? path.join(this.dir, key + '.jpg') : photo.file
+      const part = path.join(this.dir, key + '.part')
+      try {
+        await fs.promises.writeFile(part, data)
+        await fs.promises.rename(part, to)
+      } catch (err) {
+        await remove(part)
+        throw err
+      }
+      this._known.set(key, { ...photo, large: large ? to : photo.file })
+    })
+    this._making = taking.catch(noop)
+    return taking
   }
 
   // Makes a file's copies from the whole of it at `from`. Rejects if it can't.

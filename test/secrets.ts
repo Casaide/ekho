@@ -188,6 +188,7 @@ test('notes and secrets are out of reach of everything that sends device to devi
     'rooms',
     'logbook'
   ]
+  senders.push('photo-link', 'linked-photos')
   senders.push('devices', 'linker', 'keep', 'keeping', 'always-on', 'profiling', 'agreements')
   // The tests run from an app built inside test/native, which a Mac doesn't start
   // in the repository.

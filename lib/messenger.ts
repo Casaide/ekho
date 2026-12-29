@@ -3112,6 +3112,7 @@ export default class Messenger extends EventEmitter {
     if (gone.length === 0) return
     this._remove(contact, gone)
     this.emit('contacts')
+    this.emit('cleared')
   }
 
   // Copies of these may still come, by another path or sent again: they're
@@ -3356,6 +3357,7 @@ export default class Messenger extends EventEmitter {
       if (last !== null) last.later = true
     }
     this.emit('contacts')
+    this.emit('replaced')
     if (unread !== undefined && !first) this._tellMissed(fresh)
   }
 
@@ -3428,19 +3430,21 @@ export default class Messenger extends EventEmitter {
   // by its word alone. A channel that's only missing may be one it lost.
   setContacts(contacts: Contact[], parted?: Record<string, Parted>, dropped: string[] = []): void {
     this.mirrored = true
+    const before = this.contacts.all()
     this._replace(contacts)
     this._keepChannel()
     for (const id of dropped) if (this.contacts.get(id) === null) this._lose(id)
     if (parted !== undefined) {
-      const before = this._parted
+      const were = this._parted
       this._parted = readParted(parted)
       for (const [id, { at }] of this._parted) {
         // Not one from while this device was off.
-        const now = !before.has(id) && this.now() - at < 60_000
+        const now = !were.has(id) && this.now() - at < 60_000
         if (now && this._threads.has(id) && this.contacts.get(id) === null) this.emit('parted', id)
       }
     }
     this.emit('contacts')
+    if (before.some(({ id }) => this.contacts.get(id) === null)) this.emit('replaced')
   }
 
   // The phone's contacts for ours. One that's gone while someone else has

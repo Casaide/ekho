@@ -5,6 +5,7 @@ import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
 import type Messenger from './messenger.ts'
 import { called } from './photos.ts'
+import type { Asked } from './photo-link.ts'
 import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
 
@@ -50,7 +51,8 @@ interface Link {
 // and carries what the two sides say about it, and Files, which moves them.
 //
 // Events: update; wake (contact id) as Files says it; photo (file id) once one
-// can be shown; warning (err).
+// can be shown; missing (which), on a linked device, for one to ask the phone
+// for (lib/linked-photos.ts); warning (err).
 export default class Attachments extends EventEmitter {
   files: Files
 
@@ -66,6 +68,8 @@ export default class Attachments extends EventEmitter {
   _links: Map<Link, boolean>
   // Said and not taken by a relay yet: whose file, by how it went.
   _saying: Map<string, string>
+  // On a linked device: photos the phone has none to show for yet.
+  _absent: Set<string>
   // What's being heard now, for the line it makes.
   _hearing: any
 
@@ -82,6 +86,7 @@ export default class Attachments extends EventEmitter {
     this._photos = opts.photos ?? null
     this._links = new Map()
     this._saying = new Map()
+    this._absent = new Set()
     this._hearing = null
 
     messenger.on('data', (m: any, contact: any) => {
@@ -105,7 +110,7 @@ export default class Attachments extends EventEmitter {
       const record = this.of(msg)
       return record !== null && record !== undefined && live(record)
     }
-    messenger.on('cleared', () => this._sweep())
+    for (const event of ['cleared', 'replaced']) messenger.on(event, () => this._sweep())
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
     files.on('got', (record: any) => this._arrived(record))
@@ -277,6 +282,11 @@ export default class Attachments extends EventEmitter {
   // the file saved, the first time it's asked for.
   photo(msg: Message): Photo | null {
     if (msg.file === undefined || this._photos === null) return null
+    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file.id
+    if (this._messenger.mirrored) {
+      if (this.coming(msg)) this.emit('missing', { key, large: false })
+      return this._photos.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
+    }
     const record = this.of(msg)
     if (record?.way === 'in') {
       // Not here yet, whatever else came under the same id.
@@ -284,6 +294,45 @@ export default class Attachments extends EventEmitter {
       if (this._photos.wants(record)) void this._make(record, record.saved)
     }
     return this._photos.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
+  }
+
+  // Whether it's a photo a linked device waits for, or would once it's shown.
+  coming(msg: Message): boolean {
+    if (!this._messenger.mirrored || this._photos === null || msg.file === undefined) return false
+    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file.id
+    return this._photos.lacks(key, msg.file.name) && !this._absent.has(key)
+  }
+
+  // A photo opened: on a linked device, the large one is asked for.
+  look(msg: Message, photo: Photo): void {
+    if (!this._messenger.mirrored || photo.large !== photo.file) return
+    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file!.id
+    this.emit('missing', { key, large: true })
+  }
+
+  // The photo a linked device asks for, by its key, made now if it can be and
+  // null until then.
+  find(key: string): Photo | null {
+    if (this._photos === null) return null
+    const [way, id] = key.split('-') as [FileRecord['way'], string]
+    const photo = this._photos.get(way, id)
+    if (photo !== null || way === 'out') return photo
+    const record = this.files.records.find((r) => r.way === way && r.id === id)
+    if (record?.state === 'done' && record.saved !== null && this._photos.wants(record)) {
+      void this._make(record, record.saved)
+    }
+    return null
+  }
+
+  // One the phone sent, on a linked device: empty while it has none to show, as
+  // for a photo not downloaded there. It sends that one later by itself.
+  async lent({ key, large }: Asked, data: Uint8Array): Promise<void> {
+    if (this._photos === null) return
+    if (data.byteLength === 0) this._absent.add(key)
+    else await this._photos.take(key, large, data)
+    // Its line can go meanwhile.
+    if (!this._shown().has(key)) return this._sweep()
+    this.emit('photo', key.slice(key.indexOf('-') + 1))
   }
 
   // It stays a file when it can't be shown.
