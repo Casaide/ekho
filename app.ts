@@ -17,6 +17,7 @@ import BitchatLinks from './lib/bitchat-links.ts'
 import BitchatNear from './lib/bitchat-near.ts'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
+import Added from './lib/added.ts'
 import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
 import type { Happened } from './lib/fleets.ts'
@@ -362,6 +363,8 @@ const makeNostr = () =>
     () => {
       const made = new NostrCarrier(nostrSecret, {
         state: saved?.nostrSeen ?? undefined,
+        // Only who's let in (`Messenger._letsIn`).
+        strangerLimit: 0,
         // One used only for a contact who asked for it (lib/only-relay.ts), or
         // for a machine that's on it.
         aside: (url) => !setup.relays.includes(url)
@@ -748,6 +751,13 @@ const agreements = starts.run(
       generation: saved?.direct ?? 0,
       off: linkedAtStart
     }),
+  null
+)
+// Contacts added by their Nostr key, until each has the other's. A linked device
+// leaves it to its phone.
+const added = starts.run(
+  'adding people far away',
+  () => new Added(messenger, { off: linkedAtStart }),
   null
 )
 // Contacts you keep to one relay with, so no other sees when you write. A
@@ -2306,8 +2316,15 @@ const roomsStore = new Store(path.join(DATA, 'rooms.json'))
 if (profiling !== null) {
   const { profiles } = profiling
   sharing = starts.run('rooms', () => makeSharing(profiles), null)
-  sharing?.on('change', saveRooms)
-  sharing?.on('members', () => ui.schedule())
+  sharing?.on('change', () => {
+    saveRooms()
+    messenger.matesSee()
+  })
+  sharing?.on('members', () => {
+    messenger.matesCame()
+    messenger.matesSee()
+    ui.schedule()
+  })
   sharing?.on('left', (keys: string[]) => messenger.leftRooms(keys))
   messenger.roommate = (key) => {
     const found = sharing?.member(key) ?? null
@@ -2315,6 +2332,8 @@ if (profiling !== null) {
     const room = messenger.contacts.get(found.id)
     return { name: found.member.name, room: room === null ? 'a channel' : displayName(room) }
   }
+  messenger.seen = (key) => sharing?.seen(key) ?? null
+  messenger.matesSee()
   ui.sharing = sharing
 }
 // Saved ones that won't load are set aside, so the next start begins fresh:
@@ -2785,7 +2804,11 @@ function whatToSave(open: string | null): Record<string, unknown> {
   }
 }
 // Whatever couldn't be said yet, when it's time to try again.
-setInterval(() => agreements?.settle(), 60_000)
+setInterval(() => {
+  agreements?.settle()
+  added?.settle()
+  messenger.matesCame()
+}, 60_000)
 // A room's controls say how long ago things were.
 setInterval(() => {
   if (ui.page === 'controls') ui.schedule()
@@ -3130,6 +3153,7 @@ linker.on('role', (role: string) => {
     ui.bitchat = null
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
+    if (added !== null) added.off = true
     if (reads !== null) reads.off = true
     if (arrivals !== null) arrivals.off = true
     direct?.check()
@@ -3176,6 +3200,7 @@ function unlinked() {
   } else messenger.closeNear()
   agreements?.own()
   onlyRelays?.own()
+  added?.own()
   if (reads !== null) reads.off = false
   if (arrivals !== null) arrivals.off = false
   messenger.dropWaiting()
@@ -3773,7 +3798,7 @@ if (service !== null) {
       secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
       relays: relaysWanted(),
       contacts: messenger.contacts.all(),
-      muted: messenger.muted().map((sender) => sender.key),
+      others: messenger.letIn(sharing?.everyone() ?? []),
       offered: files?.records.filter((r) => r.way === 'in').map((r) => r.id),
       picture: facePicture
     })

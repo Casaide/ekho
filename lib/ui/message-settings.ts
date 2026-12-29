@@ -76,7 +76,7 @@ export default class MessageSettings {
           : [
               pathRow(
                 'delivery reports',
-                'contacts see when their messages reach you',
+                'contacts see when a message reaches you',
                 arrivals.on ? 'on' : 'off',
                 colors.text,
                 () => this.ui.setArrivals(!arrivals.on)

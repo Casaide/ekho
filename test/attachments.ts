@@ -490,7 +490,8 @@ test('a button on a file is not a tap on its message, and holding one is', async
   swiped.emit('pointerdown', { x: 200, y: 5 })
   for (const x of [180, 140, 90, 60]) swiped.emit('pointermove', { x, y: 5 })
   swiped.emit('pointerup', { x: 60, y: 5 })
-  await new Promise((resolve) => setTimeout(resolve, 400))
+  // Once it has slid back, which takes a busy machine longer.
+  await until(() => bo.ui._thread._replyTo !== null)
   t.equal(bo.ui._thread._replyTo, msg, 'swiped left, it is answered')
 })
 

@@ -79,6 +79,8 @@ class Carrier extends EventEmitter {
     return this.conns.get(url)?.on === true
   }
 
+  again(): void {}
+
   peers(): unknown[] {
     return []
   }

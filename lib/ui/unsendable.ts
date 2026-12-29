@@ -55,6 +55,10 @@ export function unsendable(ui: Ui, contact: Contact, why: NoFile | 'off'): Unsen
     const short = why === 'away' ? 'when close by' : 'not to an old bitchat'
     return { short, words, names: [name], action: null }
   }
+  if (why === 'asked') {
+    const words = name + " hasn't added you yet."
+    return { short: 'when they add you', words, names: [name], action: null }
+  }
   if (why !== 'unsaved') return { ...FIXED[why], names: [], action: null }
   return {
     short: 'contacts only',

@@ -1,6 +1,6 @@
 import type { Contact } from './types.ts'
 import { notificationId } from './notifier.ts'
-import { displayName, machineRelays, nostrKeys } from './contacts.ts'
+import { displayName, nostrKeys } from './contacts.ts'
 
 // What the listener for messages while ekho is closed watches (Android, in
 // bare-foreground-service-android): the Nostr key direct messages come to,
@@ -10,7 +10,8 @@ import { displayName, machineRelays, nostrKeys } from './contacts.ts'
 //
 // It shows what ekho would: a saved contact's name and words (a mute is for
 // public chats, and ekho still brings a saved contact's direct messages);
-// for anyone else only that someone new wrote; nothing for someone muted.
+// only that someone new wrote for anyone else who gets through, as those in a
+// private channel with you; nothing from everyone else.
 
 // The newest offers the listener is told of: it reads them with each message.
 const OFFERED = 500
@@ -23,8 +24,9 @@ export interface Listen {
   names: Record<string, string>
   // The same keys, with how ekho itself notifies of that contact.
   chats: Record<string, Chat>
-  // Keys muted and not saved: nothing from them is told.
-  muted: string[]
+  // Keys that get through without being saved: told as someone new. From any
+  // other nothing is told.
+  others: string[]
   // Files offered that ekho has already: one is offered again until it's
   // answered, and that's nothing new.
   offered: string[]
@@ -54,8 +56,8 @@ export function listenFor(opts: {
   secret: string | null
   relays: string[]
   contacts: Contact[]
-  // Muted senders, as Messenger keys them (`nostr:<key>` for Nostr).
-  muted: string[]
+  // Keys that get through without being saved (`Messenger.letIn`).
+  others: string[]
   // Files offered to us, by id, oldest first.
   offered?: string[]
   // The image file for a contact, or null.
@@ -69,23 +71,17 @@ export function listenFor(opts: {
   if (relays.length === 0) return null
   const names: Record<string, string> = {}
   const chats: Record<string, Chat> = {}
-  const removed: string[] = []
+  const others = new Set(opts.others)
   for (const contact of opts.contacts) {
-    if (contact.channel) continue
-    if (!contact.saved) {
-      // A machine you removed is no one new, and what it sends is dropped.
-      if (machineRelays(contact).length > 0) removed.push(contact.machine!.key)
-      // Muted near you with Bitchat, by their key there.
-      for (const { by, key } of contact.far) {
-        if (key !== null && opts.muted.includes('bitchat:' + by)) removed.push(key)
-      }
-      continue
-    }
+    if (contact.channel || !contact.saved) continue
     // One that somebody near only said is theirs may be someone else's: told as
     // someone new, until a message of theirs opens here and shows it is.
     const said = contact.far.filter((f) => f.by !== null && !f.signed).map((f) => f.key)
     for (const key of nostrKeys(contact)) {
-      if (said.includes(key) && !contact.nostr.includes(key)) continue
+      if (said.includes(key) && !contact.nostr.includes(key)) {
+        others.add(key)
+        continue
+      }
       names[key] = displayName(contact)
       const met = proven(contact, key)
       chats[key] = {
@@ -101,15 +97,6 @@ export function listenFor(opts: {
       }
     }
   }
-  const muted = [
-    ...new Set(
-      opts.muted
-        .filter((key) => key.startsWith('nostr:'))
-        .map((key) => key.slice(6))
-        .concat(removed)
-        .filter((key) => names[key] === undefined)
-    )
-  ].sort()
   // Sorted, so the same contacts in another order change nothing.
   return {
     pub: opts.pub,
@@ -117,7 +104,7 @@ export function listenFor(opts: {
     relays,
     names: sort(names),
     chats: sort(chats),
-    muted,
+    others: [...others].filter((key) => names[key] === undefined).sort(),
     offered: (opts.offered ?? []).slice(-OFFERED)
   }
 }

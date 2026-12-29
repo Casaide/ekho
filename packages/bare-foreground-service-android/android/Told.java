@@ -10,9 +10,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 // What the listener has to tell, as ekho would tell it: a saved contact by
-// name with their words, the newest few lines; anyone else only counted,
-// with none of their words, as ekho keeps their messages as requests;
-// nothing for a muted key, our own copies, anything but chat, or a message
+// name with their words, the newest few lines; anyone else who gets through
+// only counted, with none of their words; nothing for everyone else, whom ekho
+// drops, our own copies, anything but chat, or a message
 // written long ago (a relay sending an old one again). A file they offer, which
 // is app data, is told as a line of theirs.
 final class Told {
@@ -50,7 +50,7 @@ final class Told {
 
   // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
   // `files`: the keys whose offers of files ekho takes; `had`: the files offered
-  // that it has already.
+  // that it has already; `others`: who gets through without being a contact.
   int add(
       Sealed message,
       String pub,
@@ -59,7 +59,7 @@ final class Told {
       Set<String> files,
       Set<String> had,
       Map<String, Set<String>> called,
-      Set<String> muted,
+      Set<String> others,
       long now) {
     // Chat (kind 14), or a file offered: ekho shows nothing else that's sealed
     // as a message.
@@ -70,7 +70,7 @@ final class Told {
     String name = names.get(message.from);
     if (offer && (name == null || !files.contains(message.from))) return NOTHING;
     if (name == null) {
-      if (muted.contains(message.from)) return NOTHING;
+      if (!others.contains(message.from)) return NOTHING;
       strangers++;
       return STRANGER;
     }

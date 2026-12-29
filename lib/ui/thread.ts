@@ -261,6 +261,8 @@ export function meaning(msg: Message): string {
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'their phone has it'
   }
+  if (msg.via === 'bitchat' && msg.state === 'delivered') return 'their phone has it'
+  if (msg.via === 'bitchat' && msg.state === 'sending') return 'waiting for their phone to confirm'
   if (msg.state === 'delivered') return 'their radio confirmed it'
   if (msg.state === 'relayed') return 'another radio passed it on'
   if (msg.state === 'sending') {
@@ -279,7 +281,7 @@ export function meaning(msg: Message): string {
   if (msg.via === 'geo') return 'anyone in the place can read it'
   if (msg.via === 'bitchat') return 'anyone near can read it'
   if (msg.via === 'nostr') {
-    return 'a relay took it, encrypted so only they can read it'
+    return 'only they can read it'
   }
   return 'sent on the channel'
 }
@@ -1913,7 +1915,15 @@ export default class Thread {
     const bluetooth = !setup.bluetooth
       ? 'off in ekho'
       : (this.ui.bluetoothProblem() ?? (working ? null : 'not working'))
-    const ways = waysOut(contact, msg, reach, bluetooth, setup.nostr)
+    const near = this.ui.bitchat
+    const bitchat =
+      near === null
+        ? "this device can't"
+        : near.state === 'off'
+          ? 'bitchat is off'
+          : this.ui.bitchatProblem()
+    const radio = setup.lora ? this._radioFor(contact, msg) : { up: false, says: 'off in ekho' }
+    const ways = waysOut(contact, msg, reach, { bluetooth, bitchat, radio, nostr: setup.nostr })
     if (ways.length === 0) return null
     const line = ({ name, says }: WayOut) =>
       view({ flexDirection: 'row', gap: 10 }, [
@@ -1925,6 +1935,16 @@ export default class Thread {
       rings(lit, 34, colors.accent),
       view({ flex: 1, gap: 2 }, ways.map(line))
     ])
+  }
+
+  // What keeps one that waits from going by radio.
+  _radioFor(contact: Contact, msg: Message): { up: boolean; says: string } {
+    const { messenger } = this.ui
+    if (messenger.radio === null) return { up: false, says: 'not connected' }
+    if (messenger.radioLock(contact) !== 'locked') return { up: true, says: "can't be private" }
+    if (!messenger.fitsRadio(msg)) return { up: true, says: 'too long' }
+    if (messenger.airing(contact)) return { up: true, says: 'sending another first' }
+    return { up: true, says: 'not heard lately' }
   }
 
   // What matters before anything is done with it: that it failed and why, that

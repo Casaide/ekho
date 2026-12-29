@@ -1332,7 +1332,8 @@ export function lettered(words: string, points: number, under: string): any {
 
 // A coloured square with an icon in it, for one of ekho's own things.
 export function tile(kind: Drawn, paper: Paper, width = 60, height = 66): any {
-  const box = view({ width, height, backgroundColor: paper[0] })
+  const borderRadius = Math.round(width * SOFT)
+  const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper[0] })
   const file = pictures?.tile(kind, width, height, paper) ?? null
   if (file === null) return box
   const image = new Image()

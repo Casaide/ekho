@@ -15,7 +15,8 @@ import {
   box,
   topBar,
   titled,
-  crumbs
+  crumbs,
+  link
 } from './kit.ts'
 import { bluetoothFix } from './parts.ts'
 import style from './style.ts'
@@ -51,6 +52,10 @@ export default class MeetScreen {
             : 'looking… keep the phones close. your friend taps add someone too.'
         )
       )
+      // On the first run there's more to choose before leaving it.
+      if (this.ui.onboarded && this.ui.swapKey() !== null) {
+        content.appendChild(link('far away? swap keys', () => this._far()))
+      }
       return
     }
 
@@ -106,6 +111,12 @@ export default class MeetScreen {
     } else if (meeting.state === 'waiting') {
       content.appendChild(say('waiting for ' + (name ?? 'them') + ' to confirm.'))
     }
+  }
+
+  // In place of looking for someone near.
+  _far(): void {
+    this.ui.goBack()
+    this.ui.openSwap('')
   }
 
   confirm(meeting: Meeting): void {
