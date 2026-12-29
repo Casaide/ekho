@@ -19,6 +19,7 @@ import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
 import type Meeting from '../lib/meet.ts'
 import type { Card } from '../lib/meet.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -363,7 +364,7 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
 
   ui.open('bluetooth')
   t.ok(texts(ui.root).includes('Phones close by'), 'its switch')
-  t.notOk(texts(ui.root).includes('No contacts close by'), 'off')
+  t.notOk(low(texts(ui.root)).includes('no contacts close by'), 'off')
   ui.actions.setBluetooth(true)
   ui.render()
   t.equal(turned, true)

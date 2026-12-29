@@ -8,6 +8,7 @@ import Ui from '../lib/ui/index.ts'
 import { invite, newChannel } from '../lib/channel-link.ts'
 import first from './notes-saved.ts'
 import { FakeRelay, FakeStream, clock, press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -329,14 +330,14 @@ test('notes: many are shown some at a time, and search looks through all', async
   notes.add('the oldest one')
   for (let i = 0; i < 60; i++) notes.add('note number ' + i)
   ui.showNotes()
-  t.notOk(shown(ui).includes('the oldest one'))
+  t.notOk(low(shown(ui)).includes('the oldest one'))
   await press(ui, 'Show earlier')
   t.ok(shown(ui).includes('the oldest one'))
   ui._notes.search(true)
   ui._notes._find.value = 'oldest'
   ui._notes._find.emit('change', 'oldest')
   t.ok(shown(ui).includes('the oldest one'))
-  t.notOk(shown(ui).includes('note number 5'))
+  t.notOk(low(shown(ui)).includes('note number 5'))
 })
 
 test('notes: a relay of your own is picked first, then one backup starts the copy', async (t) => {
@@ -347,7 +348,7 @@ test('notes: a relay of your own is picked first, then one backup starts the cop
   t.ok(shown(ui).includes('Only on this device'))
   ui.open('notes-info')
   t.ok(shown(ui).includes('relay.example.test'))
-  t.notOk(shown(ui).includes('nos.lol'))
+  t.notOk(low(shown(ui)).includes('nos.lol'))
   notes.add('one')
   ui._notes.render()
   await press(ui, 'relay.example.test')
@@ -500,7 +501,7 @@ test('notes: a message kept from a chat, once, with whose it was', async (t) => 
   ui.setLinking({ ...ui.linking, role: 'linked' })
   ui.select(lena)
   ui._thread._toggle(msg)
-  t.notOk(shown(ui).includes('Keep'), 'a linked device has no notes')
+  t.notOk(low(shown(ui)).includes('keep'), 'a linked device has no notes')
 })
 
 test('notes: one sent to a chat only gets as far as its message box', async (t) => {

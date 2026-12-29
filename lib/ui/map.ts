@@ -99,8 +99,10 @@ const LETTER = 7.3
 // Drawn with this much more at each side than a name is counted as: letters are
 // only counted, wide ones take more, and a Mac's field keeps some to itself.
 const SPARE = 8
-// A country's name is smaller, but spaced out.
+// A country's name, in spaced capitals.
 const SPACED = 9
+// Its letters are bigger than they're counted, so it's drawn with more.
+const AROUND = 16
 // From how close countries are named: further out, only the biggest towns.
 const NAMED = 12
 // A name nobody gave it: the radio's own number or address.
@@ -630,7 +632,8 @@ export default class MapScreen {
   _drawLater(look: Look | null): void {
     if (this._drawing !== null || look === null) return
     this.ui.streets?.look(look, this._size)
-    if (this._landKey === this._keyOf(look)) return
+    // With nothing to draw it, it's never there: asked again, it'd go on for good.
+    if (this.ui.ground === null || this._landKey === this._keyOf(look)) return
     this._drawing = setTimeout(() => {
       this._drawing = null
       if (this.root.destroyed || this.look === null || this._live !== null) return
@@ -989,9 +992,9 @@ export default class MapScreen {
           text(
             country.name.toUpperCase(),
             {
-              ...centred(rect),
+              ...centred(rect, AROUND),
               color: colors.muted,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: '600',
               letterSpacing: 2
             },
@@ -1692,12 +1695,12 @@ function rank(map: MapScreen, mark: Mark): number {
 }
 
 // Words in the middle of the room counted for them, and what's drawn over it.
-function centred({ x, y, width }: Rect): object {
+function centred({ x, y, width }: Rect, spare = SPARE): object {
   return {
     position: 'absolute',
-    left: x - SPARE,
+    left: x - spare,
     top: y,
-    width: width + SPARE * 2,
+    width: width + spare * 2,
     textAlign: 'center'
   }
 }

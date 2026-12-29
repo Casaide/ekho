@@ -18,6 +18,7 @@ import type { Contact } from '../lib/types.ts'
 import Photos from '../lib/photos.ts'
 import Irc from '../lib/irc.ts'
 import { FakeNostr, FakeStream, plainJpeg, press, shrink, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 
@@ -364,7 +365,7 @@ test('without a camera app to ask, only files are offered', (t: any) => {
   const { ana } = couple(t)
   ana.ui.attachments = new Attachments(ana.messenger, ana.files, { pick: async () => null })
   ana.ui._thread._toggleMenu()
-  t.notOk(shows(ana).includes('take a photo') || shows(ana).includes('send photos'))
+  t.notOk(low(shows(ana)).includes('take a photo') || low(shows(ana)).includes('send photos'))
   t.ok(shows(ana).includes('Send a file'))
 })
 
@@ -410,7 +411,7 @@ test('a photo or a file can be reacted and replied to, on both phones', async (t
   t.equal(bo.ui._thread._open, first, 'a tap on its name has what to do with it')
   const sheet = texts(bo.ui._thread._detail)
   t.ok(sheet.includes('👍') && sheet.includes('Reply'))
-  t.notOk(sheet.includes('copy'), 'no words to copy')
+  t.notOk(low(sheet).includes('copy'), 'no words to copy')
   await press(bo.ui, '👍')
   bo.messenger.react(second, '🔥')
   words(bo, ana)
@@ -483,7 +484,7 @@ test('a button on a file is not a tap on its message, and holding one is', async
   const facts = texts(bo.ui._thread._detail)
   t.ok(facts.includes('trip.jpg · 2 KB'), 'what it is')
   t.ok(facts.includes('You said no thanks'), 'and how it stands')
-  t.notOk(facts.includes('path'), 'not how it was said there is one')
+  t.notOk(low(facts).includes('path'), 'not how it was said there is one')
   bo.ui._thread._toggle(msg)
 
   const swiped = bo.ui._thread._files.get(msg)!.children[0]
@@ -508,7 +509,7 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
     [232, 116],
     'whole, as wide as it can be'
   )
-  t.notOk(shows(ana).includes('trip.jpg'), 'in place of its name')
+  t.notOk(low(shows(ana)).includes('trip.jpg'), 'in place of its name')
   t.ok(shows(ana).includes('Not downloaded yet'), 'and how it stands')
 
   talk(ana, bo)
@@ -526,7 +527,7 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
     shows(ana).some((words: string) => / · trip\.jpg$/.test(words)),
     'when, and its name'
   )
-  t.notOk(shows(ana).includes('open'), 'ours is not kept')
+  t.notOk(low(shows(ana)).includes('open'), 'ours is not kept')
   ana.ui.goBack()
   t.equal(ana.ui.page, 'thread')
   shows(ana)
@@ -616,11 +617,11 @@ test('a file sent says it arrived by its time, as any message does', async (t: a
   const record = ana.files.records[0]
   const [msg] = ana.messenger.thread(ana.contact)
   shows(ana)
-  t.notOk(texts(ana.ui._thread._files.get(msg)).some((s: string) => s.includes('waiting')))
+  t.notOk(texts(ana.ui._thread._files.get(msg)).some((s: string) => low(s).includes('waiting')))
   ana.files.hear(ana.contact.id, JSON.stringify({ v: 1, id: record.id, is: 'got' }))
   const said = shows(ana)
   t.ok(said.includes('Delivered'))
-  t.notOk(said.includes('bo has it'))
+  t.notOk(low(said).includes('bo has it'))
 })
 
 test('a photo got shows in the chat once it is here, and opens from its own screen', async (t: any) => {
@@ -639,8 +640,8 @@ test('a photo got shows in the chat once it is here, and opens from its own scre
   const { file, large } = bo.photos.get('in', record.id)!
   const node = showing(bo, file)
   t.deepStrictEqual([node.style.width, node.style.height], [97, 290])
-  t.notOk(shows(bo).includes('in your downloads'), 'nothing but the picture')
-  t.notOk(shows(bo).includes('open'))
+  t.notOk(low(shows(bo)).includes('in your downloads'), 'nothing but the picture')
+  t.notOk(low(shows(bo)).includes('open'))
   bo.ui.showPhoto(bo.messenger.thread(bo.contact)[0], bo.photos.get('in', record.id)!)
   t.ok(showing(bo, large))
   t.ok(shows(bo).includes('ana'))
@@ -773,7 +774,7 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   t.equal(shows(ana).filter((s: string) => s === 'Contacts only').length, 3, 'photos and files')
   await press(ui, 'Take a photo')
   t.ok(says('Save bo to your contacts'))
-  t.notOk(shows(ana).includes('open the camera'))
+  t.notOk(low(shows(ana)).includes('open the camera'))
   await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'Save to contacts')
   t.ok(contact.saved)
   t.ok(shows(ana).includes('Open the camera'), 'saved, it goes on from there')
@@ -798,7 +799,7 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   ui._thread._toggleMenu()
   await press(ui, 'Send a file')
   t.ok(says('Waiting for them to accept'))
-  t.notOk(shows(ana).includes('ask to connect'), 'once is enough')
+  t.notOk(low(shows(ana)).includes('ask to connect'), 'once is enough')
 
   ui.setup.nostr = false
   ui.render()
@@ -1035,7 +1036,7 @@ test('files shared from another app go once SEND is pressed, to who can take the
 
   // They stay with that chat, not the next one opened.
   ana.ui.select(joe)
-  t.notOk(shows(ana).includes('📎 2 files · 8 KB'))
+  t.notOk(low(shows(ana)).includes('📎 2 files · 8 kb'))
   ana.ui.select(ana.contact)
   t.ok(shows(ana).includes('📎 2 files · 8 KB'))
 
@@ -1047,7 +1048,7 @@ test('files shared from another app go once SEND is pressed, to who can take the
   )
   t.deepStrictEqual(closed, ['../trip.jpg', 'map.pdf'])
   t.ok(ana.messenger.thread(ana.contact).some((m) => m.text === 'our trip'))
-  t.notOk(shows(ana).includes('📎 2 files · 8 KB'), 'gone from the box')
+  t.notOk(low(shows(ana)).includes('📎 2 files · 8 kb'), 'gone from the box')
 })
 
 test('a file alone lights SEND, and can be left out', async (t: any) => {

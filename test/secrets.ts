@@ -11,6 +11,7 @@ import type { Lock } from '../lib/secrets.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeLog, FakeRelay, press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -341,7 +342,7 @@ test('secrets: written, opened, shut on leaving, and out of screenshots', async 
   await press(ui, 'Save')
   t.equal(ui._secrets._words.value, '')
   t.ok(shown(ui).includes('garage'))
-  t.notOk(shown(ui).includes('sesame'))
+  t.notOk(low(shown(ui)).includes('sesame'))
 
   const { id } = secrets.list()[0]
   await ui._secrets._ask(id)
@@ -349,7 +350,7 @@ test('secrets: written, opened, shut on leaving, and out of screenshots', async 
   await press(ui, 'Copy')
   t.equal(phone.copied, 'sesame')
   ui.away()
-  t.notOk(shown(ui).includes('sesame'), 'shut as ekho goes off screen')
+  t.notOk(low(shown(ui)).includes('sesame'), 'shut as ekho goes off screen')
 
   const asking = ui._secrets._ask(id)
   ui.goBack()
@@ -358,7 +359,7 @@ test('secrets: written, opened, shut on leaving, and out of screenshots', async 
   t.deepStrictEqual(covered, [true, false])
   ui.showNotes()
   ui.swap('secrets')
-  t.notOk(shown(ui).includes('sesame'), 'asked for before leaving, not shown after')
+  t.notOk(low(shown(ui)).includes('sesame'), 'asked for before leaving, not shown after')
 })
 
 test('secrets: changed, deleted and put back on the screen', async (t) => {

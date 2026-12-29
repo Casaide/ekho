@@ -432,7 +432,7 @@ test('voice notes: seen but not arrived, it says what became of it', async (t: a
   await hold(ana)
   await until(() => thread(ana).length === 1)
   last(ana).read = true
-  t.notOk(shows(ana).includes('read'))
+  t.notOk(shows(ana).includes('Read'))
   await until(() => (talk(ana, bo), last(ana).state === 'delivered'))
   t.ok(shows(ana).includes('Read'))
 })
