@@ -134,8 +134,8 @@ export class DeviceCard {
     this._dot.appendChild(dot(false))
     this._title.text = style.say('which radio?')
     this._roleIs('off')
-    const none = 'looking: turn your radio on, and disconnect it from the Meshtastic app'
-    const looking = choice.found.length === 0 ? none : 'tap yours. ekho stays with it.'
+    const none = 'looking… turn your radio on, and disconnect it from the Meshtastic app'
+    const looking = choice.found.length === 0 ? none : 'tap yours'
     // Bluetooth off or not allowed: said, as nothing more will turn up.
     const failed = radio.state === 'failed' || radio.state === 'waiting'
     status(this._state, this._wheel, radio, style.say(failed ? radio.detail : looking))
@@ -340,7 +340,7 @@ export class IrcForm {
         via !== null
           ? 'logged in via ' + via + ' as ' + setup.nick + ' on ' + setup.server.host
           : irc.detail === 'paused'
-            ? 'paused while ekho is in the background'
+            ? 'paused in the background'
             : irc.detail || 'not logged in',
       connecting: irc.detail || 'connecting',
       on: 'logged in as ' + nick + ' on ' + this.ui.setup.server.host,

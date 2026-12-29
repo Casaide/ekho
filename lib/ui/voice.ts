@@ -79,13 +79,13 @@ export default class VoiceNotes {
       setTimeout(() => {
         if (this._soon !== soon) return
         const absent = this._attachments.absent(msg)
-        this._say(absent ? NOT_THERE : 'it comes from your phone, once ekho is open there')
+        this._say(absent ? NOT_THERE : 'open ekho on your phone to load it')
       }, PHONE)
       return
     }
     const record = this._attachments.of(msg)
     if (record !== null && !record.near && !this._attachments.files.runs(record)) {
-      this._say('it comes once you both have ekho open')
+      this._say('loads when you both have ekho open')
     }
   }
 

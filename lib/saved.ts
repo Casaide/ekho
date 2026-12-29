@@ -27,6 +27,8 @@ const seen: Check = (v) =>
     (e) => Array.isArray(e) && e.length === 2 && string(e[0]) && Number.isInteger(e[1])
   )
 
+const strings: Check = (v) => array(v) && (v as unknown[]).every(string)
+
 const parts: Record<string, Check> = {
   setup: object,
   irc: object,
@@ -44,6 +46,8 @@ const parts: Record<string, Check> = {
   ticks: boolean,
   offered: boolean,
   reads: (v) => object(v) && boolean(v.on) && Number.isSafeInteger(v.at),
+  arrivals: (v) =>
+    object(v) && boolean(v.on) && object(v.owed) && Object.values(v.owed).every(strings),
   where: object,
   // What the screen showed as on, and the phone's status on a linked device.
   shown: (v) => array(v) && (v as unknown[]).every(string),

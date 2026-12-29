@@ -62,7 +62,7 @@ export default class KeptScreen {
     const add = (node: any) => content.appendChild(node)
 
     const now = contact === null ? trimmer.kept : contact.kept
-    add(note(contact === null ? 'how much of your private chats this phone keeps.' : 'this chat.'))
+    add(note(contact === null ? 'how long this phone keeps your private chats.' : 'this chat.'))
     const choices: (Kept | null)[] = contact === null ? ['month', 'all'] : [null, 'month', 'all']
     add(
       view(
@@ -81,16 +81,16 @@ export default class KeptScreen {
       add(note('the others: ' + CALLED[trimmer.keptIn(contact)] + '.'))
     }
 
-    add(note('a month: older messages go by themselves, with their photos.'))
-    add(note('everything: they stay until you delete them.'))
+    add(note('a month: older messages and photos are deleted.'))
+    add(note('everything: kept until you delete it.'))
     add(
       note(
-        "only your copy goes, here and on your linked computer, if its ekho is up to date. the other person keeps theirs. what you haven't read, or wasn't sent, stays."
+        'deletes only your copy, here and on a linked computer with the newest ekho. unread and unsent messages stay.'
       )
     )
     add(
       note(
-        "ekho can't clear these: photos in your downloads, backups made before, what an always-on device kept from irc, and its own files of what you wrote on your computer."
+        "not deleted: photos in your downloads, older backups, irc kept by an always-on device, and ekho's own files of what you wrote on your computer."
       )
     )
     if (contact !== null) this._delete(add, contact)
@@ -119,7 +119,7 @@ export default class KeptScreen {
     if (this._sure !== 'delete') {
       return add(link('delete the messages', () => this._be('delete'), { color: colors.failed }))
     }
-    add(note("the messages in this chat go for good. ekho can't bring them back.", colors.text))
+    add(note('deletes the messages in this chat for good.', colors.text))
     add(
       this._yes('yes, delete them', () => {
         this.ui.trimmer!.clear(contact)
@@ -130,12 +130,12 @@ export default class KeptScreen {
   // Which would go now: said before they do.
   _ask(add: (node: any) => void, contact: Contact | null, kept: Kept | null): void {
     const count = this.ui.trimmer!.older(contact)
-    const [some, they] =
+    const some =
       count === 1
-        ? ['1 message is older than a month. it goes', 'it']
-        : [count + ' messages are older than a month. they go', 'them']
-    add(note(some + " now, for good. ekho can't bring " + they + ' back.', colors.text))
-    add(this._yes('yes, keep a month', () => this._keep(contact, kept)))
+        ? 'delete 1 message older than a month?'
+        : 'delete ' + count + ' messages older than a month?'
+    add(note(some + " this can't be undone.", colors.text))
+    add(this._yes('yes, delete them', () => this._keep(contact, kept)))
   }
 
   _yes(words: string, run: () => void): any {

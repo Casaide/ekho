@@ -142,6 +142,9 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Chats right in Android's share menu, those last written in
 - [x] Voice notes: recorded on Android, played there and on a Mac
 - [ ] Voice notes and the share menu's chats tried on a real phone
+- [x] A private message with no private way waits and sends itself (#380)
+- [x] Told when a message sent over Nostr reached their phone (#381)
+- [ ] Both tried between two real phones
 - [x] Photos shown in the chat, sent or got, and large with a tap; not yet on a phone
 - [x] A private chat's photos, files and links in one place, from their info; not yet on a phone
 - [x] A file offered while ekho is closed is told, by the listener for Nostr messages

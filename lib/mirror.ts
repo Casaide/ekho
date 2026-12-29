@@ -276,6 +276,7 @@ export default class Mirror extends EventEmitter {
     this.messenger.relay = null
     this.messenger.mirrored = false
     this.messenger.drops = true
+    this.messenger.cancels = true
     this.messenger.near = new Set()
     this.messenger.meshed = new Set()
     this.messenger.across = new Set()
@@ -301,6 +302,7 @@ export default class Mirror extends EventEmitter {
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
       messenger.drops = entry.around.drops === true
+      messenger.cancels = entry.around.cancels === true
       this.machines = entry.around.machines === true
       this.relayMachines = entry.around.relayMachines === true
       this.notifies = entry.around.notifies === true

@@ -42,7 +42,7 @@ export default class MessageSettings {
 
     const kept = this.ui.trimmer?.kept ?? null
     const loads = this.ui.loadLinks
-    const { reads, offered } = this.ui
+    const { reads, arrivals, offered } = this.ui
     const muted = this.ui.messenger.muted().length
     content.appendChild(
       group([
@@ -59,9 +59,7 @@ export default class MessageSettings {
           : []),
         pathRow(
           'load links',
-          loads
-            ? 'previews show by themselves. sites see your internet address'
-            : 'each waits for your tap',
+          loads ? 'loads by itself. sites see your internet address' : 'tap to load each one',
           loads ? 'on' : 'off',
           colors.text,
           () => this.ui.setLoadLinks(!loads)
@@ -73,6 +71,17 @@ export default class MessageSettings {
           colors.text,
           () => this.ui.setTicks(!this.ui.ticks)
         ),
+        ...(arrivals === null || arrivals.off
+          ? []
+          : [
+              pathRow(
+                'delivery reports',
+                'contacts see when a message reaches you',
+                arrivals.on ? 'on' : 'off',
+                colors.text,
+                () => this.ui.setArrivals(!arrivals.on)
+              )
+            ]),
         ...(reads === null || reads.off
           ? []
           : [
@@ -92,7 +101,7 @@ export default class MessageSettings {
               pathRow(
                 'share menu',
                 offered.on
-                  ? "chats you write in are offered in your phone's share menu"
+                  ? 'your recent chats show when you share from another app'
                   : 'ekho asks which chat',
                 offered.on ? 'on' : 'off',
                 colors.text,

@@ -272,7 +272,7 @@ export default class Onboarding {
     const { linking } = this.ui
     content.appendChild(title('link to your other device'))
     content.appendChild(
-      big('On the device that has ekho, open settings, devices, link a device. Type its code here.')
+      big('On your other device, open settings, devices, link a device. Type its code here.')
     )
     content.appendChild(this._code)
     content.appendChild(
@@ -283,7 +283,7 @@ export default class Onboarding {
     if (linking.error !== null) {
       content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
     }
-    content.appendChild(note('Messages then come and go through that device, on all its paths.'))
+    content.appendChild(note('Messages then go through that device.'))
   }
 
   join(): void {
@@ -303,7 +303,7 @@ export default class Onboarding {
     this._profile.render()
     content.appendChild(this._profile.root)
     content.appendChild(
-      note('Only people you save, and people in your private channels, see this.', 'center')
+      note('Only people you save, and your private channels, see this.', 'center')
     )
     content.appendChild(wide(button('next', () => this.saveProfile(), primary())))
   }
@@ -331,7 +331,7 @@ export default class Onboarding {
         note(
           setup.nostr
             ? 'Relays pass messages on. They see your internet address, not what you say.'
-            : "Off: messages sent to you over nostr wait until it's back on."
+            : 'Off: messages sent to you over nostr wait until you turn it on.'
         )
       )
     }
@@ -382,9 +382,7 @@ export default class Onboarding {
   _radio(content: Content): void {
     const on = this.ui.radio.state === 'on'
     content.appendChild(title('radio'))
-    content.appendChild(
-      note('Disconnect it from the Meshtastic app first: it pairs with one phone at a time.')
-    )
+    content.appendChild(note('Disconnect it from the Meshtastic app first.'))
     content.appendChild(this.ui.device.root)
     content.appendChild(meshSwitch(this.ui))
     content.appendChild(
@@ -411,7 +409,7 @@ export default class Onboarding {
 
   _channels(content: Content): void {
     content.appendChild(title('channels'))
-    content.appendChild(note('Public. Join only the ones you want; you can skip this.'))
+    content.appendChild(note('Public. Join any you like, or skip this.'))
     content.appendChild(this.ui.channelChips())
     const joined = this.ui.messenger.contacts.all().filter((c) => c.channel && c.nicks.length > 0)
     content.appendChild(
@@ -430,7 +428,9 @@ export default class Onboarding {
     content.appendChild(view({ height: 60 }))
     content.appendChild(phones())
     content.appendChild(title('add a friend', 'center'))
-    content.appendChild(big('Both open ekho and tap add. Check the three words match.', 'center'))
+    content.appendChild(
+      big('Both open ekho and tap add, then check the three words match.', 'center')
+    )
     content.appendChild(view({ height: 40 }))
     content.appendChild(wide(button('add someone', () => this.ui.lookNearby(), primary())))
     content.appendChild(wide(button('later', () => this.next(), chip(colors.muted))))

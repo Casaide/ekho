@@ -31,7 +31,7 @@ test('kept awake only while IRC is wanted, so its pings get answered', (t) => {
 test('says how to start again if it stops', (t) => {
   const kept = background({ radio: false, irc: true }, { radio: 'off', irc: 'on' })
   t.equal(kept?.stopped, STOPPED)
-  t.ok(STOPPED.includes('messages can’t reach you'), 'says what it means, plainly')
+  t.ok(STOPPED.includes('Tap to get your messages'), 'says what it means, plainly')
 })
 
 test('not kept awake for IRC while another device keeps it and wakes this one', (t) => {
@@ -92,7 +92,7 @@ test('once open again: says why messages waited, and what helps', (t) => {
 
   const killed = stopNotice({ reason: 'killed', at }, false)
   t.equal(killed?.action, 'battery', 'battery limits: the button lifts them')
-  t.ok(killed?.text.includes('without battery limits'))
+  t.ok(killed?.text.includes('without limits'))
 
   t.equal(
     stopNotice({ reason: 'killed', at }, true)?.action,
@@ -102,7 +102,7 @@ test('once open again: says why messages waited, and what helps', (t) => {
 
   const swiped = stopNotice({ reason: 'swiped', at }, false)
   t.equal(swiped?.action, null)
-  t.ok(swiped?.text.includes('swiped away'))
+  t.ok(swiped?.text.includes('Swiping ekho away'))
 })
 
 test('says what still reaches you once ekho is gone, with the listener on', (t) => {

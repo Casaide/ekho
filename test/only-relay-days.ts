@@ -132,6 +132,10 @@ class Carrier extends EventEmitter {
     this.emit('update')
   }
 
+  ref(peer: any, out: any): string {
+    return [peer.addresses.nostr[0], out.written, out.text].join()
+  }
+
   send(peer: any, out: any, opts: { relays?: string[]; too?: string[] } = {}): any {
     const [to] = peer.addresses.nostr
     const only = opts.relays ?? this.only(to)

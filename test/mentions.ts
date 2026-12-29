@@ -135,6 +135,7 @@ test('two of one name are told apart', (t) => {
 test('a message for the radio sent over irc instead names the person', (t) => {
   const { messenger, stream, contact } = hills()
   const msg = messenger.send(contact, '@!0e8666a6 up?', { via: 'lora' })
+  msg.state = 'failed'
   messenger.sendViaIrc(msg)
   t.ok(stream.lines.includes('PRIVMSG #hills :@Root_Node|mt up?'))
   t.equal(msg.text, '@Root_Node|mt up?')

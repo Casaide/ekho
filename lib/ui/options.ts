@@ -198,10 +198,10 @@ export default class MessageOptions {
     const connects = this.ui.attachments!.connects(contact)
     if (this.ui.attachments!.goesNear(contact)) return this._over(contact, page)
     const words =
-      'it goes straight from your phone to ' +
+      'goes straight to ' +
       name +
-      "'s, once they say yes." +
-      (connects ? " you'll each see the other's internet address." : '')
+      "'s phone once they accept." +
+      (connects ? " you'll see each other's internet address." : '')
     const onpress = () => {
       // Out of reach since: what that means is said first.
       if (!connects && this.ui.attachments!.connects(contact)) this.render()
@@ -230,7 +230,7 @@ export default class MessageOptions {
   _over(contact: Contact, page: Sent): Note {
     const words = contact.channel
       ? 'everyone close by with bitchat gets it.'
-      : 'it goes over bluetooth, with bitchat.'
+      : 'sent over bluetooth, with bitchat.'
     return note(words, [], {
       label: this._goes(contact, page),
       onpress: () => this._go(contact, page, false)

@@ -67,7 +67,7 @@ export default class PlacesScreen {
     content.appendChild(
       text(
         style.say(
-          'public chats for everyone in an area, the same ones people see in the bitchat app. anyone there can read them. you show as your irc nick with a short tag after it, different in each place, so nobody can tell it is you in two places.'
+          "public chats by area, shared with bitchat. anyone can read them. your nick gets a different tag in each, so nobody can tell it's you in two places."
         ),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
@@ -78,20 +78,6 @@ export default class PlacesScreen {
     const gone = [...left.keys()].filter((id) => id.startsWith('geo:')).map((id) => id.slice(4))
     this._rows = inPlace(this._rows, [...places, ...gone])
     content.appendChild(label('places'))
-    if (this._rows.length === 0) {
-      content.appendChild(
-        text(
-          style.say(
-            "type a town to find its place, about 5 km across. or paste a place's code from the bitchat app (#sx2ty): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km"
-          ),
-          {
-            color: colors.muted,
-            fontSize: 12,
-            lineHeight: 18
-          }
-        )
-      )
-    }
     for (const cell of this._rows) {
       if (!places.includes(cell)) {
         content.appendChild(leftRow(this.ui, left.get('geo:' + cell)!))
@@ -147,12 +133,9 @@ export default class PlacesScreen {
     if (code === null && found.length === 0 && typed.length >= 2) {
       this._results.appendChild(
         text(
-          style.say(
-            'no town called ' +
-              typed +
-              ". try another spelling, or paste a place's code from the bitchat app",
-            [typed]
-          ),
+          style.say('no town called ' + typed + '. try another spelling, or a bitchat code', [
+            typed
+          ]),
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )

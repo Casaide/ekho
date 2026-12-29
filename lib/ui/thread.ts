@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing, isPerson, otherNames } from '../contacts.ts'
+import { displayName, isPassing, otherNames } from '../contacts.ts'
 import {
   EACH,
   RELAY_SEES,
@@ -13,11 +13,13 @@ import {
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { waitsFor, waitsWhy } from '../waits.ts'
+import { waitsFor, waysOut } from '../waits.ts'
+import type { Way as WayOut } from '../waits.ts'
+import { rings } from './echo.ts'
 import type { Reach } from '../waits.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isNear, isPlace, senderKey, SEALED } from '../messenger.ts'
+import { isNear, isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -147,38 +149,39 @@ const REASONS: Record<string, string> = {
   TIMEOUT: 'timed out',
   RADIO_OFFLINE: 'radio not connected',
   NO_NODE: "their radio hasn't been heard",
-  NO_LOCK: "your radio can't lock it to theirs now, and it was private",
-  PKI_FAILED: "your radio couldn't lock it to theirs, so it wasn't sent",
+  NO_LOCK: "your radio can't lock it to theirs now",
+  PKI_FAILED: "your radio couldn't lock it to theirs",
   PKI_SEND_FAIL_PUBLIC_KEY: "your radio doesn't have their radio's key yet",
-  PKI_UNKNOWN_PUBKEY: "their radio didn't have your radio's key: try again in a minute",
+  PKI_UNKNOWN_PUBKEY: "their radio doesn't have your key yet. try again in a minute",
   NO_CHANNEL: 'the radios have no channel or key in common',
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
+  CANCELLED: 'you stopped it',
   REFUSED: "your phone couldn't send it",
-  NOSTR_OFFLINE: 'no internet, or no relay could be reached',
+  NOSTR_OFFLINE: 'no internet or no relay',
   BLE_OFFLINE: 'bluetooth is off',
   BITCHAT_OFFLINE: 'nobody close by with bitchat',
   NOT_NEAR: "they're not close by now",
   NO_ANSWER: "their phone didn't answer",
   NO_FILES: "their app doesn't take files privately",
-  NOT_SENT: "it couldn't be sent, try again",
+  NOT_SENT: "couldn't send. try again",
   TOO_LONG: 'too long to send this way',
-  BUSY: 'too much waiting to go, try again soon',
+  BUSY: 'too many waiting. try again soon',
   NO_KEY: 'no nostr key for them',
   NTFY_OFFLINE: 'ntfy server not connected',
   NTFY_UNREACHABLE: 'ntfy server unreachable',
   NTFY_403: 'the ntfy server refused it',
   NTFY_401: 'the ntfy server refused it',
-  NTFY_429: 'too many messages for the ntfy server, try again later',
-  NO_WAY: 'save it to your contacts to write to it again',
-  'NTFY-PRIVATE_OFFLINE': "machines didn't start, restart ekho",
+  NTFY_429: 'the ntfy server is busy. try again later',
+  NO_WAY: 'save it to your contacts first',
+  'NTFY-PRIVATE_OFFLINE': 'restart ekho to message machines',
   NO_TOPIC: 'not an ntfy topic',
-  GEO_OFFLINE: 'no internet, or no relay for places could be reached',
+  GEO_OFFLINE: 'no internet or no relay',
   NO_CELL: 'not a place',
-  RELAY_CLOSED: 'the connection dropped before it went',
-  RELAY_OFFLINE: "the relay you two keep to couldn't be reached",
+  RELAY_CLOSED: 'connection lost before it went',
+  RELAY_OFFLINE: "couldn't reach the relay you both use",
   NOT_FOLLOWED: 'not met in person yet'
 }
 
@@ -237,37 +240,40 @@ export function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.read === true) return 'they read it'
   if (msg.bridged !== undefined) {
-    return 'you wrote this in ' + msg.bridged + '; the gateway copied it here'
+    return 'you wrote this in ' + msg.bridged + ', copied here by the gateway'
   }
   if (msg.via === 'log') {
     if (msg.state === 'delivered') return 'one of their devices has it'
     if (msg.state === 'relayed') {
-      return "another device in the conversation has it, and passes it on when it's close to theirs"
+      return 'another device in this chat passes it on'
     }
     if (msg.state === 'sending') return 'on its way to one of their devices'
   }
   if (msg.via === 'nostr' && msg.state === 'sending') return 'on its way over the internet'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
-    return 'their phone said it has it, over your link'
+    return 'their phone has it'
   }
-  if (msg.state === 'delivered') return 'their radio confirmed it arrived'
-  if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
+  if (msg.via === 'bitchat' && msg.state === 'delivered') return 'their phone has it'
+  if (msg.via === 'bitchat' && msg.state === 'sending') return 'waiting for their phone to confirm'
+  if (msg.state === 'delivered') return 'their radio confirmed it'
+  if (msg.state === 'relayed') return 'another radio passed it on'
   if (msg.state === 'sending') {
     return msg.address?.startsWith('channel')
-      ? 'waiting to hear another radio repeat it'
+      ? 'waiting for another radio to pass it on'
       : 'waiting for their radio to confirm'
   }
+  if (msg.reason === 'CANCELLED') return REASONS.CANCELLED
   if (msg.state === 'failed') return 'not delivered: ' + (REASONS[msg.reason ?? ''] ?? msg.reason)
   if (msg.via === 'irc') {
-    return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
+    return "irc doesn't confirm delivery"
   }
   if (msg.via === 'ntfy' || msg.via === 'ntfy-private') {
-    return 'the ntfy server took it; it has no delivery receipts'
+    return "ntfy doesn't confirm delivery"
   }
-  if (msg.via === 'geo') return 'a relay took it; anyone in the place can read it'
-  if (msg.via === 'bitchat') return 'it went to the phones close by; anyone near can read it'
+  if (msg.via === 'geo') return 'anyone in the place can read it'
+  if (msg.via === 'bitchat') return 'anyone near can read it'
   if (msg.via === 'nostr') {
-    return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
+    return 'only they can read it'
   }
   return 'sent on the channel'
 }
@@ -611,7 +617,7 @@ export default class Thread {
       const msg = this._open
       if (emoji === '' || msg === null) return
       // Words are for the message box, which says who can read them.
-      if (!isEmoji(emoji)) return this.say('only an emoji goes here: write the rest as a reply')
+      if (!isEmoji(emoji)) return this.say('emoji only. to write more, use reply')
       this._act(() => this.ui.messenger.react(msg, emoji))
     })
 
@@ -879,7 +885,6 @@ export default class Thread {
   // A place a bridge copies onto a channel: what that means, and the offer
   // to read and write them as one chat.
   _renderBridge(contact: Contact, cell: string, channel: string): void {
-    const name = displayName(contact)
     this._request.appendChild(
       view(
         {
@@ -891,23 +896,17 @@ export default class Thread {
         [
           text(
             style.say(
-              'this place and the irc channel ' +
-                channel +
-                ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
+              'a gateway shares messages between this place and the irc channel ' + channel + '.',
               [channel]
             ),
             { color: colors.soft, fontSize: 12, lineHeight: 18 }
           ),
           text(
             style.say(
-              'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
-                name +
-                ' moves into ' +
-                channel +
-                '; you can split it off again from ' +
+              'join them to see each message once. you can split them again in ' +
                 channel +
                 "'s details.",
-              [name, channel]
+              [channel]
             ),
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           ),
@@ -1790,10 +1789,14 @@ export default class Thread {
     content.appendChild(view({ ...edge, backgroundColor: colors.line }))
     if (sheet.facts) content.appendChild(this._details(contact, msg))
     for (const node of this._wrongs(contact, msg)) content.appendChild(node)
+    const waits = this._waits(contact, msg)
+    if (waits !== null) content.appendChild(waits)
     if (msg.state === 'received' && sheet.emoji) content.appendChild(this._emoji)
     if (msg.state === 'received') content.appendChild(this._picks(msg))
-    const again = this._again(contact, msg)
-    if (again.length > 0) content.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
+    const failed = msg.state === 'failed'
+    const again = failed ? this._again(contact, msg) : []
+    const chips = failed ? again : this._stops(contact, msg)
+    if (chips.length > 0) content.appendChild(this._row(chips, { flexWrap: 'wrap', gap: 8 }))
     for (const row of this._actions(contact, msg, again.length === 0)) {
       content.appendChild(this._row(row))
     }
@@ -1849,6 +1852,54 @@ export default class Thread {
     }, 16)
   }
 
+  // Why one of ours waits: you and each way out, with what keeps it from going.
+  // On a linked device the phone sends it, and only it knows.
+  _waits(contact: Contact, msg: Message): any {
+    const reach = this._toThem(contact)
+    if (msg.state !== 'sending' || waitsFor(msg, reach) === null) return null
+    const { messenger, setup } = this.ui
+    if (messenger.relay !== null) {
+      return text(style.say("your phone can't reach them yet"), {
+        color: colors.soft,
+        fontSize: 13
+      })
+    }
+    const working = this.ui.nearby?.radio === 'on'
+    const bluetooth = !setup.bluetooth
+      ? 'off in ekho'
+      : (this.ui.bluetoothProblem() ?? (working ? null : 'not working'))
+    const near = this.ui.bitchat
+    const bitchat =
+      near === null
+        ? "this device can't"
+        : near.state === 'off'
+          ? 'bitchat is off'
+          : this.ui.bitchatProblem()
+    const radio = setup.lora ? this._radioFor(contact, msg) : { up: false, says: 'off in ekho' }
+    const ways = waysOut(contact, msg, reach, { bluetooth, bitchat, radio, nostr: setup.nostr })
+    if (ways.length === 0) return null
+    const line = ({ name, says }: WayOut) =>
+      view({ flexDirection: 'row', gap: 10 }, [
+        text(style.say(name), { color: colors.text, fontSize: 13, lineHeight: 18, width: 72 }),
+        text(style.say(says), { color: colors.soft, fontSize: 13, lineHeight: 18, flex: 1 })
+      ])
+    const lit = ways.map((way) => way.up)
+    return view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
+      rings(lit, 34, colors.accent),
+      view({ flex: 1, gap: 2 }, ways.map(line))
+    ])
+  }
+
+  // What keeps one that waits from going by radio.
+  _radioFor(contact: Contact, msg: Message): { up: boolean; says: string } {
+    const { messenger } = this.ui
+    if (messenger.radio === null) return { up: false, says: 'not connected' }
+    if (messenger.radioLock(contact) !== 'locked') return { up: true, says: "can't be private" }
+    if (!messenger.fitsRadio(msg)) return { up: true, says: 'too long' }
+    if (messenger.airing(contact)) return { up: true, says: 'sending another first' }
+    return { up: true, says: 'not heard lately' }
+  }
+
   // What matters before anything is done with it: that it failed and why, that
   // it may not be from who it says, and that it's open where the chat is private.
   _wrongs(contact: Contact, msg: Message): any[] {
@@ -1900,13 +1951,15 @@ export default class Thread {
     return view({ gap: 6 }, [row(rest), first])
   }
 
-  // Each way one that failed can go again, the way it was going first.
+  // Each way one that failed can go again, the way it was going first; for one
+  // that waits, the way it would only go by if asked to.
   _ways(contact: Contact, msg: Message): Way[] {
-    if (msg.state !== 'failed') return []
+    const failed = msg.state === 'failed'
+    if (!failed && !isWaiting(msg)) return []
     const { messenger } = this.ui
     const sealed = messenger.sealed(msg)
     const ways: Way[] = []
-    if (this._retries(contact, msg)) {
+    if (failed && this._retries(contact, msg)) {
       ways.push({
         word: sealed
           ? 'retry privately'
@@ -1953,6 +2006,23 @@ export default class Thread {
         fontSize: 13
       })
     })
+  }
+
+  // For one that waits: not to send it, or to send it now where others can read
+  // it.
+  _stops(contact: Contact, msg: Message): any[] {
+    if (!isWaiting(msg)) return []
+    const { messenger } = this.ui
+    const chips = this._ways(contact, msg).map(({ word, send }) =>
+      button(word, () => this._act(send), chip(colors.irc))
+    )
+    // On a linked device it's the phone's to stop, once it has it.
+    const can = messenger.relay === null || (messenger.cancels && msg.ref !== undefined)
+    if (can) {
+      const stop = () => this._act(() => messenger.cancel(msg))
+      chips.unshift(button("don't send", stop, chip(colors.text)))
+    }
+    return chips
   }
 
   // Whether trying again could work: not by radio to a node it doesn't know, or
@@ -2080,7 +2150,7 @@ export default class Thread {
     }
     const reacts = byEmoji(this._reactions(msg)).map(([emoji, who]) => {
       const names = who.map((r) =>
-        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, failed: try again' : 'you'
       )
       const said = style.say(
         names.join(', '),
@@ -2106,7 +2176,7 @@ export default class Thread {
         rows.push(row(word, style.say(says, [displayName(contact)]), lockColor(locked)))
         return rows
       }
-      const straight = 'it goes straight between your phones, so only you two can open it'
+      const straight = 'only you two can open it. it goes straight between your phones'
       rows.push(row('private', style.say(straight), lockColor(true)))
       return rows
     }
@@ -2151,14 +2221,11 @@ export default class Thread {
     const far = this.ui.messenger.relay !== null
     const stands =
       waits !== null
-        ? waits + ' · ' + waitsWhy(contact, msg, reach, far)
-        : msg.state + ' · ' + (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
+        ? waits
+        : (msg.reason === 'CANCELLED' ? 'not sent' : msg.state) +
+          ' · ' +
+          (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
     rows.push(row('state', style.say(stands), msg.state === 'failed' ? colors.failed : colors.text))
-    // A fact, for whoever wonders what would have gone.
-    const radioless = isPerson(contact) && contact.nodes.length === 0
-    if (waits !== null && msg.via === 'nostr' && this.ui.setup.lora && radioless) {
-      rows.push(row('radio', style.say('with their radio added, messages can go without internet')))
-    }
     return rows
   }
 
@@ -2483,7 +2550,7 @@ export default class Thread {
       const waits = waitsFor(msg, this._toThem(contact))
       const word = waits ?? (msg.read === true ? 'read' : msg.state)
       const said = failed
-        ? style.say('failed' + this._todo(contact, msg))
+        ? style.say((msg.reason === 'CANCELLED' ? 'not sent' : 'failed') + this._todo(contact, msg))
         : msg.bridged !== undefined
           ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
           : style.say(word)
@@ -3184,7 +3251,7 @@ export default class Thread {
           ? yours
             ? whatConnects(messenger, msg)
             : 'waiting for you to say yes'
-          : 'turn on nostr in settings to say yes',
+          : 'turn on nostr to say yes',
       open: null
     }[ask]
     const words = view({ gap: 3, cursor: 'pointer' }, [
@@ -3648,10 +3715,10 @@ export default class Thread {
     const how =
       this.ui.attachments?.goesNear(contact) === true
         ? 'over bluetooth, with bitchat.'
-        : 'straight from your phone to ' +
+        : 'goes straight to ' +
           this.ui.called(contact).name +
-          "'s, once they say yes." +
-          (connects ? " you'll each see the other's internet address." : '')
+          "'s phone once they accept." +
+          (connects ? " you'll see each other's internet address." : '')
     const remove = link('remove', () => {
       drop(this._adding)
       this._adding = []
@@ -3694,7 +3761,7 @@ export default class Thread {
     const via = this._next(contact)
     const { messenger } = this.ui
     let why = ''
-    if (via !== this._via(contact)) why = '/msg always goes over irc.'
+    if (via !== this._via(contact)) why = '/msg always uses irc.'
     // A channel's reason is its own; the rest are about a person's radio.
     else if (contact.channel) {
       const room = roomOf(messenger, contact)
@@ -4360,13 +4427,13 @@ function turn(now: string, sealed: boolean): any {
 // Before what's answered: as text, or a phone draws it as an emoji's box.
 const ANSWERS = '↩\uFE0E'
 
-const DIRECTLY = 'goes straight to their phone over the internet · direct connection'
+const DIRECTLY = 'straight to their phone · direct connection'
 
 function goes(via: Via): string {
-  if (via === 'nostr') return 'goes over the internet · nostr'
-  if (via === 'log') return 'goes straight to their phone when it is close by · bluetooth'
-  if (via === 'lora') return 'goes by radio · lora'
-  if (via === 'ntfy-private') return 'goes through its ntfy server · encrypted'
+  if (via === 'nostr') return 'over the internet · nostr'
+  if (via === 'log') return 'straight to their phone when close by · bluetooth'
+  if (via === 'lora') return 'by radio · lora'
+  if (via === 'ntfy-private') return 'through its ntfy server · encrypted'
   return 'goes over ' + pathName(via)
 }
 

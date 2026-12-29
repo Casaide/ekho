@@ -76,6 +76,7 @@ Long lists have ekho's own scrollbar, a thin bar in your colour at the right edg
 
 - **Translate**: messages translated on this device. See [[Translation]].
 - **Ticks**: ticks by your messages in place of words such as **Delivered**. Each device has its own switch. See [[Messaging]].
+- **Delivery reports**: contacts see when their messages reach your phone. On at first. See [[Messaging]].
 - **Read marks**: you and contacts who have this on too see what was read. Off at first. See [[Messaging]].
 - **Share menu**: on Android, whether the chats you write in are offered by name in other apps' share menu. See [[Files]].
 - **Mesh**: whether what's said on your radio's channels shows. A tap opens the radio's page, where you change it.

@@ -90,7 +90,7 @@ export default class SecretsScreen {
       this._name,
       this._words,
       this._wrong,
-      words('the name can be read without your screen lock. the secret never is.'),
+      words('only the secret is locked, not its name.'),
       view({ flexDirection: 'row', gap: 8 }, [
         button('save', () => this.save(), primary()),
         button(
@@ -232,21 +232,17 @@ export default class SecretsScreen {
   _first(standing: string): any[] {
     const { secrets, backups } = this.ui
     if (standing === 'lockless') {
-      return [
-        words('set a screen lock on your ' + device() + ' first. it is what keeps these shut.')
-      ]
+      return [words('set a screen lock on your ' + device() + ' first.')]
     }
     if (standing === 'new') {
       return [
-        words(
-          'passwords, codes, keys. each opens with your fingerprint or screen lock, and shuts again by itself.'
-        ),
+        words('passwords, codes, keys. each opens with your fingerprint or screen lock.'),
         button('lock them with my screen lock', () => void this._setUp(), primary())
       ]
     }
     if (standing === 'restored') {
       return [
-        words('they came with your backup. lock them on this ' + device() + ' to use them.'),
+        words('these came with your backup. lock them on this ' + device() + ' to use them.'),
         button('lock them with my screen lock', () => void this._setUp(), primary())
       ]
     }
@@ -258,14 +254,14 @@ export default class SecretsScreen {
       words(
         "the key to your secrets isn't on this " +
           device() +
-          ' any more. it goes when the screen lock is taken off.' +
+          '. taking the screen lock off deletes it.' +
           (!some
             ? ''
             : backed
-              ? ' a backup you made before still has it.'
+              ? ' an older backup still has it.'
               : maybe
-                ? ' no backup had it, though one may still open the older ones.'
-                : ' no backup had it, so what they say is lost.')
+                ? ' no backup has it, though one may open the older ones.'
+                : " no backup has it, so these can't be recovered.")
       ),
       ...(!secrets!.lockable
         ? [words('set a screen lock again first.')]
@@ -307,7 +303,7 @@ export default class SecretsScreen {
     const { restoring, wrong } = backups
     if (restoring === 'copying' || restoring === 'opening') return [words('opening it…')]
     return [
-      words('only the key is taken from it. everything else stays as it is now.'),
+      words('only the key is restored. nothing else changes.'),
       ...(wrong === null ? [] : [words(why(wrong))]),
       view({ flexDirection: 'row', gap: 8 }, [
         restoring === 'asking'
@@ -397,7 +393,7 @@ export default class SecretsScreen {
     if (this._editing !== null && secrets!.get(this._editing) !== null) {
       secrets!.edit(this._editing, name, secret)
     } else if (notes!.full) {
-      return this._say('no more fit. delete some notes to add one.')
+      return this._say('your notes are full. delete some to add one.')
     } else {
       secrets!.add(name, secret)
     }
@@ -440,7 +436,7 @@ export default class SecretsScreen {
 
   _copy(said: string): void {
     this.ui.secrets!.copy(said)
-    this._say('copied. ekho clears it in a minute.')
+    this._say('copied. clears in a minute.')
   }
 
   async _setUp(): Promise<void> {
@@ -538,9 +534,9 @@ function words(value: string): any {
 // Why it didn't work, in words.
 const WHY: Record<string, string> = {
   FAILED: "your phone's lock didn't answer. try again.",
-  DAMAGED: "this one doesn't open. it isn't as it was saved under this name.",
-  UNBACKED: 'make a backup first, so one has the key you use now. then get the older one.',
-  OTHER_KEY: "that backup's key opens none of these. try another."
+  DAMAGED: "can't open this one. it has changed since it was saved.",
+  UNBACKED: 'back up the key you use now first, then get the older one.',
+  OTHER_KEY: 'that backup opens none of these. try another.'
 }
 
 // How long one shows, in ms.

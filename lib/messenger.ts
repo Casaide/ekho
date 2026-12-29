@@ -313,7 +313,8 @@ export type AskStands = 'yes' | 'waiting' | 'open'
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
 // for data from a saved contact, left (contact) when you no longer keep to one
 // relay with them, and what's there may go unread, came (incoming, contact) for anything over
-// Nostr from someone known, before it's taken, dropped (id) when the messages of a
+// Nostr from someone known, before it's taken, took (contact, name) for each message a
+// person sent over it, however often it comes, dropped (id) when the messages of a
 // chat you left went, parted (id) when a channel, place
 // or topic with messages is left.
 export default class Messenger extends EventEmitter {
@@ -367,6 +368,8 @@ export default class Messenger extends EventEmitter {
   answers: boolean
   // And whether it takes `drop`.
   drops: boolean
+  // And `cancel`.
+  cancels: boolean
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -452,9 +455,12 @@ export default class Messenger extends EventEmitter {
   _later: (fn: () => void) => void
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
-  // Messages waiting for the one relay you and someone keep to, each with
-  // when to try it next.
+  // Private messages waiting for a private way to whoever they're for, each
+  // with when to try it next.
   _waiting: Map<Message, number>
+  // Of those, the ones gone to our radio and not answered for, by when: it has
+  // little room, so they go to it one at a time.
+  _aired: Map<Message, number>
   // When a relay first said it was too busy for one.
   _refused: WeakMap<Message, number>
   // The relays that got a copy of one still waiting.
@@ -464,6 +470,8 @@ export default class Messenger extends EventEmitter {
   relaysTo: (contact: Contact | null) => string[] | null
   // Those that get a copy besides, which says nothing of it reaching them.
   relaysToo: (contact: Contact | null) => string[]
+  // Has all this kept on the disk for good, before what waited goes.
+  saving: () => void
   // Copies over the log of messages sent over Nostr, by the log's id, and
   // the messages they copy: this run's, so after a restart each goes again
   // once and the other side keeps one.
@@ -512,6 +520,7 @@ export default class Messenger extends EventEmitter {
     this._reacting = new Map()
     this.answers = false
     this.drops = true
+    this.cancels = true
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.logs = null
@@ -606,9 +615,11 @@ export default class Messenger extends EventEmitter {
 
     this._pending = new Map()
     this._waiting = new Map()
+    this._aired = new Map()
     this._refused = new WeakMap()
     this._copiedTo = new WeakMap()
     this.relaysToo = () => []
+    this.saving = () => {}
     // Your keys, told them where they may never look: told again.
     this.on('left', (contact: any) => {
       contact.told = 0
@@ -743,7 +754,10 @@ export default class Messenger extends EventEmitter {
   _mark(node: string): void {
     const news = !this.heard.recent(node)
     this.heard.mark(node)
-    if (news) this.emit('status')
+    if (!news) return
+    // The radio may reach whoever something waits for.
+    this.sendWaiting()
+    this.emit('status')
   }
 
   // Called every few seconds while the app runs: one not heard for a while
@@ -765,9 +779,14 @@ export default class Messenger extends EventEmitter {
       position: (p: { from: string }) => this._mark(p.from),
       telemetry: (t: { from: string }) => this._mark(t.from),
       through: (id: string, through: Through) => this.heard.came(id, through),
-      keys: () => this.emit('status'),
+      keys: () => {
+        // It may be able to lock what waited for that.
+        this.sendWaiting()
+        this.emit('status')
+      },
       close: () => {
         this.radio = null
+        this._aired.clear()
         this._unradio!()
         this._unradio = null
         // Whether these went out isn't known now: another try is one tap.
@@ -1182,7 +1201,7 @@ export default class Messenger extends EventEmitter {
       displayName(holder) +
       ', ' +
       knownFrom(holder) +
-      '. if they are one person, join them with "same person as", under edit in their info'
+      '. same person? join them with "same person as", under edit in their info'
     if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
     this._push(contact, {
       id: randomId(),
@@ -1342,11 +1361,7 @@ export default class Messenger extends EventEmitter {
     if (contact === null) return
     const msg = this.thread(contact).find((m) => m.state !== 'received' && m.rumor === ref)
     if (msg === undefined || msg.state === 'delivered') return
-    this._waiting.delete(msg)
-    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
-    msg.state = 'delivered'
-    msg.reason = null
-    this.emit('update', msg)
+    this._arrived(msg)
   }
 
   // Conversations as replicated logs, once the app has a store for them:
@@ -1770,10 +1785,11 @@ export default class Messenger extends EventEmitter {
     this._ask({ type: 'save', contact: contact.id, saved })
   }
 
-  // Whether something for them waits in their log.
+  // Whether something for them waits that their log could take.
   waits(contact: Contact): boolean {
+    if (contact.conversations.length === 0) return false
     return this.thread(contact).some(
-      (m) => m.via === 'log' && (m.state === 'sending' || m.state === 'relayed')
+      (m) => isWaiting(m) || (m.via === 'log' && (m.state === 'sending' || m.state === 'relayed'))
     )
   }
 
@@ -2738,7 +2754,9 @@ export default class Messenger extends EventEmitter {
     if (onlyRelay(contact) !== null) {
       return (now.find((way) => way !== 'irc') ?? 'nostr') as Via
     }
-    const best = now[0] ?? options[0]?.carrier
+    // With none, it waits, and as for Nostr it can go by any private way.
+    const nostr = options.find((o) => o.carrier === 'nostr') ?? options[0]
+    const best = now[0] ?? nostr?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
       : (networkOf(this.paths.get(best)!) as Via)
@@ -3401,15 +3419,35 @@ export default class Messenger extends EventEmitter {
       // Only the radio says what it answers apart from the text.
       if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
     }
+    // Sent again by hand another way than Nostr, it's a new message to them.
+    if (this.relay === null && msg.via !== 'nostr') {
+      delete msg.rumor
+      delete msg.copies
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! }, null)
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
 
-  // Send a failed LoRa message over IRC instead. Never done automatically,
-  // and never with a private channel's key in it.
+  // Not to be sent after all: it stays in the chat, to send another way or by
+  // hand later. One that may have got there already is still said to have, if
+  // they say so.
+  cancel(msg: Message): void {
+    if (!isWaiting(msg)) return
+    if (this.relay !== null) {
+      if (msg.ref !== undefined) this.relay({ type: 'cancel', ref: msg.ref })
+      return
+    }
+    this._waiting.delete(msg)
+    msg.state = 'failed'
+    msg.reason = 'CANCELLED'
+    this.emit('update', msg)
+  }
+
+  // Send one that failed, or waits, over IRC instead. Never done automatically,
+  // and never with a private channel's key in it, nor once it went by itself.
   sendViaIrc(msg: Message): void {
-    if (holdsKey(msg.text)) {
-      // A linked device that asked for it anyway hears it still failed.
+    if (holdsKey(msg.text) || (msg.state !== 'failed' && !isWaiting(msg))) {
+      // A linked device that asked for it anyway hears how it stands.
       this.emit('update', msg)
       return
     }
@@ -3710,10 +3748,8 @@ export default class Messenger extends EventEmitter {
   _dispatch(contact: Contact, msg: Message): void {
     this._waiting.delete(msg)
     if (msg.via === 'irc') this._nameNodes(msg)
-    // Behind what already waits for the one relay, so they go in order.
-    // Otherwise each is tried, as a copy may reach them meanwhile.
-    const only = msg.via === 'nostr' && this._oneWay(contact)
-    if (only && this._waitingFor(contact).length > 0) {
+    // Behind what already waits, so they go in the order they were written.
+    if (this._keepsWaiting(contact, msg) && this._waitingFor(contact).length > 0) {
       this._wait(msg)
       this.emit('update', msg)
       this.sendWaiting()
@@ -3739,33 +3775,31 @@ export default class Messenger extends EventEmitter {
   }
 
   _carry(contact: Contact, msg: Message): void {
+    const fail = (reason: string) => {
+      msg.state = 'failed'
+      msg.reason = reason
+      this._await(contact, msg, false)
+      this.emit('update', msg)
+    }
     // Said to be private, so never under a channel's key instead.
     const sealed = this.sealed(msg)
     this._noteKey(contact, msg)
     if (sealed && !this.sealed(msg)) {
       msg.key = 'private'
-      msg.state = 'failed'
-      msg.reason = 'NO_LOCK'
-      this.emit('update', msg)
-      return
+      return fail('NO_LOCK')
     }
-    if (msg.via === 'nostr' && isGone(contact)) {
-      msg.state = 'failed'
-      msg.reason = 'NO_WAY'
-      this.emit('update', msg)
-      return
-    }
+    if (msg.via === 'nostr' && isGone(contact)) return fail('NO_WAY')
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
     if (msg.answers !== undefined) out.answering = msg.answers
     const carrier = this._carrierFor(msg.via)
     // Never turned on here: the only way to someone can be one of those.
-    if (carrier === null) {
-      msg.state = 'failed'
-      msg.reason = msg.via.toUpperCase() + '_OFFLINE'
-      this.emit('update', msg)
-      return
+    if (carrier === null) return fail(msg.via.toUpperCase() + '_OFFLINE')
+    // Kept out of the log until it's reached: once in it, it can't be taken back.
+    const long = b4a.byteLength(msg.text) > carrier.caps.text
+    if (msg.via === 'log' && !long && carrier.reaches(this.peerOf(contact)) === 'maybe') {
+      return fail('LOG_OFFLINE')
     }
     if (msg.via === 'nostr') {
       // One that waited, or goes again, is the same message to them.
@@ -3778,14 +3812,13 @@ export default class Messenger extends EventEmitter {
     } catch (err) {
       // Said on the message, to try again: its words have left the box, and
       // the ones after it still go.
-      msg.state = 'failed'
-      msg.reason = (err as Error).message
-      this.emit('update', msg)
-      return
+      return fail((err as Error).message)
     }
-    // Its own id, to know a copy sent again another way as this one.
-    if (sent.ref !== msg.rumor) delete msg.copies
-    if (sent.ref !== undefined) msg.rumor = sent.ref
+    // Its own id, to know a copy sent again another way as this one. One it had
+    // from an earlier try stays, as that may have got there.
+    const name = sent.ref ?? (msg.via === 'nostr' ? msg.rumor : undefined)
+    if (name !== msg.rumor) delete msg.copies
+    if (name !== undefined) msg.rumor = name
     else delete msg.rumor
     // In a log it's known once written: said as it's delivered.
     delete msg.origin
@@ -3795,7 +3828,7 @@ export default class Messenger extends EventEmitter {
     if (sent.id !== 0) {
       // On LoRa the packet ID; in a log its own, which it keeps
       // across a restart.
-      if (sent.via === 'lora' || sent.via === 'log') msg.id = sent.id
+      if (sent.via === 'lora' || sent.via === 'log') this._renumber(contact, msg, sent.id)
       this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
@@ -3805,9 +3838,15 @@ export default class Messenger extends EventEmitter {
     linked(msg, sent)
     if (msg.via === 'nostr' && this._oneWay(contact)) msg.kept = this.now()
     else delete msg.kept
-    this._await(contact, msg)
+    this._await(contact, msg, false)
 
     this.emit('update', msg)
+  }
+
+  // How far you've read is kept by a message's id.
+  _renumber(contact: Contact, msg: Message, id: number): void {
+    if (this._read.get(contact.id) === msg.id) this._read.set(contact.id, id)
+    msg.id = id
   }
 
   // When it says it was written, told to the second: the first second no
@@ -3824,11 +3863,26 @@ export default class Messenger extends EventEmitter {
     return at
   }
 
-  // The relays it may go by couldn't take it, for now: it waits, and goes by
-  // itself (`sendWaiting`). Nowhere else is tried.
-  _await(contact: Contact, msg: Message): void {
-    if (msg.via !== 'nostr' || msg.state !== 'failed' || this._relaysTo(contact) === null) return
+  // Whether one that can't go by any private way waits for one: what two people
+  // say in private. A machine on ntfy may take a late one for a new one.
+  _keepsWaiting(contact: Contact, msg: Message): boolean {
+    if (msg.file !== undefined || contact.channel || !this.sealed(msg)) return false
+    return contact.machine === null || machineRelays(contact).length > 0
+  }
+
+  // It couldn't go, for now: it waits, and goes by itself (`sendWaiting`), never
+  // where others can read it. `took`: the way it was to go by had it first, so
+  // it may have arrived all the same. Only over Nostr is it the same message
+  // when it's sent again; any other way, that's for you to say.
+  _await(contact: Contact, msg: Message, took: boolean): void {
+    if (msg.state !== 'failed' || !this._keepsWaiting(contact, msg)) return
     const reason = msg.reason ?? ''
+    if (!took && UNSENT.includes(reason)) {
+      // Nothing had it, so there's no name they could know it by.
+      if (msg.via !== 'nostr') delete msg.rumor
+      return this._wait(msg)
+    }
+    if (msg.via !== 'nostr') return
     // Up, but asking for less: not again at once.
     const busy = /^(rate-limited|error|auth-required):/.test(reason)
     if (!busy && !AWAY.includes(reason)) return
@@ -3851,30 +3905,104 @@ export default class Messenger extends EventEmitter {
     this._sendAgainSoon()
   }
 
-  // Send what waited for the one relay you keep to with someone, in order,
-  // once it's up; or by every one, if you no longer do.
+  // Send what waited for a private way to someone, in order, by the first that
+  // reaches them now.
   sendWaiting(): void {
-    if (this._waiting.size === 0 || this.relay !== null || this.nostr === null) return
+    if (this._waiting.size === 0 || this.relay !== null) return
+    const going: { contact: Contact; msg: Message; way: Via }[] = []
     for (const id of new Set([...this._waiting.keys()].map((msg) => msg.contact))) {
       const contact = this.contacts.get(id)
       const waiting = contact === null ? [] : this._waitingFor(contact)
-      // Deleted meanwhile, alone or with their conversation.
+      // Deleted meanwhile, alone or with their conversation: dropped here too.
       for (const msg of [...this._waiting.keys()]) {
         if (msg.contact === id && !waiting.includes(msg)) this._waiting.delete(msg)
       }
+      // One a relay asked to leave for later has those after it wait too.
+      let later = false
+      let aired = false
       for (const msg of waiting) {
-        // Sent meanwhile, by what another's sending set off.
-        if (!this._waiting.has(msg)) continue
         const due = this._waiting.get(msg)! <= this.now()
+        later ||= !due
         const gone = isGone(contact!)
-        if (!gone && (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now')) {
-          if (this._oneWay(contact!)) break
+        let way = gone ? msg.via : this._privateWay(contact!, msg)
+        if (way === 'nostr' && later && !gone) continue
+        if (way === null) {
           if (!due || !this._uncopied(contact!, msg)) continue
+          way = 'nostr'
         }
-        this._waiting.delete(msg)
-        this._carry(contact!, msg)
+        if (way === 'lora' && aired) continue
+        aired ||= way === 'lora'
+        going.push({ contact: contact!, msg, way })
       }
     }
+    if (going.length === 0) return
+
+    // Cut off from here on, one may have gone. Over Nostr it goes again under
+    // the same name; any other way would make it a second message, so the next
+    // run asks instead.
+    for (const { contact, msg, way } of going) {
+      if (way === 'log') this._sendAgainTo(contact)
+      this._waiting.delete(msg)
+      this._goBy(msg, way)
+      if (way !== 'nostr') {
+        msg.state = 'failed'
+        msg.reason = 'INTERRUPTED'
+      } else if (this.nostr !== null) msg.rumor ??= this._refOf(contact, msg)
+    }
+    this.saving()
+    for (const { contact, msg } of going) {
+      // Said to be there meanwhile.
+      if (msg.state === 'delivered') continue
+      this._carry(contact, msg)
+      if (msg.via === 'lora' && msg.state === 'sending' && !isWaiting(msg)) {
+        this._aired.set(msg, this.now())
+      }
+    }
+  }
+
+  // The first way only the two of you can read that reaches them now, for one
+  // that waits; null for none. One that may have got there already goes only
+  // where they'd know it for the same.
+  _privateWay(contact: Contact, msg: Message): Via | null {
+    const size = b4a.byteLength(msg.text)
+    for (const { carrier, reach } of this.paths.options(this.peerOf(contact), { size })) {
+      const via = carrier as Via
+      if (reach !== 'now') return null
+      if (via === 'lora') {
+        if (msg.rumor !== undefined || !this.fitsRadio(msg)) continue
+        if (this.radioLock(contact) !== 'locked') continue
+        return this.airing(contact) ? null : via
+      }
+      if (!SEALED.includes(via)) continue
+      // Their log takes it by its name on Nostr, and it waits until they say
+      // they have it (`_sendAgainTo`).
+      if (via === 'log' && msg.via === 'nostr' && this.nostr !== null) continue
+      if (msg.rumor !== undefined && via !== 'nostr') continue
+      return via
+    }
+    return null
+  }
+
+  // Short enough to go by radio when it waits.
+  fitsRadio(msg: Message): boolean {
+    return b4a.byteLength(msg.text) <= RADIO_MOST
+  }
+
+  // Whether one of theirs that waited is with our radio, and the next waits.
+  airing(contact: Contact): boolean {
+    for (const [msg, at] of this._aired) {
+      if (msg.contact === contact.id && this.now() - at < AIRED) return true
+    }
+    return false
+  }
+
+  // One that waits takes another way than it was to go by.
+  _goBy(msg: Message, way: Via): void {
+    if (way === msg.via) return
+    msg.via = way
+    if (way === 'lora') msg.key = 'private'
+    // Only the radio says what it answers apart from the text.
+    else this._withQuote(msg, (quoted) => written(quoted))
   }
 
   // Whether what's sent over Nostr goes only by relays named for them.
@@ -3900,6 +4028,7 @@ export default class Messenger extends EventEmitter {
 
   // One of those hasn't had this message yet.
   _uncopied(contact: Contact, msg: Message): boolean {
+    if (this.nostr === null || msg.via !== 'nostr' || this._oneWay(contact)) return false
     const had = this._copiedTo.get(msg) ?? []
     return this._copiesTo(contact).some((url) => !had.includes(url))
   }
@@ -3996,9 +4125,11 @@ export default class Messenger extends EventEmitter {
     linked(msg, sent)
     if (sent.via === 'log' && sent.ref !== undefined) msg.origin = sent.ref
     const contact = this.contacts.get(msg.contact)
-    if (contact !== null) this._await(contact, msg)
+    if (contact !== null) this._await(contact, msg, true)
 
     this.emit('update', msg)
+    // The radio is done with it: the next.
+    if (sent.via === 'lora' && this._aired.delete(msg)) this.sendWaiting()
   }
 
   _onradio(heard: RadioMessage): void {
@@ -4334,17 +4465,18 @@ export default class Messenger extends EventEmitter {
     const last = thread.slice(-AGAIN_LINES)
     const waiting = this._waitingFor(contact).filter((msg) => !last.includes(msg))
     for (const msg of [...waiting, ...last]) {
-      if (this._sentAgain.has(msg)) continue
+      if (msg.via !== 'nostr' || msg.file !== undefined || this._sentAgain.has(msg)) continue
       // One that waits went nowhere yet, however long ago. It keeps waiting
       // until they say they have it, as the link may go before the log does.
       if (this._waiting.has(msg)) {
-        // Not without Nostr, which names it.
-        if (this.nostr === null) continue
-        msg.rumor ??= this._refOf(contact, msg)
+        // Not without a name, which Nostr gives it.
+        if (this.nostr !== null) msg.rumor ??= this._refOf(contact, msg)
       } else if (msg.time < since || msg.state !== 'sent') continue
-      // Not one that waits: keeping to one relay, their ekho answers.
-      else if ((msg.copies ?? 0) >= AGAIN_TRIES) continue
-      if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
+      // But for one that waits for the only relay you two keep to: their ekho
+      // answers.
+      const kept = this._waiting.has(msg) && onlyRelay(contact) !== null
+      if (!kept && (msg.copies ?? 0) >= AGAIN_TRIES) continue
+      if (msg.rumor === undefined) continue
       const body = JSON.stringify({
         id: msg.rumor,
         text: msg.text,
@@ -4444,12 +4576,7 @@ export default class Messenger extends EventEmitter {
       (o) => o.via === 'nostr' && o.from === null && o.rumor === got.id
     )
     if (msg === undefined || msg.state === 'received' || msg.state === 'delivered') return
-    // About to go again: no need. Nor does it matter what a relay says yet.
-    this._waiting.delete(msg)
-    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
-    msg.reason = null
-    msg.state = 'delivered'
-    this.emit('update', msg)
+    this._arrived(msg)
   }
 
   // A Nostr direct message: from whoever holds that key, or someone new,
@@ -4501,7 +4628,9 @@ export default class Messenger extends EventEmitter {
     // Come already: over their log, sent again when this didn't get here, over
     // another relay, or over Bluetooth from their Bitchat.
     if (m.id !== undefined) {
-      if (this._gone.has(m.id)) return
+      // Said again too: they may not have heard that it's here.
+      const took = () => this._took(contact, m)
+      if (this._gone.has(m.id)) return took()
       const copy = this.thread(contact).find(
         (o) => o.state === 'received' && RUMORS.includes(o.via) && o.rumor === m.id
       )
@@ -4510,7 +4639,7 @@ export default class Messenger extends EventEmitter {
           copy.also = 'nostr'
           this.emit('update', copy)
         }
-        return
+        return took()
       }
     }
 
@@ -4529,6 +4658,32 @@ export default class Messenger extends EventEmitter {
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
+    this._took(contact, m)
+  }
+
+  // One a person sent over Nostr is here. Bitchat is told by its own carrier.
+  _took(contact: Contact, m: Incoming): void {
+    if (m.id === undefined || m.bitchat !== undefined || contact.machine !== null) return
+    this.emit('took', contact, m.id)
+  }
+
+  // Ours over Nostr that a contact said they have, by those names
+  // (lib/arrivals.ts).
+  noteArrived(contact: Contact, names: string[]): void {
+    const got = new Set(names)
+    for (const msg of this.thread(contact)) {
+      if (msg.state === 'received' || msg.via !== 'nostr' || !got.has(msg.rumor!)) continue
+      if (msg.state !== 'delivered') this._arrived(msg)
+    }
+  }
+
+  // They have it, whatever a relay says yet, and it needn't go again.
+  _arrived(msg: Message): void {
+    this._waiting.delete(msg)
+    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
+    msg.state = 'delivered'
+    msg.reason = null
+    this.emit('update', msg)
   }
 
   // From a machine you added, by the key that signed it; anyone else who
@@ -4871,12 +5026,12 @@ export default class Messenger extends EventEmitter {
         // gone. Shown as failed, so it can be retried.
         // In your log it goes when a link to them is up: it
         // waits for its answer again.
-        if (msg.via === 'log' && (msg.state === 'sending' || msg.state === 'relayed')) {
-          this._pending.set('log:' + msg.id, msg)
-        } else if (isWaiting(msg) || (msg.state === 'sending' && this._keptTo(id, msg))) {
-          // It goes once that relay is up. One sent just before ekho stopped
-          // may arrive twice, rather than not at all.
+        if (isWaiting(msg) || (msg.state === 'sending' && !linked && this._goesAgain(id, msg))) {
+          // It goes once it can. One sent over Nostr just before ekho stopped is
+          // the same message again.
           this._wait(msg)
+        } else if (msg.via === 'log' && (msg.state === 'sending' || msg.state === 'relayed')) {
+          this._pending.set('log:' + msg.id, msg)
         } else if (linked && msg.ref === undefined && msg.reason === 'INTERRUPTED') {
           // The phone may still read it, and says once it has: sent again before
           // that, it could go twice.
@@ -4899,9 +5054,9 @@ export default class Messenger extends EventEmitter {
     return thread.length >= this.keep
   }
 
-  _keptTo(id: string, msg: Message): boolean {
+  _goesAgain(id: string, msg: Message): boolean {
     const contact = this.contacts.get(id)
-    return msg.via === 'nostr' && contact !== null && this._oneWay(contact)
+    return msg.via === 'nostr' && contact !== null && this._keepsWaiting(contact, msg)
   }
 
   // Muted and always shown, as saved.
@@ -5380,9 +5535,26 @@ function isGone(contact: Contact): boolean {
   return !contact.saved && machineRelays(contact).length > 0
 }
 
-// Why a message to someone you keep to one relay with is still `sending`:
-// that relay can't be reached, and it goes once it can.
+// Why a private message is still `sending`: no private way reaches them, and it
+// goes once one does. Named for the first it waited for, as saved and as linked
+// devices know it.
 const WAITING = 'RELAY_WAIT'
+// Failures of one that no way had taken.
+const UNSENT = [
+  'NOSTR_OFFLINE',
+  'RELAY_OFFLINE',
+  'RADIO_OFFLINE',
+  'NO_NODE',
+  'NO_LOCK',
+  'BITCHAT_OFFLINE',
+  'NOT_NEAR',
+  'BUSY',
+  'LOG_OFFLINE'
+]
+// The most a radio message can be, in bytes, as the message box has it.
+const RADIO_MOST = 200
+// How long our radio may take to say how one went, at most.
+const AIRED = 2 * 60_000
 // Failures that say only that it couldn't be reached.
 const AWAY = ['NOSTR_OFFLINE', 'RELAY_OFFLINE', 'RELAY_CLOSED']
 // How long to leave a relay that asked for less.

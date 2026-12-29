@@ -203,7 +203,7 @@ export default class ControlsScreen {
     if (fleets.error !== null) {
       note(style.say('controls did not start: ' + fleets.error), colors.failed)
     } else if (role === null && !connecting) {
-      note(style.say('nothing can be run until it answers. ekho keeps trying.'))
+      note(style.say('waiting for it to answer.'))
     }
     if (role === 'pending') {
       const key = [displayName(contact), fleets.identity]
@@ -263,9 +263,9 @@ export default class ControlsScreen {
     return view({}, [
       says(
         style.say(
-          'nothing can be run until whoever runs ' +
+          'waiting for whoever runs ' +
             displayName(contact) +
-            ' lets you in. on its console you are:',
+            ' to let you in. on its console you are:',
           [displayName(contact)]
         )
       ),
@@ -570,7 +570,7 @@ export default class ControlsScreen {
       args[name] = value
     }
     if (contact !== null && !this._run(contact, asked.thing, asked.command, args)) {
-      asked.wrong = "not sent: it can't be reached just now."
+      asked.wrong = "not sent: can't reach it."
       for (const field of asked.fields) detach(field.input)
       return this._renderSheet()
     }

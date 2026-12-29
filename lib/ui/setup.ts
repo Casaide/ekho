@@ -61,7 +61,7 @@ export default class Setup {
   _draw(content: Content): void {
     content.appendChild(
       text(
-        "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
+        "Any IRC server you like, for when your radio can't reach someone. Some need a registered nick: register once, and ekho logs you in.",
         { color: colors.soft, fontSize: 13, lineHeight: 19 }
       )
     )
@@ -69,19 +69,11 @@ export default class Setup {
     const keeper = this.ui.linking.keeper
     if (keeper !== null) {
       content.appendChild(
-        text(
-          style.say(
-            'kept by ' +
-              keeper +
-              ': it stays on irc while this phone sleeps, so no line is missed.',
-            [keeper]
-          ),
-          {
-            color: colors.irc,
-            fontSize: 12,
-            lineHeight: 18
-          }
-        )
+        text(style.say('kept by ' + keeper + ': stays on irc while this phone sleeps.', [keeper]), {
+          color: colors.irc,
+          fontSize: 12,
+          lineHeight: 18
+        })
       )
     }
 
@@ -97,7 +89,7 @@ export default class Setup {
     content.appendChild(
       text(
         style.say(
-          '"radio" means your radio has it too: one conversation for both. private radio channels never show here. one you leave keeps its messages for a week, in case you join it again.',
+          '"radio" means it\'s on your radio too. a channel you leave keeps its messages for a week.',
           ['"radio"']
         ),
         { color: colors.muted, fontSize: 11, lineHeight: 16 }

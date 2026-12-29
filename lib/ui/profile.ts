@@ -236,7 +236,7 @@ export default class ProfileScreen {
     const profiling = this.ui.profiling
     if (profiling === null) {
       content.appendChild(
-        text(style.say("profiles aren't working right now. everything else is."), {
+        text(style.say("profiles aren't working right now."), {
           color: colors.muted,
           fontSize: 12
         })
@@ -273,9 +273,7 @@ export default class ProfileScreen {
         text(
           style.say(
             'who sees this · ' +
-              (this.ui.setup.publicProfile
-                ? 'everyone'
-                : 'your saved contacts, and people in your private channels')
+              (this.ui.setup.publicProfile ? 'everyone' : 'your contacts and private channels')
           ),
           { color: colors.text, fontSize: 12 }
         ),
@@ -283,8 +281,8 @@ export default class ProfileScreen {
           style.say(
             (this.ui.setup.publicProfile
               ? ''
-              : 'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. ') +
-              'only a small copy of the picture goes; where and when it was taken stays here.'
+              : 'sent privately. channels get your name and picture, unless you turn that off in their details. ') +
+              'when and where the photo was taken is never sent.'
           ),
           { color: colors.muted, fontSize: 11, lineHeight: 16 }
         )
@@ -339,7 +337,7 @@ export default class ProfileScreen {
       switchRow(
         'show my profile to everyone',
         on
-          ? 'people on ekho see your picture, name and line without adding you.'
+          ? 'anyone on ekho can see your picture, name and line.'
           : 'only the people above see it.',
         on,
         () => {
@@ -352,13 +350,13 @@ export default class ProfileScreen {
     content.appendChild(
       text(
         style.say(
-          (setup.nostr ? '' : 'nostr is off, so nothing changes until you turn it on. ') +
+          (setup.nostr ? '' : 'nostr is off, so this waits until you turn it on. ') +
             (on ? 'it goes' : 'once on, it goes') +
             ' to your nostr relays, where anyone can read it, in other apps too' +
             (setup.nick === ''
               ? '. '
-              : ', and shows that your irc nick and nostr key are both you. ') +
-            'turning this off while nostr is on takes it down, but copies people made can stay.'
+              : ', and shows that your irc nick and nostr key are both yours. ') +
+            'turning this off with nostr on takes it down, but others may keep copies.'
         ),
         { color: colors.muted, fontSize: 11, lineHeight: 16 }
       )

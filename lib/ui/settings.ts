@@ -150,12 +150,7 @@ export default class Settings {
     // Top to bottom is the order messages try them; the first that's up
     // takes it.
     const proxied = this.ui.proxied() !== null
-    content.appendChild(
-      section(
-        'ways to send',
-        proxied ? null : 'tried in this order. the first that reaches someone is used'
-      )
-    )
+    content.appendChild(section('ways to send', proxied ? null : 'tried in this order'))
     content.appendChild(group(this._paths()))
 
     content.appendChild(section('more'))

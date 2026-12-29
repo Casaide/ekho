@@ -167,7 +167,7 @@ export default class ContactScreen {
     this._poster = view({ gap: 14 }, [
       label('post to this topic'),
       this._post,
-      says('everyone following it gets this, and the server can read it.'),
+      says('goes to everyone following it. the server can read it.'),
       button('post', () => this._publish(), primary())
     ])
 
@@ -195,7 +195,7 @@ export default class ContactScreen {
     if (nostr) return ''
     return bluetooth
       ? ' nostr is off, so ' + only + ' people you saved, close by over bluetooth.'
-      : ' nostr and bluetooth are off, so nothing goes out until you turn one on.'
+      : ' nothing is shared until you turn on nostr or bluetooth.'
   }
 
   // Null, or why it couldn't be: the radio may have lost the channel since.
@@ -242,16 +242,11 @@ export default class ContactScreen {
       this._pictureLinks(contact, set !== null, note, () => this._share(contact, null))
     )
     content.appendChild(
-      text(
-        style.say(
-          'everyone in this channel who uses ekho sees it, and can change it.' + this._limits()
-        ),
-        {
-          color: colors.muted,
-          fontSize: 11,
-          lineHeight: 16
-        }
-      )
+      text(style.say('everyone here on ekho sees it, and can change it.' + this._limits()), {
+        color: colors.muted,
+        fontSize: 11,
+        lineHeight: 16
+      })
     )
   }
 
@@ -361,7 +356,7 @@ export default class ContactScreen {
     if (mine === null || (mine.name === '' && mine.picture === null)) {
       content.appendChild(link('add your name and picture', () => this.ui.open('profile')))
       content.appendChild(
-        text(style.say('so people in this channel who use ekho can see who you are.'), {
+        text(style.say('so people here on ekho can see who you are.'), {
           color: colors.muted,
           fontSize: 11,
           lineHeight: 16
@@ -376,8 +371,8 @@ export default class ContactScreen {
           switchRow(
             'show my name and picture here',
             on
-              ? 'people in this channel who use ekho see them.' + this._limits('they only reach')
-              : 'nobody in this channel sees them, unless you saved them.',
+              ? 'people here on ekho see them.' + this._limits('they only reach')
+              : 'nobody here sees them, unless you saved them.',
             on,
             () => {
               sharing.show(contact.id, !on)
@@ -426,7 +421,7 @@ export default class ContactScreen {
     }
     content.appendChild(
       says(
-        "this takes the channel off your radio. others aren't told, and may see your name in it for a while. to come back, someone in it has to send it to you again."
+        'removes this channel from your radio. you need a new invite to come back. others may see your name for a while.'
       )
     )
     if (leaving.error !== null) {
@@ -647,7 +642,7 @@ export default class ContactScreen {
     }
     if (contact.machine !== null) return
     content.appendChild(
-      text(style.label('ekho knows their messages by these.').words, {
+      text(style.label('used to check that messages are theirs.').words, {
         color: colors.muted,
         fontSize: 11
       })
@@ -907,7 +902,7 @@ export default class ContactScreen {
         content.appendChild(
           text(
             style.say(
-              'a gateway, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the gateway passes it on.'
+              'a gateway on the irc server shares messages between this channel and these places.'
             ),
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           )
@@ -929,16 +924,11 @@ export default class ContactScreen {
           )
         }
         content.appendChild(
-          text(
-            style.say(
-              'splitting gives a place its own chat again; what was said so far stays here.'
-            ),
-            {
-              color: colors.muted,
-              fontSize: 11,
-              lineHeight: 16
-            }
-          )
+          text(style.say('splitting gives a place its own chat. earlier messages stay here.'), {
+            color: colors.muted,
+            fontSize: 11,
+            lineHeight: 16
+          })
         )
       }
 
@@ -1031,8 +1021,8 @@ export default class ContactScreen {
         content.appendChild(
           says(
             messenger.relay === null
-              ? '"not them" takes one off: when they write next, it comes as a message request. what was said so far stays here.'
-              : 'if one of these is someone else, use your phone to take it off.'
+              ? '"not them" removes one. earlier messages stay here, and new ones come as a request.'
+              : 'to remove one, use your phone.'
           )
         )
       }
@@ -1058,7 +1048,7 @@ export default class ContactScreen {
         // Found by name, nick or node as you type: a list of everyone
         // wouldn't scale. All there is to do for someone known from a place.
         if (this._editing || placed) {
-          content.appendChild(label('same person as… · joins them into one'))
+          content.appendChild(label('same person as…'))
           content.appendChild(this._same)
           content.appendChild(this._matches)
           this._match()
@@ -1089,7 +1079,7 @@ export default class ContactScreen {
       if (contact.room !== null && !contact.saved) {
         this._last('mute and delete this chat', () => this._mute(contact))
         content.appendChild(
-          says('nothing more from them reaches you. unmute them in settings › messages › muted.')
+          says('deletes this chat for good. unmute them in settings › messages › muted.')
         )
       }
     }
@@ -1269,8 +1259,8 @@ export default class ContactScreen {
     if (joined) {
       content.appendChild(
         says(
-          'their messages there show under this name. bitchat makes everyone new in each place, so join them once per place.' +
-            (messenger.relay === null ? '' : ' to take someone off again, use your phone.')
+          'bitchat makes everyone new in each place, so join them once per place.' +
+            (messenger.relay === null ? '' : ' to remove one, use your phone.')
         )
       )
     }
@@ -1279,9 +1269,9 @@ export default class ContactScreen {
     content.appendChild(
       says(
         (here
-          ? "you can only write to them in the place's chat, where everyone reads it."
+          ? "you can only write to them in the place's chat, where anyone can read it."
           : "you've left this place, so you can't write to them.") +
-          ' if you know them from somewhere else, join the two below.'
+          ' know them from somewhere else? join them below.'
       )
     )
   }
@@ -1332,16 +1322,14 @@ export default class ContactScreen {
     } else if (messenger.asked(contact)) {
       card(
         'you asked ' + name + ' to connect',
-        "it's up to them to say yes in ekho.",
+        'waiting for them to accept.',
         [],
         link('ask again', connect)
       )
     } else if (this._offering === contact.id) {
       card(
         'talk privately with ' + name,
-        'sends them a short message. if they use ekho and say yes, ' +
-          whyConnect(contact) +
-          PROFILES,
+        'sends a short message. if they accept, ' + whyConnect(contact) + PROFILES,
         [name],
         button('ask to connect', connect, primary())
       )
@@ -1373,7 +1361,7 @@ export default class ContactScreen {
       return null
     }
     const saves = contact.saved ? '' : `save ${name} here, and `
-    const says = `to write when you're apart too, ${saves}have them make you a favourite in bitchat while you're close by.`
+    const says = `to write when you're apart, ${saves}ask them to favourite you in bitchat while you're close by.`
     return text(style.say(says, [name]), { color: colors.muted, fontSize: 11, lineHeight: 16 })
   }
 
@@ -1544,14 +1532,14 @@ export default class ContactScreen {
 }
 
 // Connecting saves each in the other's contacts, who get each other's.
-const PROFILES = " you see each other's profile too."
+const PROFILES = " you'll see each other's profile."
 
 // What two people gain by connecting, over the way they talk now. A chat by
 // radio can be private already, so it isn't said to become so.
 export function whyConnect(contact: Contact): string {
   return contact.nodes.length > 0
-    ? 'you chat privately over the internet when the radio is out of reach.'
-    : 'new messages go privately. on irc, others can read them.'
+    ? 'you can chat privately over the internet too.'
+    : 'new messages are private.'
 }
 
 // What saying yes to being asked does, and what to be sure of first.
@@ -1563,13 +1551,13 @@ export function whatConnects(messenger: Messenger, ask: Message): string {
       displayName(holder) +
       ', ' +
       knownFrom(holder) +
-      '. connect only if you know that, as it joins the two chats.'
+      ". connect only if you're sure, as it joins the two chats."
     )
   }
   return (
     whyConnect(messenger.contacts.get(ask.contact)!) +
     PROFILES +
-    " anyone can use a nick or a radio name, so be sure it's them."
+    " anyone can use a nick or a radio name, so check it's them."
   )
 }
 
@@ -1647,9 +1635,9 @@ function says(words: string, names: string[] = []): any {
 
 // The choices of what notifies you, and what each does.
 const NOTIFY: Record<Notify, { name: string; what: string }> = {
-  all: { name: 'all messages', what: 'every message here notifies you.' },
-  names: { name: 'only my name', what: 'only messages with your name in them notify you.' },
-  none: { name: 'nothing', what: 'nothing here notifies you, even with your name in it.' }
+  all: { name: 'all messages', what: 'every message' },
+  names: { name: 'only my name', what: 'only messages with your name' },
+  none: { name: 'nothing', what: 'nothing, even with your name' }
 }
 
 const PROOF_NAMES: Record<string, string> = {
@@ -1720,7 +1708,7 @@ export function hostOf(url: string): string {
 
 // What saying yes to someone's relay does.
 export const RELAY_SEES =
-  "no other relay then sees when you write to each other. whoever runs this one sees that and your internet address, never what you say. if you can't reach it, messages wait."
+  "only this relay sees when you write to each other, never what you say. it also sees your internet address. if you can't reach it, messages wait."
 
 // How keeping to one relay stands with someone, under its switch.
 export function onlyThis(contact: Contact, name: string, url: string, up: boolean): string {
@@ -1730,22 +1718,22 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
     const asks = at === 'asks' && theirs!.url === url
     return asks
       ? name + ' wants to. ' + RELAY_SEES
-      : 'so no public relay sees when you write to each other. ' + name + ' has to say yes too.'
+      : "public relays won't see when you write to each other. " + name + ' has to agree too.'
   }
-  const wait = " until then, messages go over every relay, so you don't miss any."
+  const wait = ' until then, messages use every relay.'
   if (at === 'only') {
     return up
-      ? 'on for both of you. if one of you is offline, messages wait.'
-      : "this phone can't reach it now. messages wait here and send themselves once it can. turn this off to send them over your other relays."
+      ? 'on for both of you.'
+      : "can't reach it now, so messages wait. turn this off to use your other relays."
   }
   if (at === 'trying') {
     return up
       ? 'waiting for ' + name + "'s phone to reach it." + wait
-      : "this phone can't reach it yet." + wait
+      : "can't reach it yet." + wait
   }
   return sent === 0
-    ? name + ' is asked once a relay is connected.' + wait
-    : 'asked. waiting for ' + name + ' to say yes in ekho.' + wait
+    ? name + " hasn't been asked yet: no relay is connected." + wait
+    : 'asked. waiting for ' + name + ' to accept.' + wait
 }
 
 // Whether someone can be connected to directly, once both say yes.
@@ -1761,7 +1749,7 @@ function goesDirect(contact: Contact): boolean {
 
 // What a direct connection is and what it shows, before either says yes.
 export const EACH =
-  "straight to each other over the internet, while you both have ekho open. you each see the other's internet address."
+  "straight to each other over the internet, while you both have ekho open. you'll see each other's internet address."
 
 // How it stands with someone, in the list of how they're reached.
 export function directly(
@@ -1771,16 +1759,16 @@ export function directly(
 ): string {
   const at = standing(contact)
   if (at === 'asks') return name + ' wants to. ' + EACH
-  if (at === 'off') return EACH + ' ' + name + ' has to say yes too.'
+  if (at === 'off') return EACH + ' ' + name + ' has to agree too.'
   if (at === 'asked') {
     const { sent, seen, said } = contact.direct!
-    if (sent === 0) return name + ' is asked once nostr is on, or you are close by over bluetooth.'
+    if (sent === 0) return name + " hasn't been asked yet. turn on nostr, or meet over bluetooth."
     return seen >= said.at
-      ? 'waiting for ' + name + ' to say yes. it is at the top of your chat on their phone.'
-      : name + " hasn't got it yet. they do once their ekho is open and you're in their contacts."
+      ? 'waiting for ' + name + ' to accept.'
+      : name + " hasn't got it yet. they need to open ekho and have you in their contacts."
   }
-  if (now.connected) return 'straight to each other over the internet, with nothing in between.'
+  if (now.connected) return 'connected straight to each other.'
   return now.failing
-    ? "couldn't connect. " + name + ' may not have ekho open, or one of your networks blocks it.'
-    : 'straight to each other over the internet, when you chat and you both have ekho open.'
+    ? "couldn't connect. " + name + ' may not have ekho open, or a network blocks it.'
+    : 'connects when you chat and both have ekho open.'
 }

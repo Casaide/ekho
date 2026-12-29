@@ -24,6 +24,7 @@ import Direct from './lib/direct.ts'
 import Offered from './lib/offered.ts'
 import type { Offer } from './lib/offered.ts'
 import Reads from './lib/reads.ts'
+import Arrivals from './lib/arrivals.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
@@ -734,6 +735,14 @@ const reads = starts.run(
   () => new Reads(messenger, { state: saved?.reads ?? null, off: linkedAtStart }),
   null
 )
+// Which messages came, told to the contacts who sent them over Nostr. A linked
+// device leaves it to its phone.
+const arrivals = starts.run(
+  'delivery reports',
+  () =>
+    new Arrivals(messenger, { state: saved?.arrivals ?? null, off: linkedAtStart, save: allSaved }),
+  null
+)
 if (onlyRelays !== null) {
   onlyRelays.oncheck = (urls) => {
     for (const url of urls) {
@@ -885,9 +894,7 @@ async function startBluetooth(): Promise<void> {
     log.warn('bluetooth: nearby devices not allowed')
     setup.bluetooth = false
     save()
-    shownUi?.showError(
-      "bluetooth is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
-    )
+    shownUi?.showError('bluetooth is off. allow nearby devices for ekho in android settings.')
     shownUi?.render()
     return
   }
@@ -954,9 +961,7 @@ async function startBitchat(): Promise<void> {
   if (!(await allowNearby())) {
     log.warn('bitchat: nearby devices not allowed')
     setBitchat(false)
-    shownUi?.showError(
-      "bitchat is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
-    )
+    shownUi?.showError('bitchat is off. allow nearby devices for ekho in android settings.')
     return
   }
   // Turned off, or linked to a phone, while it was asked.
@@ -966,7 +971,7 @@ async function startBitchat(): Promise<void> {
     bitchat.start()
   } catch (err) {
     log.warn('bitchat: ' + (err as Error).message)
-    shownUi?.showError("bitchat couldn't start bluetooth. turn it off and on to try again.")
+    shownUi?.showError("bitchat couldn't start. turn it off and on.")
   }
 }
 
@@ -1096,6 +1101,7 @@ function state() {
     ticks: ui.ticks,
     offered: ui.offered?.on ?? saved?.offered ?? true,
     reads: reads ?? saved?.reads ?? null,
+    arrivals: arrivals ?? saved?.arrivals ?? null,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
@@ -1141,7 +1147,13 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
   }
 }
 
+// What came is on the disk for good, even if the battery goes: someone is told.
+function allSaved(): boolean {
+  return saveNow({ sync: true })
+}
+
 messenger.on('message', save)
+messenger.saving = () => guard('messages', () => void saveNow({ sync: true }))
 // What was just written is kept before it's sent, which may take longer than
 // ekho has left.
 function saveAndSend(): void {
@@ -1313,8 +1325,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
         log.info('irc: ' + setup.nick + ' is in use, by a device linked to this one it seems')
         give(new Error(setup.nick + ' is held elsewhere'))
         return ircTurn.refused(
-          setup.nick +
-            ' is in use, most likely by another of your devices. trying again in a minute'
+          setup.nick + ' is in use by another of your devices. trying again in a minute'
         )
       }
       log.error('irc:', err)
@@ -2049,7 +2060,7 @@ shownWindow = window
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {
   ui.showError(
-    'Linking is safer now, so your devices were disconnected. Link them again in settings › devices.'
+    'Your devices were disconnected to make linking safer. Link them again in settings › devices.'
   )
 }
 
@@ -2066,8 +2077,10 @@ ui.on('loadLinks', save)
 ui.on('networkIcons', save)
 ui.on('ticks', save)
 ui.on('reads', save)
+ui.on('arrivals', save)
 ui.on('offered', save)
 ui.reads = reads
+ui.arrivals = arrivals
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -2387,7 +2400,7 @@ function saveNotesNow() {
     log.warn('notes: ' + String(err))
     // Tried again until it works, and when ekho goes off screen.
     saveNotes(10_000)
-    if (!notesFailed) ui.showError("your notes couldn't be saved. is the storage full?")
+    if (!notesFailed) ui.showError("couldn't save your notes. is the storage full?")
     notesFailed = true
   }
 }
@@ -2734,6 +2747,8 @@ setInterval(() => {
   if (ui.page === 'controls') ui.schedule()
 }, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
+// A relay that asked for less is tried again, and the radio takes the next.
+setInterval(() => guard('messages', () => messenger.sendWaiting()), 30_000)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
@@ -2927,6 +2942,7 @@ function tellLinked() {
     answers: true,
     machines: true,
     drops: true,
+    cancels: true,
     relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,
@@ -3071,6 +3087,7 @@ linker.on('role', (role: string) => {
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
     if (reads !== null) reads.off = true
+    if (arrivals !== null) arrivals.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -3116,6 +3133,7 @@ function unlinked() {
   agreements?.own()
   onlyRelays?.own()
   if (reads !== null) reads.off = false
+  if (arrivals !== null) arrivals.off = false
   messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())

@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import Messenger from '../lib/messenger.ts'
+import Messenger, { isWaiting } from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Irc from '../lib/irc.ts'
@@ -81,11 +81,7 @@ test('a chat by radio is private when both radios have keys, and says why when n
     return said.says
   }
   t.ok(why(new LockingRadio(null)).includes('your radio has no key'))
-  t.ok(
-    why(new LockingRadio(OURS, null)).includes(
-      "Lena's radio looks to be on an old version of meshtastic"
-    )
-  )
+  t.ok(why(new LockingRadio(OURS, null)).includes("Lena's radio sent no key"))
   radio.refused.add(LENA)
   t.ok(why(radio).includes("couldn't use the key"))
 })
@@ -119,9 +115,9 @@ test('a private radio message is never sent another way by itself', (t) => {
 
   messenger.retry(sent)
   t.equal(radio.sent.length, 1, 'not without the lock')
-  t.equal(sent.reason, 'NO_LOCK')
+  t.ok(isWaiting(sent), 'it waits for that')
   radio.refused.clear()
-  messenger.retry(sent)
+  radio.emit('keys')
   t.equal(radio.sent.length, 2)
   t.equal(sent.state, 'sending')
 
@@ -177,11 +173,12 @@ test('until the radio connects, a chat is as private as its last radio message w
   radio.emit('close')
   t.ok(privacy(messenger, lena, 'lora').locked)
   const sent = messenger.send(lena, 'on my way')
-  t.equal(sent.reason, 'RADIO_OFFLINE')
+  t.ok(isWaiting(sent))
 
-  messenger.setRadio(new LockingRadio(null) as never)
-  messenger.retry(sent)
-  t.equal(sent.reason, 'NO_LOCK', 'shown as private, so not sent under a channel key')
+  const open = new LockingRadio(null)
+  messenger.setRadio(open as never)
+  t.ok(isWaiting(sent), 'shown as private, so not sent under a channel key')
+  t.equal(open.sent.length, 0)
 
   const new_ = new Messenger({ mesh: true })
   const ivo = new_.addContact({ name: 'Ivo', nodes: [LENA] })
@@ -250,11 +247,17 @@ test('a linked device says what the phone does, and what it calls private goes o
   t.equal(messenger.thread(lena)[0].reactions, undefined)
   t.equal(mac.thread(there)[0].reactions, undefined, 'taken back')
   t.equal(radio.sent.length, 0)
-  t.equal(messenger.thread(lena).at(-1)!.reason, 'NO_LOCK')
+  t.ok(isWaiting(messenger.thread(lena).at(-1)!))
   radio.refused.clear()
   mac.send(there, 'and this')
   await settle()
-  t.equal(radio.sent.at(-1)!.text, 'and this')
+  // What waited goes first, each once the radio is done with the one before.
+  for (let i = 0; i < radio.sent.length; i++) {
+    radio.emit('ack', { id: radio.sent[i].opts.id, delivered: true, reason: 'NONE' })
+  }
+  const went = radio.sent.map((s) => s.text)
+  t.equal(went.length, 3)
+  t.deepStrictEqual(went.slice(1), ['only for you', 'and this'])
   mirror.close()
   hub.close()
 })

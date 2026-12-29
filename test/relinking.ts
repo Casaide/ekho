@@ -326,7 +326,7 @@ test(
     t.teardown(() => again.destroy())
     again.devices.pairing = phone.pairing
     const { hub } = again.devices.saved
-    await t.rejects(again.ready(parse(phone.code())), /that code is used/)
+    await t.rejects(again.ready(parse(phone.code())), /that code was used/)
     t.deepStrictEqual(again.devices.saved.hub, hub)
   }
 )
@@ -372,7 +372,7 @@ test(
     await mac.linker.unlink()
     await mac.linker.join(parse(phone.code())!)
     t.notOk(mac.linker.linked)
-    t.ok(mac.linker.error!.includes('that code is used'))
+    t.ok(mac.linker.error!.includes('that code was used'))
 
     await mac.link()
     phone.linker.forget('mac')

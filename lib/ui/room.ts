@@ -30,7 +30,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
       reach: 'everyone close by',
       info: 'everyone close by with bitchat · over bluetooth · anyone near can read it',
       paths: [{ network: 'bitchat', address: 'bluetooth', color: colors.geo }],
-      why: 'it goes over bluetooth, from phone to phone.'
+      why: 'sent over bluetooth, from phone to phone.'
     }
   }
   if (isPlace(contact)) {
@@ -58,7 +58,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
       reach: 'ntfy topic',
       info: 'ntfy topic on ' + host + ' · the server reads it',
       paths: [{ network: 'ntfy', address: contact.id, color: colors.ntfy }],
-      why: 'it goes to this ntfy topic.'
+      why: 'sent to this ntfy topic.'
     }
   }
 

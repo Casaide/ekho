@@ -61,17 +61,11 @@ export default class NotesInfo {
 
     clear(this._body.content)
     const add = (node: any) => this._body.content.appendChild(node)
-    add(
-      words(
-        'your notes are on this ' +
-          device() +
-          ', kept until you delete them. anyone who opens ekho on it can read them.'
-      )
-    )
+    add(words('saved on this ' + device() + '. anyone who opens ekho here can read them.'))
 
-    add(section('a copy on your relay', 'kept up to date as you write, and locked.'))
+    add(section('a copy on your relay', 'kept up to date, and locked.'))
     if (notes.astray) {
-      add(words('were your notes copied to a relay before? pick the same one to get them back.'))
+      add(words('copied your notes to a relay before? pick the same one to get them back.'))
     }
     const lost = notes.relay !== null && !own.includes(notes.relay)
     if (lost) {
@@ -79,12 +73,12 @@ export default class NotesInfo {
         words(
           'the relay you picked, ' +
             notes.relay +
-            ', was removed. add it to nostr again to go on, or pick another.'
+            ', was removed. add it to nostr again, or pick another.'
         )
       )
     }
     if (own.length === 0) {
-      if (!lost) add(words('add a relay of your own to nostr, then pick it here.'))
+      if (!lost) add(words('add your own relay to nostr first.'))
       add(button('open nostr', () => this.ui.open('nostr'), chip(colors.accent)))
     } else {
       add(
@@ -95,10 +89,10 @@ export default class NotesInfo {
               url.replace(/^wss?:\/\//, ''),
               on
                 ? notes.backed
-                  ? 'tap to stop copying. what is there stays, locked.'
+                  ? 'tap to stop copying. the locked copy stays.'
                   : backups === null
-                    ? "not copied: ekho can't make a backup here, and only one opens the copy"
-                    : 'copying starts once you have made a backup'
+                    ? "not copied: ekho can't make a backup here"
+                    : 'make a backup to start copying'
                 : 'tap to copy your notes here',
               on ? (notes.backed ? 'on' : 'picked') : 'off',
               colors.text,
@@ -113,16 +107,16 @@ export default class NotesInfo {
         )
       )
       if (notes.refusal !== null) add(words('it said: ' + notes.refusal.slice(0, 200)))
-      if (!setup.nostr) add(words('nostr is off, so nothing is copied for now.'))
+      if (!setup.nostr) add(words('nostr is off, so copying is paused.'))
       add(
         words(
-          'the relay sees your internet address, how many notes there are, their size and when they change, and can tell they are yours if your messages use it too. it never sees what they say.'
+          "the relay can't read your notes. it sees your internet address, how many notes there are, their size and when they change. it can tell they're yours if your messages use it too."
         )
       )
       add(
         words(
-          'if others can reach the relay too, they can fetch the locked copy, but not open it. pick one only you can reach to keep even that to yourself.' +
-            (notes.guarded ? ' your secrets go there with your notes, locked once more.' : '')
+          'anyone who can reach the relay can fetch the locked copy, but not open it.' +
+            (notes.guarded ? ' your secrets are copied too, locked once more.' : '')
         )
       )
     }
@@ -134,10 +128,8 @@ export default class NotesInfo {
       add(
         words(
           unnamed
-            ? 'you have made one, from before you picked this relay. make a new one, so it knows where your notes are.'
-            : 'you have made one. the notes on your relay open with it, however old it is. keep it somewhere other than this ' +
-                device() +
-                '.'
+            ? 'your backup is from before you picked this relay. make a new one.'
+            : 'you have a backup. keep it somewhere other than this ' + device() + '.'
         )
       )
       add(
@@ -152,9 +144,9 @@ export default class NotesInfo {
         words(
           notes.relay === null
             ? 'the key to your notes is only on this ' + device() + ' until you make one.'
-            : 'the copy is locked, and the key is only on this ' +
+            : 'make a backup to start copying. without one, your notes open only on this ' +
                 device() +
-                '. one backup takes the key and which relay you picked, and copying starts.'
+                '.'
         )
       )
       add(button('make a backup', () => this.ui.open('backup'), primary()))
