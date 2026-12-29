@@ -2025,8 +2025,9 @@ export default class Ui extends EventEmitter {
     if (!visible) {
       this.watching?.stop()
       this.streets?.rest()
-    } else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting))
+    } else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting)) {
       this.schedule()
+    }
     if (this.selected !== null && this._reading(this.selected)) {
       this.messenger.markRead(this.selected)
     }
