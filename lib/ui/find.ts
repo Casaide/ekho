@@ -11,6 +11,7 @@ import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
 import { parseChannels } from '../channel-link.ts'
 import { named } from './node.ts'
+import { npub, shortNpub, toKey } from '../npub.ts'
 import {
   colors,
   view,
@@ -155,6 +156,21 @@ export default class Find {
       return
     }
 
+    // Someone's key, pasted.
+    const pasted = this.ui.swapKey() === null ? null : toKey(query)
+    if (pasted !== null) {
+      content.appendChild(label('a key'))
+      content.appendChild(
+        view({ flexDirection: 'row' }, [
+          button('add ' + shortNpub(pasted) + ' ›', () => this.ui.openSwap(npub(pasted)), {
+            ...chip(colors.nostr),
+            names: [shortNpub(pasted)]
+          })
+        ])
+      )
+      return
+    }
+
     // A radio channel's link, pasted.
     const channels = parseChannels(query)
     if (channels !== null) {
@@ -229,6 +245,11 @@ export default class Find {
             way('people', 0, 'someone beside you', 'swap cards, phone to phone', () =>
               ui.lookNearby()
             )
+          ]),
+      ...(ui.swapKey() === null
+        ? []
+        : [
+            way('internet', 4, 'someone far away', 'you each add the other', () => ui.openSwap(''))
           ]),
       ...(ui.messenger.radio !== null && ui.messenger.relay === null
         ? [

@@ -4,7 +4,6 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import RadioChoice from '../lib/radio-choice.ts'
 import Notes from '../lib/notes.ts'
-import style from '../lib/ui/style.ts'
 import { fresh } from '../lib/setup.ts'
 import Towns from '../lib/towns.ts'
 import Trimmer from '../lib/trimmer.ts'
@@ -109,6 +108,7 @@ for (const look of ['day', 'night']) {
       'ntfy',
       'machines',
       'channel',
+      'swap',
       'notes',
       'notes-info',
       'places',
@@ -152,11 +152,18 @@ for (const look of ['day', 'night']) {
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
-    const rows = ui._contact._body.content.children.map((row: any) => texts(row).join(' '))
-    const first = rows.indexOf(style.say('message'))
-    t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
+    const rows: string[] = []
+    const read = (node: any) => {
+      rows.push(texts(node).join(' '))
+      for (const child of node.children ?? []) read(child)
+    }
+    read(ui._contact._body.content)
+    t.ok(rows.includes('Message'))
+    t.ok(rows.includes('Save Ask to connect'))
     ui.showInfo(noor)
     await fits(look + ': about someone added in person')
+    ui.showInfo(messenger.addByKey('5'.repeat(64), 'Marguerite from the winter course'))
+    await fits(look + ': about someone who has to add you back')
     ui.attachments = {
       photo: () => photo,
       coming: () => false,

@@ -80,7 +80,7 @@ const DRAWN = 150
 // How near a mark a tap has to be.
 const REACH = 26
 // Radios nearer each other than this are drawn as one, with how many.
-const CROWD = 32
+const CROWD = 40
 // How many of those at one spot are listed before the list scrolls, and how
 // tall each is.
 const LISTED = 5
@@ -907,6 +907,11 @@ export default class MapScreen {
 
     const towns = ui.messenger.towns === null ? [] : townsIn(look, size, ui.messenger.towns)
     const picked = this.picked?.kind === 'place' ? this.picked.cell : null
+    const areas = this._areas(look)
+    // How far each number reaches, as it's for a village or for half a country.
+    for (const { cell, here } of areas) {
+      if (here > 0 && cell !== picked) this._ground.appendChild(this._square(cell, look, false))
+    }
     if (picked !== null) this._ground.appendChild(this._square(picked, look))
 
     // Marks first, so no name is written over one; then names, whoever is
@@ -929,7 +934,7 @@ export default class MapScreen {
         CROWD
       )
     ].filter(seen)
-    for (const crowd of this._crowds) taken.push(around(crowd, crowd.of.length > 1 ? 16 : 12))
+    for (const crowd of this._crowds) taken.push(around(crowd, crowd.of.length > 1 ? 22 : 12))
     // You under them, so a count over you can be read; the newest on top.
     if (you !== null) {
       this._ground.appendChild(disc(you, 26, { backgroundColor: colors.text, opacity: 0.1 }))
@@ -958,7 +963,7 @@ export default class MapScreen {
       const at = toScreen(look, size, position)
       this._sent(at, (position.about / 111_320) * look.scale)
     }
-    for (const area of this._areas(look)) this._bubble(area, look, taken)
+    for (const area of areas) this._bubble(area, look, taken)
     // Nor is a town or country named under the scale or the zoom buttons.
     taken.push(
       { x: 0, y: 0, width: 24 + rule(look).width, height: 40 },
@@ -1102,8 +1107,8 @@ export default class MapScreen {
       .map(([name]) => name)
   }
 
-  // The area picked, lit while it is.
-  _square(cell: string, look: Look): any {
+  // An area's edges: the one picked, lit while it is, or one with people in it.
+  _square(cell: string, look: Look, lit = true): any {
     const rect = least(cellRect(look, this._size, cell))
     // Its sides no further off than a drag can bring in: close up a big one
     // is millions of pixels wide.
@@ -1117,10 +1122,16 @@ export default class MapScreen {
         top,
         width: Math.min(rect.x + rect.width, 3 * width) - left,
         height: Math.min(rect.y + rect.height, 3 * height) - top,
-        borderWidth: 1.5,
-        borderColor: colors.text
+        borderWidth: lit ? 1.5 : 1,
+        borderColor: lit ? colors.text : colors.text + '55'
       },
-      [view({ flex: 1, backgroundColor: colors.text, opacity: 0.07 })]
+      [
+        view({
+          flex: 1,
+          backgroundColor: colors.text,
+          opacity: lit ? 0.07 : 0.05
+        })
+      ]
     )
   }
 
@@ -1240,21 +1251,26 @@ export default class MapScreen {
     const lately = ids.some((id) => this._lately(id))
     const color = this._color(ids)
     const picked = this.picked?.kind === 'radios' && this.picked.ids.includes(ids[0])
-    const side = crowd.of.length > 9 ? 32 : 28
+    // Its sign tells radios from people talking.
+    const side = crowd.of.length > 9 ? 46 : 38
+    const ground = lately ? color : colors.ground
     return view(
       {
         position: 'absolute',
         left: crowd.x - side / 2,
-        top: crowd.y - side / 2,
+        top: crowd.y - 14,
         width: side,
-        height: side,
+        height: 28,
+        flexDirection: 'row',
+        gap: 2,
         borderWidth: picked ? 3 : 1.5,
         borderColor: picked ? colors.text : color,
-        backgroundColor: lately ? color : colors.ground,
+        backgroundColor: ground,
         alignItems: 'center',
         justifyContent: 'center'
       },
       [
+        drawn('radio', 14, lately ? colors.ground : colors.soft, ground),
         text(
           String(crowd.of.length),
           { color: lately ? colors.ground : colors.soft, fontSize: 15, fontWeight: '600' },

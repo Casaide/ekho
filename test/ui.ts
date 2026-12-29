@@ -3780,7 +3780,7 @@ test('radio channels say radio and irc, radio only, or waiting for the radio', (
   const sofia = paired.contacts.get('#sofia')!
   const mesh = alone.channel!
 
-  t.equal(roomOf(alone, mesh).reach, 'waiting for your radio', 'before the radio says its channels')
+  t.equal(roomOf(alone, mesh).reach, 'radio only', 'before the radio says its channels')
   t.equal(roomOf(alone, mesh).tag, null, 'and not marked irc')
   t.deepStrictEqual(roomOf(alone, mesh).paths, [])
 
@@ -7385,6 +7385,8 @@ test('a private reply sent over irc after all loses the words it answers', (t) =
   const first = messenger.send(lena, 'say "4821": at the door')
   const answer = messenger.reply(first, 'yes')
   t.ok(answer.text.includes('4821'))
+  // As it's offered: once it couldn't go the way it was going.
+  answer.state = 'failed'
   messenger.sendViaIrc(answer)
   t.equal(answer.text, '↩️ dom: yes')
 })

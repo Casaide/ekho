@@ -1,4 +1,4 @@
-import { colors, view, text, press } from './kit.ts'
+import { breathes, colors, view, text, press } from './kit.ts'
 import style from './style.ts'
 import type { Marked } from '../networks.ts'
 
@@ -39,6 +39,26 @@ export type Kind =
   | 'edit'
   | 'delete'
   | 'down'
+
+// A small radio, breathing, by a chat that can't do a thing until yours is
+// connected: said by nothing else.
+export function radioComing(color: string = colors.soft): any {
+  const mark = view({ width: 9, height: 16, alignSelf: 'center' }, [
+    view({ position: 'absolute', left: 6, top: 0, width: 1.5, height: 7, backgroundColor: color }),
+    view({
+      position: 'absolute',
+      left: 0,
+      top: 5,
+      width: 9,
+      height: 11,
+      borderRadius: 2,
+      borderWidth: 1.5,
+      borderColor: color
+    })
+  ])
+  mark.icon = 'radio'
+  return breathes(mark)
+}
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech

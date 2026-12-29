@@ -2,6 +2,7 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { openKeys } from './contacts.ts'
 import { isTopic } from './messenger.ts'
 import Profiles, { fleetKey, machineKey, roomKey, topicKey } from './profiles.ts'
 import ProfileLinks from './profile-link.ts'
@@ -258,7 +259,7 @@ export default class Profiling {
     const keys = this._messenger.contacts
       .all()
       .filter((c) => c.saved && [...c.ble, ...c.nostr].every((k) => this.profiles.behind(k)))
-      .flatMap((c) => c.nostr)
+      .flatMap((c) => openKeys(c).filter((k) => c.nostr.includes(k)))
     this.nostr.sync(keys).catch(noop)
   }
 

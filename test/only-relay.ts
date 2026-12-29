@@ -564,9 +564,9 @@ test('how it stands, in words, and a waiting message', (t) => {
 
   ui.onNetwork = () => false
   ui.render()
-  t.ok(texts(ui.root).includes('Waiting'))
+  t.ok(texts(ui.root).includes('waiting for internet'))
   t.ok(why().includes('offline'))
-  t.notOk(why().includes('radio'), 'what waits never goes by radio')
+  t.notOk(why().includes('radio'), 'nothing of a radio to who has none')
 })
 
 test('on a linked device, what its phone has yet to send says so', (t) => {

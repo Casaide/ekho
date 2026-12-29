@@ -86,7 +86,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, labelled, networkMark, ticks } from './icons.ts'
+import { icon, glyph, labelled, networkMark, radioComing, ticks } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -261,6 +261,8 @@ export function meaning(msg: Message): string {
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'their phone has it'
   }
+  if (msg.via === 'bitchat' && msg.state === 'delivered') return 'their phone has it'
+  if (msg.via === 'bitchat' && msg.state === 'sending') return 'waiting for their phone to confirm'
   if (msg.state === 'delivered') return 'their radio confirmed it'
   if (msg.state === 'relayed') return 'another radio passed it on'
   if (msg.state === 'sending') {
@@ -279,7 +281,7 @@ export function meaning(msg: Message): string {
   if (msg.via === 'geo') return 'anyone in the place can read it'
   if (msg.via === 'bitchat') return 'anyone near can read it'
   if (msg.via === 'nostr') {
-    return 'a relay took it, encrypted so only they can read it'
+    return 'only they can read it'
   }
   return 'sent on the channel'
 }
@@ -306,6 +308,8 @@ export default class Thread {
   _title: any
   // Beside it while it's pinned to the top of chats.
   _pin: any
+  // That our radio is being connected, where nothing goes without it.
+  _radioing: any
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
@@ -689,6 +693,7 @@ export default class Thread {
     this._about = icon('info', () => this.ui.toggleInfo())
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
+    this._radioing = view({ display: 'none' })
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
@@ -699,6 +704,7 @@ export default class Thread {
             view({ flexShrink: 1 }, [this._title]),
             this._network,
             this._code,
+            this._radioing,
             this._pin,
             this._reads.root
           ]),
@@ -978,6 +984,7 @@ export default class Thread {
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
     restyle(this._pin, { display: this.ui.isPinned(contact) ? 'flex' : 'none' })
+    this._renderRadioing(this.ui.arriving(contact))
     const mast = contact.machine !== null || contact.fleet !== null
     this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0, mast)
     // A machine's own words, when something in a room isn't right.
@@ -1012,6 +1019,13 @@ export default class Thread {
     // Left while it was still filling in: on with it.
     if (this._page > 0 && this._page < PAGE) this._layLater(LAY_NEXT)
     this._renderLines(contact)
+  }
+
+  _renderRadioing(coming: boolean): void {
+    if (coming === this._radioing.children.length > 0) return
+    clear(this._radioing)
+    if (coming) this._radioing.appendChild(radioComing(colors.text))
+    this._radioing.style = { display: coming ? 'flex' : 'none' }
   }
 
   _renderEmpty(contact: Contact, empty: boolean): void {
@@ -1913,7 +1927,15 @@ export default class Thread {
     const bluetooth = !setup.bluetooth
       ? 'off in ekho'
       : (this.ui.bluetoothProblem() ?? (working ? null : 'not working'))
-    const ways = waysOut(contact, msg, reach, bluetooth, setup.nostr)
+    const near = this.ui.bitchat
+    const bitchat =
+      near === null
+        ? "this device can't"
+        : near.state === 'off'
+          ? 'bitchat is off'
+          : this.ui.bitchatProblem()
+    const radio = setup.lora ? this._radioFor(contact, msg) : { up: false, says: 'off in ekho' }
+    const ways = waysOut(contact, msg, reach, { bluetooth, bitchat, radio, nostr: setup.nostr })
     if (ways.length === 0) return null
     const line = ({ name, says }: WayOut) =>
       view({ flexDirection: 'row', gap: 10 }, [
@@ -1925,6 +1947,16 @@ export default class Thread {
       rings(lit, 34, colors.accent),
       view({ flex: 1, gap: 2 }, ways.map(line))
     ])
+  }
+
+  // What keeps one that waits from going by radio.
+  _radioFor(contact: Contact, msg: Message): { up: boolean; says: string } {
+    const { messenger } = this.ui
+    if (messenger.radio === null) return { up: false, says: 'not connected' }
+    if (messenger.radioLock(contact) !== 'locked') return { up: true, says: "can't be private" }
+    if (!messenger.fitsRadio(msg)) return { up: true, says: 'too long' }
+    if (messenger.airing(contact)) return { up: true, says: 'sending another first' }
+    return { up: true, says: 'not heard lately' }
   }
 
   // What matters before anything is done with it: that it failed and why, that

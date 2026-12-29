@@ -61,7 +61,7 @@ function boxes(seed: string, width: number, known: Known, mast: boolean): any {
   if (drawn !== null) box.appendChild(image(drawn, 0, 0, width, BOXES.height))
   for (const name of ['saved', 'private', 'met']) {
     box.appendChild(
-      view({ flex: 1, paddingLeft: 13, paddingTop: 7 }, [
+      view({ flex: 1, paddingLeft: 13, paddingRight: 2, paddingTop: 7 }, [
         text(style.say(name), { color: ink, fontSize: 14, fontWeight: '600' }, 1)
       ])
     )

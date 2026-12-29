@@ -1331,8 +1331,9 @@ export function lettered(words: string, points: number, under: string): any {
 }
 
 // A coloured square with an icon in it, for one of ekho's own things.
-export function tile(kind: Drawn, paper: Paper, width = 60, height = 66): any {
-  const box = view({ width, height, backgroundColor: paper[0] })
+export function tile(kind: Drawn, paper: Paper, width: number, height: number): any {
+  const borderRadius = Math.round(width * SOFT)
+  const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper[0] })
   const file = pictures?.tile(kind, width, height, paper) ?? null
   if (file === null) return box
   const image = new Image()
@@ -1454,13 +1455,21 @@ export function drop(node: any): void {
 // drawing.
 const BREATH = 1400
 const BREATHS = 8
+// What's being connected can take longer than what's being fetched.
+const CONNECTS = 40
 const awaited = new Map<any, number>()
 let breathing = false
 
 export function placeholder(shape: object): any {
   const node = view({ ...shape, backgroundColor: colors.line })
+  return breathes(node, BREATHS)
+}
+
+// `node`, dimming and lighting for as long as what it stands for is likely to
+// take.
+export function breathes(node: any, breaths = CONNECTS): any {
   node.coming = true
-  awaited.set(node, Date.now() + BREATH * BREATHS)
+  awaited.set(node, Date.now() + BREATH * breaths)
   if (!breathing) {
     breathing = true
     setTimeout(breathe, 80)

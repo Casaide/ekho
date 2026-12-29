@@ -21,7 +21,9 @@ const UNIT = 1000
 
 interface Letter {
   width: number
-  shape: Shape
+  at: number
+  // Null until it's drawn.
+  shape: Shape | null
 }
 
 export default class Letters {
@@ -67,7 +69,7 @@ export default class Letters {
     for (const letter of words) {
       const found = letters.get(letter.codePointAt(0)!)
       if (found === undefined) continue
-      for (const points of found.shape) {
+      for (const points of this._shape(found)) {
         shape.push(points.map((n, i) => (i % 2 === 0 ? x + n * scale : y - n * scale)))
       }
       x += found.width * scale
@@ -88,7 +90,7 @@ export default class Letters {
       const wide = found.width * scale
       const a = Math.PI + (along + wide / 2) / radius
       const [cos, sin] = [Math.cos(a), Math.sin(a)]
-      for (const points of found.shape) {
+      for (const points of this._shape(found)) {
         const turned = []
         for (let i = 0; i < points.length; i += 2) {
           const across = points[i] * scale - wide / 2
@@ -102,6 +104,8 @@ export default class Letters {
     return shape
   }
 
+  // Its letters by their code: how wide each is, and where its outline is, as
+  // reading thousands of those takes longer than a name needs.
   _face(name: FaceName): Map<number, Letter> {
     let letters = this._faces.get(name)
     if (letters !== undefined) return letters
@@ -112,18 +116,25 @@ export default class Letters {
     for (let i = 0; i < count; i++) {
       code += read.varint()
       const width = read.varint()
-      let [x, y] = [0, 0]
-      const shape = Array.from({ length: read.varint() }, () => {
-        const points = []
-        for (let left = read.varint(); left > 0; left--) {
-          points.push((x += read.signed()), (y += read.signed()))
-        }
-        return points
-      })
-      letters.set(code, { width, shape })
+      letters.set(code, { width, at: read.at, shape: null })
+      for (let lines = read.varint(); lines > 0; lines--) read.skip(2 * read.varint())
     }
     this._faces.set(name, letters)
     return letters
+  }
+
+  _shape(letter: Letter): Shape {
+    if (letter.shape !== null) return letter.shape
+    const read = reader(this._data, letter.at)
+    let [x, y] = [0, 0]
+    letter.shape = Array.from({ length: read.varint() }, () => {
+      const points = []
+      for (let left = read.varint(); left > 0; left--) {
+        points.push((x += read.signed()), (y += read.signed()))
+      }
+      return points
+    })
+    return letter.shape
   }
 }
 
@@ -138,6 +149,10 @@ function reader(data: Uint8Array, at: number) {
         shift += 7
       }
       return value | (data[read.at++] << shift)
+    },
+    // Past so many numbers.
+    skip(count: number): void {
+      while (count > 0) if (data[read.at++] < 128) count--
     },
     signed(): number {
       const n = read.varint()

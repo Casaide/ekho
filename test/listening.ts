@@ -15,7 +15,7 @@ const on = {
   secret,
   relays: ['wss://relay.example.org', 'wss://other.example.net'],
   contacts: [] as Contact[],
-  muted: [] as string[]
+  others: [] as string[]
 }
 
 function contact(fields: Partial<Contact>): Contact {
@@ -46,7 +46,7 @@ test('listening: the key, its secret and relays, sorted so a reorder changes not
     relays: ['wss://other.example.net', 'wss://relay.example.org'],
     names: {},
     chats: {},
-    muted: [],
+    others: [],
     offered: []
   })
 })
@@ -71,7 +71,7 @@ test('listening: only WebSocket relays, each once', (t) => {
   t.equal(listenFor({ ...on, relays: ['https://relay.example.org'] }), null)
 })
 
-test('listening: saved contacts by name, never strangers or channels; muted strangers apart', (t) => {
+test('listening: saved contacts by name, never channels; others who get through apart', (t) => {
   const a = '01'.repeat(32)
   const b = '02'.repeat(32)
   const c = '03'.repeat(32)
@@ -85,13 +85,12 @@ test('listening: saved contacts by name, never strangers or channels; muted stra
       contact({ name: 'Stranger', saved: false, nostr: [c] }),
       contact({ name: '#mesh', channel: true, nostr: [d] }),
       contact({ name: 'Ivo', nostr: [d] }),
-      contact({ saved: false, far: [{ by: f, key: e, signed: true, told: d, at: 0 }] })
+      contact({ name: 'Eva', far: [{ by: f, key: e, signed: false, told: d, at: 0 }] })
     ],
-    muted: ['nostr:' + c, 'nostr:' + d, 'irc:someone', 'bitchat:' + f]
+    others: [d, c]
   })
-  // A saved contact muted in a public chat still has their direct messages.
   t.deepStrictEqual(config?.names, { [a]: 'Mum', [b]: 'Mum', [d]: 'Ivo' })
-  t.deepStrictEqual(config?.muted, [c, e])
+  t.deepStrictEqual(config?.others, [c, e], 'and a key someone near only said is theirs')
   t.deepStrictEqual(Object.keys(config!.names), [a, b, d], 'sorted by key')
 })
 

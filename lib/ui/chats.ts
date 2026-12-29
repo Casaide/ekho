@@ -13,6 +13,7 @@ import { codeOf, kindOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
+  breathes,
   colors,
   lock,
   view,
@@ -33,7 +34,7 @@ import {
 import Banner from './banner.ts'
 import Start from './start.ts'
 import { MESH } from '../radio-rooms.ts'
-import { glyph, icon, networkMark } from './icons.ts'
+import { glyph, icon, networkMark, radioComing } from './icons.ts'
 import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import { calledLeft, leftWords } from './left.ts'
@@ -268,17 +269,25 @@ export default class Chats {
     return lettered('ekho', 29, sky)
   }
 
-  // Which ways are up: a small icon each. Why one isn't is on its own page. The
+  // Which ways are up: a small icon each, the radio's breathing while it's being
+  // connected. Why one isn't is on its own page. The
   // internet alone is how every app is, so it says nothing by itself.
   _drawWays(): void {
-    const up = WAYS.filter(({ names }) => names.some((name) => this.ui.wayUp(name)))
+    const { state } = this.ui.radio
+    const coming = state === 'connecting' || state === 'waiting'
+    const up = WAYS.filter(
+      ({ icon, names }) => (icon === 'radio' && coming) || names.some((name) => this.ui.wayUp(name))
+    )
     const ways = up.some(({ icon }) => icon !== 'internet') ? up : []
-    const key = ways.map(({ icon }) => icon).join()
+    const key = ways.map(({ icon }) => icon).join() + coming
     if (key === this._waysKey) return
     this._waysKey = key
     clear(this._ways)
     const { sky } = stripColors(traits(this.ui.ownSeed()), theme.current.night)
-    for (const { icon } of ways) this._ways.appendChild(drawn(icon, 19, colors.text, sky))
+    for (const { icon } of ways) {
+      const mark = drawn(icon, 19, colors.text, sky)
+      this._ways.appendChild(icon === 'radio' && coming ? breathes(mark) : mark)
+    }
   }
 
   render(): void {
@@ -346,14 +355,16 @@ export default class Chats {
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
     const pinned = (c: Contact) => this.ui.isPinned(c)
+    const hasRadio =
+      messenger.radio !== null || (this.ui.setup.lora && this.ui.choice.chosen !== null)
     // Requests wait apart, behind one row; chats are everyone else.
     const asked = messenger.requests()
     const contacts = messenger.contacts
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !this.ui.isAway(c))
-      // The radio's own channel is news once there's a radio, or was one.
-      .filter((c) => c.id !== MESH || messenger.radio !== null || messenger.thread(c).length > 0)
+      // The radio's own channel is there once a radio was, connected or not.
+      .filter((c) => c.id !== MESH || hasRadio || messenger.thread(c).length > 0)
       // No conversation with someone known only from a place.
       .filter((c) => !onlyInPlaces(c))
       // Pinned first, then by their last message.
@@ -456,7 +467,8 @@ export default class Chats {
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
       this.ui.isPinned(contact),
-      allPrivate(messenger, contact)
+      allPrivate(messenger, contact),
+      this.ui.arriving(contact)
     ].join('\u0000')
   }
 
@@ -497,6 +509,7 @@ export default class Chats {
             ...(allPrivate(messenger, contact)
               ? [view({ alignSelf: 'center' }, [lock(true, 13, colors.soft)])]
               : []),
+            ...(this.ui.arriving(contact) ? [radioComing()] : []),
             view({ flex: 1 }),
             this.ui.isPinned(contact)
               ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])

@@ -49,9 +49,9 @@ If you haven't joined them, your message in the place still shows in the channel
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
 - In **Settings** › **Nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **Remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **Add**.
-- To write to someone over Nostr, open their contact and paste their npub in the link field.
+- To write to someone over Nostr, swap keys with them: see [[Add someone far away|People]].
 - With a relay of your own, you and a contact can keep your messages to it: see [[People]].
-- A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
+- Only people you've added can write to you over Nostr. Anyone else's message is dropped, and you aren't told.
 
 ## The message box
 
@@ -103,8 +103,9 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `Delivered`                             | Their radio, or their phone, has it. It doesn't mean they read it.                                                                                                         |
 | `Read`                                  | They read it, and you both have read marks on. See below.                                                                                                                  |
 | `Relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
-| `Sent`                                  | It's on its way: IRC took it, or a Nostr relay did. IRC never says more. Over Nostr it turns to **Delivered** if they use ekho too.                                        |
-| `Waiting`                               | No private way reaches them yet. Tap it to see each way it can go, to stop it, or to send it over IRC instead.                                                             |
+| `Sent`                                  | IRC took it, or a Nostr relay did. IRC never says more. Over Nostr it turns to **Delivered** if they use ekho too.                                                         |
+| `Waiting`                               | It can't reach them privately yet. Tap it to see each way it can go and what each needs, to stop it, or to send it over IRC.                                               |
+| `Waiting for internet`                  | The same, and your phone is offline.                                                                                                                                       |
 | `Not sent`                              | You stopped it while it was waiting. Tap it to send it after all.                                                                                                          |
 | `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself. Where there's one way only, it says just that.                                        |
 | `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |

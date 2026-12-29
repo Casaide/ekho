@@ -226,6 +226,21 @@ export default class Sharing extends EventEmitter {
     for (const id of this.rooms.followed()) this._card(id)
   }
 
+  // Whether someone sees your name in a room you share, and so lets you in; null
+  // for someone in none of them.
+  seen(key: string): boolean | null {
+    const shared = this.rooms.followed().filter((id: string) => {
+      return this.members(id).some((m) => m.key === key)
+    })
+    if (shared.length === 0) return null
+    return shared.some((id: string) => (this.rooms.get(id, CARD)?.data.byteLength ?? 0) > 0)
+  }
+
+  // Everyone's keys, in all of them.
+  everyone(): string[] {
+    return this.rooms.followed().flatMap((id: string) => this.members(id).map((m) => m.key))
+  }
+
   // Who else in a room uses ekho and shows it, by name.
   members(id: string): Member[] {
     let members = this._members.get(id)
