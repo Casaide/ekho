@@ -1414,6 +1414,7 @@ export default class Messenger extends EventEmitter {
     // Said both ways at once, the better one stays. Said again, it's the phone
     // they use now.
     if (had?.key === nostr && (had.signed || !signed)) {
+      if (this.now() - had.at < 60_000) return
       this.contacts.setFar(contact, from, { key: nostr, at: this.now() })
       this.emit('contacts')
       return
