@@ -21,6 +21,10 @@
       "darwin": "./lib/dimmed/darwin.ts",
       "default": "./lib/dimmed/none.ts"
     },
+    "#night": {
+      "android": "./lib/night/android.ts",
+      "default": "./lib/night/none.ts"
+    },
     "#spans": {
       "android": "./lib/spans/android.ts",
       "default": "./lib/spans/none.ts"
@@ -34,7 +38,7 @@
   ],
   "scripts": {
     "keeper": "bare keeper.ts",
-    "start": "bare-build --out build --runtime bare-native/runtime app.ts",
+    "start": "node scripts/build.cjs --out build --runtime bare-native/runtime app.ts",
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
@@ -118,6 +122,7 @@
     "bare-build": "^1.7.0",
     "bare-native-test": "^0.1.8",
     "bare-tap": "^1.1.0",
+    "esbuild": "^0.28.2",
     "hyperdht": "^6.37.0",
     "lunte": "^1.8.6",
     "prettier": "^3.10.1",

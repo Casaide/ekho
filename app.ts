@@ -103,6 +103,7 @@ import { rulesFor } from './lib/wake.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import appMenu from '#app-menu'
+import nightPhone from '#night'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Storage from './lib/storage.ts'
@@ -639,9 +640,11 @@ const where = part(
 // By day, by night or as the phone is (lib/theme.ts): a device's own choice,
 // never sent to linked devices.
 let theme: string | undefined = saved?.theme
-// Before the window has anything in it, there's no telling.
+// Before the window has anything in it, only a phone can tell: found out after,
+// every page would be drawn twice as ekho opens.
 let windowed = false
-followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
+const darkPhone = starts.run('dark or light', () => nightPhone(), false)
+followSystem(() => (windowed ? Appearance.getColorScheme() === 'dark' : darkPhone))
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false

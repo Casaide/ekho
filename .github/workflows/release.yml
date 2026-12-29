@@ -148,7 +148,7 @@ jobs:
           fi
       - name: Build
         run: >
-          npx bare-build app.ts
+          node scripts/build.cjs app.ts
           --host android-arm64
           --runtime bare-native/runtime
           --name ekho
@@ -166,7 +166,7 @@ jobs:
       - name: App bundle for Google Play
         if: env.HAS_UPLOAD_KEY == 'true'
         run: >
-          npx bare-build app.ts
+          node scripts/build.cjs app.ts
           --package
           --host android-arm64
           --runtime bare-native/runtime
