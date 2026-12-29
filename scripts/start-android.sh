@@ -52,13 +52,13 @@ was=casa.cassidy.ekho
 if [ "$now" = "$was" ]; then
   # One after the other, as only one can be installed.
   prepare "$out/before.apk" $was
-  for _ in $(seq 3); do echo "before $(start $was)"; sleep 4; done
+  for _ in $(seq 8); do echo "before $(start $was)"; sleep 4; done
   prepare "$apk" "$now"
-  for _ in $(seq 3); do echo "now $(start "$now")"; sleep 4; done
+  for _ in $(seq 8); do echo "now $(start "$now")"; sleep 4; done
 else
   prepare "$out/before.apk" $was
   prepare "$apk" "$now"
-  for _ in $(seq 3); do
+  for _ in $(seq 8); do
     echo "before $(start $was)"
     adb shell am force-stop $was
     echo "now $(start "$now")"
@@ -66,7 +66,3 @@ else
   done
 fi
 adb logcat -d | grep -i "Displayed casa.cassidy" || true
-
-sleep 45
-adb shell cat "/data/data/$now/files/errors.log" | grep BENCH || true
-adb logcat -d -v epoch | grep -E "START u0.*cassidy|BENCH mark" | tail -12
