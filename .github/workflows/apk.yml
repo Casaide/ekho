@@ -63,6 +63,22 @@ on:
 permissions:
   contents: read
 jobs:
+  # The file to try, kept as a draft only people who can push here see.
+  draft:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ekho-apk
+      - run: |
+          mv ./*.apk ekho-look.apk
+          gh release create test-new-look-$GITHUB_RUN_NUMBER ekho-look.apk --draft --prerelease --title "Test: new look" --notes "Not for the stores."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
   apk:
     runs-on: ubuntu-latest
     name: Build Android APK
