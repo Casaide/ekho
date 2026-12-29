@@ -56,7 +56,7 @@ export default class NearScreen {
     content.appendChild(
       switchRow(
         'chat with everyone close by',
-        'over bluetooth, with no internet, passed on from phone to phone. people with the bitchat app are there too. phones near you can see your name.',
+        'over bluetooth, with no internet. people with bitchat are here too. phones near you can see your name.',
         on,
         () => this.ui.actions.setBitchat(!on)
       )
@@ -67,7 +67,7 @@ export default class NearScreen {
     }
 
     if (on && this.ui.bitchat?.links.refused === true) {
-      content.appendChild(note("other phones can't find yours right now. yours still finds them."))
+      content.appendChild(note("others can't find your phone right now. you can still find them."))
     }
 
     content.appendChild(label('your name there'))
@@ -76,11 +76,7 @@ export default class NearScreen {
 
     content.appendChild(button('open the chat', () => this.ui.openNear(), primary()))
     nearList(this.ui, content)
-    content.appendChild(
-      note(
-        'tap someone to write to them alone: only the two of you can read it, while you are both close by.'
-      )
-    )
+    content.appendChild(note("tap someone to write to them privately while you're close by."))
   }
 
   _called(): void {

@@ -64,10 +64,7 @@ export default class NodeScreen {
     // Even added, nobody would read what's sent to it.
     if (!this.ui.takesMessages(user)) {
       content.appendChild(
-        says(
-          "this radio doesn't take messages. it's a relay or a gateway, so there's nobody to write to on it.",
-          colors.irc
-        )
+        says("this is a relay or a gateway, so it doesn't take messages.", colors.irc)
       )
       return
     }
@@ -119,9 +116,7 @@ export default class NodeScreen {
     }
     if (holder === null || from !== null) {
       content.appendChild(
-        says(
-          'anyone can make a link like this with any name, so add it only if you know whose it is.'
-        )
+        says('anyone can make a link with any name. add it only if you know whose it is.')
       )
     }
   }
@@ -134,7 +129,7 @@ export default class NodeScreen {
     if (!proven) {
       content.appendChild(
         says(
-          'sent under the name of ' + name + ', which anyone can use: ask them first.',
+          'sent as ' + name + '. anyone can use that name, so check with them first.',
           colors.irc,
           [name]
         )
@@ -189,18 +184,14 @@ export default class NodeScreen {
     }
     if (held === null) {
       content.appendChild(button('give my radio its key', give, chip(colors.lora)))
-      content.appendChild(
-        says(
-          'your radio then encrypts what you send to this radio alone. messages go by radio first whenever yours hears others nearby.'
-        )
-      )
+      content.appendChild(says('encrypts what you send to this radio.'))
       return
     }
     content.appendChild(
       says(
-        'your radio already has a different key for this radio: ' +
+        'your radio has a different key for this radio: ' +
           short(held) +
-          '. they may have reset it, or someone may be posing as them. ask them before you replace it.',
+          '. they may have reset it, or someone may be posing as them. check with them first.',
         colors.failed
       )
     )
@@ -231,7 +222,7 @@ export function named(user: NodeUser): string {
 
 // Said instead of offering a bridge's radio.
 export const BRIDGES =
-  "this is the radio of a gateway to irc. it speaks for everyone there, so it can't be added to one person."
+  "this radio is a gateway to irc. many people use it, so it can't be added to one person."
 
 // Someone you know, and how, met in person first; null for a stranger.
 export function whose(contact: Contact): string | null {
@@ -241,19 +232,13 @@ export function whose(contact: Contact): string | null {
 
 // What adding a radio changes for someone you can write to privately.
 export function radioFirst(contact: Contact): string {
-  return (
-    'messages to ' +
-    displayName(contact) +
-    ' then go by radio whenever yours hears others nearby, unless your phones are connected directly.'
-  )
+  return 'messages to ' + displayName(contact) + ' then go by radio when others are in range.'
 }
 
 // Two people you know are joined only by hand.
 export function joinElsewhere(holder: Contact): string {
   return (
-    "if they're the same person, open " +
-    displayName(holder) +
-    ', tap edit and join them under "same person as".'
+    'same person? open ' + displayName(holder) + ', tap edit and join them under "same person as".'
   )
 }
 

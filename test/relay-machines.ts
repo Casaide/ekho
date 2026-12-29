@@ -183,7 +183,7 @@ test('one step: added, told where to write, and it writes', async (t) => {
   t.equal(msg.text, 'disk is full')
   t.equal(msg.via, 'nostr')
   t.equal(trust(contact, msg), 'proven')
-  t.ok(explain('proven', 'nas', msg, contact).includes('when you added it'))
+  t.ok(explain('proven', 'nas', msg, contact).includes('signed by its key'))
   t.ok(allPrivate(s.messenger, contact))
   t.equal(s.messenger.contacts.all().filter((c) => !c.channel).length, 1, 'no one new')
 

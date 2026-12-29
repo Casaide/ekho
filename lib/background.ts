@@ -78,11 +78,11 @@ export function background(
 // What the phone shows once ekho is gone while it was listening (swiped
 // away, ended by Android, the phone restarted or ekho updated): it can't
 // start again by itself, so this has to say it plainly.
-export const STOPPED = 'ekho isn’t running, so messages can’t reach you. Tap to open it.'
+export const STOPPED = 'ekho isn’t running. Tap to get your messages.'
 // The same while the listener carries on without it (lib/listening.ts):
 // direct messages over the internet still say so, nothing else does.
 export const STOPPED_LISTENING =
-  'ekho is closed. You’ll still hear of new direct messages over the internet; open it for the rest.'
+  'ekho is closed. You’ll still hear of direct messages over the internet.'
 
 // Why ekho went the last time it was listening, as the service says.
 export interface LastStop {
@@ -101,19 +101,19 @@ export function stopNotice(
   if (last === null) return null
   if (last.reason === 'swiped') {
     return {
-      text: 'ekho was swiped away, so you may have missed messages. Don’t swipe it away to get them at once.',
+      text: 'Swiping ekho away stops messages. You may have missed some.',
       action: null
     }
   }
   if (last.reason !== 'killed') return null
   if (!unrestricted) {
     return {
-      text: 'Android stopped ekho to save battery, so you may have missed messages. Let it run without battery limits.',
+      text: 'Android stopped ekho to save battery. Let it run without limits to get every message.',
       action: 'battery'
     }
   }
   return {
-    text: 'Your phone stopped ekho in the background, so you may have missed messages. Some phones need one more setting.',
+    text: 'Your phone stopped ekho. Change one more setting to get every message.',
     action: 'how'
   }
 }

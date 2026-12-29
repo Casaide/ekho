@@ -589,7 +589,7 @@ test('making your profile public is a switch, off, that says what it gives away'
   t.equal(setup.publicProfile, false)
   t.ok(texts(ui.root).includes('show my profile to everyone'))
   t.ok(texts(ui.root).some((s) => s.includes('your irc nick and nostr key are both you')))
-  t.ok(texts(ui.root).some((s) => s.startsWith('who sees this · your saved contacts')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('who sees this · your contacts and private')))
 
   ;(ui as any)._profile.form._name.value = 'Dom W'
   await press(ui, 'show my profile to everyone')

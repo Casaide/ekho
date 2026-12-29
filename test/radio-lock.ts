@@ -81,11 +81,7 @@ test('a chat by radio is private when both radios have keys, and says why when n
     return said.says
   }
   t.ok(why(new LockingRadio(null)).includes('your radio has no key'))
-  t.ok(
-    why(new LockingRadio(OURS, null)).includes(
-      "Lena's radio looks to be on an old version of meshtastic"
-    )
-  )
+  t.ok(why(new LockingRadio(OURS, null)).includes("Lena's radio sent no key"))
   radio.refused.add(LENA)
   t.ok(why(radio).includes("couldn't use the key"))
 })

@@ -538,7 +538,7 @@ test('offered in their info only for a relay of your own', async (t) => {
 test('how it stands, in words, and a waiting message', (t) => {
   const { ana, bo, bos, anas } = pair()
   const words = (up = true) => onlyThis(bos(), 'bo', OURS, up)
-  t.ok(words().includes('bo has to say yes too'))
+  t.ok(words().includes('bo has to agree too'))
   ana.messenger.setOnlyRelay(bos(), OURS)
   talk(ana, bo)
   t.ok(words().startsWith('asked. waiting for bo'))
@@ -546,32 +546,27 @@ test('how it stands, in words, and a waiting message', (t) => {
   bo.nostr.turn(PUBLIC, OURS)
   talk(ana, bo)
   t.ok(words().startsWith('on for both'))
-  t.ok(words(false).includes('send themselves'))
+  t.ok(words(false).includes('so messages wait'))
 
   ana.nostr.turn(PUBLIC)
   ana.messenger.send(bos(), 'later')
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
   ui.select(bos())
   ui.render()
-  t.ok(texts(ui.root).includes('waiting to connect'))
+  t.ok(texts(ui.root).includes('waiting'))
   const msg = ana.messenger.thread(bos()).at(-1)!
   const why = () => {
-    ui._thread._sheet.facts = true
     ui._thread._renderDetail(bos())
     return texts(ui._thread._detail).join('\n')
   }
   ui._thread._toggle(msg)
-  t.ok(why().includes("the relay you two keep to can't take it now"))
-  t.notOk(why().includes('radio'), 'nothing of a radio to who has none')
+  t.ok(why().includes("can't reach the relay you both use"))
 
   ui.onNetwork = () => false
-  ui.setup.lora = true
   ui.render()
   t.ok(texts(ui.root).includes('waiting for internet'))
-  t.ok(why().includes("it goes by itself once you're back online"))
-  t.ok(why().includes('with their radio added, messages can go without internet'))
-  ana.messenger.contacts.link(bos(), { node: '!00000007' })
-  t.notOk(why().includes('with their radio added'), 'it is')
+  t.ok(why().includes('offline'))
+  t.notOk(why().includes('radio'), 'what waits never goes by radio')
 })
 
 test('on a linked device, what its phone has yet to send says so', (t) => {

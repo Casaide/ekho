@@ -544,10 +544,10 @@ test('secrets: the page gets a lost key back from a backup, and nothing else of 
   t.ok(/isn't an ekho backup/i.test(shown(ui)))
   Object.assign(backups, { restoring: 'asking', wrong: null })
   ui.render()
-  t.ok(/only the key is taken/i.test(shown(ui)))
+  t.ok(/only the key is restored/i.test(shown(ui)))
   ui._secrets._phrase.value = 'wrong'
   await ui._secrets._recover()
-  t.ok(/that passphrase doesn't open it/i.test(shown(ui)))
+  t.ok(/wrong passphrase/i.test(shown(ui)))
   ui._secrets._phrase.value = 'right'
   await ui._secrets._recover()
   t.equal(secrets.standing, 'open')
@@ -581,7 +581,7 @@ test('secrets: one can be kept before there is a backup, asked for once it is', 
   phone.keys.clear()
   ui._secrets.left()
   ui.render()
-  t.ok(/no backup had it/i.test(shown(ui)), 'never told a backup has what it has not')
+  t.ok(/no backup has it/i.test(shown(ui)), 'never told a backup has what it has not')
 })
 
 test('secrets: an older key is offered back only once a backup has the one in use', async (t) => {
@@ -635,11 +635,11 @@ test('secrets: a passphrase that guards them is longer, and copied as one is', a
   t.ok(/at least 24/.test(shown(ui)))
   await press(ui, 'Copy')
   t.equal(phone.copied, 'my own passphrase')
-  t.ok(/clears it in a minute/i.test(shown(ui)))
+  t.ok(/clears in a minute/i.test(shown(ui)))
   phone.keys.clear()
   secrets.check()
   ui.render()
-  t.ok(/can't be opened with this backup/i.test(shown(ui)))
+  t.ok(/this backup can't open your secrets/i.test(shown(ui)))
 
   // Started again with a new key: those from before are said too.
   secrets.add('garage', '4471')

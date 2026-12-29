@@ -162,7 +162,7 @@ export default class ShareScreen {
   _why(contact: Contact): string | null {
     const { files, note, text: words } = this.ui.incoming!
     if (note === true && holdsKey(words) && !allPrivate(this.ui.messenger, contact)) {
-      return "it has a private channel in it, which goes only where others can't read it"
+      return "has a private channel in it, so it can't go where others can read it"
     }
     if (files.length === 0) return null
     return this.ui.whyNoFile(contact)?.short ?? null
@@ -204,15 +204,7 @@ function what({ text: words, cut, files, left }: Shared): any {
   return view({ ...box(), gap: 4 }, [
     ...(files.length === 0 ? [] : [line(filesLine(files), colors.text)]),
     ...(words === '' ? [] : [line(words, colors.soft, 3)]),
-    ...(cut
-      ? [
-          line(
-            style.say('only the start of it: the rest is too long for a message'),
-            colors.muted,
-            2
-          )
-        ]
-      : []),
+    ...(cut ? [line(style.say('only the start: the rest is too long'), colors.muted, 2)] : []),
     ...(left === 0 ? [] : [line(style.say(missing(left)), colors.muted, 2)])
   ])
 }

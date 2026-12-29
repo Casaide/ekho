@@ -9,30 +9,48 @@ export interface Reach {
   reached: boolean
 }
 
-// What a message that hasn't gone yet waits for, in words by its time; null for
-// one that's going, or went. No names of ours for what's in between: a relay
-// means nothing to whoever only wants to know when it goes.
-export function waitsFor(msg: Message, { offline, reached }: Reach): string | null {
-  if (msg.via === 'log') {
-    return msg.state === 'sending' && !reached ? 'waiting to reach them' : null
-  }
-  if (!isWaiting(msg)) return null
-  return offline() ? 'waiting for internet' : 'waiting to connect'
+// A way a waiting message can go, and what keeps it from going now. `up`: it
+// works on this device, so what's missing is further off.
+export interface Way {
+  name: 'bluetooth' | 'internet'
+  up: boolean
+  says: string
 }
 
-// The same in full, for its details: what it takes, and that there's nothing to
-// do. `far`: it's on another device of ours, which sends it.
-export function waitsWhy(contact: Contact, msg: Message, reach: Reach, far: boolean): string {
-  if (msg.via === 'log') {
-    return 'it goes by itself once one of their devices is close by with bluetooth on, or connected to yours'
+// Said by a message that hasn't gone yet; null for one that's going, or went.
+// Only that it waits: that it goes later is taken as read, and why is a tap
+// away.
+export function waitsFor(msg: Message, { offline, reached }: Reach): string | null {
+  if (msg.via === 'log') return msg.state === 'sending' && !reached ? 'waiting' : null
+  if (!isWaiting(msg)) return null
+  return offline() ? 'waiting for internet' : 'waiting'
+}
+
+// The ways it can go, nearest first, for a tap on it. Never the radio or IRC:
+// what waits goes by neither. `bluetooth` is what keeps Bluetooth itself from
+// working, or null.
+export function waysOut(
+  contact: Contact,
+  msg: Message,
+  reach: Reach,
+  bluetooth: string | null
+): Way[] {
+  const ways: Way[] = []
+  if (contact.conversations.length > 0) {
+    ways.push({ name: 'bluetooth', up: bluetooth === null, says: bluetooth ?? 'not close by' })
   }
-  if (far) return 'your phone sends it by itself once it can connect'
-  if (reach.offline()) return "it goes by itself once you're back online"
-  if (machineRelays(contact).length > 0) {
-    return "its relay can't take it now. it goes by itself once it can"
-  }
-  if (onlyRelay(contact) !== null) {
-    return "the relay you two keep to can't take it now. it goes by itself once it can"
-  }
-  return 'no relay that surely reaches them can take it now. relays pass private messages on over the internet. it goes by itself once one can'
+  const direct = contact.direct?.on === true && contact.direct.theirs?.on === true
+  if (msg.via === 'log' && !direct) return ways
+  const offline = reach.offline()
+  const says = offline
+    ? 'offline'
+    : msg.via === 'log'
+      ? 'not connected to them'
+      : machineRelays(contact).length > 0
+        ? "can't reach its relay"
+        : onlyRelay(contact) !== null
+          ? "can't reach the relay you both use"
+          : "can't reach a relay"
+  ways.push({ name: 'internet', up: !offline, says })
+  return ways
 }

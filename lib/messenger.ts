@@ -1182,7 +1182,7 @@ export default class Messenger extends EventEmitter {
       displayName(holder) +
       ', ' +
       knownFrom(holder) +
-      '. if they are one person, join them with "same person as", under edit in their info'
+      '. same person? join them with "same person as", under edit in their info'
     if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
     this._push(contact, {
       id: randomId(),

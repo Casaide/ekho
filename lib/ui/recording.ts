@@ -139,7 +139,7 @@ export default class RecordingBar {
     let recorded: Recorded | null = null
     try {
       recorded = await recorder.finish()
-      if (recorded === null) ui.say('hold it while you talk, or tap it to start')
+      if (recorded === null) ui.say('hold to talk, or tap to start')
       else await ui.attachments!.sendNote(ui.messenger.contacts.get(this.to!) ?? contact, recorded)
     } catch (err) {
       // Kept for another try, unless whoever it was for is gone.
@@ -188,13 +188,13 @@ export default class RecordingBar {
     this.told = told
     recorder.start(ui.attachments!.longest(contact)).then(
       (began) => {
-        if (!began) ui.say('hold the microphone while you talk, or tap it to start')
+        if (!began) ui.say('hold to talk, or tap to start')
       },
       ({ message }) => {
         ui.say(
           message === 'NOT_ALLOWED'
-            ? "ekho isn't allowed to use the microphone. your phone's settings can change that"
-            : "couldn't use the microphone. is something else using it?"
+            ? "allow the microphone for ekho in your phone's settings"
+            : "couldn't use the microphone. another app may be using it"
         )
       }
     )

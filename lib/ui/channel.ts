@@ -92,16 +92,12 @@ export default class ChannelScreen {
   }
 
   _making(content: Content): void {
-    content.appendChild(
-      says('a group chat over the radio, with no internet. only people it is sent to can read it.')
-    )
+    content.appendChild(says('a private group over the radio, with no internet.'))
     if (!this._ready(content)) return
     content.appendChild(this._name)
     const { region, preset } = this.ui.radioInfo
     if (region !== null && preset !== null) {
-      content.appendChild(
-        says('everyone needs their radio on the same settings as yours: ' + region + ', ' + preset)
-      )
+      content.appendChild(says('everyone needs these radio settings: ' + region + ', ' + preset))
     }
     if (this._busy === null) content.appendChild(button('create', () => this._make(), primary()))
     this._progress(content)
@@ -112,8 +108,8 @@ export default class ChannelScreen {
     const name = this._name.value.trim()
     const taken = this._slots().some((slot) => alike(slot, name))
     if (name === '') this._error = 'give it a name'
-    else if (bytes(name) > LONGEST) this._error = 'too long for a radio: use a shorter name'
-    else if (isReserved(name)) this._error = 'radios keep that name for themselves: pick another'
+    else if (bytes(name) > LONGEST) this._error = 'too long. use a shorter name'
+    else if (isReserved(name)) this._error = 'that name is reserved. pick another'
     else if (taken && this._draft?.name !== name) {
       this._error = 'your radio already has a channel called ' + name
     } else {
@@ -142,7 +138,7 @@ export default class ChannelScreen {
     const slot = index === null ? undefined : messenger.radio?.channels?.get(index)
     content.appendChild(text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 1))
     if (slot === undefined || slot.name === null || slot.psk === null) {
-      content.appendChild(says('connect your radio to add people: it has the channel’s key.'))
+      content.appendChild(says('connect your radio to add people.'))
       return
     }
     content.appendChild(says('on your radio', colors.accent))
@@ -154,7 +150,7 @@ export default class ChannelScreen {
       .sort((a, b) => displayName(a).localeCompare(displayName(b)))
     content.appendChild(label('send it to'))
     if (people.length === 0) {
-      content.appendChild(says('nobody in your contacts has a private chat with you yet.'))
+      content.appendChild(says('no private chats with contacts yet.'))
     }
     const url = channelLink(channel)
     for (const person of people) content.appendChild(this._person(person, channel, url))
@@ -166,9 +162,7 @@ export default class ChannelScreen {
       const { code } = this._code
       if (code !== null) content.appendChild(picture(code))
       content.appendChild(
-        says(
-          'they scan it in the meshtastic app. whoever has it can read the channel, so show it only to people you want in.'
-        )
+        says('scan it in the meshtastic app. anyone with this code can read the channel.')
       )
       content.appendChild(link('copy link', () => Clipboard.setString(url)))
     }
@@ -221,9 +215,9 @@ export default class ChannelScreen {
         proven
           ? says('from ' + displayName(sender), undefined, [displayName(sender)])
           : says(
-              'sent under the name of ' +
+              'sent as ' +
                 displayName(sender) +
-                ', which anyone can use: ask them first.',
+                '. anyone can use that name, so check with them first.',
               colors.irc,
               [displayName(sender)]
             )
@@ -236,7 +230,7 @@ export default class ChannelScreen {
       )
       content.appendChild(
         isPrivate(channel.psk)
-          ? says('private: whoever has this link can read it, and nobody else.')
+          ? says('private: only people with this link can read it.')
           : says('not private: anyone with a radio nearby can read it.', colors.irc)
       )
       if (!ready) continue
@@ -265,7 +259,7 @@ export default class ChannelScreen {
           )
         }
         if (isPrivate(channel.psk)) {
-          content.appendChild(says('others in it who use ekho see your name and picture.'))
+          content.appendChild(says('others here on ekho see your name and picture.'))
         }
         content.appendChild(button('add to my radio', () => this._put(channel), primary()))
       }
@@ -307,7 +301,7 @@ export default class ChannelScreen {
   _ready(content: Content): boolean {
     if (this._writable()) return true
     if (this.ui.messenger.relay !== null) {
-      content.appendChild(says('do this on your phone, which has the radio.', colors.irc))
+      content.appendChild(says('do this on your phone.', colors.irc))
       return false
     }
     content.appendChild(says('connect your radio first.', colors.irc))
@@ -329,21 +323,21 @@ export default class ChannelScreen {
 // Why the radio's channels couldn't be changed, and what to do.
 export function why(err: Error): string {
   if (err.message === 'FULL') {
-    return 'your radio is full: it holds 8 channels. take one off it first.'
+    return 'your radio is full (8 channels). remove one first.'
   }
   if (err.message === 'REFUSED') {
-    return "your radio didn't keep it. try again."
+    return "couldn't save it to your radio. try again."
   }
   if (err.message === 'NAMED') {
-    return 'your radio has another channel by this name. ask for one with a new name, or take that one off first.'
+    return 'your radio has another channel with this name. remove it, or ask for a new name.'
   }
   if (err.message === 'LICENSED') {
-    return 'your radio is set up for licensed (ham) use, which allows no private channels.'
+    return "a radio in licensed (ham) mode can't have private channels."
   }
   if (err.message === 'CHANGED') {
-    return 'another app changed this channel on your radio. connect it again, then look here.'
+    return 'this channel changed on your radio. reconnect it, then look here.'
   }
-  return "your radio didn't answer. keep it close, then try again. if it's close, it may be locked to changes in the meshtastic app."
+  return "your radio didn't answer. keep it close and try again. it may be locked in the meshtastic app."
 }
 
 // Whether a channel has the chat one by this name would get.

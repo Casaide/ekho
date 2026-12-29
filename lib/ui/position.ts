@@ -122,7 +122,7 @@ export default class Choosing {
     if (aim === null && mine === null) {
       return panel([
         title,
-        line("your radio hasn't said where it is. zoom in to pick an area."),
+        line("your radio hasn't shared where it is. zoom in to pick an area."),
         buttons([cancel])
       ])
     }

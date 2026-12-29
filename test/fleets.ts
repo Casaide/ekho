@@ -780,7 +780,7 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
   fleets.onScreen(false)
   await press(ui, 'restart photos')
-  t.ok(shown().includes("not sent: it can't be reached just now."))
+  t.ok(shown().includes("not sent: can't reach it."))
   at.state = state
   at.caps = JSON.stringify(ATTIC)
   fleets.onScreen(true)

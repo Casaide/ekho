@@ -222,7 +222,7 @@ export default class NotesScreen {
     if (words === '' || length(words) > LONGEST) return
     const editing = this._editing === null ? null : notes.get(this._editing)
     if (editing === null && notes.full) {
-      this._full.text = style.say('no more notes fit. delete some to write more.')
+      this._full.text = style.say('your notes are full. delete some to write more.')
       return
     }
     if (editing === null) notes.add(words)
@@ -288,7 +288,7 @@ export default class NotesScreen {
   // Come from a backup made before a relay was picked: they may be there.
   _astray(): any {
     return view({ gap: 8 }, [
-      empty('were your notes copied to a relay before? pick the same one to get them back.'),
+      empty('copied your notes to a relay before? pick the same one to get them back.'),
       view({ flexDirection: 'row', gap: 18, alignItems: 'center' }, [
         button('pick the relay', () => this.ui.open('notes-info'), primary()),
         link('they were not', () => this.ui.notes!.settle(), { color: colors.accent, fontSize: 14 })
@@ -431,7 +431,7 @@ export default class NotesScreen {
     const value = this._input.value
     const used = length(value.trim())
     const over = used > LONGEST
-    this._full.text = over ? style.say('too long for one note: split it in two.') : ''
+    this._full.text = over ? style.say('too long for one note. split it in two.') : ''
     this._composer.setClear(value !== '')
     this._composer.setMeter(used, LONGEST, over ? colors.failed : colors.accent)
     this._composer.setSend(used > 0 && !over, colors.accent)
@@ -512,8 +512,7 @@ function said({ at, edited }: Note, now: number): string {
   return day + clock(at) + (edited === null ? '' : ' · edited')
 }
 
-const NONE =
-  "write anything you want to keep. nobody else sees it, and it's kept until you delete it."
+const NONE = 'only you see your notes. they stay until you delete them.'
 const PADDING = 18
 const PAGE = 50
 const UNDO = 8000

@@ -43,8 +43,7 @@ const WIDE = 232
 const TALL = 290
 const LEAST = 48
 
-const EACH = "so you'll each see the other's internet address."
-const ADDRESS = 'it comes straight from their phone, ' + EACH
+const EACH = "you'll see each other's internet address."
 
 // How it stands, in words.
 export function standing(r: FileRecord, now: Now): string {
@@ -54,21 +53,21 @@ export function standing(r: FileRecord, now: Now): string {
     case 'packing':
       return 'getting it ready · ' + size(r.have)
     case 'offered':
-      if (r.way === 'in') return now.connects ? ADDRESS : ''
+      if (r.way === 'in') return now.connects ? EACH : ''
       return 'waiting for ' + name + ' to download it'
     case 'wanted':
-      if (r.problem === 'space') return 'not enough space: it needs ' + size(room(r)) + ' free'
+      if (r.problem === 'space') return 'not enough space: needs ' + size(room(r)) + ' free'
       if (r.problem === 'save') return "couldn't save it"
-      if (r.problem === 'broken') return 'the download is damaged. try again from the start'
+      if (r.problem === 'broken') return 'download damaged. try again'
       if (now.saving) return 'saving'
       // All gone from here: they still have to save it and say so.
       if (now.moving && r.way === 'out' && r.have >= r.size) return 'finishing'
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
-      if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
+      if (now.connects) return EACH
       if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
-      if (now.failing) return "can't connect right now. it keeps trying"
-      return (r.have > 0 ? share + ' · ' : '') + 'continues when you both have ekho open'
+      if (now.failing) return "can't connect yet"
+      return (r.have > 0 ? share + ' · ' : '') + 'paused until you both open ekho'
     case 'done':
       if (r.unsure) return 'sent'
       return r.way === 'in' ? 'in your downloads' : name + ' has it'
@@ -77,15 +76,15 @@ export function standing(r: FileRecord, now: Now): string {
     case 'stopped':
       return 'stopped'
     case 'expired':
-      return 'not finished within a week, so it was cancelled'
+      return 'cancelled after a week'
     default:
       if (r.problem === 'space') return 'not enough space here'
-      if (r.problem === 'full') return 'too many files came at once, so this one is gone'
-      if (r.problem === 'away') return "it didn't get there. try again when they're close by"
+      if (r.problem === 'full') return 'too many files at once'
+      if (r.problem === 'away') return "didn't send. try again when they're close by"
       if (r.problem === 'old') {
-        return name + "'s Bitchat can't take photos or files. it needs updating"
+        return name + "'s Bitchat needs an update to take files"
       }
-      return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
+      return r.way === 'in' ? 'wrong file received' : "couldn't read the file"
   }
 }
 

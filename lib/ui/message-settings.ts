@@ -59,9 +59,7 @@ export default class MessageSettings {
           : []),
         pathRow(
           'load links',
-          loads
-            ? 'previews show by themselves. sites see your internet address'
-            : 'each waits for your tap',
+          loads ? 'loads by itself. sites see your internet address' : 'tap to load each one',
           loads ? 'on' : 'off',
           colors.text,
           () => this.ui.setLoadLinks(!loads)
@@ -92,7 +90,7 @@ export default class MessageSettings {
               pathRow(
                 'share menu',
                 offered.on
-                  ? "chats you write in are offered in your phone's share menu"
+                  ? 'your recent chats show when you share from another app'
                   : 'ekho asks which chat',
                 offered.on ? 'on' : 'off',
                 colors.text,

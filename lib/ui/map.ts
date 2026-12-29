@@ -1273,14 +1273,11 @@ export default class MapScreen {
         color: colors.text,
         fontSize: 13
       }),
-      text(
-        'The servers Bitchat uses will see your internet address and which areas you look at. You can turn it off any time.',
-        {
-          color: colors.soft,
-          fontSize: 12,
-          lineHeight: 17
-        }
-      ),
+      text("Bitchat's servers will see your internet address and the areas you look at.", {
+        color: colors.soft,
+        fontSize: 12,
+        lineHeight: 17
+      }),
       buttons([
         button(
           'show people',

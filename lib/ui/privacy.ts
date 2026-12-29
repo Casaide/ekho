@@ -51,7 +51,7 @@ export function privacyOf(messenger: Messenger, contact: Contact, msg: Line): Pr
   // Which nick the copy was with isn't kept, so any of theirs.
   const second = path(contact, msg.also, key, asWent(key), contact.nicks)
   if (second.locked) return first
-  return open('the same words also came over ' + msg.also + ': ' + second.says)
+  return open('also came over ' + msg.also + ': ' + second.says)
 }
 
 // Who could read what's sent on a path now.
@@ -107,12 +107,12 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[])
   if (via === 'nostr' || via === 'log') {
     const says = 'only you and ' + displayName(contact) + ' can read it.'
     if (via === 'log') return locked(says)
-    return locked(says, "the relay passing it on sees who it's for, not what it says.")
+    return locked(says, "relays see who it's for, not what it says.")
   }
   if (via === 'ntfy-private') {
     return locked(
       'only you and ' + displayName(contact) + ' can read it.',
-      'the ntfy server passing it on sees that something was sent, not what.'
+      'the ntfy server sees that something was sent, not what.'
     )
   }
   if (via === 'lora') {
@@ -124,7 +124,7 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[])
   if (via === 'irc') {
     return open(
       contact.channel
-        ? 'everyone in the channel can read it, and so can the server.'
+        ? 'everyone in the channel and the server can read it.'
         : 'the irc server can read it' + gateway(nicks) + '.'
     )
   }
@@ -132,10 +132,10 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[])
     if (contact.channel) return open('anyone close by can read it.')
     return locked(
       'only you and ' + displayName(contact) + ' can read it.',
-      'phones between you pass it on without reading it.'
+      "phones that pass it on can't read it."
     )
   }
-  if (via === 'ntfy') return open('anyone following this topic can read it, and so can the server.')
+  if (via === 'ntfy') return open('anyone following this topic and the server can read it.')
   return open('anyone following this place can read it.')
 }
 
@@ -156,34 +156,31 @@ function gateway(nicks: string[]): string {
 
 function byRadio(name: string, lock: Lock): Privacy {
   if (lock === 'locked') {
-    return locked(
-      'only you and ' + name + ' can read it.',
-      "it's locked with the key of their radio."
-    )
+    return locked('only you and ' + name + ' can read it.', "it's locked to their radio.")
   }
   if (lock === 'unknown') {
     return {
       locked: false,
       word: "can't tell yet",
-      says: 'ekho says who can read it once your radio is connected.',
-      who: 'ekho says who can read it once your radio is connected.',
+      says: 'connect your radio to see who can read it.',
+      who: 'connect your radio to see who can read it.',
       more: ''
     }
   }
   if (lock === 'unsaid') {
-    return open("ekho didn't note whether this one was locked to a radio.")
+    return open("it wasn't recorded who could read this one.")
   }
   return open('others on the same radio channel can read it.', WHY[lock].replaceAll('NAME', name))
 }
 
 const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
   channel: "it wasn't locked to one radio.",
-  ours: "your radio has no key: it runs an old version of meshtastic, from before 2.5, or its region isn't set.",
-  ham: 'your radio is set up for licensed (ham) use, which is always open.',
-  'their-ham': "NAME's radio is set up for licensed (ham) use, which is always open.",
-  old: "NAME's radio looks to be on an old version of meshtastic, as it sent no key. from 2.5 on, it can be private.",
-  key: "your radio doesn't have the key of NAME's radio yet. it comes once yours hears it say who it is, if it has meshtastic 2.5 or later.",
-  refused: "your radio couldn't use the key it has for NAME's radio."
+  ours: 'your radio has no key. update meshtastic to 2.5 or later, and set its region.',
+  ham: 'your radio is in licensed (ham) mode, which is always open.',
+  'their-ham': "NAME's radio is in licensed (ham) mode, which is always open.",
+  old: "NAME's radio sent no key. it may need meshtastic 2.5 or later.",
+  key: "your radio doesn't have the key of NAME's radio yet. it needs to hear it first.",
+  refused: "your radio couldn't use the key of NAME's radio."
 }
 
 function locked(who: string, more = ''): Privacy {

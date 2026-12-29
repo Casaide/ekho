@@ -84,7 +84,7 @@ A photo you haven't downloaded yet is under **Files**.
 ## How it travels
 
 - **Close by,** over Bluetooth. It's slow: fine for a photo, long for a film.
-- **Anywhere else,** straight over the internet. You'll each see the other's internet address, so ekho says so first, and sending or getting a file turns on **Direct** for that person. See [[People]] for what that means and how to turn it off.
+- **Anywhere else,** straight over the internet. You'll see each other's internet address, so ekho says so first, and sending or getting a file turns on **Direct** for that person. See [[People]] for what that means and how to turn it off.
 - The two phones have to be running ekho at the same time. If one isn't, or the connection drops, it waits and goes on from where it was.
 - It keeps going if you leave ekho while it moves. If your phone stops ekho in the background, it goes on when you open it.
 - After a week with nothing moved, it's cancelled on both phones.

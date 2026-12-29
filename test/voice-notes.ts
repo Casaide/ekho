@@ -244,7 +244,7 @@ test('voice notes: slid away, too short or tapped', async (t: any) => {
   t.equal(thread(ana).length, 0)
 
   await hold(ana, 200)
-  await until(() => shows(ana).includes('hold it while you talk, or tap it to start'))
+  await until(() => shows(ana).includes('hold to talk, or tap to start'))
   t.equal(thread(ana).length, 0)
 
   // A tap: it goes on without the finger, until SEND or the bin.
@@ -353,7 +353,7 @@ test('voice notes: out of reach since it was begun, it waits until what that tak
   t.equal(thread(ana).length, 0)
   t.equal(ana.ui.recording!.recorder.state, 'held')
   t.deepStrictEqual(said, [], 'nothing was agreed to')
-  t.ok(shows(ana).some((s) => s.includes("the other's internet address")))
+  t.ok(shows(ana).some((s) => s.includes("each other's internet address")))
   await press(ana.ui, 'send voice note')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000, 'the one that waited')
@@ -369,7 +369,7 @@ test('voice notes: one that could not be sent is still there', async (t: any) =>
   const { offer } = ana.attachments
   ana.attachments.offer = () => Promise.reject(new Error('NO_SPACE'))
   await press(ana.ui, 'SEND')
-  await until(() => shows(ana).includes('not enough space here to send that'))
+  await until(() => shows(ana).includes('not enough space to send that'))
   t.equal(ana.ui.recording!.recorder.state, 'held')
   t.ok(shows(ana).includes('not sent yet'))
   ana.attachments.offer = offer
@@ -445,7 +445,7 @@ test('voice notes: what it takes is said before anything is recorded', async (t:
   t.equal(ana.mic.files.length, 0)
   up(ana)
   t.ok(
-    shows(ana).some((s) => s.includes("you'll each see the other's internet address")),
+    shows(ana).some((s) => s.includes("you'll see each other's internet address")),
     'it takes connecting directly'
   )
   await press(ana.ui, 'start recording')
@@ -468,11 +468,11 @@ test('voice notes: the microphone is asked for the first time, and not before', 
   t.equal(ana.mic.asked, 0)
   down(ana)
   up(ana)
-  await until(() => shows(ana).some((s) => s.includes("isn't allowed to use the microphone")))
+  await until(() => shows(ana).some((s) => s.includes('allow the microphone')))
   ana.mic.allows = true
   down(ana)
   up(ana)
-  await until(() => shows(ana).some((s) => s.startsWith('hold the microphone while you talk')))
+  await until(() => shows(ana).some((s) => s.startsWith('hold to talk')))
   t.equal(ana.mic.files.length, 0)
   t.equal(ana.mic.asked, 2)
 })

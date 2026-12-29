@@ -928,7 +928,7 @@ export default class Ui extends EventEmitter {
           fontSize: 16,
           fontWeight: 'bold'
         }),
-        text(style.say('you can change it any time in settings.'), {
+        text(style.say('change it any time in settings.'), {
           color: colors.soft,
           fontSize: 13,
           lineHeight: 18
@@ -1400,14 +1400,14 @@ export default class Ui extends EventEmitter {
   }
 
   unsent({ message }: Error): void {
-    if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
-    else if (message === 'NO_SPACE') this.say('not enough space here to send that')
-    else if (message === 'TOO_BIG') this.say('that file is too big to go over bitchat')
-    else if (message === 'NO_COPY') this.say("couldn't make that photo small enough to send")
+    if (message === 'EMPTY') this.say('that file is empty')
+    else if (message === 'NO_SPACE') this.say('not enough space to send that')
+    else if (message === 'TOO_BIG') this.say('too big for bitchat')
+    else if (message === 'NO_COPY') this.say("couldn't make that photo small enough")
     else if (message === 'NOBODY') this.say("not sent: files can't go to them any more")
     else if (message === 'NO_MIC') this.say("couldn't save that voice note")
-    else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
-    else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
+    else if (message === 'NO_CAMERA') this.say('no camera app found')
+    else if (message === 'NO_PHOTO') this.say("couldn't get that photo. take it again")
     else this.say("couldn't open that file")
     this.schedule()
   }
@@ -1466,7 +1466,7 @@ export default class Ui extends EventEmitter {
     } catch {
       // Said in the chat, under the photo.
       this._toChat()
-      this.say("no app here opens that, or it's gone. look for it in your downloads")
+      this.say("can't open that. look in your downloads")
     }
   }
 
@@ -1538,8 +1538,8 @@ export default class Ui extends EventEmitter {
     const from = this._whose(msg)
     // A second tap keeps no second copy.
     const there = notes.list().some((note) => note.text === text && note.from === from)
-    if (!there && notes.full) return this.say('no more notes fit. delete some to keep this.')
-    if (length(text) > LONGEST_NOTE) return this.say("it's too long for a note")
+    if (!there && notes.full) return this.say('your notes are full. delete some to keep this.')
+    if (length(text) > LONGEST_NOTE) return this.say('too long for a note')
     if (!there) notes.add(text, from)
     this.say('saved to your notes')
   }

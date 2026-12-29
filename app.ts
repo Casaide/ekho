@@ -885,9 +885,7 @@ async function startBluetooth(): Promise<void> {
     log.warn('bluetooth: nearby devices not allowed')
     setup.bluetooth = false
     save()
-    shownUi?.showError(
-      "bluetooth is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
-    )
+    shownUi?.showError('bluetooth is off. allow nearby devices for ekho in android settings.')
     shownUi?.render()
     return
   }
@@ -954,9 +952,7 @@ async function startBitchat(): Promise<void> {
   if (!(await allowNearby())) {
     log.warn('bitchat: nearby devices not allowed')
     setBitchat(false)
-    shownUi?.showError(
-      "bitchat is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
-    )
+    shownUi?.showError('bitchat is off. allow nearby devices for ekho in android settings.')
     return
   }
   // Turned off, or linked to a phone, while it was asked.
@@ -966,7 +962,7 @@ async function startBitchat(): Promise<void> {
     bitchat.start()
   } catch (err) {
     log.warn('bitchat: ' + (err as Error).message)
-    shownUi?.showError("bitchat couldn't start bluetooth. turn it off and on to try again.")
+    shownUi?.showError("bitchat couldn't start. turn it off and on.")
   }
 }
 
@@ -1313,8 +1309,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
         log.info('irc: ' + setup.nick + ' is in use, by a device linked to this one it seems')
         give(new Error(setup.nick + ' is held elsewhere'))
         return ircTurn.refused(
-          setup.nick +
-            ' is in use, most likely by another of your devices. trying again in a minute'
+          setup.nick + ' is in use by another of your devices. trying again in a minute'
         )
       }
       log.error('irc:', err)
@@ -2049,7 +2044,7 @@ shownWindow = window
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {
   ui.showError(
-    'Linking is safer now, so your devices were disconnected. Link them again in settings › devices.'
+    'Your devices were disconnected to make linking safer. Link them again in settings › devices.'
   )
 }
 
@@ -2387,7 +2382,7 @@ function saveNotesNow() {
     log.warn('notes: ' + String(err))
     // Tried again until it works, and when ekho goes off screen.
     saveNotes(10_000)
-    if (!notesFailed) ui.showError("your notes couldn't be saved. is the storage full?")
+    if (!notesFailed) ui.showError("couldn't save your notes. is the storage full?")
     notesFailed = true
   }
 }

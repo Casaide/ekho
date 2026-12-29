@@ -49,7 +49,7 @@ export default class MeetScreen {
           this.ui.nearby === null
             ? "this device can't use bluetooth."
             : problem !== null
-              ? problem + '. turn it on, and this starts looking.'
+              ? problem + '. turn it on to start looking.'
               : 'looking… keep the phones close. your friend taps add someone too.'
         )
       )
@@ -72,12 +72,10 @@ export default class MeetScreen {
     )
 
     if (meeting.state === 'refused') {
-      return content.appendChild(say("the words didn't match, so nothing was saved."))
+      return content.appendChild(say("the words didn't match. nothing was saved."))
     }
     if (meeting.state === 'closed') {
-      return content.appendChild(
-        say('the connection ended before you both confirmed, so nothing was saved.')
-      )
+      return content.appendChild(say('disconnected before you both confirmed. nothing was saved.'))
     }
     if (meeting.words === null) return
 
@@ -86,7 +84,7 @@ export default class MeetScreen {
         'check that ' +
           (name ?? 'their') +
           (name ? "'s" : '') +
-          ' phone shows the same three words. if they match, you both save each other and can message on any path.'
+          ' phone shows the same three words. you then save each other as contacts.'
       )
     )
     content.appendChild(
@@ -108,11 +106,7 @@ export default class MeetScreen {
         ])
       )
     } else if (meeting.state === 'waiting') {
-      content.appendChild(
-        say(
-          'waiting for ' + (name ?? 'them') + ' to confirm too. nothing is saved until you both do.'
-        )
-      )
+      content.appendChild(say('waiting for ' + (name ?? 'them') + ' to confirm.'))
     }
   }
 

@@ -85,6 +85,17 @@ export class Echo extends View {
   }
 }
 
+// You, and an arc for each way out, nearest first: lit where it's up.
+export function rings(ways: boolean[], size: number, color: string): any {
+  const echo = new Echo(size)
+  echo.paint(color, 0)
+  echo._arcs.forEach((ring, i) => {
+    const opacity = i >= ways.length ? 0 : ways[i] ? 1 : 0.3
+    ring.style = { ...ring.style, opacity }
+  })
+  return echo
+}
+
 export function mark(size = 22, color = colors.accent): any {
   const echo = new Echo(size)
   echo.paint(color, 3, { glow: glows() })

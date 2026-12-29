@@ -6,7 +6,7 @@ const MAX = 140
 export default function plain(err: unknown): string {
   const message = err instanceof Error ? err.message : err === undefined ? '' : String(err)
   if (/SecurityException.*BLUETOOTH|BLUETOOTH_\w+ permission/i.test(message)) {
-    return "bluetooth isn't allowed: allow nearby devices in android settings, apps, ekho, permissions"
+    return 'allow nearby devices for ekho in android settings'
   }
   const first = message.split('\n')[0].trim()
   if (first === '') return 'something went wrong'

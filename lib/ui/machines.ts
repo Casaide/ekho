@@ -60,7 +60,7 @@ export default class MachinesScreen {
 
     content.appendChild(
       says(
-        'a server, a script or your home can message you, and you can answer. private, through an ntfy server or nostr relays you choose on the machine.',
+        'servers, scripts and home devices can message you, and you can answer. messages are private.',
         colors.soft
       )
     )
@@ -72,18 +72,14 @@ export default class MachinesScreen {
     }
     content.appendChild(this._link)
     if (this._wrong) {
-      content.appendChild(says("that isn't a machine's link or a room's key.", colors.failed))
+      content.appendChild(says("that isn't a machine link or a room key.", colors.failed))
     }
     content.appendChild(
-      says(
-        'on the machine, run "anypath link". scan the code it shows with your camera, or paste the link under it here.'
-      )
+      says('run "anypath link" on the machine, then scan its code or paste the link here.')
     )
     if (this.takesRooms) {
       content.appendChild(
-        says(
-          'for a room with things to control, paste the key its master control shows ("mcp device").'
-        )
+        says('to control a room, paste the key from its master control ("mcp device").')
       )
     }
   }
@@ -111,10 +107,10 @@ export default class MachinesScreen {
     if (from !== null && from !== to) {
       content.appendChild(
         says(
-          'this changes where what you write goes: from ' +
-            from +
-            ' to ' +
+          'your messages will go to ' +
             to +
+            ' instead of ' +
+            from +
             '. add it only if you just set ' +
             called +
             ' up again.',
@@ -124,13 +120,13 @@ export default class MachinesScreen {
       )
     }
     if (this._needsNostr()) {
-      content.appendChild(says('nostr is off. adding it turns nostr on, as it comes that way.'))
+      content.appendChild(says('this turns nostr on.'))
     }
     content.appendChild(
       says(
         known?.saved
-          ? 'you have it already. adding it again tells it how to reach this phone.'
-          : 'add it only if its key is the one the machine shows. it then asks you the same about yours.'
+          ? 'already added. add it again to update how it reaches this phone.'
+          : 'check that its key matches the one on the machine. it asks you the same about yours.'
       )
     )
     content.appendChild(
@@ -150,7 +146,7 @@ export default class MachinesScreen {
     content.appendChild(this._name)
     content.appendChild(
       says(
-        'add it only if this is the key its master control shows. whoever runs it then lets you in there.'
+        'check that this key matches the one on its master control. whoever runs it then lets you in.'
       )
     )
     content.appendChild(
@@ -272,14 +268,14 @@ export function standing(ui: Ui, contact: Contact): any[] {
   switch (status) {
     case 'off':
       return [
-        about('nostr is off, so ' + name + ' can’t message you, nor you it.', colors.failed),
+        about('turn on nostr to message ' + name + '.', colors.failed),
         row([button('turn on nostr', () => ui.actions.setNostr(true), primary())])
       ]
     case 'away':
       return [
         says(
           (machineRelays(contact).length === 1 ? 'its relay isn’t' : 'none of its relays is') +
-            ' connected right now. messages go and come once this device reaches it.'
+            ' connected, so messages wait.'
         ),
         ...yours
       ]
@@ -289,8 +285,8 @@ export function standing(ui: Ui, contact: Contact): any[] {
           machines.here
             ? name +
                 ' can message you, even when ekho is closed' +
-                (relays ? ', unless its relay asks you to sign in.' : '.')
-            : name + ' can message you. what it says while ekho is closed comes when you open it.'
+                (relays ? ', unless its relay asks for a sign-in.' : '.')
+            : name + ' can message you. while ekho is closed, its messages wait.'
         ),
         ...yours
       ]
@@ -308,19 +304,18 @@ export function standing(ui: Ui, contact: Contact): any[] {
       return [
         about(
           name +
-            ' was told how to reach you, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
+            ' hasn’t written yet. if it asks about your key, check that it matches this one, then say yes.'
         ),
         ...yours,
-        says('if it stays like this, run "anypath link" on it and add it again.')
+        says('still nothing? run "anypath link" on it and add it again.')
       ]
     case 'starting':
-      return [says('waiting for your push app to answer… if it doesn’t, open it once.')]
+      return [says('waiting for your push app… if nothing happens, open it once.')]
     case 'app':
       return [
         about(
-          'you can message ' +
-            name +
-            ', but its messages can’t reach you yet: install a push app, such as ntfy or sunup, open it once, then come back.'
+          name +
+            ' can’t message you yet. install a push app, such as ntfy or sunup, and open it once.'
         ),
         row([find])
       ]
@@ -335,7 +330,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
     }
     case 'broken':
       return [
-        says('something went wrong on this phone, so its messages can’t reach you.', colors.failed),
+        says('something went wrong, so its messages can’t reach you.', colors.failed),
         ...(machines.apps().length === 0 ? [] : [row([again('try again')])])
       ]
     default:
@@ -344,7 +339,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
 }
 
 const ELSEWHERE =
-  'machines on ntfy message a phone. link this device to your phone, and what they say shows here too.'
+  'machines on ntfy message a phone. link this device to your phone to see them here.'
 
 const FINE: MachineStatus[] = ['on', 'told', 'telling', 'starting', 'away']
 

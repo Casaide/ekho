@@ -49,9 +49,7 @@ export class LinkCard {
     const { linking } = this.ui
 
     if (linking.role === 'linked') {
-      content.appendChild(
-        note('linked to your phone: messages come and go through its radio and irc.')
-      )
+      content.appendChild(note('linked to your phone. messages go through it.'))
       content.appendChild(button('unlink', () => this.ui.actions.unlink(), chip(colors.muted)))
       return
     }
@@ -82,7 +80,7 @@ export class LinkCard {
     } else {
       content.appendChild(
         note(
-          'all your messages on another device, such as a mac. link only your own. they find each other over a public network, where others can see your internet address.'
+          'all your messages on another device, such as a mac. link only your own. others can see your internet address.'
         )
       )
       content.appendChild(
@@ -100,11 +98,11 @@ export class LinkCard {
     }
 
     if (linking.devices.length > 0) {
-      content.appendChild(note('a device you forget gets nothing new, but keeps what it has.'))
+      content.appendChild(note('a device you forget keeps what it has, but gets nothing new.'))
     }
     if (linking.keeper !== null) {
       content.appendChild(
-        note('an always-on device also has your irc login: change that password if you lose it.')
+        note('an always-on device has your irc login. change that password if you lose it.')
       )
     }
 

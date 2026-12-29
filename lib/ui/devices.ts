@@ -39,10 +39,10 @@ export default class Devices {
       text(
         style.say(
           linking.keeper === null
-            ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
+            ? "stays on irc while this phone sleeps, so you don't miss messages. use a computer that's always on, such as a pi."
             : 'always-on ' +
                 linking.keeper +
-                ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, direct messages there too. no other chat goes to it.',
+                ': stays on irc while this phone sleeps. whoever runs it can read your irc, direct messages too.',
           [linking.keeper ?? '']
         ),
         {
@@ -89,10 +89,7 @@ export default class Devices {
     )
     switch (waking.status) {
       case 'app':
-        say(
-          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, open it once, then come back.',
-          colors.muted
-        )
+        say('install a push app, such as ntfy or sunup, and open it once.', colors.muted)
         row([button('find a push app', () => actions.openUrl(PUSH_APPS), primary())])
         break
       case 'choose':
@@ -107,10 +104,8 @@ export default class Devices {
         say(
           'waiting for ' +
             app +
-            ' to answer… if it doesn’t, use another push app' +
-            (others.length === 0
-              ? ', such as ntfy: install it, open it once, then come back.'
-              : '.'),
+            ' to answer… if it doesn’t, try another push app' +
+            (others.length === 0 ? ', such as ntfy.' : '.'),
           colors.muted
         )
         row([
@@ -122,9 +117,7 @@ export default class Devices {
         break
       case 'telling':
         say(
-          'waiting for ' +
-            keeper +
-            ' to confirm… if it doesn’t, check that it’s on and online, and has the newest ekho.',
+          'waiting for ' + keeper + ' to confirm… check it’s online and up to date.',
           colors.muted
         )
         row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
@@ -144,7 +137,7 @@ export default class Devices {
       case 'insecure':
         say(
           app +
-            '’s server address starts with http, and ekho needs https. change the server in ' +
+            '’s server uses http, and ekho needs https. change it in ' +
             app +
             ', then try again.',
           colors.failed
@@ -171,17 +164,11 @@ export default class Devices {
         )
         break
       case 'off':
-        say(
-          'off: messages wait until you open ekho. turn on to get them even when it’s closed, through a push app such as ntfy.',
-          colors.muted
-        )
+        say('get messages while ekho is closed, through a push app such as ntfy.', colors.muted)
         row([button('turn on', () => actions.pushOn(), primary())])
         break
       case 'broken':
-        say(
-          'couldn’t set up notifications for when ekho is closed. messages still come while it’s open. try again, or turn it off for now.',
-          colors.failed
-        )
+        say('couldn’t set up notifications. messages still come while ekho is open.', colors.failed)
         row([
           button('try again', () => actions.pushOn(), chip(colors.accent)),
           button('turn off', () => actions.pushOff(), chip(colors.muted))
@@ -196,12 +183,10 @@ export default class Devices {
 // Why the push app said no, and what to do: its reasons are UnifiedPush's.
 export function refusal(app: string, reason: string | null): string {
   if (reason === 'ACTION_REQUIRED') {
-    return (
-      app + ' isn’t ready: open it, check that unifiedpush is on in its settings, then try again.'
-    )
+    return app + ' isn’t ready. check unifiedpush is on in its settings, then try again.'
   }
   if (reason === 'NETWORK') {
-    return app + ' couldn’t get online. check your connection, then try again.'
+    return app + ' is offline. check your connection, then try again.'
   }
   return app + ' couldn’t set this up. try again, or use another push app.'
 }

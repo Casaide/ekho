@@ -474,8 +474,8 @@ export default class Linker extends EventEmitter {
         ? "couldn't read " + name + ': ' + err.message
         : keepsIrc(device)
           ? name +
-            "'s history broke, a power cut perhaps: it starts new history by itself. If this stays, forget it and link it again"
-          : name + ' lost some of its data: forget it and link it again'
+            "'s history was damaged, so it starts again. if this stays, forget it and link it again"
+          : name + ' lost some data. forget it and link it again'
     this.emit('unreadable', device.name, err)
     this.emit('change')
   }
@@ -678,7 +678,7 @@ export default class Linker extends EventEmitter {
     this._lives.add(live)
     const silent = setTimeout(() => {
       if (this.devices.saved.hub?.live !== true) return
-      this.error = 'your phone runs an older ekho: update it, or link this device again'
+      this.error = 'update ekho on your phone, or link this device again'
       this.emit('change')
     }, SILENT)
     live.on('open', () => {
@@ -750,11 +750,11 @@ export default class Linker extends EventEmitter {
     this.mirror = mirror
     for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
     mirror.on('newer', () => {
-      this.error = 'your phone runs a newer ekho: update this one'
+      this.error = 'update ekho on this device to match your phone'
       this.emit('change')
     })
     mirror.on('older', () => {
-      this.error = 'your phone runs an older ekho: update it, so what you change here reaches it'
+      this.error = 'update ekho on your phone, so what you change here reaches it'
       this.emit('change')
     })
     mirror.on('taken', (chats: string | null) => this._taken(link, chats))
@@ -763,7 +763,7 @@ export default class Linker extends EventEmitter {
     })
     mirror.on('others', () => {
       this.error =
-        'your phone lost its chats. those here are kept as they were: to follow it again, link this device again'
+        'your phone lost its chats. the ones here are kept. to follow it again, link this device again'
       this.emit('change')
     })
     mirror.on('synced', () => {

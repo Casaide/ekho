@@ -24,19 +24,19 @@ import { titleBar } from './radio.ts'
 // Why it didn't work, in words. The rest is the disk's or Android's.
 const WHY: Record<string, string> = {
   NOT_A_BACKUP: "that file isn't an ekho backup.",
-  NEWER: 'a newer ekho made this backup. update ekho, then try again.',
-  WRONG_PASSPHRASE: "that passphrase doesn't open it, or the file is damaged. nothing was changed.",
-  NO_KEY: 'this backup has no key to your secrets. try another.',
-  SECRETS_LOCKED: 'your secrets go in it too, so it needs your fingerprint or screen lock.',
+  NEWER: 'update ekho to open this backup.',
+  WRONG_PASSPHRASE: 'wrong passphrase, or a damaged file. nothing was changed.',
+  NO_KEY: 'no key to your secrets in this backup. try another.',
+  SECRETS_LOCKED: 'unlock your phone to include your secrets.',
   NOT_HERE: 'pick a folder on this phone.',
-  NO_FOLDER: "the folder isn't there any more, or ekho may not write to it. pick it again.",
-  NOT_WHOLE: "it wasn't whole once saved. the ones before are still there.",
-  NOT_SAVED: "ekho couldn't save its settings, so it isn't on. try again.",
-  DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
+  NO_FOLDER: "can't save to that folder. pick it again.",
+  NOT_WHOLE: "the last backup didn't save. older ones are still there.",
+  NOT_SAVED: "couldn't turn it on. try again.",
+  DAMAGED: 'damaged backup. nothing was changed.'
 }
 
 export function why(code: string): string {
-  return WHY[code] ?? (/ENOSPC/.test(code) ? 'not enough space on this device.' : code)
+  return WHY[code] ?? (/ENOSPC/.test(code) ? 'not enough space.' : code)
 }
 
 // `~/settings/backup`: everything ekho saved, in one locked file, and one
@@ -117,11 +117,7 @@ export default class BackupScreen {
   _make(content: Content, backups: Backups): void {
     const add = (node: any) => content.appendChild(node)
     if (backups.made !== this._past) return this._made(add, backups)
-    add(
-      note(
-        'your contacts, chats, notes, settings and keys in one locked file, for another phone or after removing ekho.'
-      )
-    )
+    add(note('your contacts, chats, notes, settings and keys in one locked file.'))
     if (this._seen) {
       add(label('the words that open it'))
       add(this._words)
@@ -134,11 +130,7 @@ export default class BackupScreen {
         ])
       )
       if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
-      add(
-        note(
-          'write them down, or type your own. without them nobody can open the backup, and nobody can reset them.'
-        )
-      )
+      add(note('write these down, or type your own. without them, nobody can open the backup.'))
     } else {
       add(note('some words open it. ' + SEEN))
     }
@@ -159,7 +151,7 @@ export default class BackupScreen {
   _made(add: (node: any) => void, backups: Backups): void {
     const made = (this._saw = backups.made!)
     add(note('saved in your downloads: ' + made, colors.accent, [made]))
-    add(note('move it somewhere other than this phone, such as your computer.'))
+    add(note('keep a copy somewhere other than this phone.'))
     this._lacking(add)
     if (backups.lacking && !keyless(this.ui)) add(note(NOT_NOW))
     if (this._seen) {
@@ -168,7 +160,7 @@ export default class BackupScreen {
       add(this._beside([]))
       if (this._copied) add(note(this.ui.secrets === null ? 'copied.' : COPIED))
     } else {
-      add(note("the words you saw open it. if you haven't written them down, do it now. " + SEEN))
+      add(note("use the words you saw. haven't written them down? do it now. " + SEEN))
       add(button('show the words', () => this._show(true), chip(colors.accent)))
     }
     add(link('make another', () => this._turn(made)))
@@ -262,19 +254,17 @@ export function keyless(ui: Ui): boolean {
   return ui.secrets.standing === 'gone'
 }
 
-export const SEEN =
-  'anyone who sees them can open it too, so check that nobody can see your screen first.'
+export const SEEN = 'anyone who sees these can open it. check nobody can see your screen.'
 
-export const COPIED = 'copied. ekho clears it in a minute.'
+export const COPIED = 'copied. clears in a minute.'
 
 const LACKS =
-  "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."
+  "this backup can't open your secrets: their key isn't on this phone. keep your older backup."
 
 const OLDER =
-  'some of your secrets are locked with a key from before, which this backup won\'t have. keep the older backup too, or get that key back from it: after this backup, open secrets and tap "get an older key from a backup".'
+  'some secrets use an older key this backup won\'t have. keep your older backup, or open secrets and tap "get an older key from a backup".'
 
-const NOT_NOW =
-  "your secrets can't be opened with this one: their key couldn't be had just now. back up again to try once more."
+const NOT_NOW = "this backup can't open your secrets. back up again to fix it."
 
 // Picking a backup, its passphrase, and what happens next: in settings, and
 // on the first run (`first`), where there's nothing yet to replace.
@@ -311,7 +301,7 @@ export class RestoreForm {
 
     if (backups.restoring === 'ready') {
       this._words.value = ''
-      add(note('all here. close ekho and open it again to finish.', colors.accent))
+      add(note('ready. close and reopen ekho to finish.', colors.accent))
       row([
         button('close ekho', () => this.ui.actions.quit(), primary()),
         button("don't restore", () => backups.cancel(), chip(colors.muted))
@@ -319,7 +309,7 @@ export class RestoreForm {
       return
     }
     if (backups.restoring === 'none' || backups.restoring === 'copying') {
-      add(note('from your last phone, or from before ekho was removed.'))
+      add(note('from your last phone or an earlier install.'))
       add(
         backups.restoring === 'copying'
           ? note('getting the file…', colors.muted)
@@ -330,9 +320,9 @@ export class RestoreForm {
       add(label('its passphrase'))
       add(this._words)
       if (!this.first) {
-        add(note('this replaces the contacts, chats, settings and notes ekho has now.', colors.irc))
+        add(note('this replaces the contacts, chats, settings and notes in ekho now.', colors.irc))
       }
-      add(note('use a backup on one phone only: remove ekho from the old one first.'))
+      add(note('a backup works on one phone only. remove ekho from the old one first.'))
       if (backups.restoring === 'opening') add(note('opening it…', colors.muted))
       else {
         row([

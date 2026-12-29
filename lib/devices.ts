@@ -573,19 +573,19 @@ export default class Devices extends EventEmitter {
     const result = await new Promise<any>((resolve, reject) => {
       timer = setTimeout(() => {
         candidate.close().catch(noop)
-        reject(new Error('no answer from the other device. both need the newest ekho'))
+        reject(new Error('no answer. both devices need the newest ekho'))
       }, timeout)
       candidate = this.pairing.addCandidate({ invite, userData, onadd: resolve })
       candidate.request.on('rejected', (err: Error & { code?: string }) => {
         if (err.code !== 'PAIRING_REJECTED') return
         candidate.close().catch(noop)
-        reject(new Error('that code is used, or for an always-on device'))
+        reject(new Error('that code was used, or is for an always-on device'))
       })
     }).finally(() => clearTimeout(timer!))
     // Signed with the invite's key, which only the code gives: blind-pairing
     // checks that before this. And sealed to this device.
     const feed = unseal<any>(this.keyPair, b4a.toString(result.data, 'base64'))
-    if (feed === null) throw new Error('the other device runs another version of ekho')
+    if (feed === null) throw new Error('the other device needs the same version of ekho')
 
     // Linked to another before: that one is let go only now.
     if (this.saved.hub !== null) this.unlink()

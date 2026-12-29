@@ -82,7 +82,7 @@ function pictures(node: any): string[] {
 test('a topic is a feed: the newest at the end, titles apart, and no message box', (t) => {
   const { ntfy, messenger, ui, alerts } = setup(t)
   ui.select(alerts)
-  t.ok(texts(ui.root).some((s) => s.startsWith('nothing yet')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('no alerts yet')))
 
   const now = Date.now()
   ntfy.hear(ALERTS, 'Backup: done', now - 3000, { title: 'Backup', body: 'done', priority: 2 })
@@ -135,7 +135,7 @@ test("an alert's links say where they go, and only a browser's open", async (t: 
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
   t.ok(texts(ui.root).includes('nas'), 'its tags, once tapped')
-  t.ok(texts(ui.root).some((s) => s.includes("ekho doesn't offer")))
+  t.ok(texts(ui.root).some((s) => s.includes('not shown: they can act')))
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
   t.notOk(texts(ui.root).includes('nas'), 'and put away again')
