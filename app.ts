@@ -49,6 +49,7 @@ import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc, { ircLower } from './lib/irc.ts'
+import { onNetwork } from './lib/internet.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
@@ -1864,6 +1865,7 @@ const ui = new Ui(
     previews
   }
 )
+ui.onNetwork = onNetwork
 
 // `--size=390x844` opens the window at that size, for screenshots at phone
 // size on a desktop.

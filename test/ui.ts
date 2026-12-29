@@ -7505,6 +7505,17 @@ test('after one still waiting in their log, going public is said', (t) => {
   t.ok(texts(ui.root).includes('now over irc · not private'))
 })
 
+test('one in their log waits to reach them, until a device of theirs is linked', (t) => {
+  const { ui, messenger, lena } = twoWays(t)
+  messenger.send(lena, 'one', { via: 'log' })
+  messenger.thread(lena)[0].state = 'sending'
+  ui.render()
+  t.ok(texts(ui.root).includes('waiting to reach them'))
+  messenger.across = new Set([lena.id])
+  ui.render()
+  t.notOk(texts(ui.root).includes('waiting to reach them'))
+})
+
 test('a private message is not quoted where others can read it, nor retried there', (t) => {
   const { messenger, lena, relays, said } = twoWays(t)
   lena.alias = 'Boss'

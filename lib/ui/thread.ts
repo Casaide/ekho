@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
+import { displayName, isPassing, isPerson, otherNames } from '../contacts.ts'
 import {
   EACH,
   RELAY_SEES,
@@ -13,9 +13,11 @@ import {
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
+import { waitsFor, waitsWhy } from '../waits.ts'
+import type { Reach } from '../waits.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
+import { isPlace, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -151,7 +153,7 @@ const REASONS: Record<string, string> = {
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
-  NOSTR_OFFLINE: 'no nostr relay connected',
+  NOSTR_OFFLINE: 'no internet, or no relay could be reached',
   BLE_OFFLINE: 'bluetooth is off',
   NO_KEY: 'no nostr key for them',
   NTFY_OFFLINE: 'ntfy server not connected',
@@ -162,9 +164,10 @@ const REASONS: Record<string, string> = {
   NO_WAY: 'save it to your contacts to write to it again',
   'NTFY-PRIVATE_OFFLINE': "machines didn't start, restart ekho",
   NO_TOPIC: 'not an ntfy topic',
-  GEO_OFFLINE: 'no relay connected for places',
+  GEO_OFFLINE: 'no internet, or no relay for places could be reached',
   NO_CELL: 'not a place',
-  RELAY_OFFLINE: "the relay you two keep to isn't connected",
+  RELAY_CLOSED: 'the connection dropped before it went',
+  RELAY_OFFLINE: "the relay you two keep to couldn't be reached",
   NOT_FOLLOWED: 'not met in person yet'
 }
 
@@ -229,14 +232,9 @@ export function meaning(msg: Message): string {
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
-    if (msg.state === 'sending') {
-      return 'waiting on this phone until one of their devices is close or connected'
-    }
+    if (msg.state === 'sending') return 'on its way to one of their devices'
   }
-  if (isWaiting(msg)) {
-    return "waiting on this phone for a relay to take it. it's sent by itself then"
-  }
-  if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
+  if (msg.via === 'nostr' && msg.state === 'sending') return 'on its way over the internet'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'their phone said it has it, over your link'
   }
@@ -1021,6 +1019,7 @@ export default class Thread {
       // A picture often comes later, and saving someone puts a ring round theirs.
       ...thread.slice(-this._page).map((m) => this._lineFace(contact, m)),
       ...thread.map((m) => this._stands(contact, m)),
+      ...thread.filter((m) => m.state === 'sending').map((m) => waitsFor(m, this._toThem(contact))),
       // The radio's channels, or someone's radio, may be known only later.
       ...thread.slice(-this._page).map((m) => this._todo(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
@@ -2035,13 +2034,19 @@ export default class Thread {
         lockColor(lock.locked)
       )
     )
-    rows.push(
-      row(
-        'state',
-        style.say(msg.state + ' · ' + meaning(msg)),
-        msg.state === 'failed' ? colors.failed : colors.text
-      )
-    )
+    const reach = this._toThem(contact)
+    const waits = mine ? waitsFor(msg, reach) : null
+    const far = this.ui.messenger.relay !== null
+    const stands =
+      waits !== null
+        ? waits + ' · ' + waitsWhy(contact, msg, reach, far)
+        : msg.state + ' · ' + (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
+    rows.push(row('state', style.say(stands), msg.state === 'failed' ? colors.failed : colors.text))
+    // A fact, for whoever wonders what would have gone.
+    const radioless = isPerson(contact) && contact.nodes.length === 0
+    if (waits !== null && msg.via === 'nostr' && this.ui.setup.lora && radioless) {
+      rows.push(row('radio', style.say('with their radio added, messages can go without internet')))
+    }
     return rows
   }
 
@@ -2372,11 +2377,7 @@ export default class Thread {
             ? style.say('failed' + this._todo(contact, msg))
             : msg.bridged !== undefined
               ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
-              : isWaiting(msg)
-                ? style.say(
-                    onlyRelay(contact) !== null ? 'waiting for your relay' : 'waiting for a relay'
-                  )
-                : style.say(msg.state),
+              : style.say(waitsFor(msg, this._toThem(contact)) ?? msg.state),
           {
             color: failed
               ? colors.failed
@@ -3296,6 +3297,13 @@ export default class Thread {
     return !loads || urls.some((url) => this.ui.previews?.cleared.has(url))
   }
 
+  _toThem(contact: Contact): Reach {
+    const { messenger } = this.ui
+    // On a linked device it's the phone that sends.
+    const offline = () => messenger.relay === null && !this.ui.onNetwork()
+    return { offline, reached: this.ui.reached(contact) }
+  }
+
   // What the card of a line asking to connect says, '' for any other line.
   _stands(contact: Contact, msg: Message): string {
     const ask = this.ui.messenger.askStands(contact, msg)
@@ -3366,6 +3374,7 @@ export default class Thread {
       cards.join(','),
       this._mentioned(msg),
       this._stands(contact, msg),
+      msg.state === 'sending' ? waitsFor(msg, this._toThem(contact)) : '',
       this._positionKey(contact, msg),
       this.ui.networkIcons,
       Math.round(this._width)
