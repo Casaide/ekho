@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
+import { isNear } from '../messenger.ts'
 import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear, detach, button, primary, colors } from './kit.ts'
 import { glyph, chevron } from './icons.ts'
@@ -135,13 +136,14 @@ export default class MessageOptions {
     const rows: Part[] = []
     const { attachments } = this.ui
     // In a chat with everyone, or with a machine, there's nobody to send it to.
-    if (attachments !== null && !contact.channel && contact.machine === null) {
+    const everyone = contact.channel && !isNear(contact)
+    if (attachments !== null && !everyone && contact.machine === null) {
       const why = this.ui.whyNoFile(contact)
       const sends = (page: Sent, icon: Kind) => {
         // Asked at the tap: they may have walked out of reach since it was drawn.
         const onpress = () => {
           const asks = this.ui.whyNoFile(contact) !== null || attachments.connects(contact)
-          if (asks) this._turn(page)
+          if (asks || contact.channel) this._turn(page)
           else this._send(contact, page)
         }
         rows.push(row(NAMES[page], { icon, shut: why?.short, onpress }))
@@ -179,6 +181,7 @@ export default class MessageOptions {
     if (why !== null) return this._why(why)
     const { name } = this.ui.called(contact)
     const connects = this.ui.attachments!.connects(contact)
+    if (this.ui.attachments!.goesNear(contact)) return this._over(contact, page)
     const words =
       'it goes straight from your phone to ' +
       name +
@@ -190,6 +193,14 @@ export default class MessageOptions {
       else this._send(contact, page)
     }
     return note(words, [name], { label: GOES[page], onpress })
+  }
+
+  // Over Bitchat, where it goes at once. To everyone there, that's said first.
+  _over(contact: Contact, page: Sent): Note {
+    const words = contact.channel
+      ? 'everyone close by with bitchat gets it.'
+      : 'it goes over bluetooth, with bitchat.'
+    return note(words, [], { label: GOES[page], onpress: () => this._send(contact, page) })
   }
 
   _why({ words, names, action }: Unsendable): Note {

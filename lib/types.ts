@@ -115,6 +115,12 @@ export interface Contact {
   // everyone another key in every place, so each holds only there. Never a
   // way to write to them, nor proof.
   geo: PlaceKey[]
+  // Their key (hex) on Bitchat's Bluetooth mesh, one for each phone they use
+  // it on: what private messages to them there are locked to.
+  bitchat: string[]
+  // How to go on writing to those once you're apart, over Nostr, as Bitchat does
+  // between favourites. Apart from `nostr`, whose keys are of people with ekho.
+  far: Far[]
   // The identity key (hex) of each phone of theirs met in person: what
   // their phone proves it is when it's close by.
   ble: string[]
@@ -171,6 +177,23 @@ export interface Contact {
   // You wrote to them once, though that may be gone from the chat since: never a
   // request.
   answered: boolean
+}
+
+// What a phone met on Bitchat's mesh and this one told each other.
+export interface Far {
+  // Their key on the mesh; null for someone who only ever wrote over Nostr.
+  by: string | null
+  // The Nostr key they read there; null until they make you a favourite, or
+  // once they no longer do.
+  key: string | null
+  // Whether that key signed that it's theirs. Bitchat on Android only says so:
+  // enough to write to them, never to take them for someone you know by it.
+  signed: boolean
+  // The Nostr key of ours they have, or null: without it they'd drop what we
+  // send.
+  told: string | null
+  // When they said theirs: the last is the phone they use now.
+  at: number
 }
 
 // How long a private chat is kept on this phone.
@@ -307,7 +330,8 @@ export interface RadioChannel {
 
 // `log` is a contact's log, over whichever link there is (`LinkKind`);
 // `ntfy-private` is a machine's: sealed messages over its ntfy server.
-export type Via = 'log' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
+// `bitchat` is Bitchat's Bluetooth mesh, and `geo` its places over the internet.
+export type Via = 'log' | 'bitchat' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
 
 // What carries a contact's log: Bluetooth close by, or a direct connection
 // over the internet.
@@ -515,7 +539,7 @@ export type Command =
   | { type: 'drop'; contact: string; at: number | null }
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
-  // `geo`: who they are in Bitchat places.
+  // `geo`: who they are in Bitchat places; `bitchat`: near you, over Bluetooth.
   | {
       type: 'contact'
       id: string
@@ -523,6 +547,7 @@ export type Command =
       nodes: string[]
       nicks: string[]
       geo?: PlaceKey[]
+      bitchat?: string[]
     }
   // A machine added there, from the address it shows.
   | ({ type: 'machine'; name: string } & MachineAddress)

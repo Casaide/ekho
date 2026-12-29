@@ -56,6 +56,7 @@ add_dex(
     android/Relay.java
     android/WebSocket.java
     android/Nip44.java
+    android/Letters.java
     android/Opened.java
     android/Sealed.java
     android/Told.java

@@ -69,6 +69,7 @@ export function standing(r: FileRecord, now: Now): string {
       if (now.failing) return "can't connect right now. it keeps trying"
       return (r.have > 0 ? share + ' · ' : '') + 'continues when you both have ekho open'
     case 'done':
+      if (r.unsure) return 'sent'
       return r.way === 'in' ? 'in your downloads' : name + ' has it'
     case 'refused':
       return r.way === 'in' ? 'you said no thanks' : name + ' said no thanks'
@@ -78,6 +79,11 @@ export function standing(r: FileRecord, now: Now): string {
       return 'not finished within a week, so it was cancelled'
     default:
       if (r.problem === 'space') return 'not enough space here'
+      if (r.problem === 'full') return 'too many files came at once, so this one is gone'
+      if (r.problem === 'away') return "it didn't get there. try again when they're close by"
+      if (r.problem === 'old') {
+        return name + "'s Bitchat can't take photos or files. it needs updating"
+      }
       return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
   }
 }
@@ -96,7 +102,7 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
     case 'wanted':
       return now.moving ? 'sending' : 'waiting'
     case 'done':
-      return 'delivered'
+      return r!.unsure ? 'sent' : 'delivered'
     case 'refused':
       return 'declined'
     case 'stopped':
@@ -110,6 +116,7 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
 
 export function wordColor(r: FileRecord | null, state: State): string {
   if (r?.state === 'failed') return colors.failed
+  if (r?.unsure) return colors.muted
   return r?.state === 'done' || (r === null && state === 'delivered') ? colors.accent : colors.muted
 }
 

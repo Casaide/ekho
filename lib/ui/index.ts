@@ -47,10 +47,10 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
-import { displayName, onlyInPlaces, waysTo } from '../contacts.ts'
+import { displayName, onlyInPlaces, onlyNear, waysTo } from '../contacts.ts'
 import type { Called } from '../networks.ts'
 import { called, calledIn } from '../networks.ts'
-import { isPlace, isTopic, PREFER } from '../messenger.ts'
+import { isNear, isPlace, isTopic, NEAR, PREFER } from '../messenger.ts'
 import type { Status } from '../messenger.ts'
 import type { Via } from '../types.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
@@ -83,6 +83,7 @@ import PlacesScreen from './places.ts'
 import MapScreen from './map.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
+import NearScreen from './near.ts'
 import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
 import type Sharing from '../rooms.ts'
@@ -91,6 +92,7 @@ import type PublicProfiles from '../public-profiles.ts'
 import type { Shown } from '../public-profiles.ts'
 import type Updates from '../updates.ts'
 import type Nearby from '../nearby.ts'
+import type BitchatNear from '../bitchat-near.ts'
 import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
@@ -199,6 +201,9 @@ export interface UiActions {
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
+  // Bitchat's chat with everyone near, over Bluetooth, and your name in it.
+  setBitchat(on: boolean): void
+  nameBitchat(name: string): void
   // Get the newer ekho there is, or restart into one that's here.
   update(): void
   // Close ekho, for a restore to take over when it's opened again.
@@ -223,6 +228,7 @@ export interface Phone {
 // The ways that could say someone's around, or that a room is live.
 function waysSeen(contact: Contact): string[] {
   if (isPlace(contact)) return ['geo']
+  if (isNear(contact)) return ['bitchat']
   if (isTopic(contact)) return ['ntfy']
   if (contact.channel) {
     if (isRadioRoom(contact)) return ['lora']
@@ -232,7 +238,8 @@ function waysSeen(contact: Contact): string[] {
     // A radio may show as a bridged nick on IRC too.
     ...(contact.nodes.length > 0 ? ['lora', 'irc'] : []),
     ...(contact.nicks.length > 0 ? ['irc'] : []),
-    ...(contact.conversations.length > 0 ? ['near'] : [])
+    ...(contact.conversations.length > 0 ? ['near'] : []),
+    ...(contact.bitchat.length > 0 ? ['bitchat'] : [])
   ]
 }
 
@@ -267,6 +274,7 @@ const PAGES = [
   'places',
   'map',
   'bluetooth',
+  'bitchat',
   'meet',
   'thread',
   'contact',
@@ -392,6 +400,8 @@ export default class Ui extends EventEmitter {
   networkIcons: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
+  // Bitchat's Bluetooth chat, where this device can join it.
+  bitchat: BitchatNear | null
   // What's shown as on or off, without flickering while things connect.
   steady: Steady
   // As last known, on a linked device, until the phone says.
@@ -559,6 +569,7 @@ export default class Ui extends EventEmitter {
   _map!: MapScreen
   _meet!: MeetScreen
   _bluetooth!: BluetoothScreen
+  _near!: NearScreen
   _profile!: ProfileScreen
   _setup!: Setup
   _log!: LogScreen
@@ -630,6 +641,7 @@ export default class Ui extends EventEmitter {
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
+    this.bitchat = null
     this.steady = opts.steady ?? new Steady()
     this.phone = opts.phone ?? null
     this._people = null
@@ -849,6 +861,7 @@ export default class Ui extends EventEmitter {
     this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
     this._bluetooth = new BluetoothScreen(this)
+    this._near = new NearScreen(this)
     this._profile = new ProfileScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
@@ -1325,6 +1338,8 @@ export default class Ui extends EventEmitter {
   _unsent({ message }: Error): void {
     if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
     else if (message === 'NO_SPACE') this.say('not enough space here to send that')
+    else if (message === 'TOO_BIG') this.say('that file is too big to go over bitchat')
+    else if (message === 'NO_COPY') this.say("couldn't make that photo small enough to send")
     else if (message === 'NOBODY') this.say("not sent: files can't go to them any more")
     else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
     else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
@@ -1389,6 +1404,7 @@ export default class Ui extends EventEmitter {
   // A photo in a chat, large.
   showPhoto(msg: Message, photo: Photo): void {
     this.looking = { msg, photo, away: this.page === 'gallery' }
+    this.attachments?.look(msg, photo)
     this.open('photo')
   }
 
@@ -1515,6 +1531,12 @@ export default class Ui extends EventEmitter {
   // One can be shown now, by its file's id.
   pictured(id: string): void {
     this._thread.pictured(id)
+    // The one looked at, large now.
+    const { looking } = this
+    if (looking !== null && looking.msg.file!.id === id) {
+      looking.photo = this.attachments!.photo(looking.msg) ?? looking.photo
+      this._photo.pictured()
+    }
     this.schedule()
   }
 
@@ -1544,6 +1566,26 @@ export default class Ui extends EventEmitter {
     if (radio === 'waiting') return "your phone's bluetooth is off"
     if (radio === 'unauthorized') return "ekho isn't allowed to use bluetooth"
     return null
+  }
+
+  // The same for Bitchat's.
+  bitchatProblem(): string | null {
+    const state = this.bitchat?.state
+    if (state === 'waiting') return "is your phone's bluetooth on?"
+    if (state === 'unsupported') return "this device can't"
+    return null
+  }
+
+  // What others see you as in Bitchat's chat when you've given no name.
+  nearName(): string {
+    const { setup, radioInfo, bitchat } = this
+    if (setup.nick !== '') return setup.nick
+    return radioInfo.longName ?? 'ekho ' + (bitchat?.carrier.address.slice(0, 4) ?? '')
+  }
+
+  // The chat everyone near is in.
+  openNear(): void {
+    this.goTo(this.messenger.openNear())
   }
 
   // Looking for someone to add, over Bluetooth: turned on if it wasn't,
@@ -1612,7 +1654,7 @@ export default class Ui extends EventEmitter {
     const nostr = opts.nostrProven === true ? card.nostr : null
     const known =
       (ble === null ? null : contacts.byBle(ble)) ??
-      (nostr === null ? null : contacts.byNostr(nostr))
+      (nostr === null ? null : (contacts.byNostr(nostr) ?? messenger.farHolder(nostr)))
     const free = <T>(value: T | null, holder: Contact | null): T | null =>
       value === null || (holder !== null && holder !== known) ? null : value
     const node = free(card.node, card.node === null ? null : contacts.byNode(card.node))
@@ -1666,7 +1708,10 @@ export default class Ui extends EventEmitter {
 
   // A channel, place or topic you left, joined again: its messages are back.
   rejoin(id: string): void {
-    if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
+    if (id === NEAR) {
+      if (this.linking.role === 'linked') this.say('turn it on from your phone')
+      else this.actions.setBitchat(true)
+    } else if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
     else if (id.startsWith('#')) this.actions.toggleChannel(id)
     else this.actions.followTopic(id)
   }
@@ -1981,6 +2026,7 @@ export default class Ui extends EventEmitter {
   // What a path is doing, in a word or two (lib/ui/role.ts).
   role(name: string): Role {
     if (name === 'log') return this._bluetoothRole()
+    if (name === 'bitchat') return this._bitchatRole()
     const carrier = this.messenger.paths.get(name)
     if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (name === 'lora' && this.radio.state === 'connecting' && !this.choice.asking) return LOADING
@@ -1995,6 +2041,13 @@ export default class Ui extends EventEmitter {
     if (!this.setup.bluetooth || this.nearby === null) return 'off'
     const state = this.nearby.bt.state ?? 'on'
     return state === 'on' || state === 'starting' ? 'ready' : 'off'
+  }
+
+  // It never sets the route either: in use while someone is near.
+  _bitchatRole(): Role {
+    const state = this.bitchat?.state ?? 'off'
+    if (this._wayLive('bitchat')) return 'in use'
+    return state === 'on' ? 'ready' : state === 'starting' ? LOADING : 'off'
   }
 
   setLinking(state: LinkState): void {
@@ -2128,6 +2181,7 @@ export default class Ui extends EventEmitter {
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'
+    if (onlyNear(contact)) return this.isOnline(contact) ? 'close by' : 'not close by'
     return this.isOnline(contact) ? 'online' : 'offline'
   }
 
@@ -2422,7 +2476,13 @@ export default class Ui extends EventEmitter {
     if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
       return true
     }
-    return this.reached(contact)
+    return this.reached(contact) || this.isMeshed(contact)
+  }
+
+  // Near on Bitchat's mesh: us, or the phone this is linked to.
+  isMeshed(contact: Contact): boolean {
+    if (this.messenger.relay !== null) return this.messenger.meshed.has(contact.id)
+    return this.bitchat?.people().some((p) => contact.bitchat.includes(p.address)) ?? false
   }
 
   // Whether one of their devices is linked now, close by or directly.
@@ -2434,7 +2494,11 @@ export default class Ui extends EventEmitter {
   // radio connected for a radio channel, IRC up for a channel there, the
   // relays for a place, the server for a topic.
   isLive(contact: Contact): boolean {
-    const carrier: Record<string, string> = { lora: 'lora', irc: 'irc', bitchat: 'geo' }
+    const carrier: Record<string, string> = {
+      lora: 'lora',
+      irc: 'irc',
+      bitchat: isNear(contact) ? 'bitchat' : 'geo'
+    }
     // Linked, by the phone's paths.
     const phone = this.linking.role === 'linked'
     const theirs = (phone && this._phoneShows() && this._phoneStatus()?.live) || []
@@ -2684,6 +2748,7 @@ export default class Ui extends EventEmitter {
       places: this._places,
       map: this._map,
       bluetooth: this._bluetooth,
+      bitchat: this._near,
       profile: this._profile,
       meet: this._meet,
       thread: this.selected !== null && isTopic(this.selected) ? this._feed : this._thread,

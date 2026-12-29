@@ -43,7 +43,8 @@ const FORKED = 'forked'
 // device joins or leaves an IRC channel; place (cell, follow, name), topic
 // (url, follow) and link (channel, cell, link), as the hub, when a linked
 // device follows a place or topic or links a place into a channel; runner
-// (device), as the hub, when a device that runs IRC itself links; forgot
+// (device), as the hub, when a device that runs IRC itself links; connected (conn,
+// key), for each connection to the hub or a device that shows chats; forgot
 // (device), as the hub, when one is forgotten; unreadable
 // (name, error), recovered (count), once messages the chats had lost are back;
 // and renewed (name), as the hub, when a linked device's
@@ -405,7 +406,8 @@ export default class Linker extends EventEmitter {
     const hub = new Hub(this.messenger, null, {
       profiles: this.profiles,
       numbers: this.devices.saved,
-      save: (lasting) => this._save(lasting)
+      save: (lasting) => this._save(lasting),
+      stored: () => this.devices.stored()
     })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
@@ -634,10 +636,17 @@ export default class Linker extends EventEmitter {
     if (conn.destroyed) return
     if (hub !== null ? hub.swarm !== key : device === undefined || keepsIrc(device)) return
 
+    this.emit('connected', conn, key)
     if (hub !== null) this._withHub(new Live(conn, key), conn)
     // It opens it, once it knows it's linked: on the connection it was linked
     // over that's after this.
     else Live.await(conn, () => this._withDevice(conn, key))
+  }
+
+  // As the hub: whether that's a linked device that shows chats.
+  shows(key: string): boolean {
+    const device = this.devices.saved.devices.find((d) => d.swarm === key)
+    return device !== undefined && !keepsIrc(device)
   }
 
   _withDevice(conn: any, key: string): void {
@@ -696,11 +705,18 @@ export default class Linker extends EventEmitter {
     if (live === null) return
     mirror
       .flushed()
-      .then(() => {
+      .then(() => mirror.start())
+      .then((start) => {
         if (this._live !== live) return
         const profiles: { [key: string]: number } = {}
         for (const { key, profile } of this.profiles?.all() ?? []) profiles[key ?? ''] = profile.v
-        live.hello({ outbox: this.devices.outbox.length, ...this.devices.saved.told, profiles })
+        live.hello({
+          outbox: this.devices.outbox.length,
+          start,
+          key: b4a.toString(this.devices.outbox.key, 'hex'),
+          ...this.devices.saved.told,
+          profiles
+        })
       })
       .catch(noop)
   }

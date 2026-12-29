@@ -368,6 +368,8 @@ public class ListenService extends Service implements Relay.Listener {
             if (destroyed || secret == null) return;
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
+            // Bitchat's comes again and again while ekho is closed.
+            if (message.letter != null && !first(message.letter)) return;
             long now = System.currentTimeMillis() / 1000;
             int said = told.add(message, pub, names, ids, files, had, called, muted, now);
             if (said == Told.CONTACT) tellSoon();
@@ -376,6 +378,15 @@ public class ListenService extends Service implements Relay.Listener {
             awake(-1);
           }
         });
+  }
+
+  private boolean first(String letter) {
+    synchronized (seen) {
+      if (seen.containsKey(letter)) return false;
+      seen.put(letter, System.currentTimeMillis() / 1000);
+    }
+    saveSeen();
+    return true;
   }
 
   // Held while any wrap waits: one lock, not counted by Android, so a

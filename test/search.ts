@@ -16,6 +16,7 @@ function contact(name: string, own: Partial<Contact> = {}): Contact {
     nodes: [],
     nicks: [],
     nostr: [],
+    bitchat: [],
     channel: false,
     saved: true,
     geo: [],

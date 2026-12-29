@@ -1,4 +1,5 @@
 import type Messenger from '../messenger.ts'
+import { isNear } from '../messenger.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import type { Unlocked } from '../radio-lock.ts'
 import { displayName, waysTo } from '../contacts.ts'
@@ -70,7 +71,7 @@ function asWent(key: Key): Lock {
 export function allPrivate(messenger: Messenger, contact: Contact): boolean {
   const ways: Via[] = contact.channel
     ? roomOf(messenger, contact).paths.map(
-        (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
+        (p) => (p.network === 'bitchat' && !isNear(contact) ? 'geo' : p.network) as Via
       )
     : waysTo(contact)
   // Before the radio says its channels, a private one's chat has none. Once
@@ -125,6 +126,13 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[])
       contact.channel
         ? 'everyone in the channel can read it, and so can the server.'
         : 'the irc server can read it' + gateway(nicks) + '.'
+    )
+  }
+  if (via === 'bitchat') {
+    if (contact.channel) return open('anyone close by can read it.')
+    return locked(
+      'only you and ' + displayName(contact) + ' can read it.',
+      'phones between you pass it on without reading it.'
     )
   }
   if (via === 'ntfy') return open('anyone following this topic can read it, and so can the server.')

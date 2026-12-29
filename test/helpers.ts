@@ -78,11 +78,13 @@ export function typing(): () => number {
 // A Hypercore stand-in with JSON values, as the feed and outboxes use: kept
 // in memory, copied in and out as replication would.
 export class FakeLog<T> extends EventEmitter {
-  values: string[]
+  values: (string | null)[]
+  key: Uint8Array
 
   constructor() {
     super()
     this.values = []
+    this.key = new Uint8Array(32)
   }
 
   get length(): number {
@@ -95,7 +97,17 @@ export class FakeLog<T> extends EventEmitter {
   }
 
   async get(index: number): Promise<T> {
-    return JSON.parse(this.values[index])
+    const value = this.values[index]
+    // Gone: a Hypercore waits for someone to bring it.
+    return value === null ? new Promise(() => {}) : JSON.parse(value)
+  }
+
+  async has(index: number): Promise<boolean> {
+    return this.values[index] !== null
+  }
+
+  async clear(start: number, end: number): Promise<void> {
+    this.values.fill(null, start, end)
   }
 }
 
@@ -114,6 +126,7 @@ export class FakeNostr extends EventEmitter {
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
   too: (pub: string) => string[]
+  bitchat: (pub: string) => boolean
   aside: (url: string) => boolean
   // The relays that are on, where a test cares which; and the ones each
   // message went to.
@@ -141,6 +154,7 @@ export class FakeNostr extends EventEmitter {
     this.known = () => false
     this.only = () => null
     this.too = () => []
+    this.bitchat = () => false
     this.aside = () => false
     this.relays = new Set()
     this.refs = []
@@ -357,6 +371,92 @@ export class FakeGeo extends FakeNtfy {
 
   say(cell: string, from: string, text: string, name?: string): void {
     this.emit('message', { via: 'geo', from, to: cell, text, ...(name ? { name } : {}) })
+  }
+}
+
+// Bitchat's Bluetooth mesh as anypath's carrier gives it: who's near is what
+// the test says, and private messages wait for it to say they came.
+export class FakeBitchat extends EventEmitter {
+  name = 'bitchat'
+  caps = {
+    text: 4000,
+    attached: 100_000,
+    direct: true,
+    broadcast: true,
+    private: false,
+    receipts: 'delivered'
+  }
+  state = 'on'
+  nick = 'me'
+  address = 'f'.repeat(64)
+  near = new Set<string>()
+  // Those whose app is from before files were encrypted.
+  old = new Set<string>()
+  kept: string[] = []
+  sends: { peer: any; out: any }[] = []
+  shares: { address: string; secret: Uint8Array }[] = []
+
+  live(): boolean {
+    return this.near.size > 0
+  }
+
+  reaches(peer: { addresses: Record<string, string[]> }): string {
+    const to = peer.addresses.bitchat ?? []
+    if (to.length === 0) return 'no'
+    if (to[0] === 'nearby') return this.live() ? 'now' : 'no'
+    return to.some((key) => this.near.has(key)) ? 'now' : 'no'
+  }
+
+  send(peer: { channel: boolean; addresses: Record<string, string[]> }, out: { text: string }) {
+    this.sends.push({ peer, out })
+    const id = this.sends.length
+    const base = { id, via: 'bitchat', address: peer.addresses.bitchat[0], as: 'native', next: [] }
+    if (this.reaches(peer) !== 'now') return { ...base, state: 'failed', reason: 'NOT_NEAR' }
+    const state = peer.channel ? 'sent' : 'sending'
+    return { ...base, state, reason: null, ref: 'ref' + id }
+  }
+
+  arrived(id: number): void {
+    this.settle(id, 'delivered')
+  }
+
+  settle(id: number, state: string, reason: string | null = null): void {
+    this.emit('sent', { id, via: 'bitchat', state, reason, address: null })
+  }
+
+  keep(keys: string[]): void {
+    this.kept = keys
+  }
+
+  // Tell someone our Nostr key: it arrives as a message does.
+  share(address: string, secret: Uint8Array) {
+    this.shares.push({ address, secret })
+    return this.send({ channel: false, addresses: { bitchat: [address] } }, { text: '' })
+  }
+
+  // They made us a favourite, with the Nostr key they read, or no longer.
+  route(from: string, nostr: string | null, signed = nostr !== null): void {
+    this.emit('route', { from, nostr, signed })
+  }
+
+  peers() {
+    return [...this.near].map((address) => ({
+      carrier: 'bitchat',
+      address,
+      name: address.slice(-4),
+      since: 0,
+      reach: 'now',
+      detail: { linked: true, files: !this.old.has(address) }
+    }))
+  }
+
+  say(from: string, text: string, m: object = {}): void {
+    const proof = { kind: 'key', key: from }
+    this.emit('message', { via: 'bitchat', from, to: 'nearby', text, proof, ...m })
+  }
+
+  tell(from: string, text: string, m: object = {}): void {
+    this.say(from, text, { to: this.address, direct: true, ...m })
   }
 }
 

@@ -91,7 +91,17 @@ const parts: Record<string, Check> = {
     Object.values(v.languages as object).every(Number.isFinite) &&
     object(v.chats) &&
     Object.values(v.chats).every(object),
-  nostrSeen: (v) => object(v) && (v.since === null || Number.isInteger(v.since)) && seen(v.seen),
+  nostrSeen: (v) =>
+    object(v) &&
+    (v.since === null || Number.isInteger(v.since)) &&
+    seen(v.seen) &&
+    (v.letters === undefined || seen(v.letters)) &&
+    (v.waiting === undefined ||
+      (array(v.waiting) &&
+        v.waiting.every(
+          (w: any) =>
+            array(w) && w.length === 4 && string(w[0]) && string(w[1]) && time(w[2]) && array(w[3])
+        ))),
   // Your public profile as last published (lib/public-profiles.ts).
   public: (v) =>
     object(v) &&
@@ -122,6 +132,14 @@ const parts: Record<string, Check> = {
     ),
   geo: string,
   ble: string,
+  bitchat: string,
+  // What was taken from Bitchat's mesh, and who signs with what.
+  bitchatSeen: (v) =>
+    object(v) &&
+    [v.taken, v.told].every((list) => list === undefined || seen(list)) &&
+    (v.signers === undefined ||
+      (array(v.signers) &&
+        v.signers.every((s: any) => array(s) && s.length === 2 && s.every(string)))),
   // How long private chats are kept (lib/trimmer.ts).
   trimmer: (v) =>
     object(v) && [null, 'month', 'all'].includes(v.kept) && time(v.at) && time(v.wait),

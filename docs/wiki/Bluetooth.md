@@ -33,3 +33,5 @@ While Bluetooth is on, ekho keeps running when you leave it, with a notification
 Search also lists radios: under **Close by now** only those your radio heard directly and not from far off, and under **Also heard by your radio** the rest, with how many radios they came through, or that they came over the internet, and how far away they are where both of you share a position.
 
 Range is roughly 10 to 30 metres, phone to phone. Nothing hops through a phone that isn't part of the conversation.
+
+To talk with people close by who aren't your contacts, or who use Bitchat, see [[Bitchat]].

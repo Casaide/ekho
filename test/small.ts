@@ -11,7 +11,7 @@ import { fresh } from '../lib/setup.ts'
 import Towns from '../lib/towns.ts'
 import Trimmer from '../lib/trimmer.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
-import { FakeGeo, FakeNostr, FakeRadio, texts } from './helpers.ts'
+import { FakeBitchat, FakeGeo, FakeNostr, FakeRadio, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -45,6 +45,21 @@ for (const look of ['calm', 'signal']) {
     const ui = new Ui(messenger, {} as never, { compact: true, setup, choice })
     ui.setNotes(new Notes())
     ui.setWidth(320)
+    const near = new FakeBitchat()
+    messenger.setBitchat(near as never)
+    setup.bitchat = true
+    const boro = {
+      address: '7'.repeat(64),
+      name: 'Boro from the other end of the hall',
+      linked: true
+    }
+    ui.bitchat = {
+      state: 'on',
+      carrier: near,
+      links: { refused: true },
+      people: () => [boro]
+    } as never
+    const nearby = messenger.openNear()
     const window = new Window(320, 568)
     window.content(ui.root)
     window.show()
@@ -90,6 +105,7 @@ for (const look of ['calm', 'signal']) {
       'notes-info',
       'places',
       'bluetooth',
+      'bitchat',
       'meet',
       'setup',
       'log',
@@ -121,6 +137,10 @@ for (const look of ['calm', 'signal']) {
     // An emoji's font can be a point taller than the words': a line more is ten.
     const taller = (ui._thread as any)._list.content.measure().height - tall
     t.ok(taller < 5, 'and takes no line more: ' + taller)
+    ui.showInfo(nearby)
+    await fits(look + ': about everyone close by')
+    ui.showInfo(messenger.nearPerson(boro.address, boro.name))
+    await fits(look + ': about someone close by')
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
@@ -129,7 +149,13 @@ for (const look of ['calm', 'signal']) {
     t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
     ui.showInfo(noor)
     await fits(look + ': about someone added in person')
-    ui.attachments = { photo: () => photo, of: () => null, offered: () => false } as never
+    ui.attachments = {
+      photo: () => photo,
+      coming: () => false,
+      look() {},
+      of: () => null,
+      offered: () => false
+    } as never
     const thread = messenger.thread(noor)
     thread.length = 0
     messenger.send(noor, 'a photo')

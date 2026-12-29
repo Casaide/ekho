@@ -22,16 +22,25 @@ final class Sealed {
   // What app data is, by its first `d` tag; null for anything else.
   final String type;
 
+  // From Bitchat, what it's known by: it sends one again in a new wrap until
+  // ekho says it came. Null for anything else.
+  final String letter;
+
   Sealed(String from, int kind, String content, long at) {
-    this(from, kind, content, at, null);
+    this(from, kind, content, at, null, null);
   }
 
   Sealed(String from, int kind, String content, long at, String type) {
+    this(from, kind, content, at, type, null);
+  }
+
+  Sealed(String from, int kind, String content, long at, String type, String letter) {
     this.from = from;
     this.kind = kind;
     this.content = content;
     this.at = at;
     this.type = type;
+    this.letter = letter;
   }
 
   // What a wrap is known by: a hash of its one-off key and its sealed bytes,
@@ -49,7 +58,10 @@ final class Sealed {
       bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
       digest.update((byte) 1);
     }
-    byte[] hash = digest.digest(bytes);
+    return text(digest.digest(bytes));
+  }
+
+  private static String text(byte[] hash) {
     StringBuilder out = new StringBuilder();
     for (byte b : hash) out.append(String.format("%02x", b));
     return out.toString();
@@ -68,6 +80,10 @@ final class Sealed {
     try {
       String once = wrap.getString("pubkey");
       if (!HEX64.matcher(once).matches()) return null;
+      if (Letters.locked(wrap.getString("content"))) {
+        String text = Letters.unlock(wrap.getString("content"), secret, Nip44.hex(once));
+        return text == null ? null : unseal(new JSONObject(text), secret, true);
+      }
       // The cheap checks first: no curve maths for what can't be a payload.
       if (!Nip44.plausible(wrap.getString("content"))) return null;
       byte[] outer = Nip44.conversationKey(secret, Nip44.hex(once));
@@ -84,14 +100,16 @@ final class Sealed {
   // The seal alone, as it comes when nothing had to hide who it's from. Null
   // unless it's to `secret`.
   static Sealed unseal(JSONObject seal, byte[] secret) {
+    return unseal(seal, secret, false);
+  }
+
+  // `locked`: Bitchat's own way, on both layers or neither.
+  private static Sealed unseal(JSONObject seal, byte[] secret, boolean locked) {
     try {
       if (seal.optInt("kind") != 13) return null;
       String from = seal.getString("pubkey");
       if (!HEX64.matcher(from).matches()) return null;
-      byte[] inner = Nip44.conversationKey(secret, Nip44.hex(from));
-      if (inner == null) return null;
-      if (!Nip44.plausible(seal.getString("content"))) return null;
-      String text = Nip44.decrypt(seal.getString("content"), inner);
+      String text = opened(seal.getString("content"), secret, Nip44.hex(from), locked);
       if (text == null) return null;
 
       JSONObject rumor = new JSONObject(text);
@@ -101,10 +119,29 @@ final class Sealed {
       Object at = rumor.opt("created_at");
       if (!(kind instanceof Integer) || !(at instanceof Number)) return null;
       String type = (Integer) kind == DATA ? typeOf(rumor.optJSONArray("tags")) : null;
-      return new Sealed(
-          from, (Integer) kind, rumor.optString("content", ""), ((Number) at).longValue(), type);
+      String content = rumor.optString("content", "");
+      long when = ((Number) at).longValue();
+      if ((Integer) kind == 14 && Letters.isLetter(content)) {
+        Letters letter = Letters.read(content);
+        // Word that ours arrived, or that they made us a favourite.
+        if (letter == null || letter.text == null) return null;
+        if (letter.text.matches("(?s)\\[(UN)?FAVORITED\\].*")) return null;
+        String name = from + '\0' + letter.id;
+        byte[] bytes = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String known = text(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        return new Sealed(from, 14, letter.text, when, null, known);
+      }
+      return new Sealed(from, (Integer) kind, content, when, type);
     } catch (Throwable e) {
       return null;
     }
+  }
+
+  private static String opened(String content, byte[] secret, byte[] from, boolean locked)
+      throws java.security.GeneralSecurityException {
+    if (locked) return Letters.locked(content) ? Letters.unlock(content, secret, from) : null;
+    if (!Nip44.plausible(content)) return null;
+    byte[] key = Nip44.conversationKey(secret, from);
+    return key == null ? null : Nip44.decrypt(content, key);
   }
 }

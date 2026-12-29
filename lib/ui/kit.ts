@@ -61,6 +61,23 @@ export function text(value: string, style: object, lines = 0): any {
   } else if (Bare.platform === 'android') {
     roomy(t)
   }
+  return Bare.platform === 'darwin' ? centring(t) : t
+}
+
+// What a Mac's text field keeps to itself at its sides, over what bare-native
+// leaves for that, when its words are centred.
+export const CENTRED = 4
+
+// A text that has all its field needs on a Mac when it's centred. bare-native
+// measures as for one that isn't, so the line wrapped once more than there was
+// room for, and its last word or letter was gone.
+export function centring(t: any): any {
+  const measure = t._layout.measure
+  t._layout.measure = (across: number, ...args: number[]) => {
+    const sides = t.style.textAlign === 'center' ? CENTRED : 0
+    const { width, height } = measure(across - sides, ...args)
+    return { width: width + sides, height }
+  }
   return t
 }
 

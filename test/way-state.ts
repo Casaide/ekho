@@ -22,12 +22,23 @@ function ways(own: Partial<Ways> = {}): Ways {
     geo: { up: false, links: [] },
     ntfy: { up: false, wanted: false },
     near: { on: false, starting: false },
+    bitchat: { up: false, starting: false },
     ...own
   }
 }
 
 test('what is off is down, at once', (t) => {
-  for (const way of ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near', 'log', 'ntfy-private']) {
+  for (const way of [
+    'lora',
+    'irc',
+    'nostr',
+    'geo',
+    'ntfy',
+    'near',
+    'log',
+    'bitchat',
+    'ntfy-private'
+  ]) {
     t.equal(wayState(way, ways()), 'down', way)
   }
 })

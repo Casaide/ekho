@@ -36,7 +36,8 @@ export function called(contact: Contact): Called {
   if (ending !== null) return { name: bare(name), network: ending }
   // Reached in ways of ekho's own, they're not on one network.
   if (contact.nostr.length > 0 || contact.conversations.length > 0) return { name, network: null }
-  const places: Network[] = contact.geo.length > 0 ? ['bitchat'] : []
+  const places: Network[] =
+    contact.geo.length + contact.bitchat.length + contact.far.length > 0 ? ['bitchat'] : []
   return { name, network: only([...of(contact.nodes, contact.nicks), ...places]) }
 }
 
@@ -61,7 +62,11 @@ export function calledIn(
   return { name: network !== null && nick ? bare(name) : name, network }
 }
 
-const WRITTEN: Partial<Record<Message['via'], Network>> = { lora: 'meshtastic', geo: 'bitchat' }
+const WRITTEN: Partial<Record<Message['via'], Network>> = {
+  lora: 'meshtastic',
+  geo: 'bitchat',
+  bitchat: 'bitchat'
+}
 
 function of(nodes: unknown[], nicks: string[]): Network[] {
   return [...(nodes.length > 0 ? (['meshtastic'] as const) : []), ...nicks.map(networkOf)]

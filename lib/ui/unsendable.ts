@@ -37,10 +37,24 @@ const FIXED = {
   machine: { short: 'not to machines', words: "machines can't take photos or files yet." }
 }
 
+const NOBODY = {
+  short: 'nobody close by',
+  words: 'photos and files go here once someone with bitchat is close by.'
+}
+
 // Why a photo or a file can't go to someone, in words, and what to do about it.
 export function unsendable(ui: Ui, contact: Contact, why: NoFile | 'off'): Unsendable {
   if (why === 'unconnected') return unconnected(ui, contact)
+  if (why === 'away' && contact.channel) return { ...NOBODY, names: [], action: null }
   const { name } = ui.called(contact)
+  if (why === 'away' || why === 'old') {
+    const words =
+      why === 'away'
+        ? 'photos and files go to ' + name + " while you're close by, with bitchat."
+        : name + "'s bitchat can't take photos or files yet. it needs updating."
+    const short = why === 'away' ? 'when close by' : 'not to an old bitchat'
+    return { short, words, names: [name], action: null }
+  }
   if (why !== 'unsaved') return { ...FIXED[why], names: [], action: null }
   return {
     short: 'contacts only',

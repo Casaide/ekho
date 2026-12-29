@@ -10,10 +10,12 @@ import Contacts, {
   inboxOf,
   machineRelays,
   nostrKeys,
+  onlyFar,
   onlyRelay,
   waysTo,
   onlyInPlaces,
   isPassing,
+  onlyNear,
   isPerson,
   type Address,
   type ContactEntry,
@@ -29,7 +31,9 @@ import type { Quoted } from 'anypath/replies'
 import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
+import { meshId } from 'anypath/bitchat'
 import { size } from './sizes.ts'
+import { clean } from './files.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
 import type { Node } from './presence.ts'
 import type { RadioName } from './radio-names.ts'
@@ -212,7 +216,7 @@ export interface Status {
 }
 
 // The order paths are tried in.
-export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+export const PREFER = ['log', 'bitchat', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How far back the words a reply or an emoji quotes are looked for, where they
 // are all it says: older ones that begin alike are likelier another message,
@@ -260,6 +264,8 @@ const AGAIN_LINES = 50
 const AGAIN_TRIES = 3
 // A line from before rumor ids is the original when its words match and it
 // came this close to when the copy says it was written.
+// New people who may write from Bitchat's mesh, in how long.
+const NEW_NEAR = { most: 20, within: 60 * 60_000 }
 const AGAIN_NEAR = 10 * 60 * 1000
 
 // How far apart the same message over both paths can arrive and still be
@@ -376,6 +382,8 @@ export default class Messenger extends EventEmitter {
   machines: Carrier | null
   ntfy: Ntfy | null
   geo: Geo | null
+  // Bitchat's Bluetooth mesh, once lib/near.ts has started.
+  bitchat: Bitchat | null
   // Town names for places, when the app has its list.
   towns: Towns | null
   // Places seen copied onto a channel by a bridge, and not linked yet: the
@@ -390,6 +398,17 @@ export default class Messenger extends EventEmitter {
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
+  // On a linked device, who's near its phone on Bitchat's mesh, by id.
+  meshed: Set<string>
+  // When each new person there first wrote, of late.
+  _newNear: number[]
+  // The Nostr keys said by people on Bitchat's mesh who aren't contacts yet, by
+  // their key there.
+  _routes: Map<string, Route>
+  // Telling someone there ours: what's on its way, and when each was last
+  // tried.
+  _sharing: Map<number, { by: string; key: string }>
+  _shared: Map<string, number>
   // The ways still connecting, as the app says.
   coming: () => string[]
   // Your keys as last announced, and the secrets that sign them this run.
@@ -499,6 +518,7 @@ export default class Messenger extends EventEmitter {
     this.machines = null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
+    this.bitchat = null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
     this.names = () => []
@@ -509,6 +529,11 @@ export default class Messenger extends EventEmitter {
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
+    this.meshed = new Set()
+    this._newNear = []
+    this._routes = new Map()
+    this._sharing = new Map()
+    this._shared = new Map()
     this._mine = { seq: 0, nostr: null, ble: null, irc: null }
     this._own = null
     this._body = null
@@ -542,12 +567,14 @@ export default class Messenger extends EventEmitter {
             carrier === 'lora'
               ? this.contacts.byNode(address)
               : carrier === 'nostr'
-                ? (this.contacts.byMachine(address) ?? this.contacts.byNostr(address))
+                ? this._onNostr(address)
                 : carrier === 'log'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
                   : carrier === 'ntfy-private'
                     ? this.contacts.byMachine(address)
-                    : this.contacts.byNick(address)
+                    : carrier === 'bitchat'
+                      ? this.contacts.byBitchat(address)
+                      : this.contacts.byNick(address)
           return contact?.id ?? null
         }
       }
@@ -778,6 +805,7 @@ export default class Messenger extends EventEmitter {
   addContact(entry: ContactEntry): Contact {
     const contact = this.contacts.add(entry)
     contact.name = this._radioNamed(contact) ?? contact.name
+    for (const key of contact.nostr) this._unclaim(key, contact)
     this.emit('contacts')
     // Linked: the phone makes them too, under the same id, before anything
     // is sent to them or said about them.
@@ -788,15 +816,17 @@ export default class Messenger extends EventEmitter {
         name: contact.name,
         nodes: contact.nodes,
         nicks: contact.nicks,
-        ...(contact.geo.length === 0 ? {} : { geo: contact.geo })
+        ...(contact.geo.length === 0 ? {} : { geo: contact.geo }),
+        ...(contact.bitchat.length === 0 ? {} : { bitchat: contact.bitchat })
       })
     }
     return contact
   }
 
-  // Whoever wrote a line in a Bitchat place, as a contact: someone new if the
-  // user hasn't said who they are.
+  // Whoever wrote a line in a Bitchat place, or near you, as a contact: someone
+  // new if the user hasn't said who they are.
   placePerson(msg: Message): Contact {
+    if (msg.via === 'bitchat') return this.nearPerson(msg.address!, msg.from!.slice(0, -5))
     const who = this._placeKey(msg)!
     const known = this.contacts.byGeo(who.key)
     if (known === null) return this.addContact({ geo: [who] })
@@ -805,6 +835,17 @@ export default class Messenger extends EventEmitter {
       known.geo = [who]
       this.named(known, who.name)
     }
+    return known
+  }
+
+  // Someone on Bitchat's Bluetooth mesh, by their key there: called what they
+  // call themselves now, until you say.
+  nearPerson(key: string, name: string): Contact {
+    const known = this.contacts.byBitchat(key)
+    const called = this.nearName(name, key)
+    if (known === null) return this.addContact({ bitchat: [key], name: called })
+    const goes = this.relay === null && onlyNear(known) && !known.saved
+    if (goes && name !== '' && known.name !== called) this.named(known, called)
     return known
   }
 
@@ -935,6 +976,7 @@ export default class Messenger extends EventEmitter {
       address.node ? this.contacts.byNode(address.node) : null,
       address.nick ? this.contacts.byNick(address.nick) : null,
       address.nostr ? this.contacts.byNostr(address.nostr) : null,
+      address.nostr ? this.farHolder(address.nostr) : null,
       address.ble ? this.contacts.byBle(address.ble) : null
     ]
 
@@ -943,6 +985,7 @@ export default class Messenger extends EventEmitter {
     }
 
     this.contacts.link(contact, address)
+    if (address.nostr) this._unclaim(address.nostr, contact)
     this.emit('contacts')
     if (address.node || address.nick) {
       this._ask({
@@ -1036,7 +1079,7 @@ export default class Messenger extends EventEmitter {
   // Someone you know who has `key`. Never joined to whoever only says it's
   // theirs without you, as they'd take being met in person with it.
   _holder(key: string): Contact | null {
-    const holder = this.contacts.byNostr(key)
+    const holder = this.contacts.byNostr(key) ?? this.farHolder(key)
     return holder !== null && knownFrom(holder) !== null ? holder : null
   }
 
@@ -1184,6 +1227,8 @@ export default class Messenger extends EventEmitter {
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
+    for (const bitchat of other.bitchat) this.contacts.link(contact, { bitchat })
+    for (const { by, ...said } of other.far) this.contacts.setFar(contact, by, said)
     for (const ble of other.ble) this.contacts.link(contact, { ble })
     // All moved before anyone hears of it, so none looks dropped.
     for (const conversation of other.conversations) {
@@ -1253,15 +1298,19 @@ export default class Messenger extends EventEmitter {
     nostr.known = (pub) => {
       // One you removed is dropped, so it takes no stranger's place either.
       if (this.contacts.byMachine(pub) !== null) return true
-      const contact = this.contacts.byNostr(pub)
+      const contact = this._onNostr(pub)
       if (contact !== null && (contact.saved || contact.room !== null)) return true
       // Dropped anyway, so it takes no stranger's place.
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    const holder = (pub: string) => this.contacts.byMachine(pub) ?? this.contacts.byNostr(pub)
-    nostr.only = (pub) => this._relaysTo(holder(pub))
-    nostr.too = (pub) => this._relaysToo(holder(pub))
+    nostr.only = (pub) => this._relaysTo(this._onNostr(pub))
+    nostr.too = (pub) => this._relaysToo(this._onNostr(pub))
+    // Written to as Bitchat reads, unless we know them by that key otherwise.
+    nostr.bitchat = (pub) => {
+      return this.contacts.byNostr(pub) === null && this.contacts.byFar(pub) !== null
+    }
+    nostr.on('arrived', (from: any, ref: any) => this._onarrived(from, ref))
     nostr.on('message', (m: any) => {
       const machine = this.contacts.byMachine(m.from)
       // One you removed is dropped, as over ntfy, and data from one says
@@ -1277,6 +1326,25 @@ export default class Messenger extends EventEmitter {
       if (m.data === undefined) this._onnostr(m)
       else this._ondata(m)
     })
+  }
+
+  // Who has that Nostr key: a machine, someone with ekho, or with Bitchat.
+  _onNostr(pub: string): Contact | null {
+    const { contacts } = this
+    return contacts.byMachine(pub) ?? contacts.byNostr(pub) ?? contacts.byFar(pub)
+  }
+
+  // Someone's Bitchat says it has what we sent it over Nostr in an earlier run.
+  _onarrived(from: string, ref: string): void {
+    const contact = this._onNostr(from)
+    if (contact === null) return
+    const msg = this.thread(contact).find((m) => m.state !== 'received' && m.rumor === ref)
+    if (msg === undefined || msg.state === 'delivered') return
+    this._waiting.delete(msg)
+    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
+    msg.state = 'delivered'
+    msg.reason = null
+    this.emit('update', msg)
   }
 
   // Conversations as replicated logs, once the app has a store for them:
@@ -1297,6 +1365,137 @@ export default class Messenger extends EventEmitter {
     carrier.on('message', (m: any) => this._onmachine(m))
     this.paths.add(carrier)
     this.emit('status')
+  }
+
+  // Bitchat's Bluetooth mesh, once its feature has started
+  // (lib/bitchat-near.ts). `secret`: that of our Nostr key, or null while Nostr
+  // is off.
+  setBitchat(carrier: Bitchat, secret: () => Uint8Array | null = () => null): void {
+    this.bitchat = carrier
+    carrier.on('message', (m: any) => this._onbitchat(m))
+    this.paths.add(carrier)
+    // Anyone saved stays known there, however many strangers pass by.
+    const keep = () => {
+      carrier.keep(this.contacts.all().flatMap((c) => (c.saved && !c.channel ? c.bitchat : [])))
+    }
+    this.on('contacts', keep)
+    keep()
+    carrier.on('route', (r: any) => this._onroute(r))
+    carrier.on('sent', (sent: any) => this._ontoldFar(sent))
+    const share = () => this._share(secret)
+    this.on('contacts', share)
+    carrier.on('update', share)
+    this.emit('status')
+  }
+
+  // Someone near made you a favourite in Bitchat, with the Nostr key they read;
+  // or no longer. Not a contact yet, it's kept for when they are.
+  _onroute({ from, nostr, signed }: Route): void {
+    const contact = this.contacts.byBitchat(from)
+    if (contact === null) {
+      const was = this._routes.get(from)
+      this._routes.delete(from)
+      if (nostr === null) return
+      this._routes.set(from, {
+        from,
+        nostr,
+        signed: signed || (was?.nostr === nostr && was.signed)
+      })
+      if (this._routes.size > ROUTES) this._routes.delete(this._routes.keys().next().value!)
+      return
+    }
+    const had = contact.far.find((f) => f.by === from)
+    if (nostr === null) {
+      if (had === undefined || had.key === null) return
+      this.contacts.setFar(contact, from, { key: null, signed: false })
+      this.emit('contacts')
+      return
+    }
+    // Said both ways at once, the better one stays. Said again, it's the phone
+    // they use now.
+    if (had?.key === nostr && (had.signed || !signed)) {
+      if (this.now() - had.at < 60_000) return
+      this.contacts.setFar(contact, from, { key: nostr, at: this.now() })
+      this.emit('contacts')
+      return
+    }
+    if (signed) this._unclaim(nostr, contact)
+    // Someone else's already: whose it is, is yours to say, but for someone who
+    // only ever wrote with that very key, which now says who they are.
+    const holder = this._onNostr(nostr)
+    if (holder !== null && holder !== contact) {
+      if (!signed || !onlyFar(holder)) return
+      this.join(contact, holder)
+    }
+    this.contacts.setFar(contact, from, { key: nostr, signed, at: this.now() })
+    this.emit('contacts')
+  }
+
+  // Take a key off whoever only said it was theirs: it's somebody else's.
+  _unclaim(key: string, contact: Contact | null): void {
+    const holder = this.contacts.byFar(key)
+    if (holder === null || holder === contact || this.farHolder(key) !== null) return
+    for (const { by } of holder.far.filter((f) => f.key === key)) {
+      this.contacts.setFar(holder, by, { key: null, signed: false })
+    }
+  }
+
+  // Whoever writes with that Nostr key from Bitchat, and not only says it's
+  // theirs.
+  farHolder(key: string): Contact | null {
+    const holder = this.contacts.byFar(key)
+    const proven = holder?.far.some((f) => f.key === key && (f.signed || f.by === null))
+    return proven ? holder : null
+  }
+
+  // Tell anyone saved, once they're near, the Nostr key we read: what making
+  // them a favourite does in Bitchat. Saving them is what says so, as it tells
+  // them the two keys are one person.
+  _share(secret: () => Uint8Array | null): void {
+    for (const [by, route] of [...this._routes]) {
+      if (this.contacts.byBitchat(by) === null) continue
+      this._routes.delete(by)
+      this._onroute(route)
+    }
+    const ours = this._mine.nostr
+    const own = this.mirrored || ours === null ? null : secret()
+    if (own === null) return
+    const here = this.bitchat!.peers().filter((p) => p.reach === 'now')
+    for (const { address: by } of here) {
+      const contact = this.contacts.byBitchat(by)
+      if (contact === null || !contact.saved) continue
+      if (contact.far.find((f) => f.by === by)?.told === ours) continue
+      if (this.now() - (this._shared.get(by) ?? -Infinity) < SHARE_AGAIN) continue
+      this._shared.set(by, this.now())
+      const sent = this.bitchat!.share(by, own)
+      if (sent.state !== 'failed') this._sharing.set(sent.id, { by, key: ours! })
+    }
+  }
+
+  _ontoldFar(sent: Sent): void {
+    const told = this._sharing.get(sent.id)
+    if (told === undefined || sent.state === 'sending' || sent.state === 'sent') return
+    this._sharing.delete(sent.id)
+    const contact = this.contacts.byBitchat(told.by)
+    if (sent.state !== 'delivered' || contact === null) return
+    this.contacts.setFar(contact, told.by, { told: told.key })
+    this.emit('contacts')
+  }
+
+  // The chat everyone near you with Bitchat is in, while the user has it on.
+  openNear(): Contact {
+    const contact =
+      this.contacts.get(NEAR) ?? this.contacts.add({ id: NEAR, name: NEAR, channel: true })
+    this.emit('contacts')
+    this._rejoined(contact)
+    return contact
+  }
+
+  closeNear(): void {
+    const contact = this.contacts.get(NEAR)
+    if (contact === null) return
+    this._part(contact)
+    this.emit('contacts')
   }
 
   // A machine, from the address it shows: saved, as you chose it, with the key
@@ -1431,6 +1630,12 @@ export default class Messenger extends EventEmitter {
     }
     const was = this._mine
     this._own = own
+    // Those near with Bitchat are told the new one when they're next near.
+    if (was.nostr !== now.nostr) this._shared.clear()
+    // Not when Nostr only failed to start: it's the same one next time.
+    for (const contact of now.nostr === null ? [] : this.contacts.all()) {
+      for (const far of contact.far) if (far.told !== now.nostr) far.told = null
+    }
     if (was.nostr !== now.nostr || was.ble !== now.ble || !sameLogin(was.irc, now.irc)) {
       // Seeded from the time, so a reinstall, starting again, goes above the
       // last; one up from there, so a clock that jumps can't stall it.
@@ -1515,6 +1720,7 @@ export default class Messenger extends EventEmitter {
         this.join(contact, holder)
       }
       this.contacts.link(contact, { nostr: key })
+      this._unclaim(key, contact)
       // Sent to first from now on.
       contact.nostr = [key, ...contact.nostr.filter((k) => k !== key)]
       contact.proofs.push({ path: 'nostr', key, how: 'sent', since, anchor: a.anchor })
@@ -2519,6 +2725,8 @@ export default class Messenger extends EventEmitter {
   // that might, else the route, where it fails with a reason. A linked device
   // has no carriers of its own and goes by the route it was told.
   routeFor(contact: Contact): Via {
+    // The chat of everyone near goes no other way, whoever is there.
+    if (isNear(contact)) return 'bitchat'
     if (this.relay !== null) return this._guess(contact)
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
@@ -2540,8 +2748,8 @@ export default class Messenger extends EventEmitter {
   // arrived, and waits for them if they've just left; else Nostr where it's
   // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
-    if (!SEALED.includes(via)) return null
-    if (via === 'ntfy-private') return via
+    if (!SEALED.includes(via) || isNear(contact)) return null
+    if (via === 'ntfy-private' || via === 'bitchat') return via
     const live = this.remote?.live ?? []
     if (nostrKeys(contact).length === 0) return 'log'
     const linked = this.near.has(contact.id) || this.across.has(contact.id)
@@ -2573,12 +2781,13 @@ export default class Messenger extends EventEmitter {
   // read.
   sealsNow(contact: Contact): boolean {
     const via = this.routeFor(contact)
-    if (via !== 'lora') return SEALED.includes(via)
+    if (via !== 'lora') return SEALED.includes(via) && !isNear(contact)
     return !contact.channel && this.radioLock(contact) === 'locked'
   }
 
   // Whether a message between two people went, or was to go, by such a way.
   sealed(msg: Message): boolean {
+    if (isNear(this._of(msg))) return false
     if (msg.via !== 'lora') return SEALED.includes(msg.via)
     return msg.key === 'private' && !this._of(msg).channel
   }
@@ -2603,18 +2812,20 @@ export default class Messenger extends EventEmitter {
       if (via === 'lora' && !heard) continue
       const linked = this.near.has(contact.id) || this.across.has(contact.id)
       if (via === 'log' && !linked) continue
+      if (via === 'bitchat' && !this.meshed.has(contact.id)) continue
       ways.push(via)
     }
     return ways[0] ?? fallback
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
-  // Bluetooth reaches only the phones in the room, and a machine's way only
-  // machines, so neither sets the route for everyone else.
+  // Bluetooth, ekho's own or Bitchat's, reaches only the phones around, and a
+  // machine's way only machines, so none sets the route for everyone else.
   route(): Via {
     if (this.remote !== null) return this.remote.route
     const on = this.paths.carriers.filter(
-      (c) => c !== this.logs && c !== this.machines && this.paths.enabled(c.name)
+      (c) =>
+        c !== this.logs && c !== this.machines && c !== this.bitchat && this.paths.enabled(c.name)
     )
     const carrier = on.find((c) => c.live()) ?? on.at(-1)
     return (carrier === undefined ? null : networkOf(carrier)) as Via
@@ -2633,9 +2844,18 @@ export default class Messenger extends EventEmitter {
         log: contact.conversations.map((c) => c.id).reverse(),
         'ntfy-private': inboxOf(contact) === null ? [] : [contact.machine!.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
-        geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
+        geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : [],
+        bitchat: isNear(contact) ? [NEAR] : this._nearFirst(contact.bitchat)
       }
     }
+  }
+
+  // Of someone's phones with Bitchat, the one that's near before the others.
+  _nearFirst(keys: string[]): string[] {
+    if (keys.length < 2 || this.bitchat === null) return keys
+    const near = this.bitchat.peers().filter((p) => p.reach === 'now')
+    const here = (key: string) => (near.some((p) => p.address === key) ? 0 : 1)
+    return [...keys].sort((a, b) => here(a) - here(b))
   }
 
   status(): Status {
@@ -2662,7 +2882,7 @@ export default class Messenger extends EventEmitter {
     return this.paths.carriers.some((c) => networkOf(c) === 'irc' && c.live())
   }
 
-  thread(contact: Contact): Message[] {
+  thread(contact: { id: string }): Message[] {
     return this._threads.get(contact.id) ?? []
   }
 
@@ -2985,7 +3205,8 @@ export default class Messenger extends EventEmitter {
     const known = new Set([this._meshIrc, ...this.hiddenRooms, ...this._parted.keys()])
     return [...this._threads]
       .filter(([id, thread]) => thread.length > 0 && !known.has(id))
-      .filter(([id]) => this.contacts.get(id) === null && /^(#|geo:|https?:)/.test(id))
+      .filter(([id]) => this.contacts.get(id) === null)
+      .filter(([id]) => id === NEAR || /^(#|geo:|https?:)/.test(id))
       .map(([id]) => ({ id, name: this._nameOf(id) }))
   }
 
@@ -3112,6 +3333,7 @@ export default class Messenger extends EventEmitter {
     if (gone.length === 0) return
     this._remove(contact, gone)
     this.emit('contacts')
+    this.emit('cleared')
   }
 
   // Copies of these may still come, by another path or sent again: they're
@@ -3169,8 +3391,10 @@ export default class Messenger extends EventEmitter {
       this.sendWaiting()
       return
     }
-    if (!this.sealed(msg)) msg.via = isPlace(this._of(msg)) ? 'geo' : 'lora'
-    else if (SEALED.includes(now)) {
+    if (!this.sealed(msg)) {
+      const contact = this._of(msg)
+      msg.via = isPlace(contact) ? 'geo' : isNear(contact) ? 'bitchat' : 'lora'
+    } else if (SEALED.includes(now)) {
       msg.via = now
       // Only the radio says what it answers apart from the text.
       if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
@@ -3356,6 +3580,7 @@ export default class Messenger extends EventEmitter {
       if (last !== null) last.later = true
     }
     this.emit('contacts')
+    this.emit('replaced')
     if (unread !== undefined && !first) this._tellMissed(fresh)
   }
 
@@ -3428,19 +3653,21 @@ export default class Messenger extends EventEmitter {
   // by its word alone. A channel that's only missing may be one it lost.
   setContacts(contacts: Contact[], parted?: Record<string, Parted>, dropped: string[] = []): void {
     this.mirrored = true
+    const before = this.contacts.all()
     this._replace(contacts)
     this._keepChannel()
     for (const id of dropped) if (this.contacts.get(id) === null) this._lose(id)
     if (parted !== undefined) {
-      const before = this._parted
+      const were = this._parted
       this._parted = readParted(parted)
       for (const [id, { at }] of this._parted) {
         // Not one from while this device was off.
-        const now = !before.has(id) && this.now() - at < 60_000
+        const now = !were.has(id) && this.now() - at < 60_000
         if (now && this._threads.has(id) && this.contacts.get(id) === null) this.emit('parted', id)
       }
     }
     this.emit('contacts')
+    if (before.some(({ id }) => this.contacts.get(id) === null)) this.emit('replaced')
   }
 
   // The phone's contacts for ours. One that's gone while someone else has
@@ -3759,7 +3986,9 @@ export default class Messenger extends EventEmitter {
     const msg = this._pending.get(key)
     if (msg === undefined) return
 
-    this._pending.delete(key)
+    // Their Bitchat says once it has it, after the relay does.
+    const more = sent.via === 'nostr' && sent.state === 'sent' && this.nostr!.bitchat(msg.address!)
+    if (!more) this._pending.delete(key)
     msg.state = sent.state
     msg.reason = sent.reason
     linked(msg, sent)
@@ -4131,7 +4360,7 @@ export default class Messenger extends EventEmitter {
   // The id it will come in with over Nostr, to know a copy by before then.
   // With no key of theirs it can't, as when their Nostr is off: any id does.
   _refOf(contact: Contact, msg: Message): string {
-    if (contact.nostr.length === 0) return String(msg.id)
+    if (nostrKeys(contact).length === 0) return String(msg.id)
     const written = (msg.dated ??= this._datedAt(contact, msg))
     const action = msg.action === undefined ? {} : { action: msg.action }
     const answers = msg.answers === undefined ? {} : { answering: msg.answers }
@@ -4224,25 +4453,55 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    const known = this.contacts.byNostr(m.from)
+    this._bears(m)
+    const known = this._onNostr(m.from)
     const saved = known?.saved === true
-    // Someone in a channel with you that you muted.
-    if (!saved && this._muted.has('nostr:' + m.from)) return
+    // Someone in a channel with you that you muted, or near you.
+    const far = known?.far.find((f) => f.key === m.from)
+    const muted = ['nostr:' + m.from, 'bitchat:' + far?.by].some((key) => this._muted.has(key))
+    if (!saved && muted) return
+    // They have our key, or they couldn't have written.
+    if (m.bitchat !== undefined && far !== undefined && far.told !== this._mine.nostr) {
+      this.contacts.setFar(known!, far.by, { key: far.key, told: this._mine.nostr })
+      this.emit('contacts')
+    }
     let contact = known
-    if (!saved && !known?.room && this._takesMate()) {
+    if (!saved && !known?.room && far === undefined && this._takesMate()) {
       contact = this.addRoommate(m.from)
       if (contact?.room) this._mates.push(this.now())
     }
-    this._takeNostr(contact ?? this.contacts.add({ nostr: m.from }), m)
+    this._takeNostr(contact ?? this._newOnNostr(m), m)
+  }
+
+  // Someone near only said that key was theirs, and now it writes: a letter names
+  // who wrote it on the mesh, and if it's them each has named the other. If
+  // not, it's somebody else's, whose words never show under their name.
+  _bears(m: Incoming): void {
+    const holder = this.contacts.byFar(m.from)
+    if (holder === null || this.farHolder(m.from) !== null) return
+    const far = holder.far.find((f) => f.key === m.from && meshId(f.by!) === m.bitchat)
+    if (far === undefined) this._unclaim(m.from, null)
+    else this.contacts.setFar(holder, far.by, { key: far.key, signed: true })
+    this.emit('contacts')
+  }
+
+  // Someone new, by the key they wrote with. One with Bitchat isn't taken for
+  // someone with ekho, who'd be offered what only it can do.
+  _newOnNostr(m: Incoming): Contact {
+    if (m.bitchat === undefined) return this.contacts.add({ nostr: m.from })
+    const told = this._mine.nostr
+    return this.contacts.add({
+      far: [{ by: null, key: m.from, signed: true, told, at: this.now() }]
+    })
   }
 
   _takeNostr(contact: Contact, m: Incoming, more: Partial<Message> = {}): void {
-    // Come already: over their log, sent again when this didn't get here, or
-    // over another relay.
+    // Come already: over their log, sent again when this didn't get here, over
+    // another relay, or over Bluetooth from their Bitchat.
     if (m.id !== undefined) {
       if (this._gone.has(m.id)) return
       const copy = this.thread(contact).find(
-        (o) => o.state === 'received' && (o.via === 'log' || o.via === 'nostr') && o.rumor === m.id
+        (o) => o.state === 'received' && RUMORS.includes(o.via) && o.rumor === m.id
       )
       if (copy !== undefined) {
         if (copy.via === 'log' && copy.also === undefined) {
@@ -4339,6 +4598,111 @@ export default class Messenger extends EventEmitter {
     }
     if (this._copied(contact, msg)) return
     this._public(contact, msg, m.old === true)
+  }
+
+  // From Bitchat's Bluetooth mesh: the chat of everyone near, each named with
+  // the end of their key as in places, or a private message, from whoever has
+  // that key or someone new, waiting with the other requests.
+  _onbitchat(m: Incoming): void {
+    const name = [...(m.name ?? '')].slice(0, NAME).join('').trim()
+    if (m.direct !== true) {
+      const chat = this.contacts.get(NEAR)
+      if (chat === null) return
+      const msg: Message = {
+        id: randomId(),
+        contact: chat.id,
+        from: (name || 'anon') + '#' + m.from.slice(-4),
+        text: m.text,
+        via: 'bitchat',
+        state: 'received',
+        reason: null,
+        address: m.from,
+        ...(m.id === undefined ? {} : { rumor: m.id }),
+        ...fileIn(m),
+        ...when(m.written, this.now()),
+        ...proofOf(m, 'bitchat')
+      }
+      this._public(chat, msg, m.old === true)
+      if (msg.hidden === undefined) this._came(chat, msg, m)
+      return
+    }
+
+    const known = this.contacts.byBitchat(m.from)
+    if (known?.saved !== true && this._muted.has('bitchat:' + m.from)) return
+    // Come already over Nostr: their Bitchat tries both when we're only just
+    // apart, or near again.
+    const copy = (o: Message) => o.state === 'received' && o.via === 'nostr' && o.rumor === m.id
+    if (known !== null && m.id !== undefined) {
+      if (this._gone.has(m.id) || this.thread(known).some(copy)) return
+    }
+    if (known === null && !this._letIn()) return
+    const contact =
+      known ?? this.contacts.add({ bitchat: [m.from], name: this.nearName(name, m.from) })
+    if (onlyNear(contact) && !contact.saved && name !== '') {
+      contact.name = this.nearName(name, m.from)
+    }
+    const msg: Message = {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'bitchat',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...fileIn(m),
+      ...when(m.written, this.now()),
+      ...proofOf(m, 'bitchat')
+    }
+    this._push(contact, msg)
+    this._came(contact, msg, m)
+  }
+
+  // Whether one more new person's message is taken: a key there costs nothing,
+  // so someone could be hundreds of people.
+  _letIn(): boolean {
+    const since = this.now() - NEW_NEAR.within
+    this._newNear = this._newNear.filter((at) => at > since)
+    if (this._newNear.length >= NEW_NEAR.most) {
+      this.emit('turned-away')
+      return false
+    }
+    this._newNear.push(this.now())
+    return true
+  }
+
+  // What someone there calls themselves, told apart from a saved contact it
+  // looks like.
+  nearName(name: string, key: string): string {
+    if (name === '') return 'anon#' + key.slice(-4)
+    return this._alike(name) === null ? name : name + ' (' + key.slice(-4) + ')'
+  }
+
+  // A file that came whole in a message: whoever keeps files takes it.
+  _came(contact: Contact, msg: Message, m: Incoming): void {
+    if (msg.file === undefined) return
+    const known = this.contacts.byBitchat(m.from)
+    const saved = known?.saved === true && (m.direct === true || msg.proof !== undefined)
+    this.emit('file', contact, msg.file, m.file!.data, { from: m.from, saved })
+  }
+
+  // One of ours, whole in a message to someone near or everyone there. Its line
+  // is there already (`file`); what becomes of it comes as any message's does.
+  sendNear(contact: Contact, file: { name: string; type: string; data: Uint8Array }): Sent {
+    return this.bitchat!.send(this.peerOf(contact), { text: '', file })
+  }
+
+  // Whether files can go to someone over Bitchat now, or why not: they aren't
+  // near, or their app is too old to take one.
+  nearTakes(contact: Contact): 'yes' | 'away' | 'old' {
+    if (this.bitchat === null || !this.paths.enabled('bitchat')) return 'away'
+    if (isNear(contact)) return this.bitchat.live() ? 'yes' : 'away'
+    const there = this.bitchat
+      .peers()
+      .filter((p) => contact.bitchat.includes(p.address) && p.reach === 'now')
+    if (there.length === 0) return 'away'
+    return there.some((p) => p.detail?.files === true) ? 'yes' : 'old'
   }
 
   // Whether a line is a bridge's copy, between a place and a channel, of
@@ -4473,6 +4837,11 @@ export default class Messenger extends EventEmitter {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
     if (msg.via === 'geo') return this.contacts.byGeo(msg.address!)
+    // By their key only once it's known to be the one that signed it: anyone
+    // near can say another's.
+    if (msg.via === 'bitchat') {
+      return msg.proof?.kind === 'key' ? this.contacts.byBitchat(msg.address!) : null
+    }
     if (msg.from === null) return null
     const placed = msg.place === undefined ? null : this.contacts.byGeo(msg.place.key)
     return this.contacts.byNick(msg.from) ?? placed
@@ -4668,16 +5037,16 @@ export default class Messenger extends EventEmitter {
 
   // A file offered in a private chat (lib/files.ts): its line, once. `m` is
   // what brought it, for one of theirs. What becomes of it isn't said here.
-  file(contact: Contact, file: SentFile, m: Incoming | null): void {
+  file(contact: Contact, file: SentFile, m: Incoming | null, over: Via | null = null): void {
     const mine = m === null
     const has = (msg: Message) => msg.file?.id === file.id && (msg.state !== 'received') === mine
     if (this.thread(contact).some(has)) return
-    const via = m?.via === 'log' || (mine && contact.ble.length > 0) ? 'log' : 'nostr'
+    const via = over ?? (m?.via === 'log' || (mine && contact.ble.length > 0) ? 'log' : 'nostr')
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
       from: null,
-      text: '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : ''),
+      text: fileLine(file),
       via,
       state: mine ? 'sent' : 'received',
       reason: null,
@@ -4839,10 +5208,30 @@ export type Nostr = Carrier & {
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
   too: (pub: string) => string[]
+  bitchat: (pub: string) => boolean
   up(url: string): boolean
   ref(peer: Peer, out: Outgoing & { written: number }): string
   send(peer: Peer, out: Outgoing, opts?: { relays?: string[]; too?: string[] }): Sent
 }
+export type Bitchat = Carrier & {
+  nick: string
+  // Ours there, as others address us.
+  address: string
+  keep(addresses: string[]): void
+  share(address: string, secret: Uint8Array): Sent
+}
+// The ways whose messages go by an id the other end knows them by.
+const RUMORS: Via[] = ['log', 'nostr', 'bitchat']
+// What someone near said of the Nostr key they read (anypath's `route`).
+interface Route {
+  from: string
+  nostr: string | null
+  signed: boolean
+}
+// How many people near who aren't contacts keep the key they said.
+const ROUTES = 200
+// How long before someone near is told our key again, when it didn't arrive.
+const SHARE_AGAIN = 10 * 60_000
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
 
 export type Geo = Carrier & {
@@ -4860,6 +5249,14 @@ export interface Writer {
 
 // A place's conversation: a channel known by `geo:` and its cell.
 const PLACE = 'geo:'
+
+// The chat of everyone near you with Bitchat, over Bluetooth: its id, and what
+// anypath's BitchatCarrier calls it.
+export const NEAR = 'nearby'
+
+export function isNear(contact: Contact): boolean {
+  return contact.channel && contact.id === NEAR
+}
 
 export function isPlace(contact: Contact): boolean {
   return contact.channel && contact.id.startsWith(PLACE)
@@ -4924,7 +5321,11 @@ function take(ours: Message, msg: Message): void {
 function shares(a: Contact, b: Contact): boolean {
   const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
   if (a.machine !== null && a.machine.key === b.machine?.key) return true
-  const keys = (c: Contact) => c.geo.map((g) => g.key)
+  const keys = (c: Contact) => [
+    ...c.geo.map((g) => g.key),
+    ...c.bitchat,
+    ...c.far.filter((f) => f.signed).map((f) => f.key ?? '')
+  ]
   return (
     both(keys(a), keys(b)) ||
     both(a.nostr, b.nostr) ||
@@ -4955,8 +5356,9 @@ export function isWaiting(msg: Message): boolean {
 }
 
 // The ways only the two people talking can read, whatever radio they have. A
-// radio message is one too when it's locked to their radio (`sealed`).
-export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
+// radio message is one too when it's locked to their radio (`sealed`), and
+// what's said to everyone near over Bitchat isn't.
+export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private', 'bitchat']
 
 // A reply as text (anypath/replies), for where nothing else says what it
 // answers.
@@ -5060,6 +5462,31 @@ function proofOf(
   const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
   if (m.proof.kind === 'server' && server !== null) proof.server = server
   return { proof }
+}
+
+// A file, in words.
+function fileLine(file: SentFile): string {
+  return '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : '')
+}
+
+// One that came whole in a message, under an id of its own here.
+function fileIn(m: Incoming): { text?: string; file?: SentFile } {
+  if (m.file === undefined) return {}
+  const { name, type, data } = m.file
+  const id = b4a.toString(crypto.randomBytes(16), 'hex')
+  const file = {
+    id,
+    name: clean(name && name !== 'file' ? name : unnamed(type ?? undefined)),
+    size: data.byteLength
+  }
+  return { text: fileLine(file), file }
+}
+
+// What to call a file whose sender didn't: enough to be opened as what it is.
+function unnamed(type: string | undefined): string {
+  const [kind, form] = (type ?? '').split('/')
+  const ending = { jpeg: 'jpg', mp4: kind === 'audio' ? 'm4a' : 'mp4', plain: 'txt' }[form] ?? form
+  return kind === 'image' ? 'photo.' + ending : kind === 'audio' ? 'voice.' + ending : 'file'
 }
 
 // The link a message in a log came or went over, as anypath says.

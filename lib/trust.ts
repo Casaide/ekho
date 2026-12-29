@@ -100,7 +100,11 @@ export function signed(sender: Contact, msg: Message): boolean {
   if (proves(sender, msg)) return true
   if (byRadio(msg)) return msg.rekeyed !== true
   const proof = msg.proof
-  return proof?.kind === 'key' && proof.via === 'nostr' && sender.nostr.includes(proof.key)
+  if (proof?.kind !== 'key') return false
+  return proof.via === 'nostr'
+    ? sender.nostr.includes(proof.key) ||
+        sender.far.some((f) => f.key === proof.key && (f.signed || f.by === null))
+    : proof.via === 'bitchat' && sender.bitchat.includes(proof.key)
 }
 
 // What's different about a message, beside its time: the plain fact, and never
@@ -180,6 +184,7 @@ const UNPROVEN: Record<string, string> = {
   irc: 'From the nick of NAME.',
   lora: 'From the radio of NAME, as it names itself.',
   geo: 'From the Bitchat user you said is NAME.',
+  bitchat: 'From NAME: signed by the key of their Bitchat.',
   ntfy: 'Sent to an ntfy topic, which only goes by the name given.',
   nostr: 'From NAME: signed by a Nostr key of theirs.',
   log: "From NAME: written in their phone's log."

@@ -1,8 +1,9 @@
 import EventEmitter from 'bare-events'
+import b4a from 'b4a'
 import type Messenger from './messenger.ts'
 import type { Adopting } from './messenger.ts'
 import { FORMAT } from './hub.ts'
-import { unlessClosed } from './closed.ts'
+import { unlessClosed, wasClosed } from './closed.ts'
 import { readEntry, writeCommand } from './older.ts'
 import type { Entry } from './hub.ts'
 import type { Command } from './types.ts'
@@ -15,6 +16,13 @@ export interface Log<T> {
   append(value: T): Promise<unknown>
   get(index: number): Promise<T>
   on(event: 'append', listener: () => void): unknown
+}
+
+// An outbox: what the hub has done goes from it, on both ends.
+export interface Outbox extends Log<Command> {
+  readonly key: Uint8Array
+  has(index: number): Promise<boolean>
+  clear(start: number, end: number): Promise<unknown>
 }
 
 // On a linked device: the Messenger shows what the hub says, over a live
@@ -35,7 +43,7 @@ export default class Mirror extends EventEmitter {
   messenger: Messenger
   // Null once the hub tells it all over a live connection.
   feed: Log<Entry> | null
-  outbox: Log<Command>
+  outbox: Outbox
   applied: number
   // The phone's feed format, as its last entry said; 0 until known.
   format: number
@@ -59,12 +67,13 @@ export default class Mirror extends EventEmitter {
   // Sent, but not in the outbox yet, by their numbers here.
   _asking: Set<number>
   _applying: boolean
+  _start: number
   _tail: Promise<unknown>
 
   constructor(
     messenger: Messenger,
     feed: Log<Entry> | null,
-    outbox: Log<Command>,
+    outbox: Outbox,
     opts: { applied?: number; synced?: boolean; chats?: string | null } = {}
   ) {
     super()
@@ -85,6 +94,7 @@ export default class Mirror extends EventEmitter {
     this._taking = false
     this._asking = new Set()
     this._applying = false
+    this._start = 0
     this._tail = Promise.resolve()
 
     messenger.relay = (command: Command) => {
@@ -131,6 +141,10 @@ export default class Mirror extends EventEmitter {
         const entry = this._heard.shift()!
         if ((entry.format ?? FORMAT) > FORMAT) {
           this.emit('newer')
+          continue
+        }
+        if (entry.type === 'clear') {
+          await this._clear(entry)
           continue
         }
         if (entry.type !== 'state') {
@@ -189,6 +203,7 @@ export default class Mirror extends EventEmitter {
   // to `done`.
   async _unread(done: number): Promise<Set<number>> {
     const unread = new Set<number>()
+    done = Math.max(done, await this.start())
     for (; done < this.outbox.length; done++) {
       try {
         const command = await this.outbox.get(done)
@@ -199,6 +214,27 @@ export default class Mirror extends EventEmitter {
     }
     for (const local of this._asking) unread.add(local)
     return unread
+  }
+
+  // What the hub has done, and won't ask for again.
+  async _clear({ outbox, upTo }: Extract<Entry, { type: 'clear' }>): Promise<void> {
+    // One from before this was linked again.
+    if (outbox !== b4a.toString(this.outbox.key, 'hex')) return
+    try {
+      await this.outbox.clear(0, Math.min(upTo, this.outbox.length))
+    } catch (err) {
+      // Left for the next time.
+      if (!wasClosed(err)) console.error('linked device: its outbox could not be cleared', err)
+    }
+  }
+
+  // Where what's still in the outbox starts.
+  async start(): Promise<number> {
+    // Its own count: two may be looking at once.
+    let at = this._start
+    while (at < this.outbox.length && !(await this.outbox.has(at))) at++
+    this._start = Math.max(this._start, at)
+    return this._start
   }
 
   // Apply what's new in the feed. Resolves once caught up.
@@ -241,6 +277,7 @@ export default class Mirror extends EventEmitter {
     this.messenger.mirrored = false
     this.messenger.drops = true
     this.messenger.near = new Set()
+    this.messenger.meshed = new Set()
     this.messenger.across = new Set()
     this.messenger.phone = null
     this.messenger.setRemote(null)
@@ -260,6 +297,7 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
       messenger.near = new Set(entry.around.near ?? [])
+      messenger.meshed = new Set(entry.around.meshed ?? [])
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
       messenger.drops = entry.around.drops === true

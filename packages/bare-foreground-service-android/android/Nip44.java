@@ -196,16 +196,7 @@ final class Nip44 {
     int[] x = new int[16];
     for (int at = 0; at < input.length; at += 64) {
       System.arraycopy(state, 0, x, 0, 16);
-      for (int round = 0; round < 10; round++) {
-        quarter(x, 0, 4, 8, 12);
-        quarter(x, 1, 5, 9, 13);
-        quarter(x, 2, 6, 10, 14);
-        quarter(x, 3, 7, 11, 15);
-        quarter(x, 0, 5, 10, 15);
-        quarter(x, 1, 6, 11, 12);
-        quarter(x, 2, 7, 8, 13);
-        quarter(x, 3, 4, 9, 14);
-      }
+      for (int round = 0; round < 10; round++) rounds(x);
       for (int i = 0; i < 16 && at + i * 4 < input.length; i++) {
         int k = x[i] + state[i];
         for (int b = 0; b < 4 && at + i * 4 + b < input.length; b++) {
@@ -216,6 +207,36 @@ final class Nip44 {
       state[12]++;
     }
     return out;
+  }
+
+  // The key XChaCha20 makes of one and the first 16 bytes of its nonce:
+  // ChaCha20's rounds with nothing added after.
+  static byte[] hchacha20(byte[] key, byte[] nonce) {
+    int[] x = new int[16];
+    x[0] = 0x61707865;
+    x[1] = 0x3320646e;
+    x[2] = 0x79622d32;
+    x[3] = 0x6b206574;
+    for (int i = 0; i < 8; i++) x[4 + i] = word(key, i * 4);
+    for (int i = 0; i < 4; i++) x[12 + i] = word(nonce, i * 4);
+    for (int round = 0; round < 10; round++) rounds(x);
+    byte[] out = new byte[32];
+    for (int i = 0; i < 8; i++) {
+      int k = x[i < 4 ? i : i + 8];
+      for (int b = 0; b < 4; b++) out[i * 4 + b] = (byte) (k >>> (8 * b));
+    }
+    return out;
+  }
+
+  private static void rounds(int[] x) {
+    quarter(x, 0, 4, 8, 12);
+    quarter(x, 1, 5, 9, 13);
+    quarter(x, 2, 6, 10, 14);
+    quarter(x, 3, 7, 11, 15);
+    quarter(x, 0, 5, 10, 15);
+    quarter(x, 1, 6, 11, 12);
+    quarter(x, 2, 7, 8, 13);
+    quarter(x, 3, 4, 9, 14);
   }
 
   private static void quarter(int[] x, int a, int b, int c, int d) {

@@ -3,7 +3,7 @@ import type { Contact } from '../types.ts'
 import type { Picked } from '../files.ts'
 import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { isNear, isPlace, isTopic } from '../messenger.ts'
 import { glyph, networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
 import style from './style.ts'
@@ -132,7 +132,13 @@ export default class ShareScreen {
     if (this.ui.incoming!.note !== true) return this.ui.reachLine(contact)
     if (allPrivate(messenger, contact) && contact.channel) return 'only people in it can read it'
     // Those two go no other way, connected yet or not.
-    const only = isPlace(contact) ? 'geo' : isTopic(contact) ? 'ntfy' : null
+    const only = isNear(contact)
+      ? 'bitchat'
+      : isPlace(contact)
+        ? 'geo'
+        : isTopic(contact)
+          ? 'ntfy'
+          : null
     const via = only ?? messenger.routeFor(contact)
     const { who } = privacy(messenger, contact, via)
     // A gateway carries it on to those reading in the places linked to it.

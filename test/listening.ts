@@ -27,6 +27,7 @@ function contact(fields: Partial<Contact>): Contact {
     nicks: [],
     nostr: [],
     ble: [],
+    far: [],
     conversations: [],
     channel: false,
     places: [],
@@ -75,19 +76,22 @@ test('listening: saved contacts by name, never strangers or channels; muted stra
   const b = '02'.repeat(32)
   const c = '03'.repeat(32)
   const d = '04'.repeat(32)
+  const e = '05'.repeat(32)
+  const f = '06'.repeat(32)
   const config = listenFor({
     ...on,
     contacts: [
       contact({ name: 'Ana', alias: 'Mum', nostr: [b, a] }),
       contact({ name: 'Stranger', saved: false, nostr: [c] }),
       contact({ name: '#mesh', channel: true, nostr: [d] }),
-      contact({ name: 'Ivo', nostr: [d] })
+      contact({ name: 'Ivo', nostr: [d] }),
+      contact({ saved: false, far: [{ by: f, key: e, signed: true, told: d, at: 0 }] })
     ],
-    muted: ['nostr:' + c, 'nostr:' + d, 'irc:someone']
+    muted: ['nostr:' + c, 'nostr:' + d, 'irc:someone', 'bitchat:' + f]
   })
   // A saved contact muted in a public chat still has their direct messages.
   t.deepStrictEqual(config?.names, { [a]: 'Mum', [b]: 'Mum', [d]: 'Ivo' })
-  t.deepStrictEqual(config?.muted, [c])
+  t.deepStrictEqual(config?.muted, [c, e])
   t.deepStrictEqual(Object.keys(config!.names), [a, b, d], 'sorted by key')
 })
 

@@ -10,6 +10,7 @@
 
 - [[People]]
 - [[Bluetooth]]
+- [[Bitchat]]
 - [[Files]]
 
 **Public chats**
