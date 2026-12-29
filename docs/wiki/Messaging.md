@@ -115,9 +115,9 @@ Tap one that failed to see why, and to send it again: the way it was going, or t
 
 <br clear="right">
 
-### Ticks in place of words
+### Ticks
 
-If you prefer ticks, turn on **Ticks** in **Settings** › **Messages**: one for sent, two for delivered, and two in your colour for read. They show only what ekho knows, so on IRC there's never more than one. A message that waits or didn't go still says so in words.
+One for sent, two for delivered, and two in your colour for read. If you prefer words, turn **Ticks** off in **Settings** › **Messages**. They show only what ekho knows, so on IRC there's never more than one. A message that waits or didn't go still says so in words.
 
 ### Delivery reports
 
@@ -125,7 +125,7 @@ When a contact's message reaches your phone over the internet, ekho tells theirs
 
 ### Read marks
 
-Off until you turn them on, in **Settings** › **Messages**. Once you and a contact both have them on, each sees which messages the other read. Until then neither sees what the other read. It counts from when you turned it on, only in private chats with people in your contacts, and it travels only privately, over the internet or Bluetooth, never by radio or IRC.
+Off until you turn them on, for everyone in **Settings** › **Messages** or for one person on their page. Once you and a contact both have them on, each sees which messages the other read. Until then neither sees what the other read. It counts from when you turned it on, only in private chats with people in your contacts, and it travels only privately, over the internet or Bluetooth, never by radio or IRC.
 
 ## Pasted text over IRC
 

@@ -25,13 +25,9 @@ import {
   chip,
   list,
   listed,
-  tile,
-  cardHeight,
   FACE
 } from './kit.ts'
-import { chevron } from './icons.ts'
-import { PAPERS } from '../cards/traits.ts'
-import type { Drawn } from '../cards/icons.ts'
+import ways from './ways.ts'
 import style from './style.ts'
 
 // Rows of people shown at first, and added by each "show more": the bridge
@@ -127,7 +123,7 @@ export default class Find {
 
     if (!typed) {
       // The few ways to someone new, each saying what it is.
-      content.appendChild(list(this._ways()))
+      content.appendChild(this._ways())
       // Phones in the room first, then radios heard.
       const close = found.close.length + near.length + strangers.length
       if (close > 0) content.appendChild(label('close by now'))
@@ -219,46 +215,12 @@ export default class Find {
     const none = found.rooms.length + found.people.length + found.saved.length + towns.length === 0
     if (none) {
       content.appendChild(note('nobody and nowhere by that name'))
-      content.appendChild(list(this._ways()))
+      content.appendChild(this._ways())
     }
   }
 
-  _ways(): any[] {
-    const { ui } = this
-    const way = (icon: Drawn, paper: number, name: string, about: string, go: () => void) =>
-      press(
-        listed(
-          tile(icon, PAPERS[paper], FACE, cardHeight(FACE)),
-          style.say(name),
-          style.say(about),
-          {
-            end: chevron(colors.muted)
-          }
-        ),
-        go
-      )
-    return [
-      way('map', 11, 'on the map', 'public chats and people around you', () => ui.open('map')),
-      ...(ui.nearby === null
-        ? []
-        : [
-            way('people', 0, 'someone beside you', 'swap cards, phone to phone', () =>
-              ui.lookNearby()
-            )
-          ]),
-      ...(ui.swapKey() === null
-        ? []
-        : [
-            way('internet', 4, 'someone far away', 'you each add the other', () => ui.openSwap(''))
-          ]),
-      ...(ui.messenger.radio !== null && ui.messenger.relay === null
-        ? [
-            way('radio', 12, 'new private group', 'over the radio, for people you pick', () =>
-              ui.openChannels(null)
-            )
-          ]
-        : [])
-    ]
+  _ways(): any {
+    return ways(this.ui, (this.ui.compact ? this.ui.width : 320) - 36)
   }
 
   // The public chat of each town by that name.

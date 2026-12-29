@@ -4,7 +4,7 @@ import type Ui from './index.ts'
 import { busyLine, lively } from '../busy.ts'
 import { lived } from '../map.ts'
 import type { Found } from '../towns.ts'
-import { PAPERS } from '../cards/traits.ts'
+import ways from './ways.ts'
 import { roomSeed } from '../sigil.ts'
 import {
   avatar,
@@ -301,31 +301,8 @@ function row(own: object, children: any[]): any {
 
 // The people you know already: beside you, or on another path.
 export function others(ui: Ui): any {
-  const [paper, ink] = PAPERS[11]
-  const beside = () =>
-    press(
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 18,
-          paddingVertical: 20,
-          backgroundColor: paper,
-          cursor: 'pointer'
-        },
-        [
-          view({ flex: 1, gap: 4 }, [
-            text(style.say('someone beside you'), { color: ink, fontSize: 18, fontWeight: '600' }),
-            text(style.say('swap cards, phone to phone'), { color: ink, fontSize: 15 })
-          ]),
-          view({ transform: [{ rotate: '-6deg' }] }, [avatar(ui.ownSeed(), 52)]),
-          view({ transform: [{ rotate: '7deg' }], marginLeft: -8 }, [avatar('name:heron', 52)])
-        ]
-      ),
-      () => ui.lookNearby()
-    )
   return view({}, [
-    ...(ui.nearby === null ? [] : [beside()]),
+    view({ paddingHorizontal: 18 }, [ways(ui, 0, false)]),
     press(
       row({}, [
         view({ flex: 1, gap: 2 }, [

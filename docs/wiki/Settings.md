@@ -59,6 +59,8 @@ ekho is nearly white by day and midnight blue by night. It follows your phone; p
 
 The colours of a page come from the card of whoever it's about: see [[People]].
 
+**Colour every name** gives everyone in a room a colour of their own, so you can tell them apart at a glance. Turned off, only your contacts' names have one. Contacts have a ring round their picture either way.
+
 **Icons** puts a small mark of the network someone is on after their name, instead of the ending a gateway gives them on IRC (see [[People]]). Turned off, names show whole, such as `lena|mt`. Each device has its own switch.
 
 Long lists have ekho's own scrollbar, a thin bar at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
@@ -66,9 +68,9 @@ Long lists have ekho's own scrollbar, a thin bar at the right edge. On a phone i
 ## Messages
 
 - **Translate**: messages translated on this device. See [[Translation]].
-- **Ticks**: ticks by your messages in place of words such as **Delivered**. Each device has its own switch. See [[Messaging]].
+- **Ticks**: ticks by your messages; off, words such as **Delivered** in their place. On at first. Each device has its own switch. See [[Messaging]].
 - **Delivery reports**: contacts see when their messages reach your phone. On at first. See [[Messaging]].
-- **Read marks**: you and contacts who have this on too see what was read. Off at first. See [[Messaging]].
+- **Read marks**: you and contacts who have this on too see what was read. Off at first; you can also choose it for one person, on their page. See [[Messaging]].
 - **Share menu**: on Android, whether the chats you write in are offered by name in other apps' share menu. See [[Files]].
 - **Mesh**: whether what's said on your radio's channels shows. A tap opens the radio's page, where you change it.
 - **Muted**: who you've muted, with **Unmute**.

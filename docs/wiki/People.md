@@ -51,8 +51,8 @@ If you'd already heard their radio or seen their nick before meeting, ekho doesn
 Adding someone is a choice you both make, so you swap keys, like phone numbers:
 
 1. Tap **Find** at the top of **Chats**, then **Someone far away**.
-2. Tap **Copy your key** and send it to them with any app you both have.
-3. Paste the key they send you, type their name and tap **Add**.
+2. Tap **Copy key** on your card and send it to them with any app you both have.
+3. Paste the key they send you, and their card appears. Type their name and tap **Add**. If you're looking at each other's screens, the code on your card is your key too.
 
 They do the same with yours. Until they have, their info says **Asked** and what you write waits; it goes by itself once they've added you, and a line in the chat says they did. If they wrote to you before you added them, those messages come in then, as long as a relay still has them (up to a month).
 
