@@ -86,10 +86,10 @@ const style = {
 
   // A message in a conversation: words on the page, with nothing round them.
   message: {
-    size: 17,
-    line: 23,
+    size: 16,
+    line: 22,
     // The most a letter takes across.
-    letter: 10.5,
+    letter: 10,
     // Ours are set against the right.
     align: (mine: boolean) => (mine ? 'right' : 'left'),
     box(selected: boolean): object {
@@ -120,7 +120,7 @@ const style = {
 
   // Under a top bar with no landscape in it.
   horizon() {
-    return { height: 1, backgroundColor: colors.text }
+    return { height: 1, backgroundColor: colors.edge }
   },
 
   // One chat in the list: a card flush with the edge, its name, and the last
@@ -368,7 +368,11 @@ const style = {
     },
     // Along its top edge, heavier while you type.
     rule(focused: boolean) {
-      return { height: focused ? 2 : 1, marginTop: focused ? 0 : 1, backgroundColor: colors.text }
+      return {
+        height: focused ? 2 : 1,
+        marginTop: focused ? 0 : 1,
+        backgroundColor: focused ? colors.text : colors.line
+      }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
     // stays a line.

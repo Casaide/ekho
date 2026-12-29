@@ -457,6 +457,10 @@ export default class Thread {
   _waiting: Set<string>
   // Messages shown as written though translated, by id.
   _original: Set<number>
+  // Chats shown as they were written, by contact; `_original` has the messages
+  // shown the other way.
+  _written: Set<string>
+  _language: any
   // Strangers' lines whose links the reader chose to open up, and the
   // "hidden" rows opened, by the message they follow ('' for the top).
   _unlocked: Set<number>
@@ -604,6 +608,7 @@ export default class Thread {
     this._playingIn = null
     this._waiting = new Set()
     this._original = new Set()
+    this._written = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
     this._preview = view({ display: 'none' })
@@ -695,12 +700,16 @@ export default class Thread {
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
     this._waited = view({ display: 'none' })
+    this._language = icon('language', () => this._turnOver())
+    restyle(this._language, { display: 'none', borderRadius: 10 })
+    // A room to control has no way of its own to explain.
+    const explain = () => (this.ui.selected?.fleet ? this.ui.toggleInfo() : this._explainRoute())
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
-      // reached, under it.
+      // reached, under it. Beside it, on open sky, what shows it as written.
       press(
-        view({ flex: 1, height: 48, justifyContent: 'center', cursor: 'pointer' }, [
+        view({ flexShrink: 1, height: 48, justifyContent: 'center', cursor: 'pointer' }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 9 }, [
             view({ flexShrink: 1 }, [this._title]),
             this._network,
@@ -711,9 +720,10 @@ export default class Thread {
           ]),
           this._sub
         ]),
-        // A room to control has no way of its own to explain.
-        () => (this.ui.selected?.fleet ? this.ui.toggleInfo() : this._explainRoute())
+        explain
       ),
+      this._language,
+      press(view({ flex: 1, height: 48, cursor: 'pointer' }), explain),
       this._controls,
       this._about
     ])
@@ -1063,6 +1073,7 @@ export default class Thread {
     this._renderEmpty(contact, whole.length === 0 && talks)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
+    this._renderLanguage(contact)
 
     // Redraws come often (presence, status): the list is rebuilt only when
     // what it shows changed, and so it keeps its place otherwise.
@@ -1220,7 +1231,7 @@ export default class Thread {
       }
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
-        wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
+        wanted.push(reuse('gap\u0000' + msg.id, () => view({ marginTop: -6 })))
       }
       side = mine
       const goesOn =
@@ -2126,7 +2137,7 @@ export default class Thread {
           const translate = () => this._act(() => translator.translate(this._question(msg)))
           quiet('language', 'translate', translate)
         } else if (english !== this._question(msg) && !this.ui.originals) {
-          const original = this._original.has(msg.id)
+          const original = this._asWritten(contact, msg)
           quiet('language', original ? 'english' : 'original', () => this._swap(msg))
         }
       }
@@ -2537,7 +2548,7 @@ export default class Thread {
         const label =
           network === null
             ? [name]
-            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.muted)]
+            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.edge)]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
@@ -2611,7 +2622,7 @@ export default class Thread {
     // How well someone was heard: numbers, put in one quiet line of our own.
     const report = mine ? null : parseReport(msg.text)
     const inOther = report === null && english !== null && english !== this._question(msg)
-    const translated = inOther && !this._original.has(msg.id)
+    const translated = inOther && !this._asWritten(contact, msg)
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
@@ -2632,10 +2643,9 @@ export default class Thread {
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
-    // Otherwise a globe says it was translated, and a tap on that shows the
-    // original in its place: beside theirs, and under ours with how it stands.
-    const globe = (inOther || coming) && !this.ui.originals ? this._globe(msg, coming) : null
-    if (globe !== null && mine) head.unshift(globe)
+    // Otherwise the top of the chat says it for all of theirs. Ours, shown as
+    // typed, says by how it stands that it went out in another.
+    if (mine && inOther && !this.ui.originals) head.unshift(this._globe(contact, msg))
     // A link its card shows isn't written out too.
     const carded = this._carded(contact, msg)
     // What a reply answers goes above it, and a tap there leads to it. Where
@@ -2828,7 +2838,7 @@ export default class Thread {
         })
     if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
     const whole = {
-      gap: 6,
+      gap: contact.channel ? 2 : 6,
       alignSelf: mine ? 'flex-end' : 'flex-start',
       width: who === null ? '85%' : '100%',
       minHeight: who === null || goesOn ? 0 : cardHeight(faceWidth(contact)) + 4,
@@ -2844,12 +2854,7 @@ export default class Thread {
     if (mine && (isWaiting(msg) || msg.state === 'sending')) cards.push(gaps())
     if (children.length > 0) {
       const most = on.length === 0 ? [] : [this._reactors(contact, on, mine)]
-      let line = bubble
-      if (globe !== null && !mine) {
-        bubble.style = { ...bubble.style, flexShrink: 1 }
-        line = view({ flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, [bubble, globe])
-      }
-      const node = view(whole, [...above, line, ...most, ...cards, ...(under ? [top] : [])])
+      const node = view(whole, [...above, bubble, ...most, ...cards, ...(under ? [top] : [])])
       this._bubbles.set(node, bubble)
       return node
     }
@@ -2860,16 +2865,51 @@ export default class Thread {
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
   }
 
-  // Faint while its translation is on its way, in ink while the original shows.
-  _globe(msg: Message, coming: boolean): any {
-    const original = this._original.has(msg.id)
+  // Whether it's shown as it was written, not in English.
+  _asWritten(contact: Contact, msg: Message): boolean {
+    return this._written.has(contact.id) !== this._original.has(msg.id)
+  }
+
+  // At the top while anything here is translated, faint while it's on its way:
+  // a tap shows the whole chat as it was written, or in English again.
+  _renderLanguage(contact: Contact): void {
+    const { translator } = this.ui
+    const theirs =
+      translator === null || this.ui.originals
+        ? []
+        : this._lines(contact).slice(-Math.max(this._page, 1))
+    const done = theirs.some((m) => {
+      if (m.state !== 'received' || parseReport(m.text) !== null) return false
+      const said = this._question(m)
+      const english = translator!.translation(said)
+      return english !== null && english !== said
+    })
+    const on = done || theirs.some((m) => this._coming(m))
+    restyle(this._language, {
+      display: on ? 'flex' : 'none',
+      opacity: done ? 1 : 0.4,
+      backgroundColor: this._written.has(contact.id) ? colors.edge : undefined
+    })
+  }
+
+  _turnOver(): void {
+    const { id } = this.ui.selected!
+    if (!this._written.delete(id)) this._written.add(id)
+    this._original.clear()
+    this._shown = ''
+    this.render()
+  }
+
+  // By how one of ours stands: a tap shows what went out, or what was typed.
+  _globe(contact: Contact, msg: Message): any {
+    const original = this._asWritten(contact, msg)
     const middle = { height: 23, alignItems: 'center', justifyContent: 'center' }
-    const mark = view({ ...middle, width: 22, opacity: coming ? 0.4 : 1 }, [
+    const mark = view({ ...middle, width: 22 }, [
       view({ transform: [{ scale: 0.75 }] }, [
         glyph('language', original ? colors.text : colors.muted)
       ])
     ])
-    return coming ? mark : press(mark, () => this._swap(msg))
+    return press(mark, () => this._swap(msg))
   }
 
   // The original in the translation's place, or back.
@@ -3236,7 +3276,8 @@ export default class Thread {
           ])
         : text(preview.title!, { color: colors.text, fontSize: 15, fontWeight: '600' }, 2)
     ])
-    if (preview?.description) {
+    // Only where the title leaves it a line.
+    if (preview?.description && preview.title!.length < 26) {
       about.appendChild(text(preview.description, { color: colors.soft, fontSize: 14 }, 1))
     }
     const row = view(
@@ -3601,7 +3642,7 @@ export default class Thread {
       this._lineFace(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
-      this._original.has(msg.id) ? 'original' : '',
+      this._asWritten(contact, msg) ? 'original' : '',
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
@@ -4592,7 +4633,7 @@ const CLOSER = -10
 // Someone's picture beside what they say, and the room it takes.
 const FACE_GAP = 14
 // Smaller with one person, as it's the same one each time.
-const faceWidth = (contact: Contact) => (contact.channel ? 40 : 30)
+const faceWidth = (contact: Contact) => (contact.channel ? 32 : 30)
 
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
