@@ -149,7 +149,13 @@ for (const look of ['calm', 'signal']) {
     t.equal(rows[first + 1], style.say('save') + ' ' + style.say('connect'))
     ui.showInfo(noor)
     await fits(look + ': about someone added in person')
-    ui.attachments = { photo: () => photo, of: () => null, offered: () => false } as never
+    ui.attachments = {
+      photo: () => photo,
+      coming: () => false,
+      look() {},
+      of: () => null,
+      offered: () => false
+    } as never
     const thread = messenger.thread(noor)
     thread.length = 0
     messenger.send(noor, 'a photo')

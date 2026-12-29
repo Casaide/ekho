@@ -356,6 +356,8 @@ test('photos are under the day they came, each with its time and whose it was', 
   add('d', at(10, 11), { state: 'sent' })
   ui.attachments = {
     photo: ({ file }: Message) => ({ file: file!.id, large: file!.id, width: 1, height: 1 }),
+    coming: () => false,
+    look() {},
     of: () => null
   } as never
   ui.showInfo(lena)

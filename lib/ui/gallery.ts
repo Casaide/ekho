@@ -34,7 +34,8 @@ type Kind = 'photos' | 'files' | 'links'
 const KINDS: Kind[] = ['photos', 'files', 'links']
 
 interface Shown {
-  photos: { msg: Message; photo: Photo }[]
+  // Null for one still to come from the phone, on a linked device.
+  photos: { msg: Message; photo: Photo | null }[]
   files: Message[]
   links: SharedLink[]
 }
@@ -45,8 +46,10 @@ export function sharedWith(ui: Ui, contact: Contact): Shown {
   const { files, links } = gallery(ui.messenger.thread(contact))
   const shown: Shown = { photos: [], files: [], links }
   for (const msg of files) {
-    const photo = ui.attachments?.photo(msg) ?? null
-    if (photo === null) shown.files.push(msg)
+    // Asked of the phone only once it's drawn.
+    const coming = ui.attachments?.coming(msg) === true
+    const photo = coming ? null : (ui.attachments?.photo(msg) ?? null)
+    if (photo === null && !coming) shown.files.push(msg)
     else shown.photos.push({ msg, photo })
   }
   return shown
@@ -207,31 +210,38 @@ export default class GalleryScreen {
       }
       const some = photos.slice(i, i + across).filter(({ msg }) => dayIndex(msg.time) === day)
       i += some.length
-      for (const { photo } of some) left -= photo.width * photo.height * 4
+      for (const { msg, photo } of some) {
+        if (photo === null) this.ui.attachments!.photo(msg)
+        else left -= photo.width * photo.height * 4
+      }
       const drawn = left > 0
-      row(['photos', side, drawn, ...some.map(({ photo }) => photo.file)].join('\u0000'), () =>
-        view(
-          { flexDirection: 'row', gap: APART, paddingBottom: APART },
-          some.map(({ msg, photo }) =>
-            press(
-              view({ width: side, gap: 4, cursor: 'pointer' }, [
-                view({ width: side, height: side }, [
-                  drawn
-                    ? image(photo.file, 0, side, side, 'cover')
-                    : lead(glyph('camera', colors.soft), side),
-                  view({ ...EDGE, width: side, height: side, borderColor: colors.border })
+      row(
+        ['photos', side, drawn, ...some.map(({ msg, photo }) => photo?.file ?? msg.id)].join(
+          '\u0000'
+        ),
+        () =>
+          view(
+            { flexDirection: 'row', gap: APART, paddingBottom: APART },
+            some.map(({ msg, photo }) =>
+              press(
+                view({ width: side, gap: 4, cursor: 'pointer' }, [
+                  view({ width: side, height: side }, [
+                    drawn && photo !== null
+                      ? image(photo.file, 0, side, side, 'cover')
+                      : lead(glyph('camera', colors.soft), side),
+                    view({ ...EDGE, width: side, height: side, borderColor: colors.border })
+                  ]),
+                  text(
+                    style.say((msg.state === 'received' ? '' : 'you · ') + clock(msg.time)),
+                    { color: colors.muted, fontSize: 11 },
+                    1
+                  )
                 ]),
-                text(
-                  style.say((msg.state === 'received' ? '' : 'you · ') + clock(msg.time)),
-                  { color: colors.muted, fontSize: 11 },
-                  1
-                )
-              ]),
-              () => this.ui.showPhoto(msg, photo),
-              () => this.ui.showMessage(msg)
+                () => (photo === null ? this.ui.showMessage(msg) : this.ui.showPhoto(msg, photo)),
+                () => this.ui.showMessage(msg)
+              )
             )
           )
-        )
       )
     }
   }

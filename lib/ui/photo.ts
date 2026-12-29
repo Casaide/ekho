@@ -30,12 +30,14 @@ export default class PhotoScreen {
   _stage: any
   // What's shown, so a redraw doesn't make it blink.
   _shown: Ui['looking']
+  _image: any
 
   constructor(ui: Ui) {
     this.ui = ui
     this._bar = view({})
     this._stage = view({ flex: 1, padding: 8 })
     this._shown = null
+    this._image = null
     this.root = view({ flex: 1 }, [this._bar, this._stage])
   }
 
@@ -70,6 +72,14 @@ export default class PhotoScreen {
     fitOnApple(image)
     // Undecodable: an empty screen, with the way back and to the file.
     image.on('error', () => {})
+    this._image = image
     this._stage.appendChild(image)
+  }
+
+  // The large one came: in place of the small, with nothing else redrawn.
+  pictured(): void {
+    const { looking } = this.ui
+    if (looking === null || looking !== this._shown) return
+    if (this._image.source !== looking.photo.large) this._image.source = looking.photo.large
   }
 }

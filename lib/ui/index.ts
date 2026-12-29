@@ -1404,6 +1404,7 @@ export default class Ui extends EventEmitter {
   // A photo in a chat, large.
   showPhoto(msg: Message, photo: Photo): void {
     this.looking = { msg, photo, away: this.page === 'gallery' }
+    this.attachments?.look(msg, photo)
     this.open('photo')
   }
 
@@ -1530,6 +1531,12 @@ export default class Ui extends EventEmitter {
   // One can be shown now, by its file's id.
   pictured(id: string): void {
     this._thread.pictured(id)
+    // The one looked at, large now.
+    const { looking } = this
+    if (looking !== null && looking.msg.file!.id === id) {
+      looking.photo = this.attachments!.photo(looking.msg) ?? looking.photo
+      this._photo.pictured()
+    }
     this.schedule()
   }
 
