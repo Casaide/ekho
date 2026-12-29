@@ -140,7 +140,8 @@ export default class Reads {
 
   _again(): void {
     const now = this._messenger.now()
-    for (const [id, at] of this._owed) {
+    // A copy: one that still can't be said is owed again, at the end.
+    for (const [id, at] of [...this._owed]) {
       if (at > now) continue
       this._owed.delete(id)
       const contact = this._messenger.contacts.get(id)

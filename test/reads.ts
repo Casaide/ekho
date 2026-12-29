@@ -150,6 +150,42 @@ test('reads: with no relay up, it is said once one is', (t) => {
   t.equal(last(ana).read, true)
 })
 
+test('reads: one that still has no way waits, this run and the next', (t) => {
+  const { ana, bo } = couple()
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.nostr.relay(false)
+  bo.messenger.markRead(bo.contact)
+  // Something changed, and it's no way to them.
+  bo.messenger.paths.emit('update')
+  bo.messenger.paths.emit('update')
+  t.deepStrictEqual(bo.said, [])
+
+  const state = JSON.parse(JSON.stringify(bo.messenger))
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({ nostr: nostr as never, now: () => clock++, state })
+  const reads = new Reads(messenger, { gather: 0, state: bo.reads.toJSON() })
+  messenger.paths.emit('update')
+  t.equal(nostr.sends.length, 0)
+  nostr.relay(true)
+  t.equal(nostr.sends.length, 1, 'said once one is up')
+  t.ok(reads.on)
+})
+
+test('reads: someone with no private way for it never holds ekho up', (t) => {
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({ nostr: nostr as never })
+  nostr.relay(true)
+  const contact = messenger.contacts.add({ bitchat: ['ab'.repeat(32)], name: 'ana' })
+  messenger.save(contact, true)
+  new Reads(messenger, { gather: 0 }).set(true)
+  const file = { id: 'cd'.repeat(16), name: 'voice.m4a', size: 5000 }
+  messenger.file(contact, file as never, { via: 'bitchat' } as never)
+  messenger.markRead(contact)
+  messenger.paths.emit('update')
+  t.equal(nostr.sends.length, 0)
+})
+
 test('reads: only what it should be is taken, and nothing older', (t) => {
   const { ana, bo } = couple()
   const now = clock

@@ -121,7 +121,7 @@ If you prefer ticks, turn on **Ticks** in **Settings** › **Messages**: one for
 
 ### Read marks
 
-Off until you turn them on, in **Settings** › **Messages**. Once you and a contact both have them on, each sees which messages the other read. Until then neither sees anything. It counts from when you turned it on, only in private chats with people in your contacts, and it travels only privately, over the internet or Bluetooth, never by radio or IRC.
+Off until you turn them on, in **Settings** › **Messages**. Once you and a contact both have them on, each sees which messages the other read. Until then neither sees what the other read. It counts from when you turned it on, only in private chats with people in your contacts, and it travels only privately, over the internet or Bluetooth, never by radio or IRC.
 
 ## Pasted text over IRC
 
