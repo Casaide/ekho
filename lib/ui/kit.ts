@@ -1487,7 +1487,9 @@ function breathe(): void {
     }
     const done = now >= until
     if (done) awaited.delete(node)
-    node.style = { ...node.style, opacity: done ? 1 : opacity }
+    // Painted alone: through its style, everything on the screen is laid out
+    // anew each time, and a phone has no time left for a tap.
+    node._paint({ opacity: done ? 1 : opacity })
   }
   breathing = awaited.size > 0
   if (breathing) setTimeout(breathe, 80)
