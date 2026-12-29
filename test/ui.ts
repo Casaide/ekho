@@ -9046,7 +9046,8 @@ test("an icon of the network takes the place of a name's ending, in chats, a cha
   const chats = ui._chats._list.content
   t.notOk(texts(chats).some((v) => v.includes('|m')))
   t.ok(texts(chats).includes('rowan: off now'))
-  t.deepStrictEqual(marks(chats).sort(), ['meshcore', 'meshtastic'])
+  // Whose words they are, in a room: the room itself says on what network.
+  t.deepStrictEqual(marks(chats), ['meshcore'], 'after a person’s name, and only there')
 
   ui.select(rowan)
   t.ok(texts(ui.root).includes('rowan'))

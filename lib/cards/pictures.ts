@@ -11,7 +11,7 @@ import { drawIcon, drawTile } from './icons.ts'
 import type { Drawn } from './icons.ts'
 import type { FaceName } from './letters.ts'
 import Canvas from './canvas.ts'
-import { drawBoxes, drawCard, drawLand, drawScene, drawSmall, drawStrip } from './draw.ts'
+import { drawBoxes, drawCard, drawLand, drawScene, drawSmall, drawStrip, quiet } from './draw.ts'
 
 // Pixels drawn for each of the screen's.
 const SHARP = 3
@@ -40,6 +40,14 @@ export default class Pictures {
   small(seed: string, width: number, height: number, mast = false, given = false): string | null {
     const draw = () => drawSmall(traits(seed, { mast }), width, height, SHARP)
     return this._file(['small', seed, width, height, mast], draw, given)
+  }
+
+  // The same in a list, in its quiet colours.
+  listed(seed: string, night: boolean, width: number, height: number, mast = false): string | null {
+    return this._file(['listed', seed, night, width, height, mast], () => {
+      const t = traits(seed, { mast })
+      return drawSmall(t, width, height, SHARP, quiet(t.paper, night))
+    })
   }
 
   strip(seed: string, night: boolean, mast = false): string | null {

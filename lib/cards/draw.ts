@@ -218,9 +218,24 @@ function bird(x: number, y: number, b: number): string {
   return `M${x - b} ${y}Q${x - b / 2} ${y - b * 0.75} ${x} ${y + b * 0.2}Q${x + b / 2} ${y - b * 0.75} ${x + b} ${y}`
 }
 
+// A card's colours for the small ones in a list, where many are on screen at
+// once: closer to the page, so it's the names that are read and not the cards.
+export function quiet([paper, ink, second]: Paper, night: boolean): Paper {
+  return night
+    ? [mix(paper, '#0E1830', 0.4), mix(ink, '#0A1122', 0.55), mix(second, '#0E1830', 0.58)]
+    : [mix(paper, '#FBFAF5', 0.5), mix(ink, '#FBFAF5', 0.72), mix(second, '#FBFAF5', 0.6)]
+}
+
 // The small one beside a name: the same sky and thing, cut down to what holds
 // at the size of a thumbnail.
-export function drawSmall(t: Traits, w: number, h: number, sharp: number): Uint8Array {
+export function drawSmall(
+  own: Traits,
+  w: number,
+  h: number,
+  sharp: number,
+  papers: Paper = own.paper
+): Uint8Array {
+  const t = { ...own, paper: papers }
   const [paper, ink, second] = t.paper
   const { lie } = t
   const canvas = new Canvas(w, h, sharp, paper)

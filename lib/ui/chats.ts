@@ -188,19 +188,16 @@ export default class Chats {
     ])
     const word = (kind: Drawn, name: string, onpress: () => void) =>
       press(
-        ruled(
-          view(
-            {
-              width: 74,
-              alignSelf: 'stretch',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 3,
-              cursor: 'pointer'
-            },
-            [drawn(kind, 22), text(style.say(name), { color: colors.text, fontSize: 13 })]
-          ),
-          'left'
+        view(
+          {
+            width: 74,
+            alignSelf: 'stretch',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 3,
+            cursor: 'pointer'
+          },
+          [drawn(kind, 22), text(style.say(name), { color: colors.text, fontSize: 13 })]
         ),
         onpress
       )
@@ -244,8 +241,7 @@ export default class Chats {
           this._notes
         ]
       ),
-      'top',
-      colors.text
+      'top'
     )
     // A page of its own, back from it as from any other.
     this._field = topBar([back(() => this.search(false)), this._searching])
@@ -462,7 +458,6 @@ export default class Chats {
         () => this.ui.showRequests(!this.requests)
       )
     )
-    this._requestsRow.appendChild(view({ height: 1, backgroundColor: colors.faint }))
   }
 
   // Everything a row shows.
@@ -480,7 +475,7 @@ export default class Chats {
         ? msg.id + msg.state + msg.via + msg.text.length + ',' + when(msg.time, messenger.now())
         : '',
       messenger.unread(contact),
-      this.ui.selected?.id === contact.id,
+      !this.ui.compact && this.ui.selected?.id === contact.id,
       this.ui.isPinned(contact),
       allPrivate(messenger, contact),
       this.ui.waitsFor(contact)
@@ -491,7 +486,8 @@ export default class Chats {
     const { messenger } = this.ui
     const msg = messenger.thread(contact).at(-1) ?? null
     const unread = messenger.unread(contact)
-    const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
+    // Beside the list, on a desktop; on a phone nothing is open while it's shown.
+    const selected = !this.ui.compact && this.ui.selected?.id === contact.id
     const { name, network } = this.ui.called(contact)
     const from = msg?.from && contact.channel ? this.ui.calledIn(contact, msg) : null
 
@@ -518,17 +514,17 @@ export default class Chats {
       view(look.box, [
         this.ui.face(contact, 40),
         view({ flex: 1, gap: 1 }, [
-          view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
+          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
             text(name, { ...look.name, flexShrink: 1 }, 1),
             ...(network === null ? [] : [networkMark(network)]),
             ...(code === '' ? [] : [text(code, { color: colors.muted, fontSize: 14 })]),
             ...(allPrivate(messenger, contact)
-              ? [view({ alignSelf: 'center' }, [lock(true, 13, colors.soft)])]
+              ? [view({ alignSelf: 'center' }, [lock(true, 12, colors.edge)])]
               : []),
             ...(waits === null ? [] : [coming(waits)]),
             view({ flex: 1 }),
             this.ui.isPinned(contact)
-              ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
+              ? view({ alignSelf: 'center' }, [glyph('pin', colors.edge)])
               : view({}),
             text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
           ]),
@@ -552,17 +548,13 @@ export default class Chats {
                           { ...look.preview, color: failed ? colors.failed : colors.muted }
                         )
                       : view({}),
-                    ...(from === null || from.network === null
-                      ? []
-                      : [view({ marginRight: 6 }, [networkMark(from.network, colors.muted)])]),
                     text(preview, { ...look.preview, flex: 1 }, 1)
                   ]),
                   unread > 0 ? count() : view({})
                 ])
               ])
         ])
-      ]),
-      view(look.divider)
+      ])
     ])
     return new Swipe(
       contact.id,

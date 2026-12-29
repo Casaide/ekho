@@ -4,6 +4,9 @@ import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import Cards from '../lib/cards/pictures.ts'
+import theme from '../lib/theme.ts'
+import { quiet } from '../lib/cards/draw.ts'
+import traits from '../lib/cards/traits.ts'
 import { avatar, setPictures } from '../lib/ui/kit.ts'
 import letters from '../lib/cards/letters.bin' with { type: 'binary' }
 import os from 'bare-os'
@@ -48,4 +51,26 @@ test('your own card is drawn from your phone’s key once it has one', (t) => {
   } as never)
   t.equal(ui.ownSeed(), 'key:' + '07'.repeat(32), 'drawn from your phone’s key once it has one')
   t.notEqual(ui.ownSeed(), before)
+})
+
+test('a card in a list is quieter than the card itself, by day and by night', (t) => {
+  const { paper } = traits('name:ana')
+  const day = quiet(paper, false)
+  const night = quiet(paper, true)
+  t.notEqual(day.join(), paper.join())
+  t.notEqual(night.join(), day.join())
+  t.equal(avatar('name:ana', 52).style.backgroundColor, quiet(paper, theme.current.night)[0])
+})
+
+test('chats has no landscape behind its rows, and its first day does', (t) => {
+  const messenger = new Messenger({})
+  const ui = new Ui(messenger, actions, { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  t.equal(ui._scene.style.opacity, 1)
+  messenger.addByKey('ab'.repeat(32), 'ana')
+  ui.render()
+  t.equal(ui._scene.style.opacity, 0)
 })

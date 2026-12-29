@@ -140,14 +140,14 @@ const style = {
       time: { color: colors.muted, fontSize: 13 },
       count: { color: colors.ground, fontSize: 13, fontWeight: '600' },
       badge: {
-        minWidth: 22,
-        height: 22,
-        paddingHorizontal: 6,
+        minWidth: 20,
+        height: 20,
+        borderRadius: 6,
+        paddingHorizontal: 5,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: colors.text
-      },
-      divider: { height: 1, backgroundColor: colors.line }
+      }
     }
   },
 

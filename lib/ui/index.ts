@@ -2917,6 +2917,10 @@ export default class Ui extends EventEmitter {
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
     else this._if('_side')?.left()
+    // Rows are enough to look at: chats has the landscape only while it's empty.
+    const { starting, searching } = this._chats
+    const rows = !split && this.page === 'chats' && !starting && !searching
+    restyle(this._scene, { opacity: rows ? 0 : 1 })
   }
 
   // The page in its colours: a conversation in those of whoever it's with,

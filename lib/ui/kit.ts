@@ -2,6 +2,7 @@ import native from 'bare-native'
 import b4a from 'b4a'
 import theme from '../theme.ts'
 import traits from '../cards/traits.ts'
+import { quiet } from '../cards/draw.ts'
 import type { Paper } from '../cards/traits.ts'
 import type { Drawn } from '../cards/icons.ts'
 import type Pictures from '../cards/pictures.ts'
@@ -1360,7 +1361,8 @@ export function avatar(
   opts: { picture?: string | null; mast?: boolean; height?: number } = {}
 ): any {
   const height = opts.height ?? cardHeight(width)
-  const [paper, ink] = traits(seed).paper
+  const { night } = theme.current
+  const [paper, ink] = quiet(traits(seed).paper, night)
   const borderRadius = Math.round(width * SOFT)
   const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper })
   box.seed = seed
@@ -1388,7 +1390,9 @@ export function avatar(
     box.appendChild(image)
   }
   const own = () =>
-    show(pictures?.small(seed, width, height, opts.mast) ?? null, () => box.appendChild(plain()))
+    show(pictures?.listed(seed, night, width, height, opts.mast) ?? null, () =>
+      box.appendChild(plain())
+    )
   box.picture = opts.picture ?? null
   if (opts.picture) show(opts.picture, own)
   else own()
