@@ -44,6 +44,8 @@ uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 failed=0
 for state in "$states"/*; do
   name=$(basename "$state")
+  # One start is enough for a file to try: BOOT_ONLY names the state.
+  [ -n "$BOOT_ONLY" ] && [ "$BOOT_ONLY" != "$name" ] && continue
   adb shell am force-stop $app
   # Gone before its files are swapped, so the next start is a fresh one.
   for _ in $(seq 20); do

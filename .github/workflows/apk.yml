@@ -8,6 +8,10 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      all:
+        description: Boot with every saved state (about an hour), not only the usual one
+        type: boolean
+        default: false
       screens:
         description: Screenshots from the emulator instead of booting each saved state
         type: boolean
@@ -171,6 +175,8 @@ jobs:
     # 15 minutes, so it runs only when asked (Actions > APK > Run workflow),
     # before a release goes to the store; PRs boot the Linux build instead.
     if: github.event_name == 'workflow_dispatch'
+    env:
+      BOOT_ONLY: ${{ inputs.all && '' || 'current.json' }}
     needs: apk
     runs-on: ubuntu-latest
     name: Boot the APK
