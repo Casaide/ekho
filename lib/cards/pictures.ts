@@ -21,6 +21,11 @@ const SCENE_SHARP = 2
 // Raised when any of them is drawn another way, so none from before is shown.
 const DRAWN = 7
 
+// Whether a file of this name is one of them.
+export function isDrawn(name: string): boolean {
+  return name.startsWith('card-')
+}
+
 // Cards, and what goes with them, as files in `dir`: all an image view takes.
 // Each is drawn the first time it's wanted and kept. Null when one can't be
 // written: a full disk costs the picture, not the page.
