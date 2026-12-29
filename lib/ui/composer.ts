@@ -1,4 +1,4 @@
-import { colors, view, text, press, clear, restyle } from './kit.ts'
+import { colors, view, text, press, clear, fromEdge, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
@@ -104,6 +104,8 @@ export default class Composer {
     if (this._mic === null) return
     restyle(this._mic, { display: on ? 'flex' : 'none', backgroundColor: color })
     restyle(this._send, { display: on ? 'none' : 'flex' })
+    // Slid away from where the system's own swipe back begins.
+    if (on) fromEdge(this._mic, 40, 40)
   }
 
   // `9/150`, red once it's too long; empty says nothing.

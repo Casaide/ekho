@@ -16,6 +16,7 @@ import Recorder from '../lib/recorder.ts'
 import Voices from '../lib/voices.ts'
 import { shapeOf } from '../lib/voice.ts'
 import Ui from '../lib/ui/index.ts'
+import { setKeepEdge } from '../lib/ui/kit.ts'
 import type { Message } from '../lib/types.ts'
 import {
   FakeBitchat,
@@ -275,6 +276,24 @@ test('voice notes: slid away, too short or tapped', async (t: any) => {
   t.equal(ana.ui.recording!.recorder.state, 'off')
   t.equal(thread(ana).length, 1)
   await until(() => fs.readdirSync(ana.voices.dir).length === 1)
+})
+
+// Android's own swipe back begins there, and takes the finger with it.
+test('voice notes: slid from the edge of the screen, and the finger taken', async (t: any) => {
+  const kept: unknown[][] = []
+  setKeepEdge((...args) => kept.push(args))
+  t.teardown(() => setKeepEdge(() => {}))
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  ana.ui.render()
+  t.deepStrictEqual(kept.at(-1), [mic(ana), 40, 40])
+
+  down(ana)
+  await until(() => ana.mic.file !== null)
+  mic(ana).emit('pointercancel', { x: -20, y: 5, pointerId: 1 })
+  await settle()
+  t.equal(ana.ui.recording!.recorder.state, 'recording', 'taken, it goes on')
+  t.equal(ana.ui.recording!._discard.style.display, 'flex', 'with a way out')
 })
 
 test('voice notes: a chat left with one being recorded keeps it for a yes', async (t: any) => {

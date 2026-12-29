@@ -3,7 +3,8 @@
 #
 #   asked    the microphone is asked for on the first press, not before
 #   sent     held for three seconds and let go, it's in the chat as a file
-#   away     slid away, nothing is left of it
+#   away     slid away, nothing is left of it: from the edge of the screen, where
+#            Android's own swipe back begins, from further in, and after a while
 #   tapped   a short tap keeps recording, and SEND ends it
 #   left     ekho gone from the screen, it stops and waits by the box
 #   played   one plays, and ekho is still there after
@@ -158,18 +159,47 @@ adb exec-out cat "$files/voice/$note" > "$work/note.m4a"
 if command -v ffprobe > /dev/null; then ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,duration -of csv "$work/note.m4a" || true; fi
 check 'sent: as mp4' "$(head -c 12 "$work/note.m4a" | grep -ac ftyp || true)"
 
+# How many are being recorded, or wait to be sent.
+fresh() {
+  adb shell ls "$files/voice" 2> /dev/null | tr -d '\r' | grep -c '\.new' || true
+}
+
 before=$(notes)
+# gone <what>: nothing recorded is left, and the next starts from nothing.
+gone() {
+  sleep 2
+  if [ "$(notes)" = "$before" ] && [ "$(fresh)" = 0 ]; then echo "ok   away: $1"; else
+    echo "FAIL away: $1"
+    shot "voice-away-$1"
+    failed=1
+    # Out of the way of what comes next.
+    adb shell input tap 998 "$y"
+    sleep 3
+    before=$(notes)
+  fi
+}
+
+adb shell settings get secure navigation_mode
 find_mic
-hold 2500 300
-sleep 2
-if [ "$(notes)" = "$before" ]; then echo 'ok   away: nothing left'; else echo 'FAIL away: kept'; failed=1; fi
+hold 2500 300 &
+sleep 1
+shot voice-sliding
+wait $!
+gone edge
+find_mic
+adb shell input swipe 955 "$y" 300 "$y" 1500
+gone inside
+find_mic
+adb shell "input motionevent DOWN 998 $y; sleep 2; for x in 950 900 800 700 600 500 400; do input motionevent MOVE \$x $y; done; input motionevent UP 400 $y"
+gone later
 
 find_mic
 adb shell input tap 998 "$y"
 sleep 3
 shot voice-tapped
-check 'tapped: recording' "$(shows '^SEND|^Send$')"
-press text '^SEND|^Send$' || failed=1
+# What's on screen can't be read while it counts: SEND is where the microphone was.
+check 'tapped: recording' "$(fresh)"
+adb shell input tap 998 "$y"
 sleep 3
 check 'tapped: one more' "$([ "$(notes)" -gt "$before" ] && echo 1 || echo 0)"
 

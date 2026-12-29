@@ -96,7 +96,7 @@ import { rulesFor } from './lib/wake.ts'
 import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
-import { colors, setHoldTouch } from './lib/ui/kit.ts'
+import { colors, setHoldTouch, setKeepEdge } from './lib/ui/kit.ts'
 import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
@@ -3306,6 +3306,13 @@ if (Bare.platform === 'android') {
         } catch (err) {
           log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
           setHoldTouch(() => {})
+        }
+      })
+      setKeepEdge((node, width, height) => {
+        try {
+          hold.edge(node._native, width, height)
+        } catch (err) {
+          log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
         }
       })
     },

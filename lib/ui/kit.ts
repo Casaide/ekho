@@ -564,6 +564,20 @@ export function setHoldTouch(fn: (node: any, on: boolean) => void): void {
   holdTouch = fn
 }
 
+// The system's own swipe back begins at the edge of the screen, and takes the
+// finger from what's there. Set by the app, where there's something to ask.
+let keepEdge: (node: any, width: number, height: number) => void = () => {}
+
+export function setKeepEdge(fn: (node: any, width: number, height: number) => void): void {
+  keepEdge = fn
+}
+
+// This one, of that size, is slid from the edge itself. Said each time it's
+// drawn, as the app may come to be asked only later.
+export function fromEdge(node: any, width: number, height: number): void {
+  keepEdge(node, width, height)
+}
+
 // Acts on a tap or click, and dims while pressed so the touch shows. A finger
 // that moves isn't a tap (it was scrolling), and a swipe right goes back.
 //
