@@ -1070,7 +1070,8 @@ export function listed(
         flexDirection: 'row',
         alignItems: 'center',
         gap: 14,
-        paddingRight: PAGE_PAD,
+        paddingHorizontal: PAGE_PAD,
+        paddingVertical: 8,
         cursor: 'pointer'
       },
       [
@@ -1096,7 +1097,7 @@ export function list(rows: any[]): any {
 
 // People on a page of other things, their cards lined up with its words.
 export function faces(rows: any[]): any {
-  return view({ gap: 10 }, rows)
+  return list(rows)
 }
 
 // Between a page's words and its edges, and how wide a card in a list is.
@@ -1337,6 +1338,8 @@ export function tile(kind: Drawn, paper: Paper, width = 60, height = 66): any {
 
 // How much taller than it's wide a small card is.
 const TALL_CARD = 1.2
+// How round its corners are, for how wide it is.
+const SOFT = 0.17
 
 export function cardHeight(width: number): number {
   return Math.round(width * TALL_CARD)
@@ -1351,7 +1354,8 @@ export function avatar(
 ): any {
   const height = opts.height ?? cardHeight(width)
   const [paper, ink] = traits(seed).paper
-  const box = view({ width, height, overflow: 'hidden', backgroundColor: paper })
+  const borderRadius = Math.round(width * SOFT)
+  const box = view({ width, height, borderRadius, overflow: 'hidden', backgroundColor: paper })
   box.seed = seed
   // One that can't be drawn is still in its colours.
   const plain = () =>

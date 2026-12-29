@@ -82,6 +82,9 @@ import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import look, { followSystem } from './lib/theme.ts'
 import Cards from './lib/cards/pictures.ts'
+import Lands from './lib/cards/lands.ts'
+import { setLies } from './lib/cards/traits.ts'
+import relief from './lib/relief.bin' with { type: 'binary' }
 import { setHoldTouch, setKeepEdge, setPictures } from './lib/ui/kit.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
@@ -140,6 +143,7 @@ import letters from './lib/cards/letters.bin' with { type: 'binary' }
 import outlines from './lib/outlines.bin' with { type: 'binary' }
 import details from './lib/details.bin' with { type: 'binary' }
 import Details from './lib/details.ts'
+import Streets from './lib/streets.ts'
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
@@ -496,6 +500,29 @@ const ground = starts.run(
   undefined
 )
 
+// Streets for a close look at it, from OpenStreetMap's, kept as they're seen.
+const OPENFREEMAP = 'https://tiles.openfreemap.org/planet/latest'
+
+async function getStreets(tile: string): Promise<Uint8Array | null> {
+  const url = OPENFREEMAP + '/' + tile + '.pbf'
+  const headers = { 'user-agent': 'ekho/' + pkg.version + ' (+https://github.com/Casaide/ekho)' }
+  const res = await inTime<globalThis.Response>(fetch(url, { headers }), 15_000)
+  // The middle of the sea has none.
+  if (res.status === 204 || res.status === 404) return null
+  if (!res.ok) throw new Error('streets: ' + res.status)
+  return new Uint8Array(await inTime(res.arrayBuffer(), 15_000))
+}
+
+const streets = starts.run(
+  'streets',
+  () => {
+    const kept = new Pictures(path.join(DATA, 'streets'), { max: 100 * 1024 * 1024 })
+    kept.trim().catch((err: Error) => log.warn('streets: ' + err.message))
+    return new Streets(getStreets, kept, { allowed: setup.streets })
+  },
+  null
+)
+
 // Until what was just written is on the screen, in milliseconds: Android draws
 // it in one frame and scrolls down to it in the next.
 const DRAWN = 60
@@ -553,6 +580,8 @@ let waking: Waking | null = null
 // The cards drawn for everyone, and the landscapes (lib/cards/).
 const cards = new Cards(path.join(DATA, 'pictures'), letters)
 setPictures(cards)
+const lands = starts.run('card pictures', () => new Lands(relief, towns), null)
+if (lands !== null) setLies((seed) => lands.of(seed))
 // Someone's picture for a notification, or their card's, as wide as this.
 const FACE = 54
 function facePicture(contact: Contact): string | null {
@@ -1983,6 +2012,13 @@ const ui = new Ui(
       ui.render()
     },
 
+    setStreets(on) {
+      setup.streets = on
+      if (streets !== null) streets.allowed = on
+      save()
+      ui.render()
+    },
+
     setMesh(on) {
       setup.mesh = on
       messenger.setMesh(on)
@@ -2042,6 +2078,7 @@ const ui = new Ui(
     ticks: saved?.ticks ?? false,
     where,
     watching,
+    streets: streets ?? undefined,
     steady,
     phone: linkedAtStart ? (saved?.phone ?? null) : null,
     translator: translates ? translator : undefined,

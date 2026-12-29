@@ -124,6 +124,7 @@ import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
+import type Streets from '../streets.ts'
 import type { Code } from '../qr-image.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -183,6 +184,7 @@ export interface UiActions {
   followPlace(cell: string, name?: string): void
   // Whether the map counts who's in the places on it.
   setMapPeople(on: boolean): void
+  setStreets(on: boolean): void
   setPublicProfile(on: boolean): void
   unfollowPlace(cell: string): void
   // One conversation for a place and the channel a bridge copies it onto,
@@ -393,6 +395,8 @@ export default class Ui extends EventEmitter {
   languages: Languages | null
   // Draws the map's background; null where it can't be.
   ground: GroundFile | null
+  // Streets for a close look at it; null where they can't be.
+  streets: Streets | null
   // Draws a QR code to a file; null where it can't be.
   code: (value: string) => Code | null
   // The language each chat's goes out in, by contact id; none, as typed.
@@ -625,6 +629,7 @@ export default class Ui extends EventEmitter {
       pinned?: string[]
       languages?: Languages
       ground?: GroundFile
+      streets?: Streets
       code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
@@ -659,6 +664,7 @@ export default class Ui extends EventEmitter {
     this.pinned = opts.pinned ?? []
     this.languages = opts.languages ?? null
     this.ground = opts.ground ?? null
+    this.streets = opts.streets ?? null
     this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false

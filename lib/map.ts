@@ -177,7 +177,7 @@ export function townsIn(
   look: Look,
   size: Size,
   towns: Towns
-): { name: string; cell: string; at: Point }[] {
+): { name: string; cell: string; population: number; at: Point }[] {
   const across = size.width / (narrow(look) * look.scale)
   const down = size.height / look.scale
   // The shortest cells that still split what's shown a few ways.
@@ -186,7 +186,12 @@ export function townsIn(
   // From far out a part of the world has tens of thousands: its biggest is
   // known already.
   if (length === 2) {
-    return TOWNS.map(([cell, , name]) => ({ name, cell, at: center(cell) })).filter(({ at }) => {
+    return TOWNS.map(([cell, population, name]) => ({
+      name,
+      cell,
+      population,
+      at: center(cell)
+    })).filter(({ at }) => {
       const { x, y } = toScreen(look, size, at)
       return (
         x > -size.width / 2 && x < size.width * 1.5 && y > -size.height / 2 && y < size.height * 1.5
@@ -197,7 +202,7 @@ export function townsIn(
     .map((cell) => towns.biggest(cell))
     .filter((town) => town !== null)
     .sort((a, b) => b.population - a.population)
-    .map((town) => ({ name: town.name, cell: town.cell, at: center(town.cell) }))
+    .map((town) => ({ ...town, at: center(town.cell) }))
 }
 
 // Where people live in what's shown and half a screen around it, from close

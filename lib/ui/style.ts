@@ -127,7 +127,14 @@ const style = {
   // words in grey. One with something new is a little heavier, with a count.
   row(unread: boolean) {
     return {
-      box: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingRight: 16 },
+      box: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingLeft: 14,
+        paddingRight: 16,
+        paddingVertical: 7
+      },
       name: { color: colors.text, fontSize: 17, fontWeight: unread ? '600' : '500' },
       preview: { color: colors.muted, fontSize: 15 },
       time: { color: colors.muted, fontSize: 14 },

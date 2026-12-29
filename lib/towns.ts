@@ -22,6 +22,8 @@ export interface Found {
   name: string
   where: string
   cell: string
+  // Its own spot in it, to 7 letters.
+  spot: string
 }
 
 const NEWLINE = 10
@@ -102,8 +104,25 @@ export default class Towns {
       .map(({ town }) => ({
         name: town.name,
         where: this._where(town),
-        cell: town.cell.slice(0, 5)
+        cell: town.cell.slice(0, 5),
+        spot: town.cell
       }))
+  }
+
+  // Where the biggest town of exactly that name is, with at least so many
+  // people; null for none. As channels write it: `bansko` or `veliko-tarnovo`.
+  called(name: string, least: number): string | null {
+    const words = name.split(/[-_ ]+/).map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
+    const wanted = b4a.from('\t' + words.join(' ') + '\t')
+    let best: Town | null = null
+    let at = b4a.indexOf(this._data, wanted, this._start)
+    while (at !== -1) {
+      const line = this._line(at)
+      const found = this._read(line, this._end(line))
+      if (found.population >= least && found.population > (best?.population ?? 0)) best = found
+      at = b4a.indexOf(this._data, wanted, at + 1)
+    }
+    return best?.cell ?? null
   }
 
   // The biggest town in a cell, or null when it has none.

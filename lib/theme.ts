@@ -51,6 +51,9 @@ export interface Colors {
   water: string
   land: string
   road: string
+  street: string
+  wood: string
+  house: string
   border: string
   coast: string
 }
@@ -114,6 +117,9 @@ function shades(paper: Paper, night: boolean): Colors {
     water: night ? mix('#3C6FA8', under, 0.42) : mix('#8FBAC4', under, 0.5),
     land: under,
     road: at(night ? 0.42 : 0.34),
+    street: at(night ? 0.34 : 0.32),
+    wood: night ? mix('#3E7A5C', under, 0.2) : mix('#9DB98C', under, 0.3),
+    house: at(night ? 0.18 : 0.15),
     border: at(0.4),
     coast: at(0.3)
   }

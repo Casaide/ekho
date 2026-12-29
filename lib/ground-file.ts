@@ -3,6 +3,7 @@ import path from 'bare-path'
 import type Ground from './ground.ts'
 import type { Paints, Patch } from './ground.ts'
 import type { Look, Size } from './map.ts'
+import type { Spread } from './streets.ts'
 
 // Pixels drawn for each of the screen's: enough for a thin line to be
 // smooth, without a file for every pixel of a phone.
@@ -35,10 +36,11 @@ export default class GroundFile {
     paints: Paints,
     towns: Patch[],
     // Each place it's shown has files of its own.
-    name = 'map'
+    name = 'map',
+    streets: Spread[] = []
   ): Picture | null {
     try {
-      const opts = { sharp: SHARP, towns }
+      const opts = { sharp: SHARP, towns, streets }
       const { image, width, height } = this._ground.draw(look, size, paints, opts)
       const source = path.join(this._dir, name + '-' + this._next + '.bmp')
       fs.mkdirSync(this._dir, { recursive: true })

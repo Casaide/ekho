@@ -48,6 +48,9 @@ export interface Setup {
   // Whether the map counts who's in the places on it: off until the user asks,
   // as the relays then see which areas are looked at.
   mapPeople: boolean
+  // Whether the map may fetch streets for a close look (lib/streets.ts): on
+  // from the start, as looking is asking for them.
+  streets: boolean
   // Phones close by: on from the start, so people can add each other in
   // person; a phone near you can tell an ekho phone is here, never whose.
   bluetooth: boolean
@@ -75,6 +78,7 @@ export function fresh(): Setup {
     ntfy: [],
     places: [],
     mapPeople: false,
+    streets: true,
     bluetooth: true,
     bitchat: false,
     bitchatName: ''

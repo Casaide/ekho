@@ -229,7 +229,7 @@ export default class Start {
 
   _row(spot: Spot): any {
     return press(
-      row({ paddingLeft: 0, paddingVertical: 0 }, [
+      row({ paddingLeft: 0, paddingVertical: 8 }, [
         avatar(roomSeed('geo:' + spot.cell), 52),
         view({ flex: 1, gap: 2 }, [
           text(spot.name, { color: colors.text, fontSize: 17, fontWeight: '500' }, 1),
