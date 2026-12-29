@@ -1,4 +1,4 @@
-import { room } from '../files.ts'
+import { over, room } from '../files.ts'
 import type { Photo } from '../photos.ts'
 import type { FileRecord } from '../files.ts'
 import type { Message, State } from '../types.ts'
@@ -6,6 +6,7 @@ import { size } from '../sizes.ts'
 import { image } from './image.ts'
 import { glyph } from './icons.ts'
 import { view, text, button, press, chip, colors } from './kit.ts'
+import { voiceCard } from './voice.ts'
 import style from './style.ts'
 
 // What a file's line needs to know about it besides what the file says.
@@ -98,7 +99,7 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
     case 'packing':
       return 'getting ready'
     case 'offered':
-      return 'not downloaded yet'
+      return r!.voice === undefined ? 'not downloaded yet' : 'waiting'
     case 'wanted':
       return now.moving ? 'sending' : 'waiting'
     case 'done':
@@ -127,7 +128,16 @@ export function says(r: FileRecord, now: Now): string {
 
 // Whether it needs drawing anew. How far it got is only written over
 // (`progress`), so a tap on its buttons while it moves isn't lost.
-export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | null): string {
+export function attachmentKey(
+  r: FileRecord | null,
+  now: Now,
+  photo: Photo | null,
+  note = false
+): string {
+  if (note) {
+    const speaks = r !== null && voiceSpeaks(r, now)
+    return speaks ? ['voice', r.state, r.problem, connects(r, now)].join() : 'voice'
+  }
   const shown = photo?.file ?? ''
   // One of ours changes in place, so it doesn't blink once it has arrived.
   if (r?.way === 'out' && photo !== null) {
@@ -171,9 +181,11 @@ export function attachment(
   now: Now,
   linked: boolean,
   doing: Doing,
-  photo: Photo | null = null
+  photo: Photo | null = null,
+  note: ((root: any) => any) | null = null
 ): any {
   if (photo !== null) return shownPhoto(msg, r, now, doing, photo)
+  if (note !== null) return voiceLine(msg, r, now, doing, note)
   const { name, size: bytes } = msg.file!
   const lines = [
     view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
@@ -198,6 +210,28 @@ export function attachment(
     left: bar?.left ?? null,
     have: r?.have ?? 0
   })
+}
+
+// A voice note: only itself, whatever the file it is does meanwhile, as long as
+// that goes by itself. Else what's wrong is under it, with what helps.
+function voiceLine(
+  msg: Message,
+  r: FileRecord | null,
+  now: Now,
+  doing: Doing,
+  note: (root: any) => any
+): any {
+  const speaks = r !== null && voiceSpeaks(r, now)
+  const said = line(speaks ? says(r, now) : '', r)
+  const root = view({ ...panel(), gap: 8, ...voiceCard(msg.state !== 'received') })
+  const itself = note(root)
+  root.appendChild(itself)
+  if (speaks) {
+    root.appendChild(said)
+    const actions = choices(r, now, doing)
+    if (actions.length > 0) root.appendChild(row(actions))
+  }
+  return Object.assign(root, { words: said, across: null, have: 0, voice: itself })
 }
 
 // One of ours: how far it got along its foot, and a way to stop it in its
@@ -315,6 +349,12 @@ function picture({ file, width, height }: Photo): any {
   const across = Math.max(LEAST, Math.round(width * scale))
   const down = Math.max(LEAST, Math.round(height * scale))
   return view({ alignSelf: 'flex-start' }, [image(file, 0, across, down, 'contain')])
+}
+
+// Whether a voice note has something to say besides itself.
+function voiceSpeaks(r: FileRecord, now: Now): boolean {
+  if (over(r)) return r.state !== 'done'
+  return r.problem !== null || connects(r, now)
 }
 
 // Whether agreeing to connect is what it waits for.

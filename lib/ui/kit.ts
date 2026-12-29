@@ -878,15 +878,21 @@ export function gesture(
 // put down beside it changes nothing.
 export function drag(
   node: any,
-  on: { down?: () => void; move: (dx: number, dy: number) => void; end?: () => void }
+  on: {
+    down?: () => void
+    move: (dx: number, dy: number) => void
+    end?: () => void
+    // Taken by the system, where that isn't the same as let go.
+    cancel?: () => void
+  }
 ): any {
   let start: { x: number; y: number; id: number } | null = null
-  const end = (e: { pointerId?: number }) => {
+  const end = (e: { pointerId?: number }, done = on.end) => {
     if (start === null || (e.pointerId ?? 0) !== start.id) return
     start = null
     touchEnd()
     // Gone under the finger: restyling it now can crash Android.
-    if (!node.destroyed) on.end?.()
+    if (!node.destroyed) done?.()
   }
   node.on('pointerdown', (e: Pointer) => {
     if (node.destroyed) return
@@ -902,9 +908,9 @@ export function drag(
     touchMove()
     on.move(e.x - start.x, e.y - start.y)
   })
-  node.on('pointerup', end)
+  node.on('pointerup', (e: Pointer) => end(e))
   // Android cancels every finger at once, naming only the first.
-  node.on('pointercancel', () => end({ pointerId: start?.id }))
+  node.on('pointercancel', () => end({ pointerId: start?.id }, on.cancel ?? on.end))
   return node
 }
 

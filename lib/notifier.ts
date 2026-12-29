@@ -8,7 +8,7 @@ import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
 import { isReaction } from './reactions.ts'
 import { isPhoto } from './photos.ts'
-import type { Contact, Message, Reaction } from './types.ts'
+import type { Contact, Message, Reaction, SentFile } from './types.ts'
 import { displayName } from './contacts.ts'
 import { ircLower } from './irc.ts'
 import { TEXT, names } from './wake.ts'
@@ -230,7 +230,7 @@ export default class Notifier {
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
     if (msg.alert !== undefined) return this._alert(contact, msg.alert)
-    const words = msg.file === undefined ? msg.text : offering(msg.file.name)
+    const words = msg.file === undefined ? msg.text : offering(msg.file)
     this._show(contact, msg.from, words, proven)
   }
 
@@ -341,7 +341,8 @@ export default class Notifier {
 
 // Someone offering a file, as the listener says it too while ekho is closed
 // (Told.java). A photo's name says nothing.
-function offering(name: string): string {
+function offering({ name, voice }: SentFile): string {
+  if (voice !== undefined) return '🎤 sent you a voice note'
   return isPhoto(name) ? '📎 wants to send you a photo' : '📎 wants to send you ' + name
 }
 

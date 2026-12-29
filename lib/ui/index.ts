@@ -97,6 +97,10 @@ import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Player from '../player.ts'
+import type Recorder from '../recorder.ts'
+import RecordingBar from './recording.ts'
+import VoiceNotes from './voice.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
@@ -411,6 +415,9 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
+  // Playing voice notes, and recording them, where this device does.
+  voices: VoiceNotes | null
+  recording: RecordingBar | null
   // The photo looked at, its message, and whether it was opened away from its
   // chat.
   looking: { msg: Message; photo: Photo; away: boolean } | null
@@ -647,6 +654,8 @@ export default class Ui extends EventEmitter {
     this._people = null
     this.direct = null
     this.attachments = null
+    this.voices = null
+    this.recording = null
     this.looking = null
     this.backups = null
     this.backupFolder = null
@@ -1278,7 +1287,7 @@ export default class Ui extends EventEmitter {
   // Have the user pick a file for a contact.
   sendFile(contact: Contact): void {
     this.say(null)
-    this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
+    this.attachments!.send(contact).catch((err) => this.unsent(err as Error))
   }
 
   // Have them choose photos they have: each is offered as it's copied.
@@ -1289,14 +1298,14 @@ export default class Ui extends EventEmitter {
       if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
       if (to !== null) await this.sendFiles(to, files)
     } catch (err) {
-      this._unsent(err as Error)
+      this.unsent(err as Error)
     }
   }
 
   // Have them take a photo, and send it: the camera asks whether it's good.
   sendPhoto(contact: Contact): void {
     this.say(null)
-    this.attachments!.take(contact).catch((err) => this._unsent(err as Error))
+    this.attachments!.take(contact).catch((err) => this.unsent(err as Error))
   }
 
   // Files the user chose in another app, one after another: each is copied
@@ -1321,7 +1330,7 @@ export default class Ui extends EventEmitter {
       try {
         await this.attachments!.offer(now, file)
       } catch (err) {
-        this._unsent(err as Error)
+        this.unsent(err as Error)
       }
     }
     messenger.off('merged', merged)
@@ -1335,12 +1344,51 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  _unsent({ message }: Error): void {
+  // Voice notes are played here, and recorded where there's a microphone for it.
+  // After `attachments`.
+  setVoice(player: Player, recorder: Recorder | null): void {
+    const say = (words: string | null) => this.say(words)
+    this.voices = new VoiceNotes(player, this.attachments!, this.messenger, say)
+    player.on('progress', () => this._thread.played())
+    for (const event of ['change', 'speed']) player.on(event, () => this._thread.played())
+    if (recorder === null) return
+    this.recording = new RecordingBar(this, recorder)
+    this._thread.setRecording(this.recording)
+  }
+
+  get records(): boolean {
+    return this.recording !== null
+  }
+
+  // Whether the microphone is there in place of SEND: only where a note can go,
+  // and else the options say why it can't.
+  canRecord(contact: Contact): boolean {
+    return this.records && this.whyNoFile(contact) === null
+  }
+
+  // Whether there's something to know before a note goes to them: that everyone
+  // close by hears it, or that it takes connecting directly.
+  asksFirst(contact: Contact): boolean {
+    if (this.whyNoFile(contact) !== null || contact.channel) return true
+    return this.attachments!.connects(contact)
+  }
+
+  askNote(): void {
+    this._thread.askNote()
+  }
+
+  recordNote(contact: Contact): void {
+    this.say(null)
+    this.recording!.begin(contact)
+  }
+
+  unsent({ message }: Error): void {
     if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
     else if (message === 'NO_SPACE') this.say('not enough space here to send that')
     else if (message === 'TOO_BIG') this.say('that file is too big to go over bitchat')
     else if (message === 'NO_COPY') this.say("couldn't make that photo small enough to send")
     else if (message === 'NOBODY') this.say("not sent: files can't go to them any more")
+    else if (message === 'NO_MIC') this.say("couldn't save that voice note")
     else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
     else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
     else this.say("couldn't open that file")
@@ -2580,6 +2628,8 @@ export default class Ui extends EventEmitter {
     if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
+
+    this.recording?.left(this.page === 'thread' ? this.selected : null)
 
     // As it is now: a linked device gets each contact anew from the phone.
     // One deleted no longer exists.

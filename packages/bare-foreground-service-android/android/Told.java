@@ -117,6 +117,7 @@ final class Told {
       if (offered.size() >= OFFERS) offered.clear();
       if (!offered.add(message.from + id)) return "";
       String name = cleaned(said.getString("name"));
+      if (said.opt("voice") instanceof JSONObject) return "🎤 sent you a voice note";
       return PHOTO.matcher(name).find()
           ? "📎 wants to send you a photo"
           : "📎 wants to send you " + name;

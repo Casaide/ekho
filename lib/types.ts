@@ -345,6 +345,15 @@ export interface SentFile {
   id: string
   name: string
   size: number
+  // Recorded in a chat to be played there, and not a file like any other.
+  voice?: Voice
+}
+
+// A voice note: how long it is, and how loud from start to end (lib/voice.ts);
+// '' when only its length is known.
+export interface Voice {
+  ms: number
+  shape: string
 }
 
 export interface Message {
@@ -471,6 +480,8 @@ export interface Message {
   alert?: Alert
   // A file (lib/files.ts), which its text names.
   file?: SentFile
+  // A voice note received, and played here.
+  heard?: true
   // Something that happened in the conversation, not words of theirs: a key
   // they added later. Never unread, never notified.
   notice?: true
@@ -517,6 +528,8 @@ export type Command =
   | { type: 'react'; ref: number; emoji: string; sealed?: true }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
+  // A voice note played there.
+  | { type: 'heard'; ref: number }
   // The whole state again, for a device that may have missed some of it.
   | { type: 'state' }
   // Join or leave an IRC channel.

@@ -9,18 +9,25 @@ import type { Unsendable } from './unsendable.ts'
 import style from './style.ts'
 
 type Page = 'options' | 'languages' | Sent
-// What can be sent to one person: photos they have, one taken now, any file.
-type Sent = 'photos' | 'photo' | 'file'
+// What can be sent to one person: photos they have, one taken now, any
+// file, a voice note.
+type Sent = 'photos' | 'photo' | 'file' | 'voice'
 
 // What each is called, on its line and over what that opens.
 const NAMES = {
   photos: 'send photos',
   photo: 'take a photo',
   file: 'send a file',
+  voice: 'record a voice note',
   position: 'send a position',
   languages: 'translate to'
 }
-const GOES = { photos: 'choose photos', photo: 'open the camera', file: 'choose a file' }
+const GOES = {
+  photos: 'choose photos',
+  photo: 'open the camera',
+  file: 'choose a file',
+  voice: 'start recording'
+}
 
 // What can be sent and chosen for the messages you write in a chat, over the
 // conversation just above the message box: photos, a file, a position, and
@@ -65,6 +72,12 @@ export default class MessageOptions {
     this.root.style = { ...style.menu.over(above), display: on ? 'flex' : 'none' }
     if (on) this.ui.languages?.load()
     this._turn('options')
+  }
+
+  // Straight to what's said before a voice note, as from the microphone.
+  ask(above: number): void {
+    this.show(true, above)
+    this._turn('voice')
   }
 
   // One step back: from a line's choices to the lines, then away.
@@ -151,6 +164,7 @@ export default class MessageOptions {
       if (attachments.chooses) sends('photos', 'photos')
       if (attachments.takes) sends('photo', 'camera')
       sends('file', 'file')
+      if (this.ui.records) sends('voice', 'mic')
     }
     rows.push(row(NAMES.position, { icon: 'map', onpress: () => this.ui.choosePosition(contact) }))
     if (this.ui.languages === null) return rows
@@ -171,6 +185,7 @@ export default class MessageOptions {
   _send(contact: Contact, page: Sent): void {
     if (page === 'photos') this.ui.sendPhotos(contact)
     else if (page === 'photo') this.ui.sendPhoto(contact)
+    else if (page === 'voice') this.ui.recordNote(contact)
     else this.ui.sendFile(contact)
   }
 

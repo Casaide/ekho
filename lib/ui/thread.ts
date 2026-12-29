@@ -76,6 +76,9 @@ import { isPhoto } from '../photos.ts'
 import { size } from '../sizes.ts'
 import { image } from './image.ts'
 import type { Now } from './attachment.ts'
+import type RecordingBar from './recording.ts'
+import { voiceNote } from './voice.ts'
+import type { Sounds } from './voice.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
@@ -343,6 +346,7 @@ export default class Thread {
   _shown: string
   // The files drawn, by their message.
   _files: Map<Message, any>
+  _recording: RecordingBar | null
   // The conversation and its length when last scrolled to the end, and until
   // when a scroll to the end is still settling.
   // The last line drawn, and the last one the reader was down at.
@@ -494,6 +498,7 @@ export default class Thread {
     this._addedKey = ''
     this._shown = ''
     this._files = new Map()
+    this._recording = null
     this._last = null
     this._lastIn = ''
     this._fresh = true
@@ -2527,7 +2532,9 @@ export default class Thread {
     // to their own.
     // A photo opens on a tap too.
     const photo = msg.file !== undefined && (this.ui.attachments?.photo(msg) ?? null) !== null
-    if (photo || (urls.length > 0 && !plain && !failed)) {
+    // So is a voice note.
+    const plays = this._isNote(msg)
+    if (photo || plays || (urls.length > 0 && !plain && !failed)) {
       const does = [icon('reply', () => this._reply(msg), colors.soft, ...LINE)]
       if (!mine) does.unshift(icon('react', () => this._hold(msg), colors.soft, ...LINE))
       head.push(view({ flexDirection: 'row' }, does))
@@ -2772,6 +2779,7 @@ export default class Thread {
 
   // A message as a reply to it shows it.
   _saidIn(msg: Message): string {
+    if (msg.file?.voice !== undefined) return msg.text
     if (msg.file !== undefined) return '📎 ' + (isPhoto(msg.file.name) ? 'photo' : msg.file.name)
     return read(msg.text)?.answer ?? this._question(msg)
   }
@@ -2877,7 +2885,20 @@ export default class Thread {
       more: () => this._toggle(msg),
       reply: () => this._reply(msg)
     }
-    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, doing, photo)
+    const now = this._fileNow(contact, record)
+    const note = (moves: any) =>
+      voiceNote(msg, this._sounds(msg), () => this.ui.voices!.toggle(msg), {
+        hold: doing.more,
+        reply: doing.reply,
+        moves
+      })
+    const drawn = this._isNote(msg) ? note : null
+    return attachment(msg, record, now, messenger.mirrored, doing, photo, drawn)
+  }
+
+  // Whether it's a voice note, and this device plays them.
+  _isNote(msg: Message): boolean {
+    return msg.file?.voice !== undefined && this.ui.voices !== null
   }
 
   // Files on their way: how far they got, written over what's drawn.
@@ -2886,6 +2907,7 @@ export default class Thread {
       const record = this.ui.attachments?.of(msg) ?? null
       if (msg.contact !== contact.id) this._files.delete(msg)
       else if (record !== null) progress(node, record, this._fileNow(contact, record))
+      if (node.voice) node.voice.paint(this._sounds(msg))
     }
   }
 
@@ -3512,7 +3534,7 @@ export default class Thread {
   _fileKey(contact: Contact, msg: Message): string {
     const record = this.ui.attachments?.of(msg) ?? null
     const photo = this.ui.attachments?.photo(msg) ?? null
-    return attachmentKey(record, this._fileNow(contact, record), photo)
+    return attachmentKey(record, this._fileNow(contact, record), photo, this._isNote(msg))
   }
 
   // Hold a message for what to do with it: reply, react, copy, retry.
@@ -3871,6 +3893,37 @@ export default class Thread {
     this.menu.show(!this.menu.open, this._composer.root.measure().height)
   }
 
+  // Voice notes can be recorded here, by the message box.
+  setRecording(bar: RecordingBar): void {
+    this._recording = bar
+    this._composer.setRecording(bar.mic, bar.root)
+  }
+
+  // What there is to know before one, said where photos say it.
+  askNote(): void {
+    this.offers.dismiss()
+    this.menu.ask(this._composer.root.measure().height)
+  }
+
+  // How far in the one that's playing is.
+  played(): void {
+    for (const [msg, node] of this._files) {
+      if (node.voice && !node.destroyed) node.voice.paint(this._sounds(msg))
+    }
+  }
+
+  _sounds(msg: Message): Sounds {
+    const { attachments, voices } = this.ui
+    const record = attachments?.of(msg) ?? null
+    const goes = record?.way === 'out' && (record.state === 'offered' || record.state === 'wanted')
+    return {
+      player: voices?.player ?? null,
+      here: attachments !== null && attachments.voice(msg) !== null,
+      stops: goes && !record.near && !attachments!.files.runs(record),
+      stop: () => attachments!.files.stop(record!)
+    }
+  }
+
   _fetchTranslator(): void {
     this.ui.languages!.start(this.ui.languageOf(this.ui.selected!)!)
   }
@@ -3997,7 +4050,16 @@ export default class Thread {
     const contact = this.ui.selected
     // Files only ever go privately.
     const locked = contact !== null && (this._locked(contact) || (ready && !typed))
-    this._composer.setSend(ready, lockColor(locked))
+    // A voice note waiting for its yes is what SEND sends.
+    const bar = this._recording
+    const waits = bar?.waits(contact) === true
+    const free = !typed && this._adding.length === 0 && this._replyTo === null
+    const mic = contact !== null && !waits && free && this.ui.canRecord(contact)
+    // It goes as a file does.
+    const open = contact?.channel === true
+    this._composer.setSend(ready || waits, lockColor(waits ? !open : locked))
+    this._composer.setMic(mic, lockColor(!open))
+    bar?.paint()
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
@@ -4199,6 +4261,7 @@ export default class Thread {
 
   _send(): void {
     const contact = this.ui.selected
+    if (this._recording?.waits(contact) === true) return void this._recording.send()
     if (contact !== null) this._takeDraft(contact)
     // `/whois` and the like do what they say rather than going out.
     const asked = command(this._input.value)

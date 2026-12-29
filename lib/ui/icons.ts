@@ -8,6 +8,7 @@ import type { Marked } from '../networks.ts'
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
 // `copy` two pages, `share` one dot leading to two, `edit` a pencil, `delete` a bin, `message` a bubble, `note` a page with its corner folded,
+// `mic` a microphone, `play` and `pause` as on any player,
 // `down` an arrow head, `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
@@ -20,6 +21,9 @@ export type Kind =
   | 'centre'
   | 'people'
   | 'camera'
+  | 'mic'
+  | 'play'
+  | 'pause'
   | 'photos'
   | 'file'
   | 'language'
@@ -349,6 +353,66 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         borderRadius: 3
       })
     ])
+  }
+  // Its head, the arm it hangs in and its foot.
+  if (kind === 'mic') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    return view({ width: 20, height: 20 }, [
+      at({ left: 7, top: 1, width: 6, height: 11, borderRadius: 3, backgroundColor: color }),
+      view({ position: 'absolute', left: 3.5, top: 8, width: 13, height: 7, overflow: 'hidden' }, [
+        at({
+          left: 0,
+          top: -6,
+          width: 13,
+          height: 13,
+          borderRadius: 6.5,
+          borderWidth: 1.75,
+          borderColor: color
+        })
+      ]),
+      at({ left: 9.1, top: 14.5, width: 1.8, height: 3.5, backgroundColor: color }),
+      at({ left: 6, top: 17.5, width: 8, height: 1.75, borderRadius: 1, backgroundColor: color })
+    ])
+  }
+  // The right half of a square stood on its corner, drawn out a little.
+  if (kind === 'play') {
+    return view({ width: 20, height: 20 }, [
+      view(
+        {
+          position: 'absolute',
+          left: 8,
+          top: 2,
+          width: 8,
+          height: 16,
+          overflow: 'hidden',
+          transform: [{ scaleX: 1.5 }]
+        },
+        [
+          view({
+            position: 'absolute',
+            left: -5.65,
+            top: 2.35,
+            width: 11.3,
+            height: 11.3,
+            backgroundColor: color,
+            transform: [{ rotate: '45deg' }]
+          })
+        ]
+      )
+    ])
+  }
+  if (kind === 'pause') {
+    const bar = (left: number) =>
+      view({
+        position: 'absolute',
+        left,
+        top: 3,
+        width: 4.5,
+        height: 14,
+        borderRadius: 1,
+        backgroundColor: color
+      })
+    return view({ width: 20, height: 20 }, [bar(4), bar(11.5)])
   }
   if (kind === 'photos') {
     // A picture in its frame: hills, and the sun over them.

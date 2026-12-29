@@ -8,6 +8,10 @@ import type { FileRecord, Picked } from './files.ts'
 import { isNear } from './messenger.ts'
 import type Messenger from './messenger.ts'
 import { called, isPhoto } from './photos.ts'
+import { pickedAt } from './downloads.ts'
+import type { Recorded } from './recorder.ts'
+import { longest, noteName, LONGEST } from './voice.ts'
+import type Voices from './voices.ts'
 import type { Asked } from './photo-link.ts'
 import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
@@ -41,10 +45,17 @@ export interface AttachmentsOptions {
   near?: (contact: Contact) => boolean
   // Shows photos in the chat; without it they're files like any other.
   photos?: Photos | null
+  // Keeps voice notes, to be played in the chat; without it they're files like
+  // any other.
+  voices?: Voices | null
 }
 
 // More than a photo takes.
 const PHOTO = 50 * 1024 * 1024
+
+// How many voice notes from one person come by themselves with none of them
+// played: more wait for a tap.
+const UNHEARD = 20
 
 interface Link {
   conn: any
@@ -57,7 +68,8 @@ interface Link {
 //
 // Events: update; wake (contact id) as Files says it; photo (file id) once one
 // can be shown; missing (which), on a linked device, for one to ask the phone
-// for (lib/linked-photos.ts); warning (err).
+// for (lib/linked-photos.ts), and silent (which) for a voice note; voice (file id)
+// once one is here to be played; warning (err).
 export default class Attachments extends EventEmitter {
   files: Files
 
@@ -68,6 +80,7 @@ export default class Attachments extends EventEmitter {
   _open: (ref: string) => void
   _near: (contact: Contact) => boolean
   _photos: Photos | null
+  _voices: Voices | null
   // Links proved, and whether Files has each: one to someone met just now
   // is theirs once they're saved.
   _links: Map<Link, boolean>
@@ -89,6 +102,7 @@ export default class Attachments extends EventEmitter {
     this._open = opts.open ?? noop
     this._near = opts.near ?? (() => false)
     this._photos = opts.photos ?? null
+    this._voices = opts.voices ?? null
     this._links = new Map()
     this._saying = new Map()
     this._absent = new Set()
@@ -119,8 +133,14 @@ export default class Attachments extends EventEmitter {
       return record !== null && record !== undefined && live(record)
     }
     for (const event of ['cleared', 'replaced']) messenger.on(event, () => this._sweep())
-    messenger.on('contacts', () => this._known())
-    files.on('offered', (record: any) => this._line(record))
+    messenger.on('contacts', () => {
+      this._known()
+      this._fetch()
+    })
+    files.on('offered', (record: any) => {
+      this._line(record)
+      this._fetch()
+    })
     files.on('got', (record: any) => this._arrived(record))
     files.on('update', () => this.emit('update'))
     files.on('wake', (id) => this.emit('wake', id))
@@ -154,6 +174,8 @@ export default class Attachments extends EventEmitter {
     this._links.set(link, false)
     conn.on('close', () => this._links.delete(link))
     this._known()
+    // Once whoever says who's near knows of it too.
+    queueMicrotask(() => this._fetch())
   }
 
   // Whether photos can be chosen here, apart from files.
@@ -267,7 +289,7 @@ export default class Attachments extends EventEmitter {
 
   // Offer one the user chose already, here or in another app. Rejects as
   // `send` does.
-  async offer(contact: Contact, picked: Picked): Promise<void> {
+  async offer(contact: Contact, picked: Picked): Promise<FileRecord> {
     if (this.goesNear(contact)) return this._offerNear(contact, picked)
     // Its picture is taken on the way: the file is deleted once they have it.
     const copy = this._photos?.copying(picked) ?? null
@@ -281,12 +303,80 @@ export default class Attachments extends EventEmitter {
       made.then(() => copy?.done()).catch(noop)
     }
     if (record.state === 'offered' || record.state === 'wanted') this.allow(contact)
+    return record
+  }
+
+  // The longest voice note that can go to someone, in ms.
+  longest(contact: Contact): number {
+    return this.goesNear(contact) ? longest(this._messenger.bitchat!.caps.attached!) : LONGEST
+  }
+
+  // A voice note just recorded, which is kept here to be played too. Rejects as
+  // `send` does, and it's gone then.
+  async sendNote(contact: Contact, { file, voice }: Recorded): Promise<void> {
+    const voices = this._voices!
+    try {
+      const to = this._messenger.contacts.get(contact.id)
+      if (to === null || this.why(to) !== null) throw new Error('NOBODY')
+      const name = noteName(this._messenger.now())
+      const record = await this.offer(to, { ...pickedAt(file), name, voice })
+      await voices.add(record, file)
+    } catch (err) {
+      await voices.drop(file).catch(noop)
+      throw err
+    }
+    this.emit('update')
+  }
+
+  // Where a voice note is, to be played; null when it isn't here.
+  voice(msg: Message): string | null {
+    if (msg.file?.voice === undefined || this._voices === null) return null
+    return this._voices.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
+  }
+
+  // Whether voice notes are played here.
+  get plays(): boolean {
+    return this._voices !== null
+  }
+
+  // A voice note to play that isn't here: whether it can come by itself now. On
+  // a linked device the phone is asked for it.
+  fetch(msg: Message): boolean {
+    if (this._messenger.mirrored) {
+      this.emit('silent', { key: keyOf(msg), large: false })
+      return !this._absent.has(keyOf(msg))
+    }
+    const record = this.of(msg)
+    if (record === null || record.way === 'out') return false
+    if (record.state !== 'offered' && record.state !== 'wanted') return false
+    if (record.state === 'offered' || record.problem !== null) this.get(record)
+    return true
+  }
+
+  // Voice notes come without a tap, unlike files: they're words, and small. Only
+  // from contacts, and only where connecting takes no yes.
+  _fetch(): void {
+    if (this._voices === null || this._messenger.mirrored) return
+    for (const record of this.files.records) {
+      if (record.voice === undefined || record.near || record.way === 'out') continue
+      const contact = this._messenger.contacts.get(record.contact)
+      if (record.state !== 'offered' || contact === null || !contact.saved) continue
+      if (!this.connects(contact) && this._unheard(contact) < UNHEARD) this.files.want(record)
+    }
+  }
+
+  // How many of theirs came, or are to, and weren't played.
+  _unheard(contact: Contact): number {
+    const waits = (msg: Message) =>
+      msg.state === 'received' && msg.file?.voice !== undefined && msg.heard !== true
+    const comes = (msg: Message) => this.voice(msg) !== null || this.of(msg)?.state === 'wanted'
+    return this._messenger.thread(contact).filter((msg) => waits(msg) && comes(msg)).length
   }
 
   // The same over Bitchat, where one goes whole: a photo made as small as that
   // takes, and any other file only if it's small already. Rejects with TOO_BIG
   // too.
-  async _offerNear(contact: Contact, picked: Picked): Promise<void> {
+  async _offerNear(contact: Contact, picked: Picked): Promise<FileRecord> {
     const most = this._messenger.bitchat!.caps.attached!
     const copy = this._photos?.copying(picked) ?? null
     try {
@@ -304,11 +394,13 @@ export default class Attachments extends EventEmitter {
       const now = this._messenger.contacts.get(contact.id)
       if (now === null) throw new Error('NOBODY')
       const id = b4a.toString(crypto.randomBytes(16), 'hex')
-      const file = { id, name, size: sent.byteLength }
+      const { voice } = picked
+      const file = { id, name, size: sent.byteLength, ...(voice === undefined ? {} : { voice }) }
       const record = this.files.sending(now.id, file)
       this._messenger.file(now, file, null, 'bitchat')
       if (from !== null) await this._make(record, from)
       this._sendNear(now, record, { name, type: typeOf(name), data: sent })
+      return record
     } finally {
       picked.close()
       copy?.done().catch(noop)
@@ -358,7 +450,7 @@ export default class Attachments extends EventEmitter {
   // the file saved, the first time it's asked for.
   photo(msg: Message): Photo | null {
     if (msg.file === undefined || this._photos === null) return null
-    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file.id
+    const key = keyOf(msg)
     if (this._messenger.mirrored) {
       if (this.coming(msg)) this.emit('missing', { key, large: false })
       return this._photos.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
@@ -375,14 +467,14 @@ export default class Attachments extends EventEmitter {
   // Whether it's a photo a linked device waits for, or would once it's shown.
   coming(msg: Message): boolean {
     if (!this._messenger.mirrored || this._photos === null || msg.file === undefined) return false
-    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file.id
+    const key = keyOf(msg)
     return this._photos.lacks(key, msg.file.name) && !this._absent.has(key)
   }
 
   // A photo opened: on a linked device, the large one is asked for.
   look(msg: Message, photo: Photo): void {
     if (!this._messenger.mirrored || photo.large !== photo.file) return
-    const key = (msg.state === 'received' ? 'in-' : 'out-') + msg.file!.id
+    const key = keyOf(msg)
     this.emit('missing', { key, large: true })
   }
 
@@ -414,6 +506,23 @@ export default class Attachments extends EventEmitter {
     this.emit('photo', key.slice(key.indexOf('-') + 1))
   }
 
+  // The same for a voice note: where it is, on the phone.
+  findVoice(key: string): string | null {
+    const [way, id] = key.split('-') as [FileRecord['way'], string]
+    return this._voices?.get(way, id) ?? null
+  }
+
+  async lentVoice({ key }: Asked, data: Uint8Array): Promise<void> {
+    if (this._voices === null) return
+    if (data.byteLength === 0) this._absent.add(key)
+    else {
+      this._absent.delete(key)
+      await this._voices.take(key, data)
+    }
+    if (!this._shown().has(key)) return this._sweep()
+    this.emit('voice', key.slice(key.indexOf('-') + 1))
+  }
+
   // It stays a file when it can't be shown.
   async _make(record: FileRecord, from: string): Promise<void> {
     try {
@@ -428,7 +537,9 @@ export default class Attachments extends EventEmitter {
 
   // Photos whose lines are gone go too.
   _sweep(): void {
-    this._photos?.keep(() => this._shown()).catch((err) => this.emit('warning', err))
+    for (const kept of [this._photos, this._voices]) {
+      kept?.keep(() => this._shown()).catch((err) => this.emit('warning', err))
+    }
   }
 
   // The files with a line, as Photos keys them: also in a chat left, whose
@@ -439,7 +550,7 @@ export default class Attachments extends EventEmitter {
     const keys = chats
       .flatMap((c) => messenger.thread(c))
       .filter((m) => m.file !== undefined)
-      .map((m) => (m.state === 'received' ? 'in-' : 'out-') + m.file!.id)
+      .map(keyOf)
     return new Set(keys)
   }
 
@@ -461,11 +572,12 @@ export default class Attachments extends EventEmitter {
     }
   }
 
-  _line({ contact: id, id: file, way, name, size }: FileRecord): void {
+  _line({ contact: id, id: file, way, name, size, voice }: FileRecord): void {
     const contact = this._messenger.contacts.get(id)
     if (contact === null) return
     const m = way === 'out' ? null : (this._hearing ?? { via: 'nostr' })
-    this._messenger.file(contact, { id: file, name, size }, m)
+    const said = voice === undefined || this._voices === null ? {} : { voice }
+    this._messenger.file(contact, { id: file, name, size, ...said }, m)
   }
 
   _arrived({ contact: id, id: file }: FileRecord): void {
@@ -531,3 +643,8 @@ function live(record: FileRecord): boolean {
 }
 
 function noop() {}
+
+// As Photos and Voices name them.
+function keyOf(msg: Message): string {
+  return (msg.state === 'received' ? 'in-' : 'out-') + msg.file!.id
+}

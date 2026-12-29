@@ -3,17 +3,29 @@ import Protomux from 'protomux'
 import b4a from 'b4a'
 import c from 'compact-encoding'
 import { LARGE, SMALL } from './photos.ts'
+import { MOST } from './voice.ts'
 
-const PROTOCOL = 'ekho/photos/1'
+// What each kind goes over, and the most one of it takes: a phone too old for a
+// kind never answers.
+export const PHOTOS: Lent = {
+  protocol: 'ekho/photos/1',
+  most: ({ large }) => (large ? LARGE : SMALL).max
+}
+export const VOICES: Lent = { protocol: 'ekho/voices/1', most: () => MOST }
+
+export interface Lent {
+  protocol: string
+  most: (which: Asked) => number
+}
 
 // A photo goes in pieces of this many bytes, each once the connection has room,
 // so the messages that share it aren't held up.
 const PIECE = 64 * 1024
 
-// `<way>-<id>`, as Photos names them.
+// `<way>-<id>`, as Photos and Voices name them.
 const KEY = /^(in|out)-[0-9a-f]{32}$/
 
-// Which photo, and which of its two sizes.
+// Which photo, and which of its two sizes; or which voice note.
 export interface Asked {
   key: string
   large: boolean
@@ -35,11 +47,13 @@ const asked = {
 
 // The photos in chats, from the phone to a linked device, over one connection:
 // it asks for each as it's shown, and the phone sends it once it has it. A
-// phone too old for it never answers, and photos stay files there.
+// phone too old for it never answers, and photos stay files there. Voice notes go
+// the same way over a channel of their own (`VOICES`).
 //
 // Events: open and close; ask (asked), on the phone; photo (asked, data), on the
 // linked device.
 export default class PhotoLink extends EventEmitter {
+  lent: Lent
   opened: boolean
 
   _channel: any
@@ -55,12 +69,13 @@ export default class PhotoLink extends EventEmitter {
   _room: (() => void) | null
 
   // On the phone: once the other end opens one on this connection.
-  static await(conn: any, opening: () => void): void {
-    Protomux.from(conn).pair({ protocol: PROTOCOL }, opening)
+  static await(conn: any, opening: () => void, lent: Lent = PHOTOS): void {
+    Protomux.from(conn).pair({ protocol: lent.protocol }, opening)
   }
 
-  constructor(conn: any) {
+  constructor(conn: any, lent: Lent = PHOTOS) {
     super()
+    this.lent = lent
     this.opened = false
 
     this._coming = null
@@ -70,7 +85,7 @@ export default class PhotoLink extends EventEmitter {
     this._room = null
 
     this._channel = Protomux.from(conn).createChannel({
-      protocol: PROTOCOL,
+      protocol: lent.protocol,
       onopen: () => {
         this.opened = true
         this.emit('open')
@@ -119,7 +134,7 @@ export default class PhotoLink extends EventEmitter {
 
   _onstart(which: Asked): void {
     this._coming = which
-    this._wanted = (which.large ? LARGE : SMALL).max
+    this._wanted = this.lent.most(which)
     this._got = 0
     this._pieces = []
   }
