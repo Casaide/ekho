@@ -77,7 +77,8 @@ export default class Reads {
 
   constructor(messenger: Messenger, opts: ReadsOptions = {}) {
     this.on = opts.state?.on ?? false
-    this.at = opts.state?.at ?? 0
+    // None on a phone just restored (lib/restore.ts): on as of now.
+    this.at = opts.state?.at || (this.on ? messenger.now() : 0)
     this.off = opts.off ?? false
 
     this._messenger = messenger

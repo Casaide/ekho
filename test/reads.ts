@@ -186,19 +186,27 @@ test('reads: saved, and as it was next run', (t) => {
   t.equal(linked.on, true, 'the phone has the say')
 })
 
-test('reads: a restored phone says anew that it is on', (t) => {
+test('reads: a restored phone says anew that it is on, and is believed', (t) => {
   const { ana, bo } = couple()
   ana.messenger.send(ana.contact, 'hi')
   talk(ana, bo)
   bo.messenger.markRead(bo.contact)
   talk(ana, bo)
-  const saved = JSON.parse(
-    JSON.stringify({ messenger: bo.messenger.toJSON(), reads: bo.reads.toJSON() })
-  )
-  const later = saved.reads.at + 1000
-  const backup = portable(saved, later)
-  t.equal(backup.reads.at, later)
-  t.equal(backup.messenger.contacts[0].reads.said, 0)
+  const saved = { messenger: bo.messenger.toJSON(), reads: bo.reads.toJSON() }
+  const backup = portable(JSON.parse(JSON.stringify(saved)), bo.messenger.now())
+  // Turned off after it was made, and heard to be.
+  bo.reads.set(false)
+  talk(ana, bo)
+  t.equal(ana.contact.reads!.theirs!.on, false)
+
+  bo.contact.reads = backup.messenger.contacts[0].reads
+  bo.reads = new Reads(bo.messenger, { state: backup.reads, gather: 0 })
+  ana.messenger.send(ana.contact, 'back?')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(ana.contact.reads!.theirs!.on, true)
+  t.equal(last(ana).read, true)
 })
 
 test('ticks in place of words, for how far ours got', async (t) => {

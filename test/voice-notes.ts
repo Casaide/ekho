@@ -256,6 +256,12 @@ test('voice notes: slid away, too short or tapped', async (t: any) => {
   await press(ana.ui, 'SEND')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000)
+  // Another tap on SEND right after is the same one: no draft goes with it.
+  ana.ui._thread._input.value = 'a draft'
+  await press(ana.ui, 'SEND')
+  t.equal(thread(ana).length, 1)
+  ana.ui._thread._input.value = ''
+  await until(() => !ana.ui.recording!.waits(ana.contact))
 
   ana.ui.render()
   down(ana)
@@ -313,7 +319,10 @@ test('voice notes: out of reach since it was begun, it waits until what that tak
   const { ana, bo } = couple(t)
   meet(t, ana, bo)
   ana.near.on = true
-  await begun(ana)
+  ana.ui.recordNote(ana.contact)
+  await until(() => ana.mic.file !== null)
+  await settle()
+  ana.clock.now += 4000
   ana.near.on = false
   const said: boolean[] = []
   ana.messenger.on('direct', (_: unknown, on: unknown) => said.push(on as boolean))
@@ -329,6 +338,7 @@ test('voice notes: out of reach since it was begun, it waits until what that tak
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000, 'the one that waited')
   await until(() => said.length > 0)
+  t.notOk(ana.ui._thread.menu.open, 'and the page is gone')
   t.deepStrictEqual(said, [true])
 })
 
@@ -343,6 +353,7 @@ test('voice notes: one that could not be sent is still there', async (t: any) =>
   t.equal(ana.ui.recording!.recorder.state, 'held')
   t.ok(shows(ana).includes('not sent yet'))
   ana.attachments.offer = offer
+  await until(() => !ana.ui.recording!._sending)
   await press(ana.ui, 'SEND')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000)
@@ -362,6 +373,25 @@ test('voice notes: whoever it was for joined into someone, or gone', async (t: a
   ana.messenger.emit('forgotten', kit.id)
   t.equal(ana.ui.recording!.recorder.state, 'off')
   await until(() => fs.readdirSync(ana.voices.dir).length === 0)
+})
+
+test('voice notes: whoever it was for gone while it goes, the next can be recorded', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  const kit = ana.messenger.contacts.add({ nostr: 'ab'.repeat(32), name: 'kit' })
+  ana.messenger.save(kit, true)
+  await begun(ana)
+  ana.attachments.offer = async () => {
+    ana.messenger.forget(ana.contact)
+    throw new Error('NOBODY')
+  }
+  await press(ana.ui, 'SEND')
+  await until(() => !ana.ui.recording!._sending)
+  t.equal(ana.ui.recording!.recorder.state, 'off')
+  await until(() => fs.readdirSync(ana.voices.dir).length === 0)
+  ana.ui.select(kit)
+  await begun(ana)
+  t.equal(ana.ui.recording!.on(kit), true)
 })
 
 test('voice notes: nothing plays while one is recorded', async (t: any) => {

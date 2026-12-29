@@ -1394,9 +1394,9 @@ export default class Ui extends EventEmitter {
     this._thread.askNote()
   }
 
-  recordNote(contact: Contact): void {
+  recordNote(contact: Contact, told = false): void {
     this.say(null)
-    this.recording!.begin(contact)
+    this.recording!.begin(contact, told)
   }
 
   unsent({ message }: Error): void {

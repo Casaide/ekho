@@ -205,7 +205,7 @@ export default class MessageOptions {
     const onpress = () => {
       // Out of reach since: what that means is said first.
       if (!connects && this.ui.attachments!.connects(contact)) this.render()
-      else this._go(contact, page)
+      else this._go(contact, page, connects)
     }
     return note(words, [name], { label: this._goes(contact, page), onpress })
   }
@@ -219,8 +219,10 @@ export default class MessageOptions {
     return page === 'voice' && this.ui.recording!.on(contact)
   }
 
-  _go(contact: Contact, page: Sent): void {
-    if (this._recorded(contact, page)) this.ui.recording!.agreed()
+  // `told`: this page said that it means connecting directly.
+  _go(contact: Contact, page: Sent, told: boolean): void {
+    if (this._recorded(contact, page)) this.ui.recording!.agreed(told)
+    else if (page === 'voice') this.ui.recordNote(contact, told)
     else this._send(contact, page)
   }
 
@@ -231,7 +233,7 @@ export default class MessageOptions {
       : 'it goes over bluetooth, with bitchat.'
     return note(words, [], {
       label: this._goes(contact, page),
-      onpress: () => this._go(contact, page)
+      onpress: () => this._go(contact, page, false)
     })
   }
 

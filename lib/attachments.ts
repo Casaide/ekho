@@ -349,6 +349,11 @@ export default class Attachments extends EventEmitter {
     return true
   }
 
+  // Whether the phone said it hasn't got one.
+  absent(msg: Message): boolean {
+    return this._absent.has(keyOf(msg))
+  }
+
   // Voice notes come without a tap, unlike files: they're words, and small. Only
   // from contacts, and only where connecting takes no yes.
   _fetch(): void {

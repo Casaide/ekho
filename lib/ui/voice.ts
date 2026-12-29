@@ -17,6 +17,7 @@ const APART = 1.5
 const SOON = 20_000
 // How long a linked device waits for the phone before it says so.
 const PHONE = 5_000
+const NOT_THERE = "it isn't on your phone yet"
 
 // Playing voice notes in chats: one at a time, and on to the next. `say` puts
 // a note over the message box.
@@ -70,15 +71,15 @@ export default class VoiceNotes {
     if (this._attachments.voice(msg) !== null) return this._play(msg)
     if (!this._attachments.fetch(msg)) {
       const { mirrored } = this._messenger
-      return this._say(
-        mirrored ? "it isn't on your phone yet" : "that voice note isn't here any more"
-      )
+      return this._say(mirrored ? NOT_THERE : "that voice note isn't here any more")
     }
     const soon = { msg, at: Date.now() }
     this._soon = soon
     if (this._messenger.mirrored) {
       setTimeout(() => {
-        if (this._soon === soon) this._say('it comes from your phone, once ekho is open there')
+        if (this._soon !== soon) return
+        const absent = this._attachments.absent(msg)
+        this._say(absent ? NOT_THERE : 'it comes from your phone, once ekho is open there')
       }, PHONE)
       return
     }
