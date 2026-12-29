@@ -8,6 +8,8 @@
 #               SEND offers it to one that can
 #   photos      several, one of which can't be opened: the rest come
 #   slow        one that takes seconds to open still comes
+#   offered     the chats last written in are in the share menu by name, and
+#               one picked there opens with the words in its message box
 #   own         a path to ekho's own keys is never opened
 #   huge, odd   far too many words, and extras nothing can read: cut or left
 #               out, and ekho starts
@@ -82,9 +84,9 @@ end() {
   sleep 3
 }
 
-# share <what> <seconds>: from the other app, and time for ekho to come up.
+# share <what> <seconds> [chat]: from the other app, and time for ekho to come up.
 share() {
-  adb shell am start -W -n $sharer/.ShareApp --es what "$1" > /dev/null
+  adb shell am start -W -n $sharer/.ShareApp --es what "$1" ${3:+--es to "$3"} > /dev/null
   sleep "$2"
 }
 
@@ -133,6 +135,21 @@ shot share-words-chat
 sleep 3
 if [ "$(adb shell cat "$files/state.json" | grep -c 'example.com/trail' || true)" = 0 ]; then ok 'open: nothing sent'; else fail 'open: sent by itself'; fi
 
+shortcuts() {
+  adb shell dumpsys shortcut $app | tr -d '\r'
+}
+check 'offered: by name' "$(shortcuts | grep -c 'bare.files.android.WORDS' || true)"
+check 'offered: as a share target' "$(adb shell cmd shortcut get-shortcuts --flags 2 $app | grep -c 'Lena' || true)"
+shortcuts | grep -E 'ShortcutInfo|categories|shortLabel|targetClass' | cut -c 1-200 | head -30
+share words 6 '!a7c3e91f'
+check 'offered: her chat, not asked' "$(on_screen 'Trail map https://example.com/trail')"
+if [ "$(on_screen 'share with')" = 0 ]; then ok 'offered: not asked'; else fail 'offered: asked'; fi
+shot share-offered
+end
+share words 25 '!a7c3e91f'
+check 'offered, closed: in the message box' "$(on_screen 'Trail map https://example.com/trail')"
+if [ "$(on_screen 'share with')" = 0 ]; then ok 'offered, closed: not asked'; else fail 'offered, closed: asked'; fi
+
 end
 share words 25
 check 'closed: asked who for' "$(on_screen 'Trail map https://example.com/trail')"
@@ -140,7 +157,7 @@ check 'closed: asked who for' "$(on_screen 'Trail map https://example.com/trail'
 end
 share photo 25
 check 'photo: its name' "$(on_screen 'trip.jpg')"
-check 'photo: why not there' "$(on_screen 'only in private chats for now')"
+check 'photo: why not there' "$(on_screen 'private chats only')"
 shot share-photo
 press jules
 check 'photo: by the message box' "$(on_screen 'straight from your phone to jules')"

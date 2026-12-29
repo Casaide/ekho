@@ -11,7 +11,7 @@ import java.util.ArrayList;
 
 // Another app sharing into ekho, for scripts/share-android.sh, which says
 // what with
-//   am start -n .../.ShareApp --es what words|photo|photos|slow|own|huge|odd
+//   am start -n .../.ShareApp --es what words|photo|photos|slow|own|huge|odd [--es to <chat>]
 public class ShareApp extends Activity {
   // A class ekho doesn't have, so reading the extras throws there.
   public static class Odd implements Parcelable {
@@ -80,6 +80,9 @@ public class ShareApp extends Activity {
         send.putExtra(Intent.EXTRA_TEXT, "odd words");
         break;
     }
+    // As when a chat ekho offers in the share menu is picked there.
+    String to = getIntent().getStringExtra("to");
+    if (to != null) send.putExtra(Intent.EXTRA_SHORTCUT_ID, to);
     startActivity(send);
     finish();
   }

@@ -118,7 +118,8 @@ export default class StorageScreen {
 
   _all(content: any, sizes: Sizes): void {
     const spoken = Object.values(sizes.languages).reduce((all, n) => all + n, 0)
-    const left = sizes.total - sizes.photos - sizes.previews - spoken - sizes.files
+    const { voices = 0 } = sizes
+    const left = sizes.total - sizes.photos - voices - sizes.previews - spoken - sizes.files
     const said = Object.values(sizes.chats).reduce((all, chat) => all + chat.messages, 0)
     // Counted by what's in them, not by their files: never more than there is.
     const messages = Math.min(said, left)
@@ -126,6 +127,7 @@ export default class StorageScreen {
     const rest = left - messages - linked
     const kinds: [number, string][] = [
       [sizes.photos, colors.accent],
+      [voices, colors.lora],
       [sizes.previews, colors.nostr],
       [spoken, colors.geo],
       [sizes.files, colors.ntfy],
@@ -151,6 +153,9 @@ export default class StorageScreen {
     content.appendChild(
       group([
         row('photos in chats', counted(sizes.pictured, 'photo'), sizes.photos, colors.accent),
+        ...(voices === 0
+          ? []
+          : [row('voice notes', 'they go with their messages', voices, colors.lora)]),
         row(
           'link previews',
           'cleared ones load again at a tap',
@@ -243,6 +248,7 @@ export default class StorageScreen {
     content.appendChild(
       group([
         row('photos', '', of.photos, colors.accent),
+        ...(of.voices ? [row('voice notes', '', of.voices, colors.lora)] : []),
         row('link previews', '', of.previews, colors.nostr),
         row('messages', '', of.messages, colors.muted)
       ])
@@ -308,7 +314,7 @@ export default class StorageScreen {
 }
 
 function whole(of: ChatSizes): number {
-  return of.photos + of.previews + of.messages
+  return of.photos + of.previews + of.messages + (of.voices ?? 0)
 }
 
 function counted(n: number, one: string): string {

@@ -97,6 +97,12 @@ import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Offered from '../offered.ts'
+import type Reads from '../reads.ts'
+import type Player from '../player.ts'
+import type Recorder from '../recorder.ts'
+import RecordingBar from './recording.ts'
+import VoiceNotes from './voice.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
@@ -390,6 +396,8 @@ export default class Ui extends EventEmitter {
   // A translated message shows both: the Bulgarian, and the English under
   // it, to learn from. Saved (`originals`).
   originals: boolean
+  // How fast voice notes play. Saved (`speed` on their player).
+  voiceSpeed: number
   // Links people send show what they lead to by themselves, which tells each
   // site our address; off, each waits for a tap. Saved (`loadLinks`).
   loadLinks: boolean
@@ -398,6 +406,12 @@ export default class Ui extends EventEmitter {
   // Names show without the ending a bridge gives them (`lena|mt`), an icon of
   // the network in its place. Saved (`networkIcons`).
   networkIcons: boolean
+  // Ticks by our messages in place of words. Saved (`ticks`).
+  ticks: boolean
+  // Telling each other what was read (lib/reads.ts), on a device that sends.
+  reads: Reads | null
+  // Chats in Android's share menu (lib/offered.ts), where there is one.
+  offered: Offered | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   // Bitchat's Bluetooth chat, where this device can join it.
@@ -411,6 +425,9 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
+  // Playing voice notes, and recording them, where this device does.
+  voices: VoiceNotes | null
+  recording: RecordingBar | null
   // The photo looked at, its message, and whether it was opened away from its
   // chat.
   looking: { msg: Message; photo: Photo; away: boolean } | null
@@ -599,8 +616,10 @@ export default class Ui extends EventEmitter {
       code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
+      voiceSpeed?: number
       loadLinks?: boolean
       networkIcons?: boolean
+      ticks?: boolean
       where?: Where
       watching?: Watching
       nearby?: Nearby
@@ -635,9 +654,13 @@ export default class Ui extends EventEmitter {
     this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
+    this.voiceSpeed = opts.voiceSpeed ?? 1
     this.loadLinks = opts.loadLinks ?? true
     this.onNetwork = () => true
     this.networkIcons = opts.networkIcons ?? true
+    this.ticks = opts.ticks ?? false
+    this.reads = null
+    this.offered = null
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
@@ -647,6 +670,8 @@ export default class Ui extends EventEmitter {
     this._people = null
     this.direct = null
     this.attachments = null
+    this.voices = null
+    this.recording = null
     this.looking = null
     this.backups = null
     this.backupFolder = null
@@ -1278,7 +1303,7 @@ export default class Ui extends EventEmitter {
   // Have the user pick a file for a contact.
   sendFile(contact: Contact): void {
     this.say(null)
-    this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
+    this.attachments!.send(contact).catch((err) => this.unsent(err as Error))
   }
 
   // Have them choose photos they have: each is offered as it's copied.
@@ -1289,14 +1314,14 @@ export default class Ui extends EventEmitter {
       if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
       if (to !== null) await this.sendFiles(to, files)
     } catch (err) {
-      this._unsent(err as Error)
+      this.unsent(err as Error)
     }
   }
 
   // Have them take a photo, and send it: the camera asks whether it's good.
   sendPhoto(contact: Contact): void {
     this.say(null)
-    this.attachments!.take(contact).catch((err) => this._unsent(err as Error))
+    this.attachments!.take(contact).catch((err) => this.unsent(err as Error))
   }
 
   // Files the user chose in another app, one after another: each is copied
@@ -1321,7 +1346,7 @@ export default class Ui extends EventEmitter {
       try {
         await this.attachments!.offer(now, file)
       } catch (err) {
-        this._unsent(err as Error)
+        this.unsent(err as Error)
       }
     }
     messenger.off('merged', merged)
@@ -1335,12 +1360,52 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  _unsent({ message }: Error): void {
+  // Voice notes are played here, and recorded where there's a microphone for it.
+  // After `attachments`.
+  setVoice(player: Player, recorder: Recorder | null): void {
+    const say = (words: string | null) => this.say(words)
+    this.voices = new VoiceNotes(player, this.attachments!, this.messenger, say)
+    player.on('progress', () => this._thread.played())
+    for (const event of ['change', 'speed']) player.on(event, () => this._thread.played())
+    if (recorder === null) return
+    this.recording = new RecordingBar(this, recorder)
+    this.voices.recording = () => recorder.state === 'recording'
+    this._thread.setRecording(this.recording)
+  }
+
+  get records(): boolean {
+    return this.recording !== null
+  }
+
+  // Whether the microphone is there in place of SEND: only where a note can go,
+  // and else the options say why it can't.
+  canRecord(contact: Contact): boolean {
+    return this.records && this.whyNoFile(contact) === null
+  }
+
+  // Whether there's something to know before a note goes to them: that everyone
+  // close by hears it, or that it takes connecting directly.
+  asksFirst(contact: Contact): boolean {
+    if (this.whyNoFile(contact) !== null || contact.channel) return true
+    return this.attachments!.connects(contact)
+  }
+
+  askNote(): void {
+    this._thread.askNote()
+  }
+
+  recordNote(contact: Contact, told = false): void {
+    this.say(null)
+    this.recording!.begin(contact, told)
+  }
+
+  unsent({ message }: Error): void {
     if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
     else if (message === 'NO_SPACE') this.say('not enough space here to send that')
     else if (message === 'TOO_BIG') this.say('that file is too big to go over bitchat')
     else if (message === 'NO_COPY') this.say("couldn't make that photo small enough to send")
     else if (message === 'NOBODY') this.say("not sent: files can't go to them any more")
+    else if (message === 'NO_MIC') this.say("couldn't save that voice note")
     else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
     else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
     else this.say("couldn't open that file")
@@ -1363,6 +1428,10 @@ export default class Ui extends EventEmitter {
     }
     this.incoming = shared
     if (!this.onboarded) return
+    // Picked in Android's share menu already, unless it can't go there: then
+    // it's asked, with why by its name.
+    const to = shared.to === undefined ? null : this.messenger.contacts.get(shared.to)
+    if (to !== null && this._share.takes(to)) return this.shareWith(to)
     if (this.page === 'share') this.render()
     else this.open('share')
   }
@@ -1752,6 +1821,24 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  setTicks(on: boolean): void {
+    this.ticks = on
+    this.emit('ticks')
+    this.render()
+  }
+
+  setOffered(on: boolean): void {
+    this.offered!.set(on)
+    this.emit('offered')
+    this.render()
+  }
+
+  setReads(on: boolean): void {
+    this.reads!.set(on)
+    this.emit('reads')
+    this.render()
+  }
+
   setNetworkIcons(on: boolean): void {
     this.networkIcons = on
     this.emit('networkIcons')
@@ -1774,6 +1861,12 @@ export default class Ui extends EventEmitter {
         ? msg.via === 'irc'
         : sender !== null && sender.alias === null && sender.nicks.includes(name)
     return calledIn(msg, name, { nick, bridged: channel.places.length > 0 })
+  }
+
+  // Swiped off the list: gone until a newer message comes in.
+  isAway(contact: Contact): boolean {
+    const last = this.messenger.thread(contact).at(-1)?.time ?? 0
+    return (this.cleared[contact.id] ?? -1) >= last
   }
 
   isPinned(contact: Contact): boolean {
@@ -2580,6 +2673,8 @@ export default class Ui extends EventEmitter {
     if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
+
+    this.recording?.left(this.page === 'thread' ? this.selected : null)
 
     // As it is now: a linked device gets each contact anew from the phone.
     // One deleted no longer exists.

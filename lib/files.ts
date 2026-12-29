@@ -6,7 +6,8 @@ import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
 import type { Core, Stream } from './file-core.ts'
 import { SPARE } from './sizes.ts'
-import type { LinkKind, SentFile } from './types.ts'
+import { MOST, readVoice } from './voice.ts'
+import type { LinkKind, SentFile, Voice } from './types.ts'
 
 // What the two sides of a file tell each other, as data for the app
 // (anypath's `Outgoing.data`), never as a chat line.
@@ -68,6 +69,8 @@ export interface FileRecord {
   unsure?: true
   name: string
   size: number
+  // A voice note, kept to be played in its chat (`FilesOptions.voices`).
+  voice?: Voice
   key: string | null
   encryption: string
   // Where its core is, while it has one.
@@ -100,7 +103,7 @@ export interface Saving {
 }
 
 export interface Place {
-  create(name: string): Promise<Saving>
+  create(name: string, record?: FileRecord): Promise<Saving>
   discard(ref: string): Promise<void>
 }
 
@@ -109,6 +112,7 @@ export interface Picked {
   name: string
   // As its owner says; null when it doesn't.
   size: number | null
+  voice?: Voice
   chunks: AsyncIterable<Uint8Array>
   // Called once it's read, or won't be.
   close(): void
@@ -117,6 +121,9 @@ export interface Picked {
 export interface FilesOptions {
   // As `records` was, from last run.
   records?: FileRecord[]
+  // Where voice notes are saved, apart from the user's own files. Without it
+  // they're files like any other.
+  voices?: Place | null
   // Whether `records` is everything there was: else folders that seem
   // nobody's are left.
   complete?: boolean
@@ -135,7 +142,14 @@ export interface FilesOptions {
 interface Said {
   id: string
   is: 'offer' | 'stop' | 'want' | 'got' | 'no'
-  offer: { at: number; name: string; size: number; key: string; encryption: string } | null
+  offer: {
+    at: number
+    name: string
+    size: number
+    key: string
+    encryption: string
+    voice: Voice | null
+  } | null
 }
 
 interface Link {
@@ -181,6 +195,7 @@ export default class Files extends EventEmitter {
   place: Place
   records: FileRecord[]
 
+  _voices: Place | null
   _save: (records: FileRecord[]) => void
   _say: (contact: string, body: string) => boolean
   _free: () => Promise<number>
@@ -204,6 +219,7 @@ export default class Files extends EventEmitter {
     this.place = place
     this.records = (opts.records ?? []).filter(isRecord)
 
+    this._voices = opts.voices ?? null
     this._save = opts.save ?? noop
     this._say = opts.say ?? (() => false)
     this._free = opts.free ?? (async () => Infinity)
@@ -298,6 +314,7 @@ export default class Files extends EventEmitter {
       way: 'out',
       name: clean(picked.name),
       size: picked.size ?? 0,
+      ...(picked.voice === undefined ? {} : { voice: picked.voice }),
       key: null,
       encryption: b4a.toString(encryption, 'hex'),
       folder: random(),
@@ -416,7 +433,8 @@ export default class Files extends EventEmitter {
     this._end(record, problem === null ? 'done' : 'failed')
   }
 
-  _near(contact: string, way: 'out' | 'in', { id, name, size }: SentFile): FileRecord {
+  _near(contact: string, way: 'out' | 'in', file: SentFile): FileRecord {
+    const { id, name, size, voice } = file
     const now = this._now()
     return {
       id,
@@ -425,6 +443,7 @@ export default class Files extends EventEmitter {
       near: true,
       name,
       size,
+      ...(voice === undefined ? {} : { voice }),
       key: null,
       encryption: NONE,
       folder: null,
@@ -598,6 +617,8 @@ export default class Files extends EventEmitter {
       way: 'in',
       name: clean(offer.name),
       size: offer.size,
+      // Nothing that big is one.
+      ...(offer.voice === null || offer.size > MOST ? {} : { voice: offer.voice }),
       key: offer.key,
       encryption: offer.encryption,
       folder: null,
@@ -658,8 +679,8 @@ export default class Files extends EventEmitter {
       record.told = true
       return
     }
-    const { id, at, name, size, key, encryption } = record
-    const offer = is === 'offer' ? { at, name, size, key, encryption } : {}
+    const { id, at, name, size, key, encryption, voice } = record
+    const offer = is === 'offer' ? { at, name, size, key, encryption, voice } : {}
     record.told = this._say(record.contact, JSON.stringify({ v: 1, id, is, ...offer }))
     if (record.told) record.said = this._now()
   }
@@ -686,7 +707,7 @@ export default class Files extends EventEmitter {
     record.saving = null
     const run = this._runs.get(record)
     const deleting = Promise.resolve(run?.done)
-      .then(() => (saving === null ? undefined : this.place.discard(saving)))
+      .then(() => (saving === null ? undefined : this._place(record).discard(saving)))
       .catch((err) => this._warn(err))
       .then(() => discard(this.root, folder))
       .catch((err) => this._warn(err))
@@ -885,10 +906,11 @@ export default class Files extends EventEmitter {
     all: (write: (chunk: Uint8Array) => Promise<void>) => Promise<void>
   ): Promise<void> {
     const { record } = run
+    const place = this._place(record)
     run.storing = true
     try {
-      if (record.saving !== null) await this.place.discard(record.saving).catch(noop)
-      const saving = await this.place.create(record.name)
+      if (record.saving !== null) await place.discard(record.saving).catch(noop)
+      const saving = await place.create(record.name, record)
       record.saving = saving.ref
       try {
         this._save(this.records)
@@ -925,6 +947,10 @@ export default class Files extends EventEmitter {
     this._tell(record)
     this._discard(record)
     this.emit('update')
+  }
+
+  _place(record: FileRecord): Place {
+    return record.voice === undefined ? this.place : (this._voices ?? this.place)
   }
 
   // It can't go on until the user does something.
@@ -1017,7 +1043,8 @@ function read(body: string): Said | null {
   if (!Number.isSafeInteger(s.size) || s.size <= 0 || !Number.isSafeInteger(s.at)) return null
   if (typeof s.name !== 'string' || !isHex(s.key, 64) || !isHex(s.encryption, 64)) return null
   const { at, name, size, key, encryption } = s
-  return { id: s.id, is: 'offer', offer: { at, name, size, key, encryption } }
+  const voice = readVoice(s.voice)
+  return { id: s.id, is: 'offer', offer: { at, name, size, key, encryption, voice } }
 }
 
 // A name safe to show and to save under, whoever chose it: no folders, no
@@ -1057,6 +1084,7 @@ function isRecord(r: any): r is FileRecord {
     (r.folder === null || isHex(r.folder, 32)) &&
     STATES.includes(r.state) &&
     (r.near === undefined || r.near === true) &&
+    (r.voice === undefined || readVoice(r.voice) !== null) &&
     (r.near === true
       ? r.way === 'out' || over(r) || r.folder !== null
       : (r.state !== 'wanted' || (r.key !== null && r.folder !== null)) &&

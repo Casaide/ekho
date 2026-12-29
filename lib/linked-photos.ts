@@ -1,9 +1,8 @@
 import fs from 'bare-fs'
 import b4a from 'b4a'
 import type Attachments from './attachments.ts'
-import PhotoLink from './photo-link.ts'
-import type { Asked } from './photo-link.ts'
-import type { Photo } from './photos.ts'
+import PhotoLink, { PHOTOS, VOICES } from './photo-link.ts'
+import type { Asked, Lent } from './photo-link.ts'
 
 // The most asked for and not here yet, on either end: past it the first asked
 // for go, and stay files until the next run.
@@ -12,10 +11,15 @@ const ASKED = 1000
 // The photos in chats on a linked device, which has none of the files: it asks
 // the phone for each as it's shown, small, and large once opened, and keeps
 // what it gets as the phone does (lib/photos.ts). One the phone can't show yet
-// comes once it can.
+// comes once it can. With `voices`, the same for voice notes, each asked for as
+// it's played.
 export default class LinkedPhotos {
   attachments: Attachments
 
+  _lent: Lent
+  // Where one is on the phone, and one that came kept here.
+  _find: (which: Asked) => string | null
+  _keep: (which: Asked, data: Uint8Array) => Promise<void>
   _onerror: (err: Error) => void
   // As a linked device: connections to the phone, the last opened last, and
   // what's asked for.
@@ -26,23 +30,35 @@ export default class LinkedPhotos {
   // As the phone: what each connection asked for and couldn't be sent yet.
   _waiting: Map<PhotoLink, Map<string, Asked>>
 
-  constructor(attachments: Attachments, onerror: (err: Error) => void) {
+  constructor(
+    attachments: Attachments,
+    onerror: (err: Error) => void,
+    { voices = false }: { voices?: boolean } = {}
+  ) {
     this.attachments = attachments
 
+    this._lent = voices ? VOICES : PHOTOS
+    this._find = ({ key, large }) => {
+      if (voices) return attachments.findVoice(key)
+      const photo = attachments.find(key)
+      return photo === null ? null : large ? photo.large : photo.file
+    }
+    this._keep = (which, data) =>
+      voices ? attachments.lentVoice(which, data) : attachments.lent(which, data)
     this._onerror = onerror
     this._links = []
     this._wanted = new Map()
     this._taking = new Set()
     this._waiting = new Map()
 
-    attachments.on('missing', (which: any) => this._want(which))
+    attachments.on(voices ? 'silent' : 'missing', (which: any) => this._want(which))
     // One was made here, or a file came that one can be made from.
-    for (const event of ['photo', 'update']) attachments.on(event, () => this._look())
+    for (const event of ['photo', 'voice', 'update']) attachments.on(event, () => this._look())
   }
 
   // As a linked device: a connection to the phone.
   ask(conn: unknown): void {
-    const link = new PhotoLink(conn)
+    const link = new PhotoLink(conn, this._lent)
     link.on('open', () => {
       this._links.push(link)
       for (const which of this._wanted.values()) link.ask(which)
@@ -62,20 +78,24 @@ export default class LinkedPhotos {
   // As the phone: a connection to a linked device. `linked`: whether it still is
   // once it asks.
   answer(conn: unknown, linked: () => boolean): void {
-    PhotoLink.await(conn, () => {
-      if (!linked()) return
-      const link = new PhotoLink(conn)
-      const waiting = new Map<string, Asked>()
-      this._waiting.set(link, waiting)
-      let sending = Promise.resolve()
-      link.on('close', () => this._waiting.delete(link))
-      link.on('ask', (which: any) => {
+    PhotoLink.await(
+      conn,
+      () => {
         if (!linked()) return
-        const photo = this.attachments.find(which.key)
-        if (photo === null) add(waiting, which)
-        sending = sending.then(() => this._send(link, which, photo)).catch(this._onerror)
-      })
-    })
+        const link = new PhotoLink(conn, this._lent)
+        const waiting = new Map<string, Asked>()
+        this._waiting.set(link, waiting)
+        let sending = Promise.resolve()
+        link.on('close', () => this._waiting.delete(link))
+        link.on('ask', (which: any) => {
+          if (!linked()) return
+          const file = this._find(which)
+          if (file === null) add(waiting, which)
+          sending = sending.then(() => this._send(link, which, file)).catch(this._onerror)
+        })
+      },
+      this._lent
+    )
   }
 
   _want(which: Asked): void {
@@ -86,12 +106,12 @@ export default class LinkedPhotos {
 
   // Wanted until it's saved, so what's drawn meanwhile doesn't ask again.
   async _take(which: Asked, data: Uint8Array): Promise<void> {
-    if (data.byteLength === 0) return this.attachments.lent(which, data)
+    if (data.byteLength === 0) return this._keep(which, data)
     const key = name(which)
     if (this._taking.has(key)) return
     this._taking.add(key)
     try {
-      await this.attachments.lent(which, data)
+      await this._keep(which, data)
     } finally {
       this._taking.delete(key)
       this._wanted.delete(key)
@@ -101,20 +121,18 @@ export default class LinkedPhotos {
   _look(): void {
     for (const [link, waiting] of this._waiting) {
       for (const [key, which] of waiting) {
-        if (this.attachments.find(which.key) === null) continue
+        if (this._find(which) === null) continue
         waiting.delete(key)
         link.emit('ask', which)
       }
     }
   }
 
-  async _send(link: PhotoLink, which: Asked, photo: Photo | null): Promise<void> {
+  async _send(link: PhotoLink, which: Asked, file: string | null): Promise<void> {
     if (!link.opened) return
     let data: Uint8Array = b4a.alloc(0)
     try {
-      if (photo !== null) {
-        data = (await fs.promises.readFile(which.large ? photo.large : photo.file)) as Uint8Array
-      }
+      if (file !== null) data = (await fs.promises.readFile(file)) as Uint8Array
     } finally {
       // It's told either way.
       await link.send(which, data)

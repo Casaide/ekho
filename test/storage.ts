@@ -59,6 +59,8 @@ async function setup(t: any) {
   fs.mkdirSync(path.join(dir, 'photos'))
   fs.writeFileSync(path.join(dir, 'photos', 'out-' + PHOTO + '.jpg'), b4a.alloc(4000))
   fs.writeFileSync(path.join(dir, 'photos', 'out-' + PHOTO + '-640x480.jpg'), b4a.alloc(1000))
+  fs.mkdirSync(path.join(dir, 'voice'))
+  fs.writeFileSync(path.join(dir, 'voice', 'out-' + PHOTO + '.m4a'), b4a.alloc(600))
   fs.mkdirSync(path.join(dir, 'models', 'bg-en'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'models', 'bg-en', 'model.bin'), b4a.alloc(3000))
 
@@ -112,6 +114,9 @@ test('it says what each kind and each chat takes', async (t) => {
   t.ok(total >= 9200)
   t.equal(chats['irc:ana'].photos, 5000)
   t.equal(chats['irc:ana'].previews, 500)
+  t.equal(storage.sizes!.voices, 600)
+  t.equal(chats['irc:ana'].voices, 600)
+  t.equal(chats['irc:marko'].voices, 0)
   t.equal(chats['irc:marko'].photos, 0)
   t.equal(chats['irc:marko'].previews, 700)
   t.ok(chats['irc:marko'].messages > 0)
@@ -121,6 +126,7 @@ test('one chat’s photos and previews go, and no other’s, nor its messages', 
   const { dir, messenger, previews, photos, storage, asked } = await setup(t)
   await storage.clearChat('irc:ana')
 
+  t.equal(storage.sizes!.chats['irc:ana'].voices, 600, 'nor its voice notes')
   t.equal(storage.sizes!.chats['irc:ana'].photos, 0)
   t.equal(storage.sizes!.chats['irc:ana'].previews, 0)
   t.equal(storage.sizes!.chats['irc:marko'].previews, 700)

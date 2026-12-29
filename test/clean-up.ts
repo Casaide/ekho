@@ -354,6 +354,7 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   put('state.json.damaged-' + old, old)
   put('state.json.dropped-' + (now - 2 * DAY))
   fs.mkdirSync(path.join(root, 'photos.damaged-' + old))
+  fs.mkdirSync(path.join(root, 'voice.damaged-' + old))
   put(path.join('photos.damaged-' + old, 'p.jpg'))
 
   await dropDrawn(root, now)

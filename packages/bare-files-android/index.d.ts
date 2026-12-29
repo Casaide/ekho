@@ -13,6 +13,19 @@ declare namespace files {
     text: string
     files: Picked[]
     left: number
+    // The chat picked in the share menu itself, by its id.
+    to: string | null
+  }
+
+  // A chat in the share menu: `picture` is an image file, `files` whether it
+  // takes more than words, `link` what opens it.
+  interface Offer {
+    id: string
+    name: string
+    picture: string | null
+    person: boolean
+    files: boolean
+    link: string
   }
 }
 
@@ -35,6 +48,9 @@ declare const files: {
   shared(): files.Shared | null
   // Called when something is shared while the app runs.
   onshared(fn: () => void): void
+  // The chats in the share menu, the first to come first, in place of those
+  // before.
+  offer(chats: files.Offer[]): void
   // A new file in Downloads, hidden until `commit`, by its address.
   create(name: string): string
   // It open for writing, from its start: the caller's to close.

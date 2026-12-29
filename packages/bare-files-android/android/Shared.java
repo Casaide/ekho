@@ -18,7 +18,13 @@ class Shared {
   private static final int LONGEST = 20000;
   static final int MOST = 20;
 
+  // The longest id taken of a chat picked in the share menu.
+  private static final int ID = 1000;
+
   String text = "";
+  // The chat picked in the share menu itself (Offered), or null. Any app can
+  // say one, so it only picks where this waits.
+  String to = null;
   final List<FilesBridge.Opened> files = new ArrayList<>();
   // Files that couldn't be opened, or were too many.
   int left = 0;
@@ -26,6 +32,8 @@ class Shared {
   static Shared from(Context context, Intent intent) {
     Shared shared = new Shared();
     try {
+      String to = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID);
+      if (to != null && to.length() <= ID) shared.to = to;
       CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
       if (text != null) {
         shared.text = text.subSequence(0, Math.min(text.length(), LONGEST)).toString();
@@ -97,6 +105,7 @@ class Shared {
     }
     JSONObject json = new JSONObject();
     json.put("text", text);
+    json.put("to", to == null ? JSONObject.NULL : to);
     json.put("files", all);
     json.put("left", left);
     return json.toString();

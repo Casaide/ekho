@@ -34,6 +34,7 @@ import LoraCarrier from 'anypath/lora'
 import { meshId } from 'anypath/bitchat'
 import { size } from './sizes.ts'
 import { clean } from './files.ts'
+import { lasts, readVoice, soundLength } from './voice.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
 import type { Node } from './presence.ts'
 import type { RadioName } from './radio-names.ts'
@@ -1239,6 +1240,7 @@ export default class Messenger extends EventEmitter {
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
+    contact.reads ??= other.reads
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     contact.kept ??= other.kept
@@ -5058,6 +5060,43 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // The newest of a contact's messages read here since a time, at most so many,
+  // by the names both ends know them by.
+  namesRead(contact: Contact, since: number, most: number): string[] {
+    const thread = this.thread(contact)
+    const last = this._read.get(contact.id)
+    const upto = thread.map((m) => m.id).lastIndexOf(last!)
+    const names: string[] = []
+    for (let i = upto; i >= 0 && names.length < most; i--) {
+      const m = thread[i]
+      if (m.state !== 'received' || m.later === true || m.unseen === true) continue
+      if ((m.came ?? m.time) < since) continue
+      const name = nameOf(m)
+      if (name !== undefined) names.unshift(name)
+    }
+    return names
+  }
+
+  // Ours that a contact said they read, by those names.
+  noteRead(contact: Contact, names: string[]): void {
+    const read = new Set(names)
+    for (const msg of this.thread(contact)) {
+      if (msg.state === 'received' || msg.read === true || !read.has(nameOf(msg)!)) continue
+      msg.read = true
+      this.rechecked++
+      this.emit('update', msg)
+    }
+  }
+
+  // A voice note of theirs was played.
+  noteHeard(msg: Message): void {
+    if (msg.heard === true || msg.state !== 'received') return
+    msg.heard = true
+    this.rechecked++
+    if (msg.ref !== undefined) this._ask({ type: 'heard', ref: msg.ref })
+    this.emit('update', msg)
+  }
+
   // They have all of one of ours: kept with its line, so it's still said once
   // the file is long over, and on linked devices.
   fileArrived(contact: Contact, id: string): void {
@@ -5464,8 +5503,11 @@ function proofOf(
   return { proof }
 }
 
+const VOICE = '🎤 voice note'
+
 // A file, in words.
 function fileLine(file: SentFile): string {
+  if (file.voice !== undefined) return VOICE + ' · ' + lasts(file.voice.ms)
   return '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : '')
 }
 
@@ -5474,10 +5516,15 @@ function fileIn(m: Incoming): { text?: string; file?: SentFile } {
   if (m.file === undefined) return {}
   const { name, type, data } = m.file
   const id = b4a.toString(crypto.randomBytes(16), 'hex')
+  const called = clean(name && name !== 'file' ? name : unnamed(type ?? undefined))
+  // Every sound there is a voice note: what Bitchat's apps play in the chat.
+  const ms = type === 'audio/mp4' ? soundLength(data) : null
+  const voice = ms === null ? null : readVoice({ ms, shape: '' })
   const file = {
     id,
-    name: clean(name && name !== 'file' ? name : unnamed(type ?? undefined)),
-    size: data.byteLength
+    name: called,
+    size: data.byteLength,
+    ...(voice === null ? {} : { voice })
   }
   return { text: fileLine(file), file }
 }

@@ -303,15 +303,13 @@ export default class Chats {
     const { messenger } = this.ui
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
-    // Swiped away: gone until a newer message comes in.
     const pinned = (c: Contact) => this.ui.isPinned(c)
-    const cleared = (c: Contact) => (this.ui.cleared[c.id] ?? -1) >= last(c)
     // Requests wait apart, behind one row; chats are everyone else.
     const asked = messenger.requests()
     const contacts = messenger.contacts
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
-      .filter((c) => !cleared(c))
+      .filter((c) => !this.ui.isAway(c))
       // No conversation with someone known only from a place.
       .filter((c) => !onlyInPlaces(c))
       // Pinned first, then by their last message.

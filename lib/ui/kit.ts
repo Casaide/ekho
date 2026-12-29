@@ -66,7 +66,7 @@ export function text(value: string, style: object, lines = 0): any {
 
 // What a Mac's text field keeps to itself at its sides, over what bare-native
 // leaves for that, when its words are centred.
-export const CENTRED = 4
+const CENTRED = 4
 
 // A text that has all its field needs on a Mac when it's centred. bare-native
 // measures as for one that isn't, so the line wrapped once more than there was
@@ -564,6 +564,20 @@ export function setHoldTouch(fn: (node: any, on: boolean) => void): void {
   holdTouch = fn
 }
 
+// The system's own swipe back begins at the edge of the screen, and takes the
+// finger from what's there. Set by the app, where there's something to ask.
+let keepEdge: (node: any, width: number, height: number) => void = () => {}
+
+export function setKeepEdge(fn: (node: any, width: number, height: number) => void): void {
+  keepEdge = fn
+}
+
+// This one, of that size, is slid from the edge itself. Said each time it's
+// drawn, as the app may come to be asked only later.
+export function fromEdge(node: any, width: number, height: number): void {
+  keepEdge(node, width, height)
+}
+
 // Acts on a tap or click, and dims while pressed so the touch shows. A finger
 // that moves isn't a tap (it was scrolling), and a swipe right goes back.
 //
@@ -878,15 +892,21 @@ export function gesture(
 // put down beside it changes nothing.
 export function drag(
   node: any,
-  on: { down?: () => void; move: (dx: number, dy: number) => void; end?: () => void }
+  on: {
+    down?: () => void
+    move: (dx: number, dy: number) => void
+    end?: () => void
+    // Taken by the system, where that isn't the same as let go.
+    cancel?: () => void
+  }
 ): any {
   let start: { x: number; y: number; id: number } | null = null
-  const end = (e: { pointerId?: number }) => {
+  const end = (e: { pointerId?: number }, done = on.end) => {
     if (start === null || (e.pointerId ?? 0) !== start.id) return
     start = null
     touchEnd()
     // Gone under the finger: restyling it now can crash Android.
-    if (!node.destroyed) on.end?.()
+    if (!node.destroyed) done?.()
   }
   node.on('pointerdown', (e: Pointer) => {
     if (node.destroyed) return
@@ -902,9 +922,9 @@ export function drag(
     touchMove()
     on.move(e.x - start.x, e.y - start.y)
   })
-  node.on('pointerup', end)
+  node.on('pointerup', (e: Pointer) => end(e))
   // Android cancels every finger at once, naming only the first.
-  node.on('pointercancel', () => end({ pointerId: start?.id }))
+  node.on('pointercancel', () => end({ pointerId: start?.id }, on.cancel ?? on.end))
   return node
 }
 

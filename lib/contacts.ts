@@ -8,6 +8,7 @@ import type {
   MachineAddress,
   Notify,
   OnlyRelay,
+  ReadsState,
   PlaceKey,
   Proof,
   Via
@@ -107,6 +108,7 @@ export default class Contacts {
       told: entry.told ?? 0,
       direct: isDirect(entry.direct) ? entry.direct : null,
       onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
+      reads: isReads(entry.reads) ? entry.reads : null,
       machine,
       fleet,
       notify: isNotify(entry.notify) ? entry.notify : null,
@@ -352,6 +354,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   told?: number
   direct?: DirectState | null
   onlyRelay?: OnlyRelay | null
+  reads?: ReadsState | null
   machine?: MachineAddress | null
   fleet?: string | null
   notify?: Notify | null
@@ -494,6 +497,16 @@ export function onlyRelay(contact: Contact): string | null {
   const heard = theirs !== null && theirs.on && theirs.here && theirs.url === url
   return heard && said.here && said.url === url && seen === said.at ? url : null
 }
+
+// As saved, or from a phone's feed.
+function isReads(r: any): r is ReadsState {
+  if (typeof r !== 'object' || r === null) return false
+  const { theirs, said, last } = r
+  const heard = typeof theirs?.on === 'boolean' && Number.isSafeInteger(theirs.at)
+  return (theirs === null || heard) && Number.isSafeInteger(said) && (last === null || isText(last))
+}
+
+const isText = (value: unknown) => typeof value === 'string'
 
 // As saved, or from a phone's feed: one that isn't an address is dropped.
 export function isMachine(m: any): m is MachineAddress {

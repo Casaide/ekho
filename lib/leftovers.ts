@@ -11,7 +11,8 @@ const DRAWN = /^(signal|code)-.*\.bmp(\.new)?$/
 // Copies put aside of what couldn't be read, with when (lib/store.ts,
 // lib/photos.ts). Only those named here: another file's may hold the only key to
 // something, as that of private notes does, and is never to go by itself.
-const ASIDE = /^(?:(?:state|profiles|rooms|files)\.json\.[\w-]+|photos\.damaged)-(\d{13})$/
+const ASIDE =
+  /^(?:(?:state|profiles|rooms|files)\.json\.[\w-]+|(?:photos|voice)\.damaged)-(\d{13})$/
 
 // Drawn pictures older than a week, but those in use.
 export async function dropDrawn(dir: string, now = Date.now()): Promise<void> {

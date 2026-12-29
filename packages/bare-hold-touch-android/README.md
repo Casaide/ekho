@@ -19,6 +19,10 @@ view.on('move', () => {
 
 While the touch now on `view` lasts, nothing it's in may take it (`on`), or may again. Android's own `requestDisallowInterceptTouchEvent`: it's forgotten as the next touch begins.
 
+#### `hold.edge(view, width, height)`
+
+The system's swipe back from the edge of the screen doesn't start on `view`: `width` by `height` dp of it from its top left. Android's own `setSystemGestureExclusionRects`, which it honours for 200 dp of each edge.
+
 ## License
 
 Apache-2.0

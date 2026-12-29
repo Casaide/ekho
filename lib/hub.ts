@@ -776,6 +776,7 @@ export default class Hub extends EventEmitter {
       if (command.sealed === true && !messenger.sealsNow(contact)) messenger.emit('update', msg)
       else messenger.react(msg, command.emoji)
     } else if (command.type === 'retry') messenger.retry(msg)
+    else if (command.type === 'heard') messenger.noteHeard(msg)
     else messenger.sendViaIrc(msg)
   }
 
@@ -1076,7 +1077,7 @@ function valid(command: any): boolean {
   if (command?.type === 'whois') {
     return typeof command.nick === 'string' && /^[^\s,]{1,30}$/.test(command.nick)
   }
-  if (command?.type === 'retry' || command?.type === 'irc') return Number.isInteger(command.ref)
+  if (['retry', 'irc', 'heard'].includes(command?.type)) return Number.isInteger(command.ref)
   if (command?.type === 'state') return true
   if (command?.type === 'channel') {
     return (

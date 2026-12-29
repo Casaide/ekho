@@ -32,6 +32,8 @@ Saving someone who has Bitchat gives them your Nostr key, which is how their app
 
 Both ways: in the chat close by, and to one person. They go whole in a message, so they're small. ekho makes a photo smaller to fit; any other file has to be under about 110 KB. A tap saves one you're sent. Older versions of Bitchat can't take private files, and ekho says so.
 
+Voice notes go to one person the same way, up to about 40 seconds. One you're sent waits for a tap.
+
 ## What isn't there
 
 - Bitchat's live voice, groups and notices. ekho still passes them on to phones that have them.

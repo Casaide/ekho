@@ -6359,6 +6359,46 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
 })
 
+test('the map: every name on it has the room its letters take', (t) => {
+  const messenger = new Messenger()
+  messenger.towns = new Towns(townList as never)
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    ui.setLook('signal')
+    window.hide()
+  })
+  for (const look of ['calm', 'signal']) {
+    ui.setLook(look as never)
+    ui.open('map')
+    const map = ui._map
+    const seen = new Set<string>()
+    for (const [lat, lon, scale] of [
+      [62, 10, 12],
+      [32, -6, 20],
+      [21, 96, 12],
+      [52.23, 21.01, 200],
+      [53.55, 10, 200],
+      [46.0547, 14.505, 2000]
+    ]) {
+      map.picked = scale === 2000 ? { kind: 'place', cell: 'u24q4' } : null
+      map.look = { lat, lon, scale }
+      ui.render()
+      const cut = map._ground.children.filter((node: any) => {
+        if (node.style.textAlign !== 'center') return false
+        seen.add(texts(node).join(''))
+        return node._layout.measure(NaN, 0, NaN, 0).width > node.style.width
+      })
+      t.deepStrictEqual(cut.map(texts), [], look)
+    }
+    for (const name of ['NORWAY', 'MOROCCO', 'MYANMAR', 'Warsaw', 'Hamburg', '#u24q4']) {
+      t.ok(seen.has(name), name + ' is on it: ' + look)
+    }
+  }
+})
+
 test("the map: contacts and the chats you're in are in the main colour, the rest not", (t) => {
   const messenger = new Messenger()
   const setup = fresh()
@@ -6878,9 +6918,13 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.equal(thread._views.size, 40, 'its latest, on opening')
   t.notOk(asked.has('ред номер 62'))
 
+  // What's there, once it's laid out: later on a slow machine.
+  const laidAt = async (y: number) => {
+    for (let i = 0; i < 100 && thread._reading(y) === null; i++) await wait(50)
+    return thread._reading(y)
+  }
+  const reading = await laidAt(100)
   thread._list.contentOffset = { y: 100 }
-  // What's at the top before the page comes in, so nothing is waited for.
-  const reading = thread._reading(100)
   // On a slow machine the page and its layout take longer: waited for, with
   // nothing at the top until it's laid out.
   const back = () => thread._reading(thread._list.contentOffset.y)
@@ -6899,8 +6943,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   ui.select(messenger.contacts.get('#hills')!)
   await laid(ui)
   await wait(400)
+  const before = await laidAt(100)
   thread._list.contentOffset = { y: 100 }
-  const before = thread._reading(100)
   const scroll = thread._scroll
   thread._scroll = () => {}
   thread.earlier()

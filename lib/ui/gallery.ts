@@ -249,13 +249,15 @@ export default class GalleryScreen {
   // Opens what's on this phone; any other is dealt with in the chat.
   _file(msg: Message, row: Row): void {
     const { attachments, messenger } = this.ui
-    const { name, size: bytes } = msg.file!
+    const { size: bytes, voice } = msg.file!
+    const name = voice === undefined ? msg.file!.name : msg.text
     const record = attachments?.of(msg) ?? null
-    const here = record !== null && record.way === 'in' && record.saved !== null
+    const here =
+      voice === undefined && record !== null && record.way === 'in' && record.saved !== null
     const about = [
       ...(messenger.mirrored
         ? ['on your phone']
-        : record !== null && record.way === 'in' && !here
+        : record !== null && record.way === 'in' && record.saved === null
           ? ['not downloaded']
           : []),
       ...(bytes > 0 ? [size(bytes)] : []),

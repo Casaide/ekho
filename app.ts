@@ -21,10 +21,18 @@ import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
 import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
+import Offered from './lib/offered.ts'
+import type { Offer } from './lib/offered.ts'
+import Reads from './lib/reads.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import Player from './lib/player.ts'
+import type { Speaker } from './lib/player.ts'
+import Recorder from './lib/recorder.ts'
+import type { Mic } from './lib/recorder.ts'
+import Voices from './lib/voices.ts'
 import LinkedPhotos from './lib/linked-photos.ts'
 import type { Chosen } from './lib/attachments.ts'
 import Photos, { setAside } from './lib/photos.ts'
@@ -88,7 +96,7 @@ import { rulesFor } from './lib/wake.ts'
 import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
-import { colors, setHoldTouch } from './lib/ui/kit.ts'
+import { colors, setHoldTouch, setKeepEdge } from './lib/ui/kit.ts'
 import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
@@ -231,6 +239,10 @@ const notifications = await starts.wait(
 
 // Where files are picked, read and saved: what a chat's photos show from.
 const downloads = await starts.wait('files', saving)
+
+// What plays voice notes, and the microphone where they're recorded
+// (packages/bare-voice-*): nothing on Linux, where one is a file like any other.
+const sound = await starts.wait('voice notes', hearing, null)
 
 // A saved part that won't load: the file is copied aside first, so nothing
 // is lost when that part starts empty and is saved again.
@@ -715,6 +727,13 @@ const onlyRelays = starts.run(
     }),
   null
 )
+// Which messages were read, told to those who have it on too. A linked device
+// leaves it to its phone.
+const reads = starts.run(
+  'read marks',
+  () => new Reads(messenger, { state: saved?.reads ?? null, off: linkedAtStart }),
+  null
+)
 if (onlyRelays !== null) {
   onlyRelays.oncheck = (urls) => {
     for (const url of urls) {
@@ -1071,8 +1090,12 @@ function state() {
     pinned: ui.pinned,
     writesIn: ui.writesIn,
     originals: ui.originals,
+    voiceSpeed: ui.voiceSpeed,
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
+    ticks: ui.ticks,
+    offered: ui.offered?.on ?? saved?.offered ?? true,
+    reads: reads ?? saved?.reads ?? null,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
@@ -1643,7 +1666,14 @@ function tappedNote(): number | null {
 function chatOf(url: string): Contact | null {
   const key = url.slice(CHAT_LINK.length)
   const { contacts } = messenger
-  return contacts.byMachine(key) ?? contacts.byNostr(key) ?? contacts.byFar(key)
+  return (
+    contacts.byMachine(key) ??
+    contacts.byNostr(key) ??
+    contacts.byFar(key) ??
+    // One in the menu under ekho's icon, by its id.
+    contacts.all().find((c) => encodeURIComponent(c.id) === key) ??
+    null
+  )
 }
 // The chat ekho starts in: the one tapped, or the one last open.
 function startsIn(): Contact | null {
@@ -1982,8 +2012,10 @@ const ui = new Ui(
     pinned: saved?.pinned ?? [],
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
+    voiceSpeed: saved?.voiceSpeed ?? 1,
     loadLinks: saved?.loadLinks ?? true,
     networkIcons: saved?.networkIcons ?? true,
+    ticks: saved?.ticks ?? false,
     where,
     watching,
     steady,
@@ -2032,6 +2064,10 @@ ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('loadLinks', save)
 ui.on('networkIcons', save)
+ui.on('ticks', save)
+ui.on('reads', save)
+ui.on('offered', save)
+ui.reads = reads
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -2169,6 +2205,23 @@ async function saving(): Promise<Saved> {
     open,
     shelves: null
   }
+}
+
+async function hearing(): Promise<{ speaker: Speaker; mic: Mic | null } | null> {
+  if (Bare.platform === 'darwin') {
+    const voice = await import('bare-voice-darwin')
+    return { speaker: new voice.Speaker(), mic: null }
+  }
+  if (Bare.platform !== 'android') return null
+  const voice = await import('bare-voice-android')
+  // The addon that shows notifications asks for whatever takes a yes.
+  const permissions = (await import('bare-notifications-android')).default
+  const needed = ['android.permission.RECORD_AUDIO']
+  const permission = {
+    granted: () => permissions.allowed(needed),
+    ask: () => permissions.request(needed)
+  }
+  return { speaker: new voice.Speaker(), mic: new voice.Microphone(permission) }
 }
 
 // The picture picker for this platform (packages/bare-pick-image-*).
@@ -2477,7 +2530,9 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
   const complete = !list.damaged && (records === null || Array.isArray(records))
   if (!complete) list.keep('files')
   let known: Attachments | null = null
+  const voices = sound === null ? null : starts.run('voice notes', makeVoices, null)
   files = new Files(folder, place, {
+    voices,
     records: complete ? (records ?? []) : [],
     complete,
     save: (all) => list.save(all),
@@ -2494,7 +2549,8 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     take,
     open,
     near,
-    photos
+    photos,
+    voices
   })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
@@ -2516,14 +2572,37 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     settleLinker()
   })
   ui.attachments = known
-  // Those in chats, for a linked device to show, or from the phone.
-  const lent = new LinkedPhotos(known, (err) => log.warn('photos: ' + err.message))
-  linker.on('connected', (conn, key) =>
-    guard('photos', () => {
-      if (linker.linked) lent.ask(conn)
-      else lent.answer(conn, () => linker.shows(key as string))
-    })
-  )
+  if (voices !== null) guard('voice notes', () => wireVoice(voices))
+  // Those in chats, for a linked device to show, or from the phone; and voice
+  // notes, to play.
+  const lend = (name: string, opts?: { voices: boolean }) => {
+    const lent = new LinkedPhotos(known!, (err) => log.warn(name + ': ' + err.message), opts)
+    linker.on('connected', (conn, key) =>
+      guard(name, () => {
+        if (linker.linked) lent.ask(conn)
+        else lent.answer(conn, () => linker.shows(key as string))
+      })
+    )
+  }
+  lend('photos')
+  if (voices !== null) lend('voice notes', { voices: true })
+}
+function makeVoices(): Voices {
+  const dir = path.join(DATA, 'voice')
+  if (chatsLost) setAside(dir)
+  return new Voices(dir)
+}
+function wireVoice(voices: Voices) {
+  const { speaker, mic } = sound!
+  const player = new Player(speaker, { speed: ui.voiceSpeed })
+  const recorder = mic === null ? null : new Recorder(mic, voices)
+  ui.setVoice(player, recorder)
+  player.on('speed', () => {
+    ui.voiceSpeed = player.speed
+    save()
+  })
+  // Nothing is heard off screen, and it waits there for a yes.
+  Bare.on('suspend', () => guard('voice notes', () => recorder?.hold()))
 }
 function makePhotos(): Photos {
   const dir = path.join(DATA, 'photos')
@@ -2991,6 +3070,7 @@ linker.on('role', (role: string) => {
     ui.bitchat = null
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
+    if (reads !== null) reads.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -3035,6 +3115,7 @@ function unlinked() {
   } else messenger.closeNear()
   agreements?.own()
   onlyRelays?.own()
+  if (reads !== null) reads.off = false
   messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
@@ -3227,6 +3308,14 @@ if (Bare.platform === 'android') {
           setHoldTouch(() => {})
         }
       })
+      setKeepEdge((node, width, height) => {
+        try {
+          hold.edge(node._native, width, height)
+        } catch (err) {
+          log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
+          setKeepEdge(() => {})
+        }
+      })
     },
     undefined
   )
@@ -3364,6 +3453,29 @@ if (Bare.platform === 'android') {
     }
     linked.then(listen, listen)
     Bare.on('resume', look)
+
+    // The chats offered by name there.
+    starts.run(
+      'chats in the share menu',
+      () => {
+        const give = (offers: Offer[]) =>
+          guard('chats in the share menu', () =>
+            android.offer(offers.map((o) => ({ ...o, link: CHAT_LINK + encodeURIComponent(o.id) })))
+          )
+        const offered = new Offered(messenger, give, {
+          on: saved?.offered ?? true,
+          pinned: (c) => ui.isPinned(c),
+          away: (c) => ui.isAway(c),
+          files: (c) => ui.whyNoFile(c) === null,
+          picture: facePicture
+        })
+        ui.on('pin', () => offered.check())
+        ui.on('clear', () => offered.check())
+        ui.offered = offered
+        offered.check()
+      },
+      undefined
+    )
   }
 }
 

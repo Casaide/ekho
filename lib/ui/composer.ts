@@ -1,4 +1,4 @@
-import { colors, view, text, press, clear } from './kit.ts'
+import { colors, view, text, press, clear, fromEdge, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
@@ -22,6 +22,10 @@ export default class Composer {
   _corner: any
   _send: any
   _line: any
+  _words: any
+  _end: any
+  // The microphone in place of send, where one can be recorded.
+  _mic: any
   _options: any
   _optionsColor: string
   _label: any
@@ -64,12 +68,14 @@ export default class Composer {
     this.input.on('blur', () => this._focus(false))
 
     this._corner = view(look.corner(false), [this._count, this._clear])
-    this._line = view(look.line(false), [
+    this._words = view({ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, [
       this._options,
       // A tap anywhere by the text is a tap on the input.
-      press(view({ flex: 1 }, [view({}, [this.input, this.marks.root])]), () => this.input.focus()),
-      view(look.end(!input.multiline), [this._corner, this._send])
+      press(view({ flex: 1 }, [view({}, [this.input, this.marks.root])]), () => this.input.focus())
     ])
+    this._end = view(look.end(!input.multiline), [this._corner, this._send])
+    this._mic = null
+    this._line = view(look.line(false), [this._words, this._end])
 
     this.root = view(look.frame(), [
       this._rule,
@@ -84,6 +90,22 @@ export default class Composer {
   // is taller than a line, beside it on a computer.
   setRoom(on: boolean): void {
     this._corner.style = style.composer.corner(on)
+  }
+
+  // Voice notes: the microphone, by send, and what covers the text meanwhile.
+  setRecording(mic: any, cover: any): void {
+    this._mic = mic
+    this._end.appendChild(mic)
+    this._words.appendChild(cover)
+  }
+
+  // The microphone in place of send, in the colour of who can hear it.
+  setMic(on: boolean, color: string): void {
+    if (this._mic === null) return
+    restyle(this._mic, { display: on ? 'flex' : 'none', backgroundColor: color })
+    restyle(this._send, { display: on ? 'none' : 'flex' })
+    // Slid away from where the system's own swipe back begins.
+    if (on) fromEdge(this._mic, 40, 40)
   }
 
   // `9/150`, red once it's too long; empty says nothing.
@@ -132,7 +154,7 @@ export default class Composer {
     const look = style.composer
     const send = look.send(this._ready, this._color, this._word)
     this._rule.style = look.rule(this._focused)
-    this._send.style = send.box
+    this._send.style = { ...send.box, display: this._send.style.display ?? 'flex' }
     this._label.style = send.label
   }
 }

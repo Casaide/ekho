@@ -90,6 +90,14 @@ exports.shared = function shared() {
 // One function, for as long as the app runs.
 exports.onshared = binding.onshared
 
+// The chats the share menu offers by name, the first to come first, in place of
+// those before: `[{ id, name, picture, person, files, link }]`. `picture` is an
+// image file or null, `files` whether it takes more than words, `link` what
+// opens the chat. One picked comes with what was shared, as `to`.
+exports.offer = function offer(chats) {
+  binding.offer(JSON.stringify(chats))
+}
+
 exports.create = binding.create
 exports.createIn = binding.createIn
 exports.read = binding.read
