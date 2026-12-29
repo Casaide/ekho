@@ -1,4 +1,4 @@
-import { machineRelays, nostrKeys, onlyRelay } from './contacts.ts'
+import { isAsked, machineRelays, nostrKeys, onlyRelay } from './contacts.ts'
 import { isWaiting } from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 
@@ -65,6 +65,11 @@ export function waysOut(contact: Contact, msg: Message, reach: Reach, here: Here
 // for now, so only that it can't take it.
 function stuck(contact: Contact): string {
   if (machineRelays(contact).length > 0) return "its relay can't take it now"
+  if (isAsked(contact)) {
+    // Someone you didn't save knows you only by your name there.
+    if (contact.saved || contact.room === null) return "hasn't added you yet"
+    return "can't see your name in " + contact.room
+  }
   if (onlyRelay(contact) !== null) return "the relay you both use can't take it now"
   return 'no relay can take it now'
 }

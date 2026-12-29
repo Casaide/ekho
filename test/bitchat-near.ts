@@ -151,7 +151,7 @@ class Relay {
 
 class Socket extends EventEmitter {
   relay: Relay
-  asks = ''
+  asks: string[] = []
 
   constructor(relay: Relay) {
     super()
@@ -160,11 +160,15 @@ class Socket extends EventEmitter {
 
   write(data: string): boolean {
     const [type, body] = JSON.parse(data)
-    if (type === 'REQ') this.say(['EOSE', (this.asks = body)])
+    if (type === 'REQ') {
+      this.asks.push(body)
+      this.say(['EOSE', body])
+    }
+    if (type === 'CLOSE') this.asks = this.asks.filter((id) => id !== body)
     if (type !== 'EVENT') return true
     this.say(['OK', body.id, true, ''])
     for (const socket of this.relay.sockets) {
-      if (socket !== this) socket.say(['EVENT', socket.asks, body])
+      if (socket !== this) for (const id of socket.asks) socket.say(['EVENT', id, body])
     }
     return true
   }

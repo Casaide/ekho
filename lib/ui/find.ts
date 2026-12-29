@@ -11,6 +11,7 @@ import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
 import { parseChannels } from '../channel-link.ts'
 import { named } from './node.ts'
+import { npub, shortNpub, toKey } from '../npub.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
 import { mark } from './echo.ts'
 import style from './style.ts'
@@ -115,6 +116,13 @@ export default class Find {
           )
         )
       }
+      if (this.ui.swapKey() !== null) {
+        content.appendChild(
+          view({ flexDirection: 'row' }, [
+            button('+ add someone far away', () => this.ui.openSwap(''), chip(colors.nostr))
+          ])
+        )
+      }
       if (this.ui.setup.lora && this.ui.messenger.relay === null) {
         content.appendChild(
           view({ flexDirection: 'row' }, [
@@ -156,6 +164,21 @@ export default class Find {
         ])
       )
       content.appendChild(note('type a name to find people or rooms.'))
+      return
+    }
+
+    // Someone's key, pasted.
+    const pasted = this.ui.swapKey() === null ? null : toKey(query)
+    if (pasted !== null) {
+      content.appendChild(label('a key'))
+      content.appendChild(
+        view({ flexDirection: 'row' }, [
+          button('add ' + shortNpub(pasted) + ' ›', () => this.ui.openSwap(npub(pasted)), {
+            ...chip(colors.nostr),
+            names: [shortNpub(pasted)]
+          })
+        ])
+      )
       return
     }
 

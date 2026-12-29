@@ -1,0 +1,142 @@
+{
+  "onboarded": true,
+  "setup": {
+    "relays": ["wss://relay.invalid"]
+  },
+  "messenger": {
+    "contacts": [
+      {
+        "id": "nostr:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "name": "Bo",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true,
+        "added": [
+          {
+            "key": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "at": 1700000000000,
+            "sent": 0,
+            "theirs": null
+          }
+        ]
+      },
+      {
+        "id": "nostr:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "Mira",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true,
+        "added": [
+          {
+            "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "at": 1700000000000,
+            "sent": 1700000000000,
+            "theirs": 1700000000000
+          }
+        ]
+      },
+      {
+        "id": "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "Lena",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": false
+      },
+      {
+        "id": "nostr:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "name": "Ivo",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": false
+      }
+    ],
+    "threads": {
+      "nostr:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc": [
+        {
+          "id": 1,
+          "contact": "nostr:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "from": null,
+          "text": "hi",
+          "via": "nostr",
+          "state": "sending",
+          "reason": "RELAY_WAIT",
+          "address": null,
+          "time": 1700000000000
+        }
+      ],
+      "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "id": 2,
+          "contact": "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "from": null,
+          "text": "hi",
+          "via": "nostr",
+          "state": "received",
+          "reason": null,
+          "address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "time": 1700000000000
+        },
+        {
+          "id": 3,
+          "contact": "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "from": null,
+          "text": "hi",
+          "via": "nostr",
+          "state": "sent",
+          "reason": null,
+          "address": null,
+          "time": 1700000000000
+        }
+      ],
+      "nostr:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd": [
+        {
+          "id": 4,
+          "contact": "nostr:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "from": null,
+          "text": "hi",
+          "via": "nostr",
+          "state": "received",
+          "reason": null,
+          "address": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "time": 1700000000000
+        }
+      ]
+    }
+  },
+  "nostrSeen": {
+    "since": 1699990000,
+    "relays": {
+      "wss://relay.invalid": null
+    },
+    "seen": [],
+    "again": {
+      "wss://relay.invalid": [
+        {
+          "keys": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+          "until": null,
+          "at": 1700000000000
+        }
+      ]
+    }
+  }
+}

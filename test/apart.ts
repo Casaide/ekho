@@ -197,7 +197,7 @@ test('apart: told while ekho is closed by name, in their chat', (t) => {
     secret: '07'.repeat(32),
     relays: [RELAY],
     contacts: messenger.contacts.all(),
-    muted: []
+    others: []
   } as never)!
   t.deepStrictEqual(config.names, { [READS]: displayName(lena) })
 })
@@ -216,24 +216,35 @@ test('apart: a saved entry that is not one is dropped', (t) => {
 // What someone writes from Bitchat over Nostr.
 function letter(nostr: FakeNostr, from: string, text: string, id: string, by = LENA) {
   const proof = { kind: 'key', key: from }
-  nostr.emit('message', { via: 'nostr', from, to: OURS, text, id, proof, bitchat: meshId(by) })
+  nostr.come({ via: 'nostr', from, to: OURS, text, id, proof, bitchat: meshId(by) })
 }
 
 test('apart: someone you no longer have saved still writes in their chat', (t) => {
   const { nostr, messenger, lena } = apart()
+  messenger.send(lena, 'hi you')
   messenger.save(lena, false)
   letter(nostr, READS, 'hello?', 'm5')
   t.equal(messenger.thread(lena).at(-1)!.text, 'hello?')
   t.equal(messenger.contacts.all().filter((c) => !c.channel).length, 1)
 })
 
-test('apart: someone new from bitchat is a request to answer, never taken for ekho', (t) => {
+test('apart: nobody new from bitchat gets in over nostr', (t) => {
   const { nostr, messenger } = setup()
   letter(nostr, READS, 'found you', 'm5')
-  const [who] = messenger.requests()
+  t.equal(messenger.contacts.byFar(READS), null)
+})
+
+test('apart: one who wrote before is a request to answer, never taken for ekho', (t) => {
+  const { nostr, messenger } = setup()
+  // As kept by an ekho that let anyone in.
+  const far = [{ by: null, key: READS, signed: true, told: OURS, at: 0 }]
+  const who = messenger.contacts.add({ far } as never)
+  letter(nostr, READS, 'found you', 'm5')
+  t.equal(messenger.thread(who).length, 0, 'nothing more until answered')
   t.deepStrictEqual(who.nostr, [])
   t.equal(messenger.routeFor(who), 'nostr')
   t.equal(messenger.send(who, 'hi').state, 'sent')
+  t.equal(messenger.thread(who).length, 2, 'then it all comes')
   t.equal(nostr.bitchat(READS), true)
   t.deepStrictEqual(otherNames(who), ['bitchat'])
   letter(nostr, READS, 'again', 'm6')
@@ -244,11 +255,8 @@ test('apart: who that was is known once near, and it is one chat', (t) => {
   const { near, nostr, messenger, lena } = apart()
   near.route(LENA, null)
   letter(nostr, READS, 'found you', 'm5')
-  t.equal(messenger.requests().length, 1)
-  near.route(LENA, READS, false)
-  t.equal(messenger.requests().length, 1, 'not by their word alone')
-  near.route(LENA, READS)
   t.equal(messenger.requests().length, 0)
+  near.route(LENA, READS)
   t.equal(messenger.thread(lena).at(-1)!.text, 'found you')
   t.deepStrictEqual(nostrKeys(lena), [READS])
   t.equal(lena.far.length, 1)
@@ -327,8 +335,7 @@ test('apart: what someone else writes never shows under the name of who claimed 
     if (by !== null) letter(nostr, READS, 'hello', 'm5', by)
     else nostr.hear(READS, 'hello')
     t.equal(messenger.thread(lena).length, before)
-    t.equal(messenger.requests().length, 1)
-    t.deepStrictEqual(nostrKeys(lena), [], 'nor is she written to there')
+    t.equal(messenger.requests().length, 0)
   }
 })
 

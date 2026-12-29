@@ -162,6 +162,15 @@ export interface Contact {
   // Keeping your Nostr messages to one relay (lib/only-relay.ts), or null
   // when neither of you ever wanted to.
   onlyRelay: OnlyRelay | null
+  // Their Nostr keys you added and they haven't yours for, as far as is known,
+  // until you both have each other's (lib/added.ts).
+  added: AddedState[]
+  // Those known to take what you send: they wrote from it, or said they added
+  // yours. Kept, as the messages that show it may go.
+  open: string[]
+  // Someone in a private channel with you: whether they see your name there, and
+  // so take what you send.
+  shown: boolean
   // Telling each other which messages were read (lib/reads.ts).
   reads: ReadsState | null
   // A server, a script or a home that writes to you over ntfy
@@ -196,6 +205,20 @@ export interface Far {
   told: string | null
   // When they said theirs: the last is the phone they use now.
   at: number
+}
+
+// You added someone by their Nostr key, and they have to add yours.
+export interface AddedState {
+  // Their key, and when you added it.
+  key: string
+  at: number
+  // When they were last told, or 0.
+  sent: number
+  // When they added yours, by their clock, to say it back; null while they
+  // haven't.
+  theirs: number | null
+  // You put it in by hand, so it may be mistyped.
+  typed?: true
 }
 
 // How long a private chat is kept on this phone.

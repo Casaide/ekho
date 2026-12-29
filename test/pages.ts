@@ -2,6 +2,7 @@
 // restyle, so in one run with the rest of core they ran out of time.
 import './feed.ts'
 import './updates.ts'
+import './swap.ts'
 import './profiles.ts'
 import './public-profiles.ts'
 import './rooms.ts'

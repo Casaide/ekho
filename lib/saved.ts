@@ -109,6 +109,15 @@ const parts: Record<string, Check> = {
         v.waiting.every(
           (w: any) =>
             array(w) && w.length === 4 && string(w[0]) && string(w[1]) && time(w[2]) && array(w[3])
+        ))) &&
+    (v.again === undefined ||
+      (object(v.again) &&
+        Object.values(v.again as object).every(
+          (all: any) =>
+            array(all) &&
+            all.every(
+              (l: any) => filled(l) && strings(l.keys) && time(l.until) && Number.isFinite(l.at)
+            )
         ))),
   // Your public profile as last published (lib/public-profiles.ts).
   public: (v) =>

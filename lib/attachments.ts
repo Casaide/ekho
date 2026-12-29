@@ -5,6 +5,7 @@ import crypto from 'hypercore-crypto'
 import { TYPE, clean } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
+import { isAsked } from './contacts.ts'
 import { isNear } from './messenger.ts'
 import type Messenger from './messenger.ts'
 import { called, isPhoto } from './photos.ts'
@@ -18,10 +19,18 @@ import type { Contact, LinkKind, Message } from './types.ts'
 
 // Why no file can go to someone: this is a linked device or a computer that
 // can't, it's a chat with everyone or a machine, or they're not connected on
-// ekho, or not in your contacts. For someone on Bitchat: they aren't close by, or
+// ekho, haven't added you back, or not in your contacts. For someone on Bitchat: they aren't close by, or
 // their app is too old to take one.
 export type NoFile =
-  'linked' | 'computer' | 'channel' | 'machine' | 'unconnected' | 'unsaved' | 'away' | 'old'
+  | 'linked'
+  | 'computer'
+  | 'channel'
+  | 'machine'
+  | 'unconnected'
+  | 'asked'
+  | 'unsaved'
+  | 'away'
+  | 'old'
 
 // Photos the user chose, and how many more couldn't be opened.
 export interface Chosen {
@@ -201,6 +210,7 @@ export default class Attachments extends EventEmitter {
     if (contact.machine !== null) return 'machine'
     // Before being saved, as connecting does that too.
     if (contact.nostr.length === 0 && contact.ble.length === 0) return 'unconnected'
+    if (contact.ble.length === 0 && isAsked(contact)) return 'asked'
     return contact.saved ? null : 'unsaved'
   }
 

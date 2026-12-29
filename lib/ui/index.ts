@@ -47,7 +47,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
-import { displayName, onlyInPlaces, onlyNear, waysTo } from '../contacts.ts'
+import { displayName, isAsked, onlyInPlaces, onlyNear, waysTo } from '../contacts.ts'
 import type { Called } from '../networks.ts'
 import { called, calledIn } from '../networks.ts'
 import { isNear, isPlace, isTopic, NEAR, PREFER } from '../messenger.ts'
@@ -75,6 +75,7 @@ import MachinesScreen from './machines.ts'
 import ControlsScreen, { roomLine } from './controls.ts'
 import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
+import SwapScreen from './swap.ts'
 import ChannelScreen from './channel.ts'
 import type { Channels } from './channel.ts'
 import type Machines from '../machines.ts'
@@ -270,6 +271,7 @@ const PAGES = [
   'machines',
   'controls',
   'node',
+  'swap',
   'channel',
   'photo',
   'gallery',
@@ -576,6 +578,7 @@ export default class Ui extends EventEmitter {
   _machines!: MachinesScreen
   _controls!: ControlsScreen
   _node!: NodeScreen
+  _swap!: SwapScreen
   _photo!: PhotoScreen
   _gallery!: GalleryScreen
   _kept!: KeptScreen
@@ -878,6 +881,7 @@ export default class Ui extends EventEmitter {
     this._machines = new MachinesScreen(this)
     this._controls = new ControlsScreen(this)
     this._node = new NodeScreen(this)
+    this._swap = new SwapScreen(this)
     this._photo = new PhotoScreen(this)
     this._gallery = new GalleryScreen(this)
     this._kept = new KeptScreen(this, false)
@@ -2283,6 +2287,8 @@ export default class Ui extends EventEmitter {
     if (contact.fleet !== null) return roomLine(this, contact).words
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
+    // Only by a key, and they haven't added yours.
+    if (isAsked(contact) && waysTo(contact).length === 1) return 'asked'
     if (onlyInPlaces(contact)) return 'on bitchat'
     if (onlyNear(contact)) return this.isOnline(contact) ? 'close by' : 'not close by'
     return this.isOnline(contact) ? 'online' : 'offline'
@@ -2306,6 +2312,20 @@ export default class Ui extends EventEmitter {
     this.link = { user, from: adds ? from.id : null, proven }
     if (this.page === 'node') this.render()
     else this.open('node')
+  }
+
+  // Your key to give someone far away, or null where it isn't yours to give: on
+  // a device linked to a phone.
+  swapKey(): string | null {
+    const { nostr, relay } = this.messenger
+    return relay === null ? ((nostr as { publicKey?: string } | null)?.publicKey ?? null) : null
+  }
+
+  // Adding someone far away, by the key they gave you: `key` if it's here already.
+  openSwap(key: string): void {
+    this._swap.opened(key)
+    if (this.page === 'swap') this.render()
+    else this.open('swap')
   }
 
   // A position on the map: one someone sent, `by` them as the chat says it.
@@ -2803,6 +2823,7 @@ export default class Ui extends EventEmitter {
       this._machines,
       this._controls,
       this._node,
+      this._swap,
       this._photo,
       this._gallery,
       this._kept,
@@ -2842,6 +2863,7 @@ export default class Ui extends EventEmitter {
       machines: this._machines,
       controls: this._controls,
       node: this._node,
+      swap: this._swap,
       photo: this._photo,
       gallery: this._gallery,
       kept: this._kept,

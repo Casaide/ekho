@@ -374,8 +374,8 @@ test('links work as they stand from a saved contact, over any path', (t) => {
   const { stream, nostr, messenger, maya } = setup()
   const last = (contact: any) => messenger.thread(contact).at(-1)!
 
-  fromNostr(nostr, OTHER, 'look https://a.bg')
-  const stranger = messenger.contacts.all().find((c) => c.nostr.includes(OTHER))!
+  stream.serve(':kim!u@h PRIVMSG dom :look https://a.bg\r\n')
+  const stranger = messenger.contacts.byNick('kim')!
   t.notOk(messenger.opensLinks(stranger, last(stranger)), 'a stranger writing first')
   messenger.save(stranger, true)
   t.ok(messenger.opensLinks(stranger, last(stranger)), 'saved: trusted, though never met')
