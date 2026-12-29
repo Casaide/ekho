@@ -76,7 +76,9 @@ const shared = files.shared() // { text, files: [{ fd, name, size }], left, to }
 
 // Chats offered by name in the share menu, in place of those before. One
 // picked there is `to` in what was shared.
-files.offer([{ id: 'ana', name: 'Ana', picture: null, person: true, files: true, link: 'app://chat/ana' }])
+files.offer([
+  { id: 'ana', name: 'Ana', picture: null, person: true, files: true, link: 'app://chat/ana' }
+])
 ```
 
 ## License
