@@ -79,8 +79,9 @@ export function standing(r: FileRecord, now: Now): string {
     default:
       if (r.problem === 'space') return 'not enough space here'
       if (r.problem === 'away') return "it didn't get there. try again when they're close by"
-      if (r.problem === 'old')
+      if (r.problem === 'old') {
         return name + "'s Bitchat can't take photos or files. it needs updating"
+      }
       return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
   }
 }

@@ -247,6 +247,7 @@ export default class Settings {
       if (remote.some((c) => c.name === carrier.name)) continue
       if (carrier.name === 'log' && !bluetooth && messenger.across.size === 0) continue
       if (carrier.name === 'ntfy-private') continue
+      if (carrier.name === 'bitchat' && this.ui.bitchat === null) continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
     return rows
@@ -297,6 +298,9 @@ export default class Settings {
       const state = direct.length === 0 ? role : 'in use'
       const called = this.ui.nearby === null ? 'direct' : 'bluetooth and direct'
       return way(called, reach, state, colors.ble, open, names)
+    }
+    if (name === 'bitchat') {
+      return way('bitchat', this._bitchat(), role, colors.geo, () => this.ui.open('bitchat'))
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length
@@ -359,6 +363,13 @@ export default class Settings {
     if (state === 'unsupported') return "this device can't"
     if (state === 'starting' || state === 'off') return 'starting'
     return 'none of your contacts close by'
+  }
+
+  _bitchat(): string {
+    if (!this.ui.setup.bitchat) return 'chat with everyone close by'
+    const near = this.ui.bitchat?.people().length ?? 0
+    if (near > 0) return near + (near === 1 ? ' person' : ' people') + ' close by'
+    return this.ui.bitchatProblem() ?? 'nobody close by'
   }
 
   // In use or ready through this device's IRC or a linked device's.

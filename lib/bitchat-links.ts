@@ -94,6 +94,11 @@ export default class BitchatLinks extends EventEmitter {
     return dialed + (this._shared?.phones.size ?? 0)
   }
 
+  // No room to connect to another ourselves.
+  get full(): boolean {
+    return this._dials.size >= MOST
+  }
+
   // Throws if this device's Bluetooth can't be had: nothing is left started.
   start(): void {
     if (this.state !== 'off') return

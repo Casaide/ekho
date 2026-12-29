@@ -25,6 +25,7 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 - [[People]]: contacts, your profile, connecting with someone, adding a radio from its link
 - [[Bluetooth]]: chat with no radio and no internet, and add someone in person
+- [[Bitchat]]: chat with everyone close by who has Bitchat, over Bluetooth
 - [[Files]]: send a file of any size to a contact, or share into ekho from another app
 
 ## Channels and places

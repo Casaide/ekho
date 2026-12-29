@@ -144,6 +144,16 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] A file offered while ekho is closed is told, by the listener for Nostr messages
 - [ ] Sending from a linked Mac, and a picker on Linux
 
+## Bitchat over Bluetooth
+
+- [x] Bitchat's own mesh as a carrier (anypath `BitchatCarrier`), tested against its published examples
+- [x] Connections to phones with Bitchat beside the radio's and contacts' own (`lib/bitchat-links.ts`)
+- [x] The chat with everyone near, private messages with delivery marks, photos and files, catching up, a switch and a page (`lib/bitchat-near.ts`, `lib/ui/near.ts`)
+- [ ] Try it with real Bitchat phones, Android and iPhone, with a radio connected and Bluetooth to contacts on
+- [ ] Private messages over Nostr to someone met there once they're away, as Bitchat's favourites are
+- [ ] The nearby chat and a radio channel as one: it would send on both, so it's the owner's choice
+- [ ] macOS
+
 ## Radios from links and IRC
 
 - [x] A Meshtastic contact link opens in ekho: whose radio, added to someone on a tap, its key given to your radio

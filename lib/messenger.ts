@@ -4811,7 +4811,7 @@ function fileIn(m: Incoming): { text?: string; file?: SentFile } {
   if (m.file === undefined) return {}
   const { name, type, data } = m.file
   const id = b4a.toString(crypto.randomBytes(16), 'hex')
-  const file = { id, name: clean(name || unnamed(type)), size: data.byteLength }
+  const file = { id, name: clean(name || unnamed(type ?? undefined)), size: data.byteLength }
   return { text: fileLine(file), file }
 }
 

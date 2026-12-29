@@ -64,6 +64,7 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   await page('ntfy', [ui._ntfy._topic])
   await page('places', [ui._places._cell])
   await page('devices', [ui.linkCard._code])
+  await page('bitchat', [ui._near._name])
   await page('machines', [ui._machines._link])
   ui._machines._link.value = KEY
   ui._machines._paste()

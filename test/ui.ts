@@ -115,6 +115,8 @@ function actions(own = {}) {
     openUrl() {},
     openMaps() {},
     setBluetooth() {},
+    setBitchat() {},
+    nameBitchat() {},
     quit() {},
     async pickPicture() {
       return null

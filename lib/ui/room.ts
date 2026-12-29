@@ -1,5 +1,5 @@
 import type Messenger from '../messenger.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { isNear, isPlace, isTopic } from '../messenger.ts'
 import type { Contact } from '../types.ts'
 import { saysPrivate, isRadioRoom } from '../radio-rooms.ts'
 import { busyLine } from '../busy.ts'
@@ -24,6 +24,15 @@ export interface Room {
 }
 
 export function roomOf(messenger: Messenger, contact: Contact): Room {
+  if (isNear(contact)) {
+    return {
+      tag: { name: 'bitchat', color: colors.geo },
+      reach: 'everyone close by',
+      info: 'everyone close by with bitchat · over bluetooth · anyone near can read it',
+      paths: [{ network: 'bitchat', address: 'bluetooth', color: colors.geo }],
+      why: 'it goes over bluetooth, from phone to phone.'
+    }
+  }
   if (isPlace(contact)) {
     const cell = cellOf(contact)
     const busy = messenger.busy(cell)

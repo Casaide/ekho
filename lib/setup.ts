@@ -51,6 +51,11 @@ export interface Setup {
   // Phones close by: on from the start, so people can add each other in
   // person; a phone near you can tell an ekho phone is here, never whose.
   bluetooth: boolean
+  // Bitchat's own Bluetooth chat with everyone near: off until the user turns
+  // it on, as it tells phones nearby your name.
+  bitchat: boolean
+  // What you're called there; empty for the name ekho has for you.
+  bitchatName: string
 }
 
 export function fresh(): Setup {
@@ -70,7 +75,9 @@ export function fresh(): Setup {
     ntfy: [],
     places: [],
     mapPeople: false,
-    bluetooth: true
+    bluetooth: true,
+    bitchat: false,
+    bitchatName: ''
   }
 }
 

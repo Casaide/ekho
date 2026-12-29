@@ -12,6 +12,9 @@ import type { NtfyState } from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
 import bluetooth from 'bare-bluetooth'
+import BitchatCarrier from 'anypath/bitchat'
+import BitchatLinks from './lib/bitchat-links.ts'
+import BitchatNear from './lib/bitchat-near.ts'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
@@ -862,6 +865,86 @@ if (bt !== null && setup.bluetooth && onboarded) {
   startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
 }
 
+// Bitchat's own Bluetooth chat with everyone near (anypath's BitchatCarrier),
+// off until the user turns it on. Its keys come from a seed of their own, made
+// once: they're told to every phone near, so they can't be ekho's. On Android
+// only so far.
+const bitchatSeed: Uint8Array = part(
+  'bitchat key',
+  () => (saved?.bitchat ? key(saved.bitchat) : crypto.randomBytes(32)),
+  () => crypto.randomBytes(32)
+)
+let bitchat: BitchatNear | null = null
+function makeBitchat() {
+  if (bitchat !== null || Bare.platform !== 'android') return
+  bitchat = starts.run(
+    'bitchat',
+    () => {
+      const carrier = part(
+        'bitchat',
+        () => new BitchatCarrier(bitchatSeed, { state: saved?.bitchatSeen ?? null }),
+        () => new BitchatCarrier(bitchatSeed)
+      )
+      const near = new BitchatNear(carrier, new BitchatLinks(bluetooth))
+      messenger.setBitchat(carrier)
+      let state = near.state
+      near.on('update', () => {
+        shownUi?.schedule()
+        if (near.state === state) return
+        log.info('bitchat: ' + (state = near.state))
+        // Kept running off screen while it's on.
+        setupChanged()
+      })
+      near.on('warning', (err) => log.warn('bitchat: ' + (err as Error).message))
+      return near
+    },
+    null
+  )
+}
+if (!linkedAtStart) makeBitchat()
+Bare.on('suspend', () => guard('bitchat', () => bitchat?.away(true)))
+Bare.on('resume', () => guard('bitchat', () => bitchat?.away(false)))
+
+// Started once Android's permission is given, as for phones close by.
+async function startBitchat(): Promise<void> {
+  if (bitchat === null || linker.linked) return
+  messenger.openNear()
+  if (!(await allowNearby())) {
+    log.warn('bitchat: nearby devices not allowed')
+    setBitchat(false)
+    shownUi?.showError(
+      "bitchat is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
+    )
+    return
+  }
+  // Turned off, or linked to a phone, while it was asked.
+  if (!setup.bitchat || linker.linked) return
+  try {
+    callBitchat()
+    bitchat.start()
+  } catch (err) {
+    log.warn('bitchat: ' + (err as Error).message)
+    shownUi?.showError("bitchat couldn't start bluetooth. turn it off and on to try again.")
+  }
+}
+
+function setBitchat(on: boolean) {
+  setup.bitchat = on
+  save()
+  if (on) startBitchat().catch((err: Error) => log.warn('bitchat: ' + err.message))
+  else {
+    guard('bitchat', () => bitchat?.stop())
+    messenger.closeNear()
+  }
+  shownUi?.render()
+}
+
+// Your name there: the one you gave it, else as you're known already.
+function callBitchat() {
+  if (bitchat === null) return
+  bitchat.carrier.nick = setup.bitchatName || (shownUi?.nearName() ?? setup.nick) || 'ekho'
+}
+
 // One model per direction, each downloaded when first wanted.
 // `--translations=<file>`: translations from a file instead of a model, for
 // screenshots on any platform (scripts/demo-translations.json).
@@ -979,6 +1062,8 @@ function state() {
     ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
     geo: b4a.toString(geoSeed, 'hex'),
     ble: b4a.toString(bleSeed, 'hex'),
+    bitchat: b4a.toString(bitchatSeed, 'hex'),
+    bitchatSeen: bitchat?.carrier.toJSON() ?? saved?.bitchatSeen ?? null,
     logs: logs?.toJSON(),
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
@@ -1214,7 +1299,7 @@ ircLink.on('change', () => {
 })
 
 // The ways to send or be seen, and close by.
-const WAYS = ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near']
+const WAYS = ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near', 'bitchat']
 
 // A phone says who's around at most every 15 seconds (lib/hub.ts), so a
 // linked device gives each way longer.
@@ -1252,6 +1337,10 @@ function ways(): Ways {
     near: {
       on: setup.bluetooth || (agreements !== null && agreements.people().length > 0),
       starting: setup.bluetooth && btState === 'starting'
+    },
+    bitchat: {
+      up: bitchat?.carrier.live() === true,
+      starting: bitchat?.state === 'starting'
     }
   }
 }
@@ -1658,6 +1747,7 @@ const ui = new Ui(
       if (setup.bluetooth) {
         startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
       }
+      if (setup.bitchat) setBitchat(true)
     },
 
     connectIrc({ server, nick, password, register }) {
@@ -1817,6 +1907,16 @@ const ui = new Ui(
     quit() {
       endService()
       setTimeout(() => os.kill(os.pid(), 'SIGKILL'), 500)
+    },
+
+    setBitchat(on) {
+      setBitchat(on)
+    },
+
+    nameBitchat(name) {
+      setup.bitchatName = name
+      callBitchat()
+      save()
     },
 
     setBluetooth(on) {
@@ -2252,6 +2352,10 @@ function wireNearby() {
   })
 }
 wireNearby()
+ui.bitchat = bitchat
+if (setup.bitchat && onboarded) {
+  startBitchat().catch((err: Error) => log.warn('bitchat: ' + err.message))
+}
 // The same goes over a direct connection as over one close by: your
 // conversation's log, your profiles and the rooms you share.
 function wireDirect() {
@@ -2765,6 +2869,8 @@ linker.on('role', (role: string) => {
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
     nearby?.stop()
     ui.nearby = null
+    guard('bitchat', () => bitchat?.stop())
+    ui.bitchat = null
     if (agreements !== null) agreements.off = true
     if (onlyRelays !== null) onlyRelays.off = true
     direct?.check()
@@ -2804,6 +2910,11 @@ function unlinked() {
     if (nearby !== null) profiling?.useNearby(nearby)
   }
   ui.nearby = nearby
+  makeBitchat()
+  ui.bitchat = bitchat
+  if (setup.bitchat && bitchat !== null) {
+    startBitchat().catch((err: Error) => log.warn('bitchat: ' + err.message))
+  } else messenger.closeNear()
   agreements?.own()
   onlyRelays?.own()
   messenger.dropWaiting()
@@ -3292,7 +3403,7 @@ if (service !== null) {
     if (!onScreen) return
     const woken = waking?.status() === 'on' && linker.remoteIrc()
     // Started, not just wanted: refused or unsupported, nothing runs.
-    const bluetooth = bt !== null && bt.supported && bt.started
+    const bluetooth = (bt !== null && bt.supported && bt.started) || bitchat?.active === true
     // Nostr and ntfy deliver to you too: without the service Android
     // freezes ekho off screen, and nothing arrives until it's opened.
     const relays =

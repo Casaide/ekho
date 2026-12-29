@@ -15,7 +15,7 @@ import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
+import { isNear, isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -152,6 +152,13 @@ const REASONS: Record<string, string> = {
   INTERRUPTED: 'interrupted',
   NOSTR_OFFLINE: 'no nostr relay connected',
   BLE_OFFLINE: 'bluetooth is off',
+  BITCHAT_OFFLINE: 'nobody close by with bitchat',
+  NOT_NEAR: "they're not close by now",
+  NO_ANSWER: "their phone didn't answer",
+  NO_FILES: "their app doesn't take files privately",
+  NOT_SENT: "it couldn't be sent, try again",
+  TOO_LONG: 'too long to send this way',
+  BUSY: 'too much waiting to go, try again soon',
   NO_KEY: 'no nostr key for them',
   NTFY_OFFLINE: 'ntfy server not connected',
   NTFY_UNREACHABLE: 'ntfy server unreachable',
@@ -254,6 +261,7 @@ export function meaning(msg: Message): string {
     return 'the ntfy server took it; it has no delivery receipts'
   }
   if (msg.via === 'geo') return 'a relay took it; anyone in the place can read it'
+  if (msg.via === 'bitchat') return 'it went to the phones close by; anyone near can read it'
   if (msg.via === 'nostr') {
     return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
   }
@@ -1732,7 +1740,11 @@ export default class Thread {
     const ways: Way[] = []
     if (this._retries(contact, msg)) {
       ways.push({
-        word: sealed ? 'retry privately' : isPlace(contact) ? 'retry' : 'retry by radio',
+        word: sealed
+          ? 'retry privately'
+          : isPlace(contact) || isNear(contact)
+            ? 'retry'
+            : 'retry by radio',
         locked: privacyOf(messenger, contact, msg).locked,
         send: () => messenger.retry(msg)
       })
@@ -1780,7 +1792,8 @@ export default class Thread {
   _retries(contact: Contact, msg: Message): boolean {
     const { messenger } = this.ui
     if (msg.reason === 'NO_NODE') return false
-    if (messenger.sealed(msg) || isPlace(contact) || isRadioRoom(contact)) return true
+    if (messenger.sealed(msg) || isPlace(contact) || isNear(contact)) return true
+    if (isRadioRoom(contact)) return true
     if (!contact.channel) return contact.nodes.length > 0
     // The phone pairs its radio's channels: here, what it sent says there's one.
     if (messenger.mirrored && msg.via === 'lora') return true
@@ -2715,7 +2728,11 @@ export default class Thread {
   // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
-    if (msg.via === 'geo' || (msg.place && messenger.contacts.byNick(msg.from!) === null)) {
+    if (
+      msg.via === 'geo' ||
+      msg.via === 'bitchat' ||
+      (msg.place && messenger.contacts.byNick(msg.from!) === null)
+    ) {
       return this.ui.showInfo(messenger.placePerson(msg))
     }
     const contact =
@@ -4253,7 +4270,7 @@ function words(): { fontSize: number; lineHeight: number } {
 
 // A path as people call it.
 // The order paths are named in, where a message came more than one way.
-const ORDER: Via[] = ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
+const ORDER: Via[] = ['log', 'bitchat', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
 
 function pathName(via: Via, link?: LinkKind): string {
   if (via === 'ntfy-private') return 'ntfy'
@@ -4274,7 +4291,7 @@ function pathColor(via: Via): string {
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
   if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy
-  if (via === 'geo') return colors.geo
+  if (via === 'geo' || via === 'bitchat') return colors.geo
   return colors.lora
 }
 

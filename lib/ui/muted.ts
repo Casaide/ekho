@@ -75,5 +75,6 @@ function note(value: string): any {
 function path(key: string): string {
   const via = key.slice(0, key.indexOf(':'))
   if (via === 'nostr') return 'in private chats'
+  if (via === 'bitchat') return 'close by'
   return via === 'geo' ? 'in places' : via === 'lora' ? 'on the radio' : 'on irc'
 }

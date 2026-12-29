@@ -13,7 +13,8 @@ import {
 } from '../contacts.ts'
 import { givenKey } from '../profiling.ts'
 import type { Contact, Message, Notify } from '../types.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { isNear, isPlace, isTopic } from '../messenger.ts'
+import { nearList } from './near.ts'
 import type Messenger from '../messenger.ts'
 import type { Person } from '../presence.ts'
 import { NETWORKS } from '../networks.ts'
@@ -921,7 +922,9 @@ export default class ContactScreen {
       }
 
       if (isPlace(contact)) this._wrote(contact)
-      else if (!isTopic(contact)) this._present(contact)
+      else if (isNear(contact)) {
+        if (this.ui.bitchat !== null) nearList(this.ui, content)
+      } else if (!isTopic(contact)) this._present(contact)
     } else {
       // First, as it's tried before the rest while they're close by.
       if (closeBy !== null) {
@@ -929,6 +932,13 @@ export default class ContactScreen {
       }
       if (direct !== null && goesDirect(contact)) {
         rows.push(row('direct', style.say('phone to phone'), ...direct))
+      }
+      for (const _ of contact.bitchat) {
+        const here = this.ui.bitchat?.people().some((p) => contact.bitchat.includes(p.address))
+        rows.push(
+          row('bitchat', here ? 'close by now' : "when you're close by", 'private', colors.geo)
+        )
+        break
       }
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
@@ -1028,7 +1038,9 @@ export default class ContactScreen {
       const unfollow = () => this.ui.actions.unfollowTopic(contact.id)
       this._last('unfollow', unfollow)
     }
-    if (contact.channel) this._leave(contact, name)
+    if (isNear(contact)) {
+      this._last('turn off', () => this.ui.actions.setBitchat(false))
+    } else if (contact.channel) this._leave(contact, name)
     if (contact.fleet !== null) {
       // Where it's controlled: elsewhere it would be back in a moment.
       if (this.ui.linking.role !== 'linked') {

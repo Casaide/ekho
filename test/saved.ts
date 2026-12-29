@@ -96,6 +96,18 @@ test("nostr's seen wraps come through, and a damaged copy is dropped on its own"
   ])
 })
 
+test('what was taken from Bitchat comes through, and a damaged copy goes alone', (t) => {
+  const good = { taken: [['a', 5]], told: [], signers: [['a', 'b']] }
+  t.deepStrictEqual(clean({ bitchatSeen: good }), { state: { bitchatSeen: good }, dropped: [] })
+  t.deepStrictEqual(clean({ bitchatSeen: {} }).dropped, [])
+  for (const bad of [{ taken: 5 }, { told: [null] }, { signers: [['a']] }, { signers: [null] }]) {
+    t.deepStrictEqual(clean({ onboarded: true, bitchatSeen: bad }), {
+      state: { onboarded: true },
+      dropped: ['bitchatSeen']
+    })
+  }
+})
+
 test('how far ntfy was read comes through, and a damaged copy is dropped on its own', (t) => {
   const server = {
     since: 1_700_000_000,

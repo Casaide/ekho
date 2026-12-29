@@ -361,6 +361,20 @@ For people in the same room, bus or plane with no radio and no internet. Built, 
 - **Limits:** a conversation holds at most 64 logs (devices); a log past 100,000 entries or 64 MB is read no further. Answers wait 3 s so one covers everything read meanwhile. In a room, delivered means one of the others' devices has it, not all; removing someone from a room needs new logs under a new key for those left. Both are later.
 - **Next:** try it on two phones and beside the radio's own Bluetooth link; hand a conversation's logs to your other devices and theirs; existing contacts' keys over Nostr; rooms of many started in person; a typed code as the fallback.
 
+## Bitchat close by
+
+Bitchat's own Bluetooth mesh, joined as any Bitchat app would (anypath's `BitchatCarrier`: its packets, encryption and keys, nothing of ours on the wire). Off until the user turns it on (`Setup.bitchat`), as it tells every phone near a name and a fixed key. That key comes from a seed of its own, so nothing said there leads to the user's other keys. Android only so far.
+
+**Connections** (`lib/bitchat-links.ts`) are ours to make: anypath is given each. ekho looks for Bitchat's service and connects to up to three phones, and can be found and connected to by others. That's a scanner and an advert of its own, beside the radio's and ble-swarm's, since two 128-bit ids don't fit in one advert. Android gives an app five scan starts in 30 seconds for everything it does, so this one starts over seldom (every 40), and off screen only looks for 15 seconds every two minutes, as others find it meanwhile. Where a phone can't have a second advert, ekho still connects to those it finds. Android doesn't say which connected phone wrote something, so all that connected to us are one link.
+
+**Where things show.** Everyone near is in one public chat, id `nearby`. Someone there is a contact by their key (`Contact.bitchat`), made when they write privately or are tapped, and joined with a nick or a node like any other, so one person stays one chat. A private message goes this way first while they're near, before the radio: it's encrypted, says when it arrived and takes no airtime. It never sets the route for everyone else. With no other way and nobody near it fails at once and says so, as nothing would send it later.
+
+**Files** go whole inside a message there, unlike ekho's own, which are offered and got with a tap. So a photo is made to fit (about 110 KB) before it goes, what comes is held in memory until it's saved, capped in all and for each person, and a private one goes only to an app that said it takes them encrypted.
+
+**Not proven.** A key there proves its own messages are from the same phone as before, never who someone is. A public line counts as proven only once that key was used inside an encrypted session.
+
+**Left out.** Joining the nearby chat with a radio channel: nothing copies between those two, so it would have to send on both, against "never both ways at once". Private messages over Nostr after meeting there come next.
+
 ## Profiles and pictures
 
 A picture, a name and a line about you, for your saved contacts; people in your private radio channels see the name and picture (see Rooms). Design doc with the owner's decisions: [ekho profiles and pictures](https://claude.ai/artifact/XdUEodwJ4hZvuUaqwsetkB).

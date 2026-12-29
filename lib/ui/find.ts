@@ -4,6 +4,7 @@ import type { Contact } from '../types.ts'
 import search from '../search.ts'
 import type { Found, Room } from '../search.ts'
 import { displayName } from '../contacts.ts'
+import { nearRow } from './near.ts'
 import { personRow, contactOf } from './people.ts'
 import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
@@ -78,11 +79,17 @@ export default class Find {
       const heard = p.nodes.map((n) => Math.round(n.heard / 60_000))
       return [p.name, heard, p.nicks.map((n) => n.nick), contact && row(contact)].join()
     }
+    const near = this.ui.closeBy()
+    const strangers = (this.ui.bitchat?.people() ?? []).filter((p) => {
+      const known = this.ui.messenger.contacts.byBitchat(p.address)
+      return known === null || !near.includes(known)
+    })
     const key = [
       query,
       this._limit,
       found.close.map(person).join(),
       this.ui.closeBy().map(row).join(),
+      strangers.map((p) => p.address + p.name).join(),
       found.people.slice(0, this._limit).map(person).join(),
       found.saved.map(row).join(),
       this.ui.networkIcons,
@@ -118,13 +125,16 @@ export default class Find {
       }
       content.appendChild(label('close by now'))
       // Phones in the room first, then radios heard.
-      const near = this.ui.closeBy()
       for (const c of near) content.appendChild(this._saved(c))
+      for (const p of strangers) content.appendChild(nearRow(this.ui, p))
       for (const p of found.close) content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
-      if (found.close.length + near.length === 0) {
+      if (found.close.length + near.length + strangers.length === 0) {
         content.appendChild(note('nobody close by right now'))
       }
-      const saved = found.saved.filter((c) => !near.includes(c))
+      const here = strangers.map((p) => p.address)
+      const saved = found.saved.filter(
+        (c) => !near.includes(c) && !c.bitchat.some((key) => here.includes(key))
+      )
       if (saved.length > 0) content.appendChild(label('saved contacts'))
       for (const c of saved) content.appendChild(this._saved(c))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))

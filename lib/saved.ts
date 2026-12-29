@@ -119,6 +119,14 @@ const parts: Record<string, Check> = {
     ),
   geo: string,
   ble: string,
+  bitchat: string,
+  // What was taken from Bitchat's mesh, and who signs with what.
+  bitchatSeen: (v) =>
+    object(v) &&
+    [v.taken, v.told].every((list) => list === undefined || seen(list)) &&
+    (v.signers === undefined ||
+      (array(v.signers) &&
+        v.signers.every((s: any) => array(s) && s.length === 2 && s.every(string)))),
   radio: (v) =>
     object(v) && [v.ble, v.node, v.usb].every((s) => s === null || string(s)) && string(v.name),
   logs: object,

@@ -31,3 +31,5 @@ Search on chats lists saved contacts whose phone is in range first, under **Clos
 While Bluetooth is on, ekho keeps running when you leave it, with a notification, as it does for the radio and IRC. Otherwise Android pauses ekho and your contacts close by would see you go offline.
 
 Range is roughly 10 to 30 metres, phone to phone. Nothing hops through a phone that isn't part of the conversation.
+
+To talk with people close by who aren't your contacts, or who use Bitchat, see [[Bitchat]].

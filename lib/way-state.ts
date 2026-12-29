@@ -16,6 +16,8 @@ export interface Ways {
   ntfy: { up: boolean; wanted: boolean }
   // Bluetooth, and direct connections: `on` if either is.
   near: { on: boolean; starting: boolean }
+  // Bitchat's Bluetooth chat: `up` with someone near.
+  bitchat: { up: boolean; starting: boolean }
 }
 
 interface Relays {
@@ -51,6 +53,9 @@ export function wayState(way: string, ways: Ways): WayState {
     case 'log':
       if (!ways.near.on) return 'down'
       return ways.near.starting ? 'coming' : 'up'
+    case 'bitchat':
+      if (ways.bitchat.up) return 'up'
+      return ways.bitchat.starting ? 'coming' : 'down'
     default:
       return 'down'
   }
