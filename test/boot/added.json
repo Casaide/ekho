@@ -16,12 +16,14 @@
         "conversations": [],
         "channel": false,
         "saved": true,
-        "added": {
-          "key": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-          "at": 1700000000000,
-          "sent": 0,
-          "theirs": false
-        }
+        "added": [
+          {
+            "key": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "at": 1700000000000,
+            "sent": 0,
+            "theirs": null
+          }
+        ]
       },
       {
         "id": "nostr:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -34,12 +36,14 @@
         "conversations": [],
         "channel": false,
         "saved": true,
-        "added": {
-          "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "at": 1700000000000,
-          "sent": 1700000000000,
-          "theirs": true
-        }
+        "added": [
+          {
+            "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "at": 1700000000000,
+            "sent": 1700000000000,
+            "theirs": 1700000000000
+          }
+        ]
       },
       {
         "id": "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

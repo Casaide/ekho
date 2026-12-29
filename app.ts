@@ -2272,9 +2272,13 @@ const roomsStore = new Store(path.join(DATA, 'rooms.json'))
 if (profiling !== null) {
   const { profiles } = profiling
   sharing = starts.run('rooms', () => makeSharing(profiles), null)
-  sharing?.on('change', saveRooms)
+  sharing?.on('change', () => {
+    saveRooms()
+    messenger.matesSee()
+  })
   sharing?.on('members', () => {
     messenger.matesCame()
+    messenger.matesSee()
     ui.schedule()
   })
   sharing?.on('left', (keys: string[]) => messenger.leftRooms(keys))
@@ -2284,6 +2288,8 @@ if (profiling !== null) {
     const room = messenger.contacts.get(found.id)
     return { name: found.member.name, room: room === null ? 'a channel' : displayName(room) }
   }
+  messenger.seen = (key) => sharing?.seen(key) ?? null
+  messenger.matesSee()
   ui.sharing = sharing
 }
 // Saved ones that won't load are set aside, so the next start begins fresh:
@@ -2757,6 +2763,7 @@ function whatToSave(open: string | null): Record<string, unknown> {
 setInterval(() => {
   agreements?.settle()
   added?.settle()
+  messenger.matesCame()
 }, 60_000)
 // A room's controls say how long ago things were.
 setInterval(() => {
@@ -3149,7 +3156,7 @@ function unlinked() {
   } else messenger.closeNear()
   agreements?.own()
   onlyRelays?.own()
-  if (added !== null) added.off = false
+  added?.own()
   if (reads !== null) reads.off = false
   if (arrivals !== null) arrivals.off = false
   messenger.dropWaiting()

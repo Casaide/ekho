@@ -62,8 +62,8 @@ test('added: what waits goes once each has added the other, whoever was first', 
   const toAna = bo.messenger.addKey(bo.messenger.addContact({ name: 'Ana', nostr: ANA }), ANA)
   t.deepStrictEqual(bo.nostr.asked, [[ANA]], 'relays are asked for what she sent')
   relay(ana, bo)
-  t.equal(toBo.added, null)
-  t.equal(toAna.added, null)
+  t.deepStrictEqual(toBo.added, [])
+  t.deepStrictEqual(toAna.added, [])
   t.equal(msg.state, 'sent')
   t.deepStrictEqual(says(bo, toAna), ['hi bo'])
   t.deepStrictEqual(
@@ -85,8 +85,8 @@ test('added: it works too where relays forgot what was dropped', (t) => {
   bo.nostr.dropped = []
   const toAna = bo.messenger.addKey(bo.messenger.addContact({ nostr: ANA }), ANA)
   relay(ana, bo)
-  t.equal(toBo.added, null)
-  t.equal(toAna.added, null)
+  t.deepStrictEqual(toBo.added, [])
+  t.deepStrictEqual(toAna.added, [])
 })
 
 test('added: said again less and less often, and kept over a restart', (t) => {
@@ -122,9 +122,9 @@ test('added: with no relay, it is said once one takes it', (t) => {
   const ana = phone(ANA)
   ana.nostr.relay(false)
   const toBo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
-  t.equal(toBo.added!.sent, 0)
+  t.equal(toBo.added[0].sent, 0)
   ana.nostr.relay(true)
-  t.equal(toBo.added!.sent, 1000)
+  t.equal(toBo.added[0].sent, 1000)
 })
 
 test('added: until then it goes by the other ways there are', (t) => {
@@ -136,7 +136,7 @@ test('added: until then it goes by the other ways there are', (t) => {
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
   const toBo = ana.messenger.addKey(ana.messenger.addContact({ name: 'Bo', nick: 'bo' }), BO)
   t.equal(ana.messenger.routeFor(toBo), 'irc')
-  ana.nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false }) })
+  ana.nostr.hearData(BO, { type: TYPE, body: JSON.stringify({ v: 1, has: false, at: 5 }) })
   t.equal(ana.messenger.routeFor(toBo), 'nostr')
 })
 
@@ -146,12 +146,12 @@ test('added: someone who wrote to you there, or gave you their key, is not asked
   const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
   ana.nostr.hear(BO, 'hi')
   messenger.addKey(bo, BO)
-  t.equal(bo.added, null)
+  t.deepStrictEqual(bo.added, [])
 
   const eve = messenger.addKey(messenger.addContact({ name: 'Eve', nostr: EVE }), EVE)
   t.ok(isAsked(eve))
   messenger.met(eve, { nostr: EVE })
-  t.equal(eve.added, null)
+  t.deepStrictEqual(eve.added, [])
 })
 
 test('added: a key someone you know has already changes nothing', (t) => {
@@ -167,7 +167,7 @@ test('added: a key they never answered to can be put right', (t) => {
   const bo = messenger.addKey(messenger.addContact({ name: 'Bo', nick: 'bo' }), EVE)
   messenger.addKey(bo, BO)
   t.deepStrictEqual(bo.nostr, [BO])
-  t.equal(bo.added!.key, BO)
+  t.equal(bo.added[0].key, BO)
 })
 
 test('added: people sharing a private channel get through while they do', (t) => {
@@ -237,29 +237,153 @@ test('added: a stranger with a made-up yes, or keys of their own, is dropped', (
   messenger.addContact({ name: 'Bo', nick: 'bo' })
   nostr.hearData(EVE, { type: 'ekho/connect', body: JSON.stringify({ v: 1, code: newCode() }) })
   nostr.hearData(EVE, { type: 'ekho/keys', body: '{}' })
-  nostr.hearData(EVE, { type: TYPE, body: JSON.stringify({ v: 1, has: false }) })
+  nostr.hearData(EVE, { type: TYPE, body: JSON.stringify({ v: 1, has: false, at: 5 }) })
   nostr.hear(EVE, invite({ key: EVE, code: newCode() }))
   t.equal(nostr.dropped.length, 4)
   t.equal(messenger.contacts.byNostr(EVE), null)
 })
 
 test('added: only what it should be is taken', (t) => {
-  t.equal(hear(JSON.stringify({ v: 1, has: true })), true)
-  for (const body of ['', 'null', '[]', '{"v":2,"has":true}', '{"v":1,"has":1}', 'x'.repeat(999)]) {
+  t.deepStrictEqual(hear(JSON.stringify({ v: 1, has: true, re: 7 })), { has: true, re: 7 })
+  const wrong = [
+    '',
+    'null',
+    '[]',
+    '{"v":2,"has":true,"re":1}',
+    '{"v":1,"has":1}',
+    '{"v":1,"has":true}'
+  ]
+  for (const body of [...wrong, '{"v":1,"has":false,"at":"x"}', 'x'.repeat(999)]) {
     t.equal(hear(body), null)
   }
   const { messenger } = phone(ANA)
-  const odd = messenger.contacts.add({ nostr: BO, added: { key: 5, at: 'x' } } as never)
-  t.equal(odd.added, null)
+  const odd = messenger.contacts.add({ nostr: BO, added: [{ key: 5, at: 'x' }, null] } as never)
+  t.deepStrictEqual(odd.added, [])
 })
 
-test('added: an old yes from before they were added again counts for nothing', (t) => {
+test('added: a yes to before they were added again counts for nothing', (t) => {
   const ana = phone(ANA, { now: clock(9 * DAY) })
   const bo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
-  const data = { type: TYPE, body: JSON.stringify({ v: 1, has: true }) }
-  const m = { via: 'nostr', from: BO, text: '', data }
-  ana.nostr.come({ ...m, written: 2 * DAY })
+  const yes = (re: number) => ({ type: TYPE, body: JSON.stringify({ v: 1, has: true, re }) })
+  ana.nostr.hearData(BO, yes(2 * DAY))
   t.ok(isAsked(bo))
-  ana.nostr.come({ ...m, written: 9 * DAY })
+  ana.nostr.hearData(BO, yes(9 * DAY))
   t.notOk(isAsked(bo))
+})
+
+test('added: clocks apart, or put right since, leave nobody asked', (t) => {
+  const ana = phone(ANA, { now: clock(400 * DAY) })
+  const bo = phone(BO, { now: clock(1000) })
+  const toBo = ana.messenger.addKey(ana.messenger.addContact({ nostr: BO }), BO)
+  ana.nostr.sends.splice(0)
+  // Hers was a year ahead.
+  ana.now.tick(-399 * DAY)
+  ana.added.settle()
+  t.equal(ana.nostr.sends.length, 1, 'said again')
+  const toAna = bo.messenger.addKey(bo.messenger.addContact({ nostr: ANA }), ANA)
+  relay(ana, bo)
+  t.deepStrictEqual([toBo.added, toAna.added], [[], []])
+})
+
+test('added: with no name given, they go by their key', (t) => {
+  const { messenger } = phone(ANA)
+  const bo = messenger.addByKey(BO, '')
+  t.equal(bo.id, 'nostr:' + BO)
+  t.equal(bo.name, 'bbbbbbbb…')
+  t.ok(bo.saved && isAsked(bo))
+})
+
+test('added: someone near who only says a key is theirs is never taken for its owner', (t) => {
+  for (const saved of [true, false]) {
+    const ana = phone(ANA)
+    const { messenger, nostr } = ana
+    const mal = messenger.addContact({ name: 'Mal', bitchat: ['1'.repeat(64)], saved })
+    messenger.contacts.setFar(mal, '1'.repeat(64), { key: BO, signed: false, at: 1 })
+    const bo = messenger.addByKey(BO, 'Bo')
+    t.notEqual(bo, mal)
+    t.deepStrictEqual(bo.nostr, [BO])
+    t.deepStrictEqual(
+      mal.far.filter((f) => f.key === BO),
+      []
+    )
+    nostr.hear(BO, 'hi')
+    t.deepStrictEqual(says(ana, bo), ['hi'])
+  }
+})
+
+test('added: people in a channel take what you send only while they see your name', (t) => {
+  const { messenger } = phone(ANA)
+  let seen: boolean | null = false
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  messenger.seen = () => seen
+  const bo = messenger.addRoommate(BO)!
+  const msg = messenger.send(bo, 'hi')
+  t.ok(isWaiting(msg), 'they would drop it')
+  const [way] = waysOut(bo, msg, { offline: () => false, reached: false }, { bluetooth: null })
+  t.equal(way.says, "can't see your name in family")
+  seen = true
+  messenger.matesSee()
+  t.equal(msg.state, 'sent', 'it goes once they do')
+  t.equal(messenger.thread(bo).length, 1, 'and nothing says they added you')
+
+  // Left, and only a relay ever said it took anything.
+  messenger.roommate = () => null
+  messenger.leftRooms([BO])
+  t.ok(isWaiting(messenger.send(bo, 'still there?')))
+  messenger.save(bo, true)
+  t.ok(isAsked(bo))
+})
+
+test('added: someone in a channel who wrote to you stays open once you leave it', (t) => {
+  const { messenger, nostr } = phone(ANA)
+  messenger.roommate = (key) => (key === BO ? { name: 'Bo', room: 'family' } : null)
+  nostr.hear(BO, 'hi')
+  const bo = messenger.contacts.byNostr(BO)!
+  messenger.roommate = () => null
+  messenger.leftRooms([BO])
+  t.equal(messenger.send(bo, 'hi').state, 'sent')
+})
+
+test('added: more people from a channel than an hour takes come in later', (t) => {
+  const ana = phone(ANA, { now: clock(DAY) })
+  const { messenger, nostr } = ana
+  messenger.roommate = (key) => ({ name: key.slice(0, 2), room: 'family' })
+  for (let i = 10; i < 20; i++) nostr.hear(String(i).repeat(32), 'hi')
+  t.equal(messenger.contacts.all().length, 8)
+  messenger.matesCame()
+  t.equal(nostr.asked.length, 0, 'no room yet')
+  ana.now.tick(DAY)
+  messenger.matesCame()
+  messenger.matesCame()
+  t.equal(nostr.asked.length, 1)
+  t.equal(messenger.contacts.all().length, 10)
+})
+
+test('added: two people joined into one keep what is known of each key', (t) => {
+  const { messenger, nostr } = phone(ANA)
+  const bo = messenger.addByKey(BO, 'Bo')
+  messenger.join(bo, messenger.addByKey(EVE, 'Bo too'))
+  const msg = messenger.send(bo, 'hi')
+  t.ok(isWaiting(msg))
+  nostr.sends.splice(0)
+  nostr.hear(EVE, 'hey')
+  t.equal(msg.state, 'sent')
+  const to = nostr.sends.filter((s) => s.out.text === 'hi').map((s) => s.peer.addresses.nostr)
+  t.deepStrictEqual(to, [[EVE]], 'only to the one that takes it')
+})
+
+test('added: with an IRC nick too, it waits while nothing reaches them', (t) => {
+  const { messenger } = phone(ANA)
+  const bo = messenger.addKey(messenger.addContact({ name: 'Bo', nick: 'bo' }), BO)
+  t.ok(isWaiting(messenger.send(bo, 'hi')))
+})
+
+test('added: no longer linked to a phone, everyone has to add this device', (t) => {
+  const { messenger, added, nostr } = phone(ANA)
+  const bo = messenger.addContact({ name: 'Bo', nostr: BO, saved: true })
+  nostr.hear(BO, 'hi, phone')
+  added.off = true
+  added.own()
+  t.ok(isAsked(bo))
+  t.equal(nostr.sends.length, 1, 'and is told')
 })

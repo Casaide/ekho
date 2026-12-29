@@ -16,10 +16,13 @@
         "conversations": [],
         "channel": false,
         "saved": true,
-        "added": {
-          "key": 5,
-          "at": "x"
-        }
+        "added": [
+          {
+            "key": 5,
+            "at": "x"
+          },
+          null
+        ]
       },
       {
         "id": "nostr:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -32,7 +35,7 @@
         "conversations": [],
         "channel": false,
         "saved": true,
-        "added": [1]
+        "added": "x"
       },
       {
         "id": "nostr:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -35,7 +35,7 @@ test('someone far away is added by their key, and waits until they add you', asy
   const { messenger, nostr, ui, says } = open(t)
   ui.openSwap('')
   t.ok(says().includes(shortNpub(OURS)), 'your key to give them')
-  ui._swap._key.value = npub(THEIRS)
+  ui._swap._key.value = 'nostr:' + npub(THEIRS)
   ui._swap._name.value = 'Sam'
   await press(ui, style.say('add'))
 
@@ -79,7 +79,7 @@ test('someone you have already opens, and stays as they are', async (t) => {
   t.equal(ui.selected, kit)
   t.equal(kit.name, 'Kit')
   t.equal(kit.alias, null)
-  t.equal(kit.added, null)
+  t.deepStrictEqual(kit.added, [])
 })
 
 test('a key pasted in search is one tap from being added', async (t) => {

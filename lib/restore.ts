@@ -66,7 +66,7 @@ export function portable(saved: any, now = Date.now()): any {
     for (const { reads } of state.messenger.contacts) if (reads) reads.said = 0
   }
   // They may have added you since: told again, and they say.
-  for (const { added } of state.messenger.contacts) if (added) added.sent = 0
+  for (const { added } of state.messenger.contacts) for (const a of added ?? []) a.sent = 0
   const { mine } = state.messenger
   if (mine?.seq > 0) mine.seq = Math.max(mine.seq, now)
   if (state.logs) state.logs = { ...state.logs, written: {}, answered: {}, sent: {} }

@@ -109,7 +109,8 @@ export default class Contacts {
       told: entry.told ?? 0,
       direct: isDirect(entry.direct) ? entry.direct : null,
       onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
-      added: isAdded(entry.added) ? entry.added : null,
+      added: Array.isArray(entry.added) ? entry.added.filter(isAdded) : [],
+      shown: entry.shown !== false,
       reads: isReads(entry.reads) ? entry.reads : null,
       machine,
       fleet,
@@ -356,7 +357,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   told?: number
   direct?: DirectState | null
   onlyRelay?: OnlyRelay | null
-  added?: AddedState | null
+  added?: AddedState[]
+  shown?: boolean
   reads?: ReadsState | null
   machine?: MachineAddress | null
   fleet?: string | null
@@ -513,21 +515,25 @@ function isReads(r: any): r is ReadsState {
 function isAdded(a: any): a is AddedState {
   if (typeof a !== 'object' || a === null) return false
   if (typeof a.key !== 'string' || !/^[0-9a-f]{64}$/.test(a.key)) return false
-  return Number.isSafeInteger(a.at) && Number.isSafeInteger(a.sent) && typeof a.theirs === 'boolean'
+  return (
+    Number.isSafeInteger(a.at) &&
+    Number.isSafeInteger(a.sent) &&
+    (a.theirs === null || Number.isSafeInteger(a.theirs))
+  )
 }
 
-// The Nostr key of someone who hasn't added yours, so what's sent there wouldn't
-// reach them; null for none. In a private channel with you, they take it all the
-// same.
-function askedKey({ added, room }: Contact): string | null {
-  return added !== null && !added.theirs && room === null ? added.key : null
+// Whether they haven't added yours for that Nostr key, so what's sent there
+// wouldn't reach them. In a private channel where they see who you are, they
+// take it all the same.
+export function isAskedAt({ added, room, shown }: Contact, key: string): boolean {
+  if (room !== null && shown) return false
+  return added.some((a) => a.key === key && a.theirs === null)
 }
 
-// Whether that's the only one they have: over Nostr, what's for them waits until
-// they add you.
+// Whether that's so for every one they have: over Nostr, what's for them waits
+// until they add you.
 export function isAsked(contact: Contact): boolean {
-  const key = askedKey(contact)
-  return key !== null && contact.nostr.includes(key) && openKeys(contact).length === 0
+  return contact.nostr.length > 0 && openKeys(contact).length === 0
 }
 
 const isText = (value: unknown) => typeof value === 'string'
@@ -566,8 +572,7 @@ export function isFleet(key: unknown): key is string {
 
 // Of those, the ones that take what's sent to them.
 export function openKeys(contact: Contact): string[] {
-  const asked = askedKey(contact)
-  return nostrKeys(contact).filter((key) => key !== asked)
+  return nostrKeys(contact).filter((key) => !isAskedAt(contact, key))
 }
 
 // A key, short enough to read as a name until they're given one.

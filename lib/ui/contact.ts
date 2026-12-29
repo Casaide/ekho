@@ -9,6 +9,7 @@ import {
   hasPrivateWay,
   inboxOf,
   isAsked,
+  isAskedAt,
   isPerson,
   knownFrom,
   machineRelays,
@@ -968,15 +969,22 @@ export default class ContactScreen {
         )
       }
       for (const key of contact.nostr) {
-        const asked = messenger.nostr !== null && isAsked(contact)
+        const asked = isAskedAt(contact, key)
+        const room = contact.saved ? null : contact.room
         rows.push(
           row(
             'nostr',
             shortNpub(key),
-            isAsked(contact) ? 'asked' : 'private',
+            asked && room === null ? 'asked' : 'private',
             colors.nostr,
-            asked ? link('copy your key', () => this._copyKey()) : null,
-            isAsked(contact) ? says('waiting for ' + name + ' to add you', [name]) : null
+            asked && room === null && messenger.nostr !== null
+              ? link('copy your key', () => this._copyKey())
+              : null,
+            !asked
+              ? null
+              : room === null
+                ? says('waiting for ' + name + ' to add you', [name])
+                : says('to write to ' + name + ', show your name in ' + room, [name, room])
           )
         )
       }

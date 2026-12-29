@@ -52,6 +52,8 @@ They do the same with yours. Until they have, their info says **Asked** and what
 
 Only people you've added can write to you over Nostr. Nobody else gets through, and you aren't told that they tried. The exceptions are people you let in some other way: someone who says yes when you ask to connect, people in a private channel with you, people you saved from [[Bitchat]], and anyone you'd already written to there.
 
+Someone in a private channel with you gets what you write as long as your name shows there: set one in **Settings › Profile** (see [[Channels]]).
+
 If they use another Nostr app instead of ekho, what you write waits until they write to you first.
 
 It needs Nostr on (**Settings › Nostr**), and it's done on your phone, not on a linked Mac.
