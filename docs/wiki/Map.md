@@ -18,7 +18,7 @@ A radio whose owner never named it shows no name until you tap it.
 
 ## Streets
 
-Coastlines, borders, main roads, rivers, lakes and towns are in the app and work with no internet. Closer in, from about 10 km across, the map adds OpenStreetMap's streets, houses and villages as you look at them. Anywhere you've already looked is kept for when you're offline.
+Coastlines, borders, main roads, rivers, lakes and towns are in the app and work with no internet. From about a country across, the map adds OpenStreetMap's roads and villages, then streets and houses closer in, as you look at them. Anywhere you've already looked is kept for when you're offline.
 
 They come from openfreemap.org, which sees your internet address and the area you look at that close. To do without them, turn off **Street map** in [[Settings]]: the map in the app stays.
 

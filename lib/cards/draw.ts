@@ -318,11 +318,15 @@ export function stripColors({ paper }: Traits, night: boolean): Strip {
   const [pale, deep] = ends(paper)
   return night
     ? {
-        sky: mix(deep, '#13244A', 0.16),
-        land: mix(deep, '#050A18', 0.14),
+        sky: mix(deep, '#101B36', 0.1),
+        land: mix(deep, '#0B142B', 0.14),
         ink: mix(pale, '#EDF1F9', 0.2)
       }
-    : { sky: pale, land: deep, ink: mix(deep, '#000000', 0.55) }
+    : {
+        sky: mix(pale, '#FBFAF5', 0.45),
+        land: mix(deep, mix(pale, '#FBFAF5', 0.45), 0.42),
+        ink: mix(deep, '#000000', 0.55)
+      }
 }
 
 const STARS = [
@@ -342,13 +346,13 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
   const { width: W, height: H } = STRIP
   const { sky, land } = stripColors(t, night)
   const [pale, deep] = ends(t.paper)
-  const second = t.paper[2]
-  const far = night ? mix(deep, '#0C1733', 0.2) : mix(deep, pale, 0.34)
+  const second = mix(t.paper[2], sky, 0.5)
+  const far = night ? mix(deep, '#0E1830', 0.16) : mix(deep, sky, 0.18)
   const q = (i: number) => t.lie[i] * 6
   const canvas = new Canvas(W, H, sharp, sky)
   if (night) {
     // Whatever it has by day, a moon and a few stars.
-    const moon = mix(pale, '#DCE6FA', 0.35)
+    const moon = mix(mix(pale, '#DCE6FA', 0.35), sky, 0.45)
     canvas.fill(path('M262 34a15 15 0 1 0 16 20a12.5 12.5 0 0 1-16-20Z'), moon)
     STARS.forEach(([x, y], i) =>
       canvas.circle(x + q(i), y + q(i + 3), i % 2 === 0 ? 1.6 : 1.1, moon)
@@ -370,7 +374,7 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
   canvas.fill(path(back), far)
   // Clear of the hill it's on, and by night lighter than it: its shape is what
   // tells whose page this is.
-  const thing = night ? mix(far, moonlit(pale), 0.72) : land
+  const thing = night ? mix(moonlit(pale), far, 0.16) : land
   put(canvas, t.thing, 292, 96, 0.88, [sky, thing, night ? far : second])
   canvas.fill(
     path(`M0 108Q150 ${107 - q(4) / 2} 240 ${104 - q(5) / 2}T390 ${88 + q(6)}V112H0Z`),

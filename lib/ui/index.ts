@@ -57,8 +57,8 @@ import { seedOf, keysSeed } from '../sigil.ts'
 import traits from '../cards/traits.ts'
 import { ground } from '../cards/colour.ts'
 import { sceneHeight } from '../cards/draw.ts'
-import { skyOf } from './banner.ts'
-import Chats, { FOOT } from './chats.ts'
+import { skyOf, FAINT } from './banner.ts'
+import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
 import { unsendable } from './unsendable.ts'
@@ -2917,9 +2917,14 @@ export default class Ui extends EventEmitter {
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
     else this._if('_side')?.left()
-    // Rows are enough to look at: chats has the landscape only while it's empty.
+    // Rows are enough to look at: a page of them has the landscape only while it's empty.
     const { starting, searching } = this._chats
-    const rows = !split && this.page === 'chats' && !starting && !searching
+    const said =
+      this.page === 'thread' &&
+      this.selected !== null &&
+      this.messenger.thread(this.selected).length > 0
+    const rows =
+      said || this.page === 'notes' || (!split && this.page === 'chats' && !starting && !searching)
     restyle(this._scene, { opacity: rows ? 0 : 1 })
   }
 
@@ -2937,7 +2942,8 @@ export default class Ui extends EventEmitter {
     theme.current.page = under
     const finding = this.page === 'chats' && this._chats.searching
     const landscape = !split && (about ? banner : BANNERED.includes(this.page) && !finding)
-    this.root.style = { ...this.root.style, backgroundColor: landscape ? skyOf(seed) : under }
+    const sky = skyOf(seed, this.page === 'chats' ? FAINT : 1)
+    this.root.style = { ...this.root.style, backgroundColor: landscape ? sky : under }
     this._pages.style = { flex: 1, backgroundColor: under, paddingBottom: this._below }
 
     this._stand(split)
@@ -2958,11 +2964,9 @@ export default class Ui extends EventEmitter {
   // The landscape stands on the bar at a page's foot, where there is one, and
   // the bar's colour goes on down to the edge of the phone.
   _stand(split: boolean): void {
-    const barred = !split && (FOOTED.includes(this.page) || this.page === 'chats')
-    const on = this.page === 'chats' && !split && !this._chats.searching ? FOOT : 0
+    const barred = !split && FOOTED.includes(this.page)
     restyle(this._scene, {
-      bottom: barred ? 'env(safe-area-inset-bottom)' : 0,
-      marginBottom: on
+      bottom: barred ? 'env(safe-area-inset-bottom)' : 0
     })
   }
 

@@ -180,8 +180,9 @@ export function field(): object {
 export function box(): object {
   return {
     backgroundColor: colors.field,
-    borderWidth: 2,
-    borderColor: colors.text,
+    borderWidth: 1.5,
+    borderColor: colors.edge,
+    borderRadius: style.corner.button,
     padding: 12
   }
 }
@@ -461,7 +462,8 @@ export function chip(color: string): { color: string } & object {
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderWidth: 1,
-    borderColor: color === colors.muted ? colors.edge : color
+    borderRadius: style.corner.button,
+    borderColor: color === colors.muted ? colors.line : colors.edge
   } as { color: string } & object
 }
 
@@ -1347,7 +1349,7 @@ export function tile(kind: Drawn, paper: Paper, width: number, height: number): 
 // How much taller than it's wide a small card is.
 const TALL_CARD = 1.2
 // How round its corners are, for how wide it is.
-const SOFT = 0.17
+const SOFT = 0.3
 
 export function cardHeight(width: number): number {
   return Math.round(width * TALL_CARD)

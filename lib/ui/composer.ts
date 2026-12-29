@@ -2,6 +2,11 @@ import { colors, view, text, press, clear, fromEdge, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
+import theme, { mix } from '../theme.ts'
+
+// The box a message is written in, as it looks over the page: solid, for what
+// covers the words.
+export const filled = (): string => mix(colors.text, theme.current.page ?? colors.ground, 0.06)
 
 // Where a message is written: anything to show before sending (`above`), then
 // one line: the way to its options, the input and send. It grows only as more

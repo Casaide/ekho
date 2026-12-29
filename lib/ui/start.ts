@@ -103,8 +103,10 @@ export default class Start {
             alignItems: 'center',
             gap: 10,
             paddingLeft: 14,
-            borderWidth: 2,
-            borderColor: colors.text,
+            borderWidth: 1.5,
+            borderColor: colors.edge,
+            borderRadius: 16,
+            overflow: 'hidden',
             backgroundColor: colors.field
           },
           [drawn('find', 20, colors.text, colors.field), this._field, go]

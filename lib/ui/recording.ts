@@ -6,6 +6,7 @@ import { lasts } from '../voice.ts'
 import { view, text, press, drag, colors, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
+import { filled } from './composer.ts'
 
 // Let go sooner, it was a tap: it goes on without the finger.
 const TAP = 400
@@ -185,7 +186,7 @@ export default class RecordingBar {
   paint(): void {
     const on = this.on(this.ui.selected)
     const free = on && !this._held
-    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: colors.tint })
+    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: filled() })
     restyle(this._discard, { display: free ? 'flex' : 'none' })
     if (!on) return
     const held = this.recorder.state === 'held'
@@ -269,6 +270,9 @@ export default class RecordingBar {
 }
 
 const MIC = {
+  // In the middle of a line, and off the edge of the screen.
+  marginRight: 10,
+  marginBottom: 9,
   width: 40,
   height: 40,
   borderRadius: 20,

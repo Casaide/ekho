@@ -4432,7 +4432,7 @@ test('the message box: send lights once there is something to send, the cross cl
   const placed = () => parts.every((part) => part.measure().width > 0)
   for (let i = 0; i < 100 && !placed(); i++) await wait()
   const box = thread._input.measure()
-  t.ok(composer.root.measure().height < 65, 'one line')
+  t.ok(composer._line.measure().height < 65, 'one line')
   t.ok(box.width > 200, 'the text has the room: ' + box.width)
   // By the layout: a Mac's own idea of where they are comes later.
   const left = (node: any): number => (node ? node.measure().x + left(node._parent) : 0)
@@ -6375,6 +6375,52 @@ function contrast(a: string, b: string): number {
   const [low, high] = [light(a), light(b)].sort((x, y) => x - y)
   return (high + 0.05) / (low + 0.05)
 }
+
+test('one tap at the top shows a whole chat as it was written, and back', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #hills :Добро утро\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #hills :Тръгваме в девет\r\n')
+  const known = new Map<string, string>()
+  const translator = Object.assign(new EventEmitter(), {
+    state: 'on',
+    progress: 1,
+    error: null,
+    want() {},
+    pending: (text: string) => !known.has(text),
+    translation: (text: string) => known.get(text) ?? null
+  })
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    translator: translator as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const thread = ui._thread as any
+  ui.select(messenger.contacts.get('#hills')!)
+  t.equal(thread._language.style.opacity, 0.4, 'faint while they are on their way')
+  known.set('Добро утро', 'Good morning')
+  known.set('Тръгваме в девет', 'We leave at nine')
+  translator.emit('translated')
+  await new Promise((r) => setTimeout(r, 400))
+  const said = () => texts(thread._list.content)
+  t.ok(said().includes('Good morning') && said().includes('We leave at nine'))
+  t.equal(thread._language.style.opacity, 1)
+  t.equal(thread._language.style.display, 'flex')
+
+  await tapped(thread._language)
+  t.ok(said().includes('Добро утро') && said().includes('Тръгваме в девет'))
+  t.notOk(said().includes('Good morning'))
+  thread._swap(messenger.thread(messenger.contacts.get('#hills')!)[0])
+  t.ok(said().includes('Good morning'), 'one alone the other way')
+  await tapped(thread._language)
+  t.ok(said().includes('Good morning') && said().includes('We leave at nine'))
+})
 
 test('translations coming in leave what is being read where it is', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })

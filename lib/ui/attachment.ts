@@ -296,7 +296,7 @@ function panel(): object {
   return {
     borderRadius: style.corner.panel,
     borderWidth: 1,
-    borderColor: colors.edge,
+    borderColor: colors.line,
     backgroundColor: colors.tint
   }
 }

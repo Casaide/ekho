@@ -72,8 +72,8 @@ export const themes: Theme[] = [
   { name: 'night', label: 'night' }
 ]
 
-const INK = '#1A1918'
-const CHALK = '#EDF1F9'
+const INK = '#2B2927'
+const CHALK = '#D5DDEC'
 
 // Behind a main button, and its words, in a card's colours: its dark one, by
 // night a little lighter than the page and never a bright slab.
@@ -100,8 +100,8 @@ function shades(paper: Paper, night: boolean): Colors {
     field: night ? '#060B18' : '#FFFFFF',
     text: ink,
     soft,
-    muted: at(0.72),
-    hint: at(0.66),
+    muted: at(0.66),
+    hint: at(0.6),
     accent: ink,
     on: night ? pale : deep,
     solid: box,
