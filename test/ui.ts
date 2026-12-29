@@ -4660,6 +4660,15 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
     'opened: why'
   )
 
+  geo.say('sx8dc', '2'.repeat(64), 'Echo !7b53a9d3>!ffffffff p67: 0dcf02f46a')
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(shown.includes('3 hidden · hide'))
+  t.ok(
+    shown.some((s) => s.includes('p67: 0dcf02f46a') && s.includes('radio data')),
+    'a packet written out as text'
+  )
+
   ui._thread._toggle(first)
   ui._thread._hold(first)
   t.notOk(texts(ui.root).includes('mute kuku#1111'), 'not beside reply')
@@ -4669,7 +4678,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui._thread._act(() => messenger.mute(first))
   t.equal(messenger.thread(place).length, 0)
   ui.render()
-  t.ok(texts(ui.root).includes('17 hidden'))
+  t.ok(texts(ui.root).includes('18 hidden'))
 
   ui.open('settings')
   ui.open('messages')

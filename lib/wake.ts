@@ -1,6 +1,7 @@
 import type { Incoming } from 'anypath'
 import type Messenger from './messenger.ts'
 import { ircLower } from './irc.ts'
+import { isPacketText } from './packet-text.ts'
 
 // Who a message should wake, and what the wake-up says: the one rule for
 // notifications, used by ekho on screen (lib/notifier.ts) and by an
@@ -74,7 +75,7 @@ export function names(text: string, ours: string[]): boolean {
 
 // Direct messages always wake, quietly if from someone not saved; channel
 // lines when they name us (`named`), or as the user chose for that channel,
-// never from someone muted or our own radio's, copied onto IRC by a bridge.
+// never a radio packet written out as text, nor from someone muted or our own radio's, copied onto IRC by a bridge.
 // Null: no notification.
 export function wakes(
   message: Incoming,
@@ -92,6 +93,7 @@ export function wakes(
   const named = names(message.text, rules.names)
   if (notify === 'none' || (notify === 'names' && !named)) return null
   if (rules.muted?.includes(ircLower(message.from)) || ours(message.from, rules.names)) return null
+  if (isPacketText(message.text)) return null
   return { conversation: network + ':' + to, channel: true, quiet: false, named }
 }
 

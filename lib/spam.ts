@@ -5,9 +5,14 @@
 // never enough to be hidden: it takes flooding, copying, or turning up with a
 // flood nobody could read.
 //
+// A radio packet written out as text (lib/packet-text.ts) is hidden from anyone
+// but someone you trust: nobody typed it.
+//
 // Hidden lines are kept, not dropped: the app shows them as a count to tap.
 
-export type Hidden = 'muted' | 'fast' | 'flood' | 'repeat'
+import { isPacketText } from './packet-text.ts'
+
+export type Hidden = 'muted' | 'fast' | 'flood' | 'repeat' | 'packet'
 
 // `trusted`: proven to be a saved contact (or shown always by the user).
 // `claimed`: a nick or node of a saved contact, unproven: anyone can type it.
@@ -76,6 +81,8 @@ export default class Shield {
   ): Hidden | null {
     if (standing === 'trusted') return null
     if (this.muted.has(sender)) return 'muted'
+    // Counted towards nothing: a stream of them must hide nobody who's talking.
+    if (isPacketText(opts.text ?? '')) return 'packet'
 
     this._slept()
     const now = this.now()

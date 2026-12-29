@@ -58,6 +58,7 @@ test('rule: a channel set to all wakes for every line, one set to nothing for no
   t.equal(line('ana', 'kai, soup is on', '#hut')?.named, true)
   t.equal(line('ana', 'kai, you there?', '#noise'), null)
   t.equal(line('ana', 'busy day', '#mesh'), null, 'the rest as before')
+  t.equal(line('_07c091a5|mt', 'Echo !7b53a9d3>!ffffffff p67: 0dcf02', '#hut'), null, 'radio data')
   t.equal(line('kai|mt', 'on my way up', '#hut'), null, 'our own radio, copied by a bridge')
   t.equal(line('Ana[1]', 'kai!', '#hut', { muted: ['ana{1}'] }), null, 'muted')
 })

@@ -72,6 +72,7 @@ import type {
   Via
 } from './types.ts'
 import { doubted, vouched, proves, trust, type Trust } from './trust.ts'
+import { isPacketText } from './packet-text.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
@@ -701,6 +702,10 @@ export default class Messenger extends EventEmitter {
     // recheck, never the saved messages (ekho starts this part as a whole).
     try {
       this._recheck()
+    } catch {}
+    // Said before ekho knew them for what they are.
+    try {
+      this._sweep('packet', (m) => isPacketText(m.text))
     } catch {}
 
     this.channel = null
@@ -2661,10 +2666,20 @@ export default class Messenger extends EventEmitter {
   muteSender(key: string, name: string): void {
     this._muted.set(key, name)
     this.shield.muted.add(key)
+    this._sweep('muted', (m) => senderKey(m) === key)
+    this.emit('contacts')
+    // Lines left the threads: linked devices take the whole state again.
+    this.emit('linked')
+    this._ask({ type: 'mute', key, name: name.slice(0, 200) })
+  }
+
+  // Lines already shown in public chats, hidden now: those picked, but never
+  // from someone known.
+  _sweep(why: Hidden, picked: (msg: Message) => boolean): void {
     for (const [id, thread] of this._threads) {
       const contact = this.contacts.get(id)
       if (contact === null || !contact.channel) continue
-      const gone = (m: Message) => senderKey(m) === key && this._mutes(contact, m)
+      const gone = (m: Message) => picked(m) && this._mutes(contact, m)
       if (!thread.some(gone)) continue
       const kept: Message[] = []
       let after: number | null = null
@@ -2675,7 +2690,7 @@ export default class Messenger extends EventEmitter {
           after = m.id
           continue
         }
-        this._hide(contact, m, 'muted', after)
+        this._hide(contact, m, why, after)
         // Read up to a line now hidden: read up to the one before it.
         if (m.id === read) {
           if (after === null) this._read.delete(id)
@@ -2685,10 +2700,6 @@ export default class Messenger extends EventEmitter {
       this._threads.set(id, kept)
       this.emit('hidden', contact)
     }
-    this.emit('contacts')
-    // Lines left the threads: linked devices take the whole state again.
-    this.emit('linked')
-    this._ask({ type: 'mute', key, name: name.slice(0, 200) })
   }
 
   // Their muted lines go back where they were.
