@@ -130,11 +130,6 @@ shot() {
     *--first-run* | *--no-places* | *--empty*) ;;
     *) state="$state --online" ;;
   esac
-  # As ekho starts, unless the shot says.
-  case $state in
-    *--look=* | *--first-run*) ;;
-    *) state="$state --look=calm --theme=lumen" ;;
-  esac
   w=${size%x*} h=${size#*x}
   # Nothing from the shot before. What's shared in the private channel, its
   # picture and cards (which show for 60 days from when they were made), and a
@@ -289,10 +284,9 @@ if [ -n "$MASTER_CONTROL" ] && wanted docs/screenshots/phone-controls.png; then
   [ -n "$key" ] || { cat "$home/room.log" >&2; exit 1; }
   shot docs/screenshots/phone-controls.png 390x844 'let-in' "fleet:$key --room=$key" --dht=$(sed -n 's/^dht //p' "$home/room.log")
 fi
-# The other look, for whoever would rather have it: chats and a conversation,
-# and where it's picked.
-shot docs/screenshots/phone-signal-chats.png 390x844 '' '--look=signal --theme=phosphor'
-shot docs/screenshots/phone-signal.png 390x844 '' '!a7c3e91f --look=signal --theme=phosphor'
+# By night, and where that's picked.
+shot docs/screenshots/phone-night-chats.png 390x844 '' '--theme=night'
+shot docs/screenshots/phone-night.png 390x844 '' '!a7c3e91f --theme=night'
 shot docs/screenshots/phone-look.png 390x844 '362,28 scroll 100,765' ''
 
 # The first run, from the welcome screen, then each step side by side. A

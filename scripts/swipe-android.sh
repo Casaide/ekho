@@ -91,7 +91,7 @@ row() {
   if [ "$2" = 0 ]; then echo 700 1200; else echo 700 $(($2 + 40)); fi
 }
 
-start --look=calm
+start
 
 # Up the list, a little sideways: it scrolls, and no row opens.
 before=$(where 'home server' | cut -d' ' -f2)
@@ -133,7 +133,7 @@ check 'a tap on remove takes it off the list' there 'Undo'
 shot swipe-removed
 
 # A long one, all the way across.
-start --look=signal
+start
 at=$(row 'Lena')
 adb shell input swipe 1000 "${at#* }" 100 $((${at#* } + 200)) 6000 &
 sleep 5
@@ -143,7 +143,7 @@ sleep 2
 check 'a long swipe takes it off by itself' there 'undo'
 
 # A message, slanted, to reply.
-start --look=calm '!a7c3e91f'
+start '!a7c3e91f'
 set -- $(where 'back in range')
 finger $(($1 + 200)) $(($2 + 20)) -270 200
 check 'a slanted swipe on a message replies to it' there 'Cancel'

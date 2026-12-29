@@ -1,5 +1,4 @@
 import tap from 'bare-tap'
-import b4a from 'b4a'
 import { seedOf, nameSeed, roomSeed, keysSeed } from '../lib/sigil.ts'
 import Contacts from '../lib/contacts.ts'
 
