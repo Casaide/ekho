@@ -770,7 +770,8 @@ export default class Devices extends EventEmitter {
   // connection: what's to be sent over it would wait for the next.
   async _calm(): Promise<void> {
     while (!this._closing) {
-      const left = this._met + SETTLE - Date.now()
+      // No longer than that, even with the clock put back.
+      const left = Math.min(SETTLE, this._met + SETTLE - Date.now())
       if (left <= 0) return
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, left)
