@@ -105,6 +105,18 @@ test('with more below than is drawn, muting who wrote there leaves the reader wh
   t.equal(thread._held, null)
 })
 
+test('the arrow is out of the way while a message is open', async (t) => {
+  const { ui, messenger, thread, laid, hills } = await reading(t)
+  thread._list.contentOffset = { y: 400 }
+  await wait(300)
+  t.ok(shows(thread), 'scrolled up, it shows')
+  const lines = messenger.thread(hills)
+  ui._thread._toggle(lines[lines.length - 1])
+  t.notOk(shows(thread), 'gone with one open')
+  ui._thread._toggle(lines[lines.length - 1])
+  t.ok(shows(thread), 'back once it is put away')
+})
+
 test('a chat emptied while the reader was up in it is at its end again', async (t) => {
   const { ui, messenger, hills, thread, says, laid } = await reading(t)
   thread._list.contentOffset = { y: 400 }

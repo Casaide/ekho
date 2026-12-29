@@ -1584,11 +1584,13 @@ export default class Thread {
       this._seen = this._last
       return this._arrow.show(false)
     }
-    if (thread === null) return this._arrow.show(true, this._arrow.count)
+    // Never over what a tapped message opened.
+    const clear = this._open === null
+    if (thread === null) return this._arrow.show(clear, this._arrow.count)
     const from = thread.findIndex((m) => m.id === this._seen)
     const below = from === -1 ? [] : thread.slice(from + 1)
     const theirs = below.filter((m) => m.state === 'received' && m.notice !== true)
-    this._arrow.show(true, theirs.length)
+    this._arrow.show(clear, theirs.length)
   }
 
   opened(contact: Contact, soon = false): void {

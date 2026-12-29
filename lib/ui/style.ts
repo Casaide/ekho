@@ -96,9 +96,15 @@ const style = {
     inside: 13,
     box(selected: boolean, mine: boolean): object {
       if (!mine) {
+        // Room round the words for when it's tapped and shows, taken back outside
+        // it so they stay in line with everything else.
         return {
           gap: 4,
-          paddingVertical: 2,
+          paddingVertical: 7,
+          paddingHorizontal: 9,
+          marginVertical: -3,
+          marginHorizontal: -9,
+          borderRadius: 14,
           backgroundColor: selected ? colors.well : undefined
         }
       }
@@ -412,8 +418,9 @@ const style = {
   // options, the text and send, what it answers above it, and under it how
   // much of the limit is used.
   composer: {
+    // Room over it, so a message above is never cut by its edge.
     frame() {
-      return {}
+      return { paddingTop: 10 }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
     // stays a line.
