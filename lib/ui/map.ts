@@ -98,11 +98,9 @@ const CROSS = 16
 const LETTER = 7.3
 // Drawn with this much more at each side than a name is counted as: letters are
 // only counted, wide ones take more, and a Mac's field keeps some to itself.
-const SPARE = 8
+const SPARE = 20
 // A country's name, in spaced capitals.
 const SPACED = 9
-// Its letters are bigger than they're counted, so it's drawn with more.
-const AROUND = 16
 // From how close countries are named: further out, only the biggest towns.
 const NAMED = 12
 // A name nobody gave it: the radio's own number or address.
@@ -992,7 +990,7 @@ export default class MapScreen {
           text(
             country.name.toUpperCase(),
             {
-              ...centred(rect, AROUND),
+              ...centred(rect),
               color: colors.muted,
               fontSize: 12,
               fontWeight: '600',
@@ -1695,12 +1693,12 @@ function rank(map: MapScreen, mark: Mark): number {
 }
 
 // Words in the middle of the room counted for them, and what's drawn over it.
-function centred({ x, y, width }: Rect, spare = SPARE): object {
+function centred({ x, y, width }: Rect): object {
   return {
     position: 'absolute',
-    left: x - spare,
+    left: x - SPARE,
     top: y,
-    width: width + spare * 2,
+    width: width + SPARE * 2,
     textAlign: 'center'
   }
 }
