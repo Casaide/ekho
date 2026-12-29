@@ -91,6 +91,9 @@ export interface Saved {
   // As a linked device: copies of a hub's feed read no more, which may hold
   // messages the chats here are missing. Deleted once those are taken out.
   copies?: Remote[]
+  // As a linked device told over a live connection: which chats it has, by
+  // their id, and up to which message. Kept once unlinked, for the same phone.
+  told?: { chats: string; since: number }
   // Names of cores nobody reads any more, still to be deleted.
   gone?: string[]
   // Keys of copies of another device's cores, the same.
@@ -145,6 +148,9 @@ const REQUEST_MAX = 2048
 // And the most it may be as it comes, sealed with the code: that and what
 // sealing and signing add. Checked before it's opened.
 const SEALED_MAX = REQUEST_MAX + 512
+
+// How long after connecting the cores asked for on it may take to be opened.
+const SETTLE = 5_000
 
 // How many histories started afresh from are told of: one that starts afresh
 // that often has a worse problem.
@@ -235,6 +241,9 @@ export default class Devices extends EventEmitter {
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
   _replicating: WeakSet<object>
+  // When a device was last linked or connected to, and what ends waiting on it.
+  _met: number
+  _hurry: () => void
   // Connected while linking, and not known yet.
   _strangers: Strangers
   _bootstrap: unknown[] | undefined
@@ -301,6 +310,8 @@ export default class Devices extends EventEmitter {
     this._member = null
     this._expiry = null
     this._replicating = new WeakSet()
+    this._met = -Infinity
+    this._hurry = noop
     this._strangers = new Strangers(opts.strangers)
     this._bootstrap = opts.bootstrap
     this._needs = new Set()
@@ -592,6 +603,7 @@ export default class Devices extends EventEmitter {
       topic: feed.topic,
       applied: 0
     }
+    this._met = Date.now()
     // The same hub again, whose feed is about to be read once more.
     this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
     this.saved.copies = this.saved.copies?.filter((copy) => copy.key !== feed.key)
@@ -741,6 +753,8 @@ export default class Devices extends EventEmitter {
   }
 
   async _sweep(): Promise<void> {
+    if (this.saved.gone !== undefined || this.saved.goneKeys !== undefined) await this._calm()
+    if (this._closing) return
     await this._purge()
     const { loose } = this.saved
     if (this._closing || loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
@@ -749,6 +763,23 @@ export default class Devices extends EventEmitter {
     await this.store.storage.compact({ reclaim: true })
     delete this.saved.loose
     this.emit('change')
+  }
+
+  // Resolves once no connection is new, or on closing. Each end of a new one asks
+  // for the cores it knows, and one asked for while it's being deleted ends the
+  // connection: what's to be sent over it would wait for the next.
+  async _calm(): Promise<void> {
+    while (!this._closing) {
+      const left = this._met + SETTLE - Date.now()
+      if (left <= 0) return
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, left)
+        this._hurry = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    }
   }
 
   async _purge(): Promise<void> {
@@ -913,6 +944,7 @@ export default class Devices extends EventEmitter {
 
   async destroy(): Promise<void> {
     this._closing = true
+    this._hurry()
     this.close()
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
@@ -956,6 +988,7 @@ export default class Devices extends EventEmitter {
   _replicate(conn: any): void {
     if (this._replicating.has(conn) || !this.knows(conn.remotePublicKey)) return
     this._replicating.add(conn)
+    this._met = Date.now()
     this._strangers.delete(conn)
     this.store.replicate(conn)
     this._tell(conn)
