@@ -8,12 +8,54 @@ import type { Called } from '../networks.ts'
 import { calledSeen } from '../networks.ts'
 import { networkMark } from './icons.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
+import { apart, far } from '../map.ts'
 import style from './style.ts'
+
+// Farther than this, a radio heard straight by ours still isn't close by:
+// from one hill to another that's many kilometres.
+const NEAR = 10_000
+
+// How far a radio is from ours, in metres, where both say where they are.
+function away(ui: Ui, node: string): number | null {
+  const { spots, own } = ui.where
+  const me = spots.get(ui.presence.self.node ?? own ?? '')
+  const them = spots.get(node)
+  return me === undefined || them === undefined ? null : apart(me, them)
+}
+
+// Whether a radio is close by: heard with nothing in between, and not from far.
+export function isNear(ui: Ui, node: string): boolean {
+  return ui.messenger.heard.direct(node) && (away(ui, node) ?? 0) <= NEAR
+}
+
+// How a radio was heard, and from how far: `through 2 radios · 14 km away`.
+export function howHeard(ui: Ui, node: string): string {
+  const { heard } = ui.messenger
+  const through = heard.through(node)
+  const metres = away(ui, node)
+  const how =
+    through === null
+      ? 'heard lately'
+      : through.internet
+        ? 'over the internet'
+        : through.hops === null
+          ? 'heard lately'
+          : through.hops === 0
+            ? 'heard directly'
+            : 'through ' + through.hops + (through.hops === 1 ? ' radio' : ' radios')
+  return metres === null ? how : how + ' · ' + far(metres) + ' away'
+}
 
 // Someone seen, `online` or `offline`: tapping opens their conversation,
 // starting one if there wasn't one. How they're around, and their nodes and
 // nicks, are in their info.
-export function personRow(ui: Ui, person: Person, contact: Contact | null): any {
+// `how`: what's said under their name, in place of online or offline.
+export function personRow(
+  ui: Ui,
+  person: Person,
+  contact: Contact | null,
+  how: string | null = null
+): any {
   const { messenger } = ui
   const { name, network } = contact !== null ? ui.called(contact) : seenAs(ui, person)
   const online =
@@ -45,11 +87,13 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
           ]),
           text(
             style.say(
-              online
-                ? 'online'
-                : contact !== null && onlyInPlaces(contact)
-                  ? 'on bitchat'
-                  : 'offline'
+              how !== null
+                ? how
+                : online
+                  ? 'online'
+                  : contact !== null && onlyInPlaces(contact)
+                    ? 'on bitchat'
+                    : 'offline'
             ),
             { color: online ? colors.accent : colors.muted, fontSize: 11 },
             1

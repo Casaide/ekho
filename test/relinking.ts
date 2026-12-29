@@ -133,6 +133,18 @@ test(
   }
 )
 
+test('what is left to delete waits while a connection is new', { timeout: 60_000 }, async (t) => {
+  const phone = await onPhone(t)
+  phone.online()
+  const mac = await onMac(t, phone)
+  await mac.link()
+  await mac.linker.unlink()
+  await mac.link()
+  await wait(500)
+  t.ok(mac.linker.devices.saved.gone, 'not deleted under it')
+  t.ok(await until(() => mac.linker.devices.saved.gone === undefined))
+})
+
 test('a request to link that arrives twice links once', { timeout: 60_000 }, async (t) => {
   const phone = await onPhone(t)
   phone.online()
@@ -393,10 +405,14 @@ test('what is kept for linked devices is counted, on both ends', { timeout: 60_0
   t.equal(mac.linker.held(), 0)
 
   await mac.link()
-  t.ok(await until(() => mac.linker.held() > 0 && mac.linker.held() === phone.linker.held()))
-
+  t.ok(await until(() => mac.linker.devices.saved.hub!.live))
+  t.equal(mac.linker.held(), 0, 'told live, so nothing is kept for it')
+  t.equal(phone.linker.held(), 0)
+  // One whose ekho is too old for that.
   await mac.linker.unlink()
-  t.equal(mac.linker.held(), 0)
+  delete phone.linker.devices.saved.devices[0].live
+  await phone.linker.hub!.open(phone.linker.devices.feed, '')
+  t.ok(phone.linker.held() > 0)
   phone.linker.forget('mac')
   t.equal(phone.linker.held(), 0, 'nobody reads it any more')
   await onPi(t, phone, 'pi')

@@ -1,4 +1,5 @@
 import type {
+  Kept,
   Contact,
   ContactLog,
   DirectState,
@@ -102,7 +103,9 @@ export default class Contacts {
       onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
       machine,
       fleet,
-      notify: isNotify(entry.notify) ? entry.notify : null
+      notify: isNotify(entry.notify) ? entry.notify : null,
+      kept: entry.kept === 'month' || entry.kept === 'all' ? entry.kept : null,
+      answered: entry.answered === true
     }
 
     this._byId.set(contact.id, contact)
@@ -313,6 +316,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   machine?: MachineAddress | null
   fleet?: string | null
   notify?: Notify | null
+  kept?: Kept | null
+  answered?: boolean
 }
 
 // Someone seen, as far as matching them to a contact goes.

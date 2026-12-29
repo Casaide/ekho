@@ -30,6 +30,13 @@ exports.take = function take() {
   return ask(binding.take)
 }
 
+// Have the user pick a folder on this phone, to write to from now on, also
+// after a restart: its address, or null if they cancelled. Rejects with
+// NOT_HERE for one that isn't on it.
+exports.folder = function folder() {
+  return ask(binding.folder)
+}
+
 // `all`: where the answers gather, when more than one can come.
 function ask(open, all = null) {
   if (!ready) {
@@ -49,6 +56,8 @@ function ask(open, all = null) {
       if (fd === -1) pending.resolve(pending.all)
       else if (fd === -3) pending.reject(new Error('NO_CAMERA'))
       else if (fd === -4) pending.reject(new Error('NO_PHOTO'))
+      else if (fd === -5) pending.reject(new Error('NOT_HERE'))
+      else if (fd === -6) pending.resolve({ uri: name })
       else if (fd < 0) pending.reject(new Error("Couldn't open the file"))
       else pending.resolve(file(fd, name, size))
     })
@@ -82,7 +91,11 @@ exports.shared = function shared() {
 exports.onshared = binding.onshared
 
 exports.create = binding.create
+exports.createIn = binding.createIn
+exports.read = binding.read
 exports.write = binding.write
 exports.commit = binding.commit
 exports.discard = binding.discard
+exports.remove = binding.remove
+exports.release = binding.release
 exports.open = binding.open

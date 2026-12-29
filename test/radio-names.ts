@@ -101,6 +101,23 @@ test('someone who wrote to us is renamed so too, but not over a name of their ow
   t.equal(max.name, 'MAX', 'as their card says')
 })
 
+test('a chat with someone on the radio is named as their radio is now', (t) => {
+  const { messenger } = setup()
+  // Saved under a name they had before.
+  const old = messenger.contacts.add({ name: 'LN2', node: LENA })
+  const both = messenger.contacts.add({ name: 'noor', node: '!00000003', nick: 'noor' })
+  messenger.nameRadios([HILL, { id: '!00000003', longName: 'Noor base', shortName: 'NOR' }])
+  t.equal(old.name, 'Lena on the hill')
+  t.equal(both.name, 'noor', 'on irc too, by their nick')
+  // From a line of theirs that still has the short one.
+  messenger.contacts.remove(old)
+  const made = messenger.addContact({ name: 'LNA', nodes: [LENA] })
+  t.equal(made.name, 'Lena on the hill')
+  messenger.contacts.remove(made)
+  const met = messenger.addContact({ name: 'Lena', nodes: [LENA], ble: 'ab'.repeat(32) })
+  t.equal(met.name, 'Lena', 'met in person: as on their card')
+})
+
 test('a muted sender is listed by their full name', (t) => {
   const { messenger, hear } = setup()
   hear('one', { name: 'LNA' })

@@ -3,7 +3,7 @@ import type { LinkState, Timers } from './link.ts'
 export interface Turned {
   state: LinkState
   start(): void
-  stop(): void
+  stop(why?: string): void
 }
 
 // One connection per nick, among this device and the ones linked to it. Ours
@@ -12,13 +12,16 @@ export interface Turned {
 // and be refused: `grace` before it has heard anything (after a restart,
 // finding the other takes a while), `again` once the one holding it goes
 // (only a blip, or really gone: the sooner ours is on, the less is missed).
-// One that's already on keeps it; one still trying stops.
+// One that's already on keeps it; one still trying stops. Refused as the nick
+// is in use, another device most likely has it and only isn't found yet: it
+// waits `held` for it before trying once more.
 export default class Turn {
   link: Turned
   elsewhere: () => boolean
   others: () => boolean
   grace: number
   again: number
+  held: number
   timers: Timers
   wanted: boolean
 
@@ -33,6 +36,7 @@ export default class Turn {
       others: () => boolean
       grace?: number
       again?: number
+      held?: number
       timers?: Timers
     }
   ) {
@@ -41,6 +45,7 @@ export default class Turn {
     this.others = opts.others
     this.grace = opts.grace ?? 30_000
     this.again = opts.again ?? 3_000
+    this.held = opts.held ?? 60_000
     this.timers = opts.timers ?? {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)
@@ -76,6 +81,18 @@ export default class Turn {
     this.update()
   }
 
+  // The server refused ours, as the nick is in use: `why` says so while it
+  // waits.
+  refused(why: string): void {
+    if (!this.wanted || !this.others()) return
+    this._cancel()
+    this._waited = false
+    if (this.elsewhere()) return this.link.stop()
+    // Waiting before it stops, so it's never taken for off on the way.
+    this._wait(this.held)
+    this.link.stop(why)
+  }
+
   // Call when what's up may have changed.
   update(): void {
     if (!this.wanted) return
@@ -88,19 +105,18 @@ export default class Turn {
     }
     if (this.link.state !== 'off') return
     if (this.others() && !this._waited) {
-      if (this._timer === null) {
-        this._timer = this.timers.setTimeout(
-          () => {
-            this._timer = null
-            this._waited = true
-            this.update()
-          },
-          this._heard ? this.again : this.grace
-        )
-      }
+      if (this._timer === null) this._wait(this._heard ? this.again : this.grace)
       return
     }
     this.link.start()
+  }
+
+  _wait(ms: number): void {
+    this._timer = this.timers.setTimeout(() => {
+      this._timer = null
+      this._waited = true
+      this.update()
+    }, ms)
   }
 
   _cancel(): void {

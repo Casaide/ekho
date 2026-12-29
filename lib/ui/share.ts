@@ -27,7 +27,7 @@ import { bridgedPlaces } from './room.ts'
 import { holdsKey } from '../channel-link.ts'
 
 // `~/share with`: something shared from another app, or a note of yours, and the
-// chats it can go to, the most recent first. Picking one puts it in that chat's
+// chats it can go to, pinned ones first, then the most recent. Picking one puts it in that chat's
 // message box, where SEND still decides. Chats that can't take it are below,
 // with why.
 export default class ShareScreen {
@@ -69,11 +69,12 @@ export default class ShareScreen {
     const { messenger } = this.ui
     const typed = this._find.value.trim().toLowerCase()
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
+    const pinned = (c: Contact) => Number(this.ui.isPinned(c))
     const rows = messenger.contacts
       .all()
       .filter((c) => !messenger.isRequest(c) && !onlyInPlaces(c) && c.fleet === null)
       .filter((c) => displayName(c).toLowerCase().includes(typed))
-      .sort((a, b) => last(b) - last(a))
+      .sort((a, b) => pinned(b) - pinned(a) || last(b) - last(a))
       .map((contact) => ({ contact, why: this._why(contact) }))
 
     const listed = rows

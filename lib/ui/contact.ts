@@ -6,6 +6,7 @@ import {
   displayName,
   hasPrivateWay,
   inboxOf,
+  isPerson,
   knownFrom,
   machineRelays,
   onlyInPlaces,
@@ -24,6 +25,7 @@ import { roomOf } from './room.ts'
 import { sharedWith } from './gallery.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
+import { toggleButton } from './toggle.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { SUGGESTED_RELAYS } from '../relays.ts'
@@ -724,9 +726,18 @@ export default class ContactScreen {
       view({ alignItems: 'center', gap: 6, paddingTop: 6, paddingBottom: 4 }, [
         this.ui.face(contact, 88),
         view(
-          { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%', marginTop: 8 },
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            alignSelf: 'stretch',
+            marginTop: 8
+          },
           [
-            view({ flexShrink: 1 }, [
+            // All the width there is: as wide as its letters measure, a Mac cuts
+            // the last one off.
+            view(network === null ? { flex: 1 } : { flexShrink: 1 }, [
               text(name, {
                 color: colors.text,
                 fontSize: 22,
@@ -757,13 +768,20 @@ export default class ContactScreen {
                 : ''
             ]
           ),
-          { color: colors.soft, fontSize: 13, lineHeight: 18, textAlign: 'center' }
+          {
+            color: colors.soft,
+            fontSize: 13,
+            lineHeight: 18,
+            textAlign: 'center',
+            alignSelf: 'stretch'
+          }
         )
       ])
     )
 
     this._first(contact, name)
     this._shared(contact)
+    this._older(contact)
 
     if (this._editing) {
       if (givenKey(contact) !== null) this._givePicture(contact)
@@ -1155,6 +1173,20 @@ export default class ContactScreen {
     )
   }
 
+  // How long this chat is kept, and deleting its messages.
+  _older(contact: Contact): void {
+    if (!isPerson(contact) || onlyInPlaces(contact) || !this.ui.trims) return
+    if (this.ui.messenger.isRequest(contact)) return
+    const words = { month: 'kept a month', all: 'kept until you delete them' }
+    this._page.appendChild(
+      group([
+        pathRow('older messages', words[this.ui.trimmer!.keptIn(contact)], '›', colors.text, () =>
+          this.ui.openKept(contact)
+        )
+      ])
+    )
+  }
+
   // Who's in a channel now, as IRC says.
   _present(contact: Contact): void {
     const content = this._page
@@ -1328,13 +1360,15 @@ export default class ContactScreen {
     const connected = messenger.across.has(contact.id)
     const failing = direct?.failing(contact.id) ?? false
     const seen = at === 'asked' ? 'asked' : !on ? 'off' : connected ? 'connected now' : 'on'
-    const turn = on ? 'turn off' : at === 'asks' ? 'allow' : 'turn on'
-    return [
-      seen,
-      colors.ble,
-      link(turn, () => messenger.setDirect(contact, !on), on ? {} : { color: colors.accent }),
-      says(directly(contact, name, { connected, failing }), [name])
-    ]
+    const set = () => messenger.setDirect(contact, !on)
+    // Asked and not answered, it's neither on nor off: called back, or allowed.
+    const end =
+      at === 'asked'
+        ? link('cancel', set)
+        : at === 'asks'
+          ? link('allow', set, { color: colors.accent })
+          : toggleButton(on, set)
+    return [seen, colors.ble, end, says(directly(contact, name, { connected, failing }), [name])]
   }
 
   // Keeping your messages to a relay of your own, or the one they ask for:
@@ -1713,11 +1747,11 @@ export function directly(
   if (at === 'asks') return name + ' wants to. ' + EACH
   if (at === 'off') return EACH + ' ' + name + ' has to say yes too.'
   if (at === 'asked') {
-    return contact.direct!.sent === 0
-      ? name + ' is asked once nostr is on, or you are close by over bluetooth.'
-      : 'asked. waiting for ' +
-          name +
-          " to say yes in ekho, where they only see it if you're in their contacts."
+    const { sent, seen, said } = contact.direct!
+    if (sent === 0) return name + ' is asked once nostr is on, or you are close by over bluetooth.'
+    return seen >= said.at
+      ? 'waiting for ' + name + ' to say yes. it is at the top of your chat on their phone.'
+      : name + " hasn't got it yet. they do once their ekho is open and you're in their contacts."
   }
   if (now.connected) return 'straight to each other over the internet, with nothing in between.'
   return now.failing

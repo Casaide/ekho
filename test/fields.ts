@@ -13,6 +13,7 @@ const { Window, TextInput } = native
 
 const KEY = 'ab'.repeat(32)
 const TOPIC = 'https://ntfy.example/alerts'
+const DOWN = { uri: 'content://down', name: 'Download', here: true }
 
 // The app is redrawn whenever a radio is heard, a relay connects or a message
 // comes in: whatever is typed in meanwhile stays under the cursor, and the
@@ -75,6 +76,21 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   ui.open('backup')
   ui._backup._seen = true
   await keeps('backup', [ui._backup._words, ui._backup.form._words])
+  const { folder } = ui._backup
+  ui.backupFolder = {
+    shown: '',
+    picks: true,
+    newest: null,
+    busy: false,
+    state: { failed: null },
+    picked: DOWN
+  }
+  folder._seen = true
+  folder.step = 'words'
+  await keeps('words for a folder', [folder._words])
+  folder.step = 'check'
+  await keeps('those words typed again', [folder._typed])
+  ui.backupFolder = null
 
   const about = ui._contact
   ui.showInfo(topic)

@@ -2,6 +2,7 @@ import meshtastic from 'bare-meshtastic'
 import { batteryOf } from './battery.ts'
 import type { Battery } from './battery.ts'
 import { spotOf } from './where.ts'
+import { throughOf } from './hops.ts'
 import { extraOf, textPacket } from './answers.ts'
 import type { Extra } from './answers.ts'
 import { giving, heardUser, nodeNum } from './radio-link.ts'
@@ -189,7 +190,9 @@ export default function sync(
     let battery: Battery | null
     let placed: ReturnType<typeof spotOf>
     let user: NodeUser | null
+    let came: ReturnType<typeof throughOf>
     try {
+      came = throughOf(data)
       user = heardUser(data)
       battery = batteryOf(data, client.nodeNum, Date.now())
       placed = spotOf(data, Date.now())
@@ -197,6 +200,7 @@ export default function sync(
       // Not a message that can be read: the client says so itself.
       return
     }
+    if (came !== null) client.emit('through', came.id, came.through)
     if (user !== null) {
       // The radio never takes another key for one it holds, whoever sends it.
       const held = client.users.get(user.id)

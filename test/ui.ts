@@ -60,7 +60,9 @@ import os from 'bare-os'
 import path from 'bare-path'
 import fs from 'bare-fs'
 import Backups from '../lib/backups.ts'
-import { Folder, pickedAt } from '../lib/downloads.ts'
+import BackupFolder from '../lib/backup-folder.ts'
+import Trimmer from '../lib/trimmer.ts'
+import { Folder, Shelf, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
@@ -499,6 +501,13 @@ test('tapping search on chats shows who is close by first; tapping someone opens
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
+  messenger.heard.came('!a7c3e91f', { hops: 0, internet: false })
+  ui.presence.node({ id: '!0badcafe', longName: 'Hut on the ridge', shortName: 'HUT' })
+  messenger.heard.mark('!0badcafe')
+  messenger.heard.came('!0badcafe', { hops: 2, internet: false })
+  ui.where.own = '!00000001'
+  ui.where.set('!00000001', { lat: 42.7, lon: 23.3, about: 0, at: 1 })
+  ui.where.set('!0badcafe', { lat: 42.8, lon: 23.3, about: 0, at: 1 })
   ui.presence.names('#general', ['Ivan_Petrov|mt', 'georgi'])
   const results = () => texts(ui._chats._find.root.content)
 
@@ -508,11 +517,14 @@ test('tapping search on chats shows who is close by first; tapping someone opens
   t.equal(shown[0], '// close by now')
   t.ok(shown.indexOf('Ivan Petrov') > 0, 'heard on the radio: close by')
   t.notOk(shown.includes('georgi'), 'only on IRC: found by typing, not close by')
+  const rest = shown.slice(shown.indexOf('// also heard by your radio'))
+  t.deepStrictEqual(rest.slice(1, 3), ['Hut on the ridge', 'through 2 radios · 11 km away'])
+  t.ok(shown.includes('heard directly'))
 
   const people = ui.presence.people()
   t.deepStrictEqual(
     people.map((p) => p.name),
-    ['georgi', 'Ivan Petrov']
+    ['georgi', 'Ivan Petrov', 'Hut on the ridge']
   )
   ui.select(addPerson(ui, people[1]))
   const ivan = messenger.contacts.byNode('!a7c3e91f')!
@@ -590,6 +602,7 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
+  messenger.heard.came('!a7c3e91f', { hops: 0, internet: false })
   const ana = messenger.addContact({ name: 'ana', nick: 'ana_b' })
   messenger.save(ana, true)
   const results = () => texts(ui._chats._find.root.content)
@@ -853,11 +866,11 @@ test('on a desktop, info opens a pane beside the conversation, and × closes it'
   const ui = new Ui(messenger, actions())
   const window = new Window(900, 700)
   window.content(ui.root)
-  ui.setWidth(900)
+  ui.setWidth(1300)
 
   const ivan = messenger.addContact({ name: 'ivan', nick: 'ivanp' })
   ui.select(ivan)
-  t.equal(ui._right.style.display, 'none', 'narrow: no pane at first')
+  t.equal(ui._right.style.display, 'none', 'no pane until asked for')
 
   ui.toggleInfo()
   t.equal(ui.page, 'thread', 'the conversation stays')
@@ -1287,6 +1300,9 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   small('a channel')
   const taken = { photos: 5_000_000, previews: 2_000_000, messages: 90_000 }
   ui.storage = sized({ [lena.id]: taken }) as never
+  ui.trimmer = new Trimmer(messenger)
+  ui.openKept(lena)
+  small('how long a chat is kept')
   ui.showStorage()
   small('storage')
   ui._storage.look(lena.id)
@@ -1301,6 +1317,7 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
     'map',
     'settings',
     'messages',
+    'kept',
     'look',
     'about',
     'nostr',
@@ -1930,6 +1947,63 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   t.ok(texts(ui._storage.root).includes('64 MB'), 'back to all of it')
   t.ok(ui.goBack())
   t.equal(ui.page, 'settings')
+})
+
+test('how long chats are kept is asked once, and nothing goes before a yes', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hut'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const old = Date.now() - 40 * 24 * 60 * 60_000
+  const chat = (name: string) => {
+    const contact = messenger.contacts.add({ nick: name, name, saved: true })
+    for (const text of ['long ago', 'today']) messenger.send(contact, text).state = 'sent'
+    messenger.thread(contact)[0].time = old
+    return contact
+  }
+  const [ana, mia] = [chat('ana'), chat('mia')]
+  ui.render()
+  const has = (words: string) => seen(ui.root).some((line) => line.includes(words))
+  t.notOk(has('keep older private messages'), 'nothing to choose with yet')
+  ui.trimmer = new Trimmer(messenger)
+  ui.render()
+  await tapped(pressable(ui._chats.root, 'keep older private messages? ›'))
+  t.equal(ui.page, 'kept')
+
+  await tapped(pressable(ui._kept.root, 'a month'))
+  t.ok(has('2 messages are older than a month'))
+  t.equal(ui.trimmer.kept, null)
+  await tapped(pressable(ui._kept.root, 'not now'))
+  t.notOk(has('2 messages are older'))
+  t.equal(messenger.thread(ana).length, 2)
+
+  // Asked and left: it isn't half agreed to when back.
+  await tapped(pressable(ui._kept.root, 'a month'))
+  ui.open('chats')
+  t.ok(has('keep older private messages'), 'asked until they say')
+  ui.open('kept')
+  t.notOk(has('2 messages are older'))
+
+  // One chat kept its own way first.
+  ui.showInfo(ana)
+  await tapped(pressable(ui._contact.root, 'older messages'))
+  t.equal(ui.page, 'chat-kept')
+  await tapped(pressable(ui._chatKept.root, 'everything'))
+  t.equal(ana.kept, 'all')
+  ui.open('kept')
+  await tapped(pressable(ui._kept.root, 'a month'))
+  t.ok(has('1 message is older than a month'))
+  await tapped(pressable(ui._kept.root, 'yes, keep a month'))
+  t.equal(ui.trimmer.kept, 'month')
+  t.equal(messenger.thread(mia).length, 1)
+  t.equal(messenger.thread(ana).length, 2, 'its own way')
+  ui.open('chats')
+  t.notOk(has('keep older private messages'))
+
+  ui.openKept(ana)
+  await tapped(pressable(ui._chatKept.root, 'delete the messages'))
+  t.equal(messenger.thread(ana).length, 2)
+  await tapped(pressable(ui._chatKept.root, 'yes, delete them'))
+  t.equal(messenger.thread(ana).length, 0)
+  t.notEqual(messenger.contacts.get(ana.id), null, 'still someone')
 })
 
 test('storage says what is kept for linked devices, never more than there is', (t) => {
@@ -3290,6 +3364,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'logged in through it, not "not logged in"'
   )
   t.notOk(setup.includes('log in'), 'and no log in to fight it with')
+  t.ok(setup.some((value) => value.startsWith("the ones you're in, through pi")))
 
   const line = ui.overview()
   t.equal(line.head, 'irc', 'the status line counts it as a path')
@@ -4681,11 +4756,16 @@ test('the message box: send lights once there is something to send, the cross cl
   t.notOk(texts(composer.root).includes("can't tell yet"), 'only what is needed to write')
   t.ok(texts(ui.root).includes("can't tell yet"), 'how it goes is at the top')
   const wait = () => new Promise((r) => setTimeout(r, 50))
-  for (let i = 0; i < 100 && !(composer.root.measure().height > 0); i++) await wait()
+  // A Mac lays out the box and what's in it one after the other.
+  const parts = [composer.root, thread._input, composer._send]
+  const placed = () => parts.every((part) => part.measure().width > 0)
+  for (let i = 0; i < 100 && !placed(); i++) await wait()
   const box = thread._input.measure()
-  const send = composer._send.measure()
   t.ok(composer.root.measure().height < 65, 'one line')
-  t.ok(box.width > 200 && box.pageX + box.width <= send.pageX, 'the text has the room, then send')
+  t.ok(box.width > 200, 'the text has the room: ' + box.width)
+  // By the layout: a Mac's own idea of where they are comes later.
+  const left = (node: any): number => (node ? node.measure().x + left(node._parent) : 0)
+  t.ok(left(thread._input) + box.width <= left(composer._send), 'then send')
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
@@ -7495,6 +7575,17 @@ test('after one still waiting in their log, going public is said', (t) => {
   t.ok(texts(ui.root).includes('now over irc · not private'))
 })
 
+test('one in their log waits to reach them, until a device of theirs is linked', (t) => {
+  const { ui, messenger, lena } = twoWays(t)
+  messenger.send(lena, 'one', { via: 'log' })
+  messenger.thread(lena)[0].state = 'sending'
+  ui.render()
+  t.ok(texts(ui.root).includes('waiting to reach them'))
+  messenger.across = new Set([lena.id])
+  ui.render()
+  t.notOk(texts(ui.root).includes('waiting to reach them'))
+})
+
 test('a private message is not quoted where others can read it, nor retried there', (t) => {
   const { messenger, lena, relays, said } = twoWays(t)
   lena.alias = 'Boss'
@@ -7707,6 +7798,78 @@ test('backing up from settings: words to keep, and a file in downloads', async (
   t.equal(await shows('some words open it'), true, 'in another look too')
   await go('show the words')
   t.ok(texts(ui.root).includes('back up'))
+})
+
+test('backups saved by themselves: a folder, words typed back from paper, and how old the last is', async (t) => {
+  const { ui, tap, shows } = withBackups(t)
+  const dir = path.join(os.tmpdir(), 'ekho-test-ui-folder-' + Math.random().toString(16).slice(2))
+  let now = Date.now()
+  let works = true
+  const shelf = new Shelf(dir)
+  const { create } = shelf
+  shelf.create = (name) =>
+    works ? create.call(shelf, name) : Promise.reject(new Error('NO_FOLDER'))
+  const folder = new BackupFolder({
+    shelves: {
+      pick: async () => ({ uri: dir, name: 'Backups/ekho', here: true }),
+      at: () => shelf,
+      release: () => {}
+    },
+    saved: () => ({ files: { 'state.json': {} }, done: () => {} }),
+    save: () => true,
+    now: () => now
+  })
+  ui.backupFolder = folder
+  folder.on('update', () => ui.schedule())
+  ui.open('backup')
+  t.equal(await shows('no backup yet'), true)
+  tap('pick a folder')
+  t.equal(await shows('in Backups/ekho'), true)
+  t.equal(await shows('this folder is on this phone'), true)
+  const form = ui._backup.folder
+  const words = form._words.value
+  t.equal(words.split(' ').length, 8)
+  t.equal(form._words.parent, null, 'not shown before they are asked for')
+  tap('show the words')
+  t.equal(await shows("can't show them again"), true)
+  tap('i have them on paper')
+  t.equal(await shows('type them from your paper'), true)
+  form._typed.value = 'something else'
+  tap('turn on')
+  t.equal(await shows("those aren't the same words"), true)
+  t.equal(folder.folder, null)
+  form._typed.value = words
+  tap('turn on')
+  t.equal(await shows('last backup: just now'), true)
+  t.equal(await shows('save one now'), true)
+  t.equal(fs.readdirSync(dir).length, 1)
+
+  tap('check my words')
+  await shows('the words you wrote down')
+  form._typed.value = 'not these'
+  tap('check them')
+  t.equal(await shows("those words don't open them"), true)
+  form._typed.value = words
+  tap('check them')
+  t.equal(await shows('those words open them'), true)
+
+  works = false
+  now += 8 * 24 * 60 * 60_000
+  await folder.check()
+  t.equal(await shows("the folder isn't there any more"), true)
+  ui.open('chats')
+  t.equal(await shows('no backup for 8 days'), true, 'and over the chats after a week')
+  ui.open('settings')
+  t.equal(await shows('last one'), true)
+
+  ui.open('backup')
+  tap('new words')
+  await shows('some words open your backups')
+  ui.open('settings')
+  ui.open('backup')
+  t.equal(await shows('turn off'), true, 'left halfway, it stays as it was')
+  tap('turn off')
+  t.equal(await shows('pick a folder'), true)
 })
 
 test('a backup made in settings comes back there', async (t) => {

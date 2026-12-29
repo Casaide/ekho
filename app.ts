@@ -28,10 +28,21 @@ import Attachments from './lib/attachments.ts'
 import type { Chosen } from './lib/attachments.ts'
 import Photos, { setAside } from './lib/photos.ts'
 import Backups from './lib/backups.ts'
+import BackupFolder from './lib/backup-folder.ts'
+import type { BackupFolderJSON, Shelves } from './lib/backup-folder.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
 import { shared } from './lib/shared.ts'
-import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
+import {
+  AndroidShelf,
+  Downloads,
+  Folder,
+  Shelf,
+  folderAt,
+  free,
+  pickedAt,
+  pickedFrom
+} from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import PublicProfiles from './lib/public-profiles.ts'
@@ -52,6 +63,7 @@ import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc, { ircLower } from './lib/irc.ts'
+import { onNetwork } from './lib/internet.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
@@ -82,6 +94,7 @@ import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Storage from './lib/storage.ts'
 import Cleaner from './lib/cleaner.ts'
+import Trimmer from './lib/trimmer.ts'
 import { dropAside, dropDrawn } from './lib/leftovers.ts'
 import { wanted as wantedBy } from './lib/wanted.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
@@ -136,6 +149,8 @@ let shownUi: Ui | null = null
 // in person reads your name from it.
 let profiling: Profiling | null = null
 let sharing: Sharing | null = null
+let backupFolder: BackupFolder | null = null
+let trimmer: Trimmer | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -496,7 +511,7 @@ const messengerOpts = {
 const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
-  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
+  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null, linked: linkedAtStart }),
   () => {
     chatsLost = true
     return new Messenger({ ...messengerOpts, state: null })
@@ -597,13 +612,13 @@ const linker = part(
     new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
       name: linkerName,
       bootstrap,
-      save: () => saveNow({ sync: true })
+      save: (lasting) => saveNow({ sync: lasting })
     }),
   () =>
     new Linker(messenger, path.join(DATA, 'p2p'), null, {
       name: linkerName,
       bootstrap,
-      save: () => saveNow({ sync: true })
+      save: (lasting) => saveNow({ sync: lasting })
     })
 )
 
@@ -1080,6 +1095,8 @@ function state() {
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
     machines: machines?.toJSON() ?? saved?.machines ?? null,
+    backups: backupFolder ?? saved?.backups ?? null,
+    trimmer: trimmer ?? saved?.trimmer ?? null,
     fleets: fleets === null ? (saved?.fleets ?? null) : fleets.toJSON()
   }
 }
@@ -1267,12 +1284,19 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
     }
 
     current.on('error', (err: Error & { code?: string }) => {
+      // Held by a linked device, most likely: no fault, and nothing to do.
+      if (!current.ready && err.code === 'NICK_IN_USE' && linker.runsIrc()) {
+        log.info('irc: ' + setup.nick + ' is in use, by a device linked to this one it seems')
+        give(new Error(setup.nick + ' is held elsewhere'))
+        return ircTurn.refused(
+          setup.nick +
+            ' is in use, most likely by another of your devices. trying again in a minute'
+        )
+      }
       log.error('irc:', err)
       if (current.ready) return
       if (err.code === 'LOGIN_FAILED') return give(new FatalError('wrong nick or password'))
       if (err.code === 'NICK_IN_USE') {
-        // Held by a linked device, most likely: wait and try again.
-        if (linker.runsIrc()) return give(new Error(setup.nick + ' is held elsewhere'))
         return give(new FatalError(setup.nick + ' is in use, and no password to reclaim it'))
       }
       give(err)
@@ -1975,6 +1999,7 @@ const ui = new Ui(
     previews
   }
 )
+ui.onNetwork = onNetwork
 
 // `--size=390x844` opens the window at that size, for screenshots at phone
 // size on a desktop.
@@ -2053,6 +2078,7 @@ try {
   // Saved by a newer ekho: kept as it is, for when that one's back.
   if (!(err instanceof NewerError)) {
     try {
+      Store.aside = true
       fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
     } catch {}
   }
@@ -2081,6 +2107,8 @@ interface Saved {
   // A photo taken now: only a phone has a camera app to ask.
   take: (() => Promise<Picked | null>) | null
   open: (ref: string) => void
+  // Folders to back up to by itself.
+  shelves: Shelves | null
 }
 async function saving(): Promise<Saved> {
   if (Bare.platform === 'android') {
@@ -2095,7 +2123,15 @@ async function saving(): Promise<Saved> {
         return { files: files.map((file) => opened(file)!), left }
       },
       take: async () => opened(await android.take()),
-      open: android.open
+      open: android.open,
+      shelves: {
+        pick: async () => {
+          const folder = await android.folder()
+          return folder === null ? null : folderAt(folder.uri)
+        },
+        at: (uri) => new AndroidShelf(android, uri),
+        release: (uri) => guard('backup folder', () => android.release(uri))
+      }
     }
   }
   const place = new Folder(path.join(os.homedir(), 'Downloads'))
@@ -2105,10 +2141,19 @@ async function saving(): Promise<Saved> {
   if (Bare.platform !== 'darwin') {
     // `--pick=<file>`: that file wherever one is picked, to try it on Linux.
     const file = Bare.argv.map((a) => /^--pick=(.+)$/.exec(a)).find((m) => m !== null)
-    if (!file) return { place, pick: null, choose: null, take: null, open }
+    // `--folder=<path>`: the same for a folder.
+    const at = Bare.argv.map((a) => /^--folder=(.+)$/.exec(a)).find((m) => m !== null)
+    const shelves = !at
+      ? null
+      : {
+          pick: async () => ({ uri: at[1], name: path.basename(at[1]), here: true }),
+          at: (uri: string) => new Shelf(uri),
+          release: () => {}
+        }
+    if (!file) return { place, pick: null, choose: null, take: null, open, shelves }
     const picked = async () => pickedAt(file[1])
     const choose = async () => ({ files: [await picked()], left: 0 })
-    return { place, pick: picked, choose, take: null, open }
+    return { place, pick: picked, choose, take: null, open, shelves }
   }
   const pick = (await import('bare-pick-file-darwin')).default
   return {
@@ -2119,7 +2164,8 @@ async function saving(): Promise<Saved> {
     },
     choose: null,
     take: null,
-    open
+    open,
+    shelves: null
   }
 }
 
@@ -2169,6 +2215,7 @@ function makeSharing(profiles: Profiling['profiles']): Sharing {
     return new Sharing(profiles, nostrSecret, { saved: rooms })
   } catch (err) {
     if (!(err instanceof NewerError)) {
+      Store.aside = true
       fs.renameSync(roomsStore.file, roomsStore.file + '.broken-' + Date.now())
     }
     throw err
@@ -2499,6 +2546,40 @@ if (downloads) {
       }),
     null
   )
+  // Saved by themselves too, to a folder of the user's.
+  const { shelves } = downloads
+  const inFolder = (state: BackupFolderJSON | null) =>
+    new BackupFolder({
+      state,
+      shelves,
+      saved: () => {
+        const named = notes?.relay ?? null
+        return {
+          files: whatToSave(notes?.vault?.open ?? null),
+          done: (held) => notes?.setBacked(named, held)
+        }
+      },
+      secrets: () => notes?.vault?.public ?? null,
+      key: secretKey,
+      save: () => saveNow({ sync: true }),
+      // A linked device's chats are its phone's to back up.
+      // It takes a moment, so while nobody looks, if that comes.
+      allowed: () =>
+        !linker.linked &&
+        ui.backups?.restoring !== 'ready' &&
+        (!ui.visible || backupFolder?.late === true)
+    })
+  backupFolder = part(
+    'backup folder',
+    () => inFolder(saved?.backups ?? null),
+    () => inFolder(null)
+  )
+  ui.backupFolder = backupFolder
+  backupFolder.on('update', () => ui.schedule())
+  if (Store.aside) backupFolder.forget()
+  ui.backups?.on('made', () => backupFolder?.madeByHand())
+  setTimeout(() => void backupFolder?.check(), 60_000)
+  setInterval(() => void backupFolder?.check(), 15 * 60_000)
   // It has the key they're locked with. Never on an update: one that fails has
   // read the key too, and nothing would hold it.
   ui.backups?.on('made', () => notes?.setBacked(notesNamed, notesHeld))
@@ -2546,6 +2627,10 @@ async function toBackUp() {
   const open = await secretKey()
   notesNamed = notes?.relay ?? null
   notesHeld = open === null ? null : notes!.vault!.public
+  return whatToSave(open)
+}
+// `open`: the key to the secrets, if it's to be in there.
+function whatToSave(open: string | null): Record<string, unknown> {
   return {
     'state.json': portable(state()),
     'profiles.json': profiling ?? profilesStore.load(),
@@ -2866,6 +2951,7 @@ messenger.on('contacts', () => {
 linker.on('joined', () => {
   guard('rooms', () => sharing?.close())
   guard('profiles', () => profiling?.profiles.leaveGiven())
+  guard('backup folder', () => backupFolder?.forget())
 })
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
@@ -2873,6 +2959,7 @@ linker.on('joined', () => {
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   ui.forgetPhone()
+  trimmer?.role(role === 'linked')
   steady.grace = graceOf(role === 'linked')
   if (role === 'linked') {
     choice.keep()
@@ -3006,11 +3093,32 @@ async function stopTranslating(pair: string): Promise<void> {
   save()
 }
 
+// How long private chats are kept. Nothing saved is a first run: a month, with
+// nothing there to ask about.
+const FRESH = { kept: 'month' as const, at: null, wait: null }
+trimmer = starts.run(
+  'older messages',
+  () =>
+    new Trimmer(messenger, {
+      state: saved === null && !chatsLost ? FRESH : (saved?.trimmer ?? null),
+      save: () => saveNow({ sync: true })
+    }),
+  null
+)
+trimmer?.role(linker.linked)
+ui.trimmer = trimmer
+trimmer?.on('update', () => {
+  save()
+  ui.schedule()
+})
+
 // What nobody needs any more goes by itself (docs/design.md, Clean-up and storage). With
 // chats that couldn't be read, nothing: what they need isn't known.
 let needed: ReturnType<typeof wantedBy>
 const cleaner = new Cleaner({
   'chats left': () => messenger.dropOld(),
+  // Their photos and previews go with them.
+  'older messages': () => trimmer?.run(),
   previews: async () => {
     needed = wantedBy(messenger.everything())
     const { links, pictures: named } = await needed
@@ -3034,6 +3142,7 @@ cleaner.on('failed', (name: string, err: Error) =>
 if (!chatsLost) {
   cleaner.start()
   messenger.on('forgotten', () => cleaner.run())
+  messenger.on('cleared', () => cleaner.run())
 }
 Bare.on('exit', () => cleaner.close())
 

@@ -327,6 +327,7 @@ test('another chat opened from what was shared leaves a new message there unread
   hear('hi', '!99999999', 'mira')
   const mira = messenger.contacts.byNode('!99999999')!
   ui.select(lena)
+  ui.toggleInfo()
   await press(ui, 'photos, files and links')
   hear('are you there?')
   t.equal(messenger.unread(lena), 1)
@@ -387,6 +388,7 @@ test('on a desktop it opens in the middle, from the info beside the chat', async
   const { ui, hear, lena } = chat(t, { compact: false })
   hear(HUT)
   ui.select(lena)
+  ui.toggleInfo()
   await press(ui, 'photos, files and links')
   t.equal(ui.page, 'gallery')
   await tap1(ui, bubbles(ui._gallery._list)[0])

@@ -95,7 +95,8 @@ First step, built (not yet tried on devices):
 - [x] Link a Mac to the phone by a code; the phone's feed mirrors to it; it sends through the phone
 - [x] Contacts, requests, mutes, reads, joins, places and topics from a linked device back to the phone; reads both ways; hidden lines, bridged places and phones close by mirrored
 - [x] Link a device from the first run, and link or unlink without a restart
-- [ ] A blind peer for the feed, so a linked device catches up while the phone is away
+- [x] A linked Mac is told everything over its connection, with no log kept for it (`lib/live.ts`); untested on real devices
+- [ ] Only what changed since on each connection, if sending the chats whole proves too much
 - [x] Copy, cut, paste and select all with the keyboard on the Mac (`lib/app-menu/`)
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device that keeps IRC records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
@@ -184,6 +185,9 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Nothing written that nobody reads, and what it took given back
 - [x] What nothing needs any more goes by itself; chats you left after a week
 - [x] A page that says what ekho takes, and clears it
+- [x] Private chats kept a month or whole, asked first, cleared from linked devices, logs and photos too
+- [ ] The same for an always-on device's record of IRC
+- [ ] Tried on two phones and a Mac: a month chosen, and the shared log cleared on one side
 - [ ] A linked device's logs, up to what every device has read
 
 ## Notes to yourself

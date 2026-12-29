@@ -4,6 +4,8 @@ import EventEmitter from 'bare-events'
 import meshtastic from 'bare-meshtastic'
 import sync from '../lib/sync.ts'
 import { low, said } from '../lib/battery.ts'
+import Heard from '../lib/heard.ts'
+import { throughOf } from '../lib/hops.ts'
 import { field, fixed, number } from '../lib/raw.ts'
 import type { Battery } from '../lib/battery.ts'
 import { contactLink, giving, parseLink } from '../lib/radio-link.ts'
@@ -207,6 +209,41 @@ test("sync: the radio's own battery is read as it syncs and from its telemetry",
   await settle()
   t.equal(said(client.battery), '15%', 'a radio with none to measure says nothing')
   t.equal(heard.length, 3)
+})
+
+test('how each packet came: straight, through others, or over the internet', (t) => {
+  const said = (limit: number, start: number, mqtt = 0) =>
+    throughOf(
+      proto([
+        [
+          2,
+          b4a.concat([
+            new Uint8Array([0x0d, 0xfe, 0xca, 0xad, 0x0b]),
+            proto([
+              [9, limit],
+              [14, mqtt],
+              [15, start]
+            ])
+          ])
+        ]
+      ])
+    )
+  t.deepStrictEqual(said(3, 3), { id: '!0badcafe', through: { hops: 0, internet: false } })
+  t.equal(said(1, 3)!.through.hops, 2)
+  t.equal(said(3, 0)!.through.hops, null, 'an older radio does not say')
+  t.equal(said(3, 3, 1)!.through.internet, true)
+  t.equal(throughOf(fromRadio.node(OWN, 'dom')), null)
+
+  let now = 0
+  const near = new Heard({ now: () => now })
+  near.came('!0badcafe', { hops: 0, internet: false })
+  near.came('!0badcafe', { hops: 2, internet: false })
+  t.ok(near.direct('!0badcafe'), 'straight a moment ago')
+  t.equal(near.through('!0badcafe')!.hops, 2)
+  now += near.window + 1
+  t.notOk(near.direct('!0badcafe'))
+  near.came('!0badcaf1', { hops: 0, internet: true })
+  t.notOk(near.direct('!0badcaf1'))
 })
 
 test('sync: where each radio says it is, from its list and as it says so', async (t) => {
