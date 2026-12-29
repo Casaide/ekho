@@ -173,10 +173,11 @@ async function got(p: Person, ms = 2000): Promise<Message> {
   const record: any = { id, contact: p.contact.id, way: 'in', name: 'x.m4a', size: 9, voice }
   Object.assign(record, { state: 'done', saved: 'x', moved: Date.now(), at: Date.now() })
   p.files.records.push(record)
+  // Its line first, as Files has it: a file without one is cleaned up.
+  p.messenger.file(p.contact, { id, name: 'x.m4a', size: 9, voice }, { via: 'nostr' } as never)
   const saving = await p.voices.create('x', record)
   await saving.write(sound(ms))
   await saving.commit()
-  p.messenger.file(p.contact, { id, name: 'x.m4a', size: 9, voice }, { via: 'nostr' } as never)
   return last(p)
 }
 
