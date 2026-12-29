@@ -1170,12 +1170,16 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
     }
 
     current.on('error', (err: Error & { code?: string }) => {
+      // Held by a linked device, most likely: no fault, and nothing to do.
+      if (!current.ready && err.code === 'NICK_IN_USE' && linker.runsIrc()) {
+        log.info('irc: ' + setup.nick + ' is in use, by a device linked to this one it seems')
+        give(new Error(setup.nick + ' is held elsewhere'))
+        return ircTurn.refused()
+      }
       log.error('irc:', err)
       if (current.ready) return
       if (err.code === 'LOGIN_FAILED') return give(new FatalError('wrong nick or password'))
       if (err.code === 'NICK_IN_USE') {
-        // Held by a linked device, most likely: wait and try again.
-        if (linker.runsIrc()) return give(new Error(setup.nick + ' is held elsewhere'))
         return give(new FatalError(setup.nick + ' is in use, and no password to reclaim it'))
       }
       give(err)

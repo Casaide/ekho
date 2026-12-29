@@ -3299,6 +3299,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'logged in through it, not "not logged in"'
   )
   t.notOk(setup.includes('log in'), 'and no log in to fight it with')
+  t.ok(setup.some((value) => value.startsWith("the ones you're in, through pi")))
 
   const line = ui.overview()
   t.equal(line.head, 'irc', 'the status line counts it as a path')

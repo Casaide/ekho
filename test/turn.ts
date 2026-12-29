@@ -105,6 +105,32 @@ test('ours already on keeps the nick', (t) => {
   t.equal(irc.stops, 0)
 })
 
+test('refused as the nick is in use, ours waits for the device that has it', (t) => {
+  const { turn, irc, world, clock } = setup()
+  turn.want(true)
+  clock.run()
+  t.equal(irc.state, 'connecting', 'nobody said they have it in time')
+  turn.refused()
+  t.equal(irc.state, 'off', 'no trying again at once')
+  t.ok(turn.waiting)
+  world.elsewhere = true
+  turn.update()
+  t.notOk(turn.waiting, 'found')
+  t.equal(irc.starts, 1)
+
+  world.elsewhere = false
+  turn.update()
+  clock.run()
+  turn.refused()
+  t.equal(clock.run(), 60_000)
+  t.equal(irc.starts, 3, 'never found: once more')
+
+  world.others = false
+  const { stops } = irc
+  turn.refused()
+  t.equal(irc.stops, stops, 'with no other device it is the link’s to say')
+})
+
 test('once the other device lets go, ours waits a moment, then takes over', (t) => {
   const { clock, irc, world, turn } = setup()
   world.elsewhere = true
