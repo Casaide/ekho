@@ -104,6 +104,7 @@ import {
   fitted,
   clear,
   cover,
+  covered,
   placeholder,
   detach,
   restyle,
@@ -401,6 +402,7 @@ export default class Thread {
   // what's over the list until a screenful is (`_bring`).
   _opening: string | null
   _cover: any
+  _under: any
   _earlier: any
   _pad: any
   _contentHeight: number
@@ -729,11 +731,12 @@ export default class Thread {
       },
       [this._land, this._hello]
     )
+    this._under = view({ flex: 1 }, [this._empty, this._list, this._arrow.root])
     this.root = view({ flex: 1 }, [
       this._banner.root,
       this._told,
       this._request,
-      view({ flex: 1 }, [this._empty, this._list, this._arrow.root, this._cover]),
+      view({ flex: 1 }, [this._under, this._cover]),
       this._composer.root,
       this.offers.root,
       this.menu.root
@@ -1003,7 +1006,7 @@ export default class Thread {
       this._playingIn = contact.id
     }
     if (this._opening !== contact.id) this._opening = null
-    restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    covered(this._cover, this._under, this._opening !== null)
     if (this._opening !== null) return this._layLater(FRAME)
     this._reacted = this.ui.messenger.reactions(contact)
     // Left while it was still filling in: on with it.
@@ -1377,7 +1380,7 @@ export default class Thread {
     this._faces.clear()
     this._renderLines(contact)
     if (this._opening !== null) return this._layLater(0)
-    restyle(this._cover, { display: 'none' })
+    covered(this._cover, this._under, false)
     if (this._page < PAGE) this._layLater(LAY_FIRST)
   }
 
