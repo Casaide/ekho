@@ -7,14 +7,14 @@ import {
   scroll,
   button,
   chip,
-  clear,
-  detach,
   label,
   back,
   topBar,
   titled,
-  crumbs
+  crumbs,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import style from './style.ts'
 
 export interface Channel {
@@ -53,12 +53,12 @@ export default class Setup {
   }
 
   render(): void {
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    detach(this.ui.form.root)
-    clear(content)
+    redraw(this._body.content, [this.ui.form.root], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
     content.appendChild(
       text(
         "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",

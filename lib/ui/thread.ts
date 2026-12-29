@@ -62,7 +62,14 @@ import MessageOptions from './options.ts'
 import Offers from './offers.ts'
 import type { Offer } from './offers.ts'
 import { awayOf, placeOf } from './position.ts'
-import { attachment, attachmentKey, progress, says as standsNow } from './attachment.ts'
+import {
+  attachment,
+  attachmentKey,
+  progress,
+  says as standsNow,
+  word,
+  wordColor
+} from './attachment.ts'
 import { isPhoto } from '../photos.ts'
 import { size } from '../sizes.ts'
 import { image } from './image.ts'
@@ -105,8 +112,10 @@ import {
   topBar,
   titled,
   primary,
-  avatar
+  avatar,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
@@ -1579,8 +1588,10 @@ export default class Thread {
     const { box: was } = this._sheet
     if (was !== null && !was.destroyed) this._sheet.down = was.contentOffset.y
     this._sheet.box = null
-    detach(this._emoji)
-    clear(this._detail)
+    redraw(this._detail, [this._emoji], (content) => this._drawDetail(content, contact))
+  }
+
+  _drawDetail(content: Content, contact: Contact): void {
     const msg = this._open
     // Gone from this thread (another conversation, or joined away).
     if (msg === null || !this.ui.messenger.thread(contact).some((m) => m.id === msg.id)) {
@@ -1600,15 +1611,15 @@ export default class Thread {
     }
     // A line over it alone: the message box under it has its own.
     const edge = { position: 'absolute', top: 0, left: 0, right: 0, height: 1 }
-    this._detail.appendChild(view({ ...edge, backgroundColor: colors.line }))
-    if (sheet.facts) this._detail.appendChild(this._details(contact, msg))
-    for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
-    if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
-    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
+    content.appendChild(view({ ...edge, backgroundColor: colors.line }))
+    if (sheet.facts) content.appendChild(this._details(contact, msg))
+    for (const node of this._wrongs(contact, msg)) content.appendChild(node)
+    if (msg.state === 'received' && sheet.emoji) content.appendChild(this._emoji)
+    if (msg.state === 'received') content.appendChild(this._picks(msg))
     const again = this._again(contact, msg)
-    if (again.length > 0) this._detail.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
+    if (again.length > 0) content.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
     for (const row of this._actions(contact, msg, again.length === 0)) {
-      this._detail.appendChild(this._row(row))
+      content.appendChild(this._row(row))
     }
   }
 
@@ -1901,7 +1912,13 @@ export default class Thread {
       const { name, size: bytes } = msg.file
       rows.push(row('file', name + (bytes > 0 ? ' · ' + size(bytes) : '')), ...reacts)
       const record = this.ui.attachments?.of(msg) ?? null
-      const stands = record === null ? '' : standsNow(record, this._fileNow(contact, record))
+      const now = this._fileNow(contact, record)
+      const stands =
+        record !== null
+          ? standsNow(record, now)
+          : msg.state === 'delivered'
+            ? style.say(now.name + ' has it', [now.name])
+            : ''
       if (stands !== '') rows.push(row('state', stands))
       const straight = 'it goes straight between your phones, so only you two can open it'
       rows.push(row('private', style.say(straight), lockColor(true)))
@@ -2190,6 +2207,8 @@ export default class Thread {
     // The lock at the top says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
+    // How much of it there is with the name, and whether that's all that's said.
+    let withName = 0
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -2202,11 +2221,16 @@ export default class Thread {
       // With one person, the top of the chat names them, so their lines don't.
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
-        const name = text(from, {
+        // On one line, cut where it must be: a radio's name can fill a small
+        // phone, and may be known only later, which moves nothing where there's
+        // only the time beside it.
+        const look = {
           color: who?.color ?? (known ? colors.accent : colors.text),
           fontSize: nameFirst ? 12 : 11,
-          fontWeight: 'bold'
-        })
+          fontWeight: 'bold',
+          flexShrink: 1
+        }
+        const name = text(from, look, 1)
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
         const label =
           network === null
@@ -2221,6 +2245,7 @@ export default class Thread {
             ? press(view({ ...row, cursor: 'pointer' }, label), () => this._sender(msg))
             : view(row, label)
         )
+        withName = head.length
       }
       // One machine sends for several things: which this is.
       if (msg.source !== undefined) {
@@ -2255,8 +2280,16 @@ export default class Thread {
     // where we are.
     const urls = links(msg.text)
     const plain = this._plain(contact, msg)
-    // A file says how it stands itself.
-    if (mine && msg.file === undefined) {
+    // One of ours says how it stands where any message does.
+    let stands: any = null
+    if (mine && msg.file !== undefined) {
+      const record = this.ui.attachments?.of(msg) ?? null
+      stands = text(style.say(word(record, msg.state, this._fileNow(contact, record))), {
+        color: wordColor(record, msg.state),
+        fontSize: 11
+      })
+      head.push(stands)
+    } else if (mine) {
       // Failed says what to do; why is in the details.
       head.push(
         text(
@@ -2305,6 +2338,7 @@ export default class Thread {
       const word = coming ? 'translating' : 'translated'
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
+    const onlyNamed = head.length === withName
     if (nameFirst) head.push(time)
     // Where a tap opens the link, reacting and replying are here to see;
     // holding anywhere on the message has them too, with the rest. No one reacts
@@ -2366,7 +2400,7 @@ export default class Thread {
     const top = view(
       {
         flexDirection: 'row',
-        flexWrap: 'wrap',
+        flexWrap: onlyNamed ? 'nowrap' : 'wrap',
         alignItems: 'center',
         gap: 8,
         paddingHorizontal: 6,
@@ -2473,6 +2507,7 @@ export default class Thread {
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
+      card.word = stands
       this._files.set(msg, card)
       if (selected) card.style = { ...card.style, borderColor: colors.accent }
       // Its words aren't shown: its card is the message.
@@ -3217,7 +3252,7 @@ export default class Thread {
       contact.id,
       msg.id,
       msg.text.length,
-      msg.state,
+      this._fileState(msg) ?? msg.state,
       msg.reason,
       this._todo(contact, msg),
       msg.file === undefined ? '' : this._fileKey(contact, msg),
@@ -3261,6 +3296,13 @@ export default class Thread {
       .filter((p) => p !== null)
       .map((p) => this._placed(p))
       .join()
+  }
+
+  // A file's own state, while it's known, is written over what's drawn: that its
+  // message is delivered then too draws nothing anew.
+  _fileState(msg: Message): string | null {
+    if (msg.file === undefined || msg.state === 'received') return null
+    return (this.ui.attachments?.of(msg) ?? null) === null ? null : 'file'
   }
 
   _fileKey(contact: Contact, msg: Message): string {

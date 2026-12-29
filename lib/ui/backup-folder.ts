@@ -5,16 +5,16 @@ import {
   colors,
   view,
   text,
-  clear,
-  detach,
   label,
   button,
   chip,
   primary,
   press,
   link,
-  ago
+  ago,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { COPIED, SEEN, keyless, least, note, phrase, why } from './backup.ts'
 import style from './style.ts'
 
@@ -62,10 +62,11 @@ export default class FolderForm {
 
   render(): void {
     const folder = this.ui.backupFolder!
-    detach(this._words)
-    detach(this._typed)
-    clear(this.root)
-    const add = (node: any) => this.root.appendChild(node)
+    redraw(this.root, [this._words, this._typed], (content) => this._draw(content, folder))
+  }
+
+  _draw(content: Content, folder: BackupFolder): void {
+    const add = (node: any) => content.appendChild(node)
     add(note(this._age(), colors.text))
     if (!folder.picks) return
     add(label('back up by itself'))

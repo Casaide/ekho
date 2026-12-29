@@ -11,15 +11,15 @@ import {
   text,
   scroll,
   input,
-  clear,
-  detach,
   label,
   back,
   press,
   button,
   chip,
-  primary
+  primary,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { titleBar } from './radio.ts'
 import { PUSH_APPS, refusal } from './devices.ts'
 import style from './style.ts'
@@ -50,14 +50,13 @@ export default class MachinesScreen {
   }
 
   render(): void {
-    const { content } = this._body
     this._back.style = { ...this._back.style, display: 'flex' }
-    // Built once, so typing survives a redraw.
-    detach(this._link)
-    detach(this._name)
-    clear(content)
-    if (this.ui.adding !== null) return this._ask()
-    if (this.ui.addingFleet !== null) return this._askRoom()
+    redraw(this._body.content, [this._link, this._name], (content) => this._draw(content))
+  }
+
+  _draw(content: Content): void {
+    if (this.ui.adding !== null) return this._ask(content)
+    if (this.ui.addingFleet !== null) return this._askRoom(content)
 
     content.appendChild(
       says(
@@ -90,8 +89,7 @@ export default class MachinesScreen {
   }
 
   // Before anything is saved: what it is, and the keys to compare.
-  _ask(): void {
-    const { content } = this._body
+  _ask(content: Content): void {
     const { key, name } = this.ui.adding!
     const known = this.ui.messenger.contacts.byMachine(key)
     const called = known !== null ? displayName(known) : name || 'a machine with no name'
@@ -144,13 +142,11 @@ export default class MachinesScreen {
   }
 
   // A room to control, by the key its Master Control shows (`mcp device`).
-  _askRoom(): void {
-    const { content } = this._body
+  _askRoom(content: Content): void {
     const key = this.ui.addingFleet!
     content.appendChild(label('control this room?'))
     // As its own console writes keys.
     content.appendChild(fact('its key', key.slice(0, 12) + '…'))
-    this._name.value = ''
     content.appendChild(this._name)
     content.appendChild(
       says(
@@ -216,6 +212,7 @@ export default class MachinesScreen {
       this._link.value = ''
       this._wrong = false
       this.ui.addingFleet = key
+      this._name.value = ''
       return this.render()
     }
     const invite = machineLink(this._link.value)
