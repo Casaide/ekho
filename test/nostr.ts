@@ -222,7 +222,10 @@ test('a Nostr message from someone not added is dropped, and comes once they are
   t.equal(messenger.requests().length, 0)
 
   const ana = messenger.addKey(messenger.addContact({ name: 'Ana', nick: 'ana' }), ANA)
-  t.equal(messenger.thread(ana)[0].text, 'hello?')
+  t.deepStrictEqual(
+    messenger.thread(ana).map((m) => m.text),
+    ['🔑 Ana added you', 'hello?']
+  )
 })
 
 test('the carrier is told who the saved contacts are', (t) => {
