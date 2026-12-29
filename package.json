@@ -43,6 +43,7 @@
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
     "test": "bare-native-test test.ts --out test/native --timeout 900000",
+    "test:build": "node --test scripts/join.test.cjs",
     "test:core": "bare-native-test test/core.ts --out test/native --timeout 900000",
     "test:pages": "bare-native-test test/pages.ts --out test/native --timeout 900000",
     "test:gallery": "bare-native-test test/gallery.ts --out test/native --timeout 900000",
