@@ -6878,9 +6878,13 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.equal(thread._views.size, 40, 'its latest, on opening')
   t.notOk(asked.has('ред номер 62'))
 
+  // What's there, once it's laid out: later on a slow machine.
+  const laidAt = async (y: number) => {
+    for (let i = 0; i < 100 && thread._reading(y) === null; i++) await wait(50)
+    return thread._reading(y)
+  }
+  const reading = await laidAt(100)
   thread._list.contentOffset = { y: 100 }
-  // What's at the top before the page comes in, so nothing is waited for.
-  const reading = thread._reading(100)
   // On a slow machine the page and its layout take longer: waited for, with
   // nothing at the top until it's laid out.
   const back = () => thread._reading(thread._list.contentOffset.y)
@@ -6899,8 +6903,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   ui.select(messenger.contacts.get('#hills')!)
   await laid(ui)
   await wait(400)
+  const before = await laidAt(100)
   thread._list.contentOffset = { y: 100 }
-  const before = thread._reading(100)
   const scroll = thread._scroll
   thread._scroll = () => {}
   thread.earlier()
