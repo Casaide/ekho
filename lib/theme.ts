@@ -143,6 +143,11 @@ export function followSystem(fn: () => boolean): void {
   dark = fn
 }
 
+// Whether the phone went the other way since it was put on.
+export function turned(): boolean {
+  return dark() !== current.night
+}
+
 // By name; the default for a name there isn't (a colour from before, say).
 export function find(name: string | null | undefined): Theme {
   return themes.find((theme) => theme.name === name) ?? themes[0]

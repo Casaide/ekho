@@ -86,7 +86,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, labelled, networkMark, ticks } from './icons.ts'
+import { icon, glyph, labelled, networkMark, radioComing, ticks } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -308,6 +308,8 @@ export default class Thread {
   _title: any
   // Beside it while it's pinned to the top of chats.
   _pin: any
+  // That our radio is being connected, where nothing goes without it.
+  _radioing: any
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
@@ -691,6 +693,7 @@ export default class Thread {
     this._about = icon('info', () => this.ui.toggleInfo())
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
+    this._radioing = view({ display: 'none' })
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
@@ -701,6 +704,7 @@ export default class Thread {
             view({ flexShrink: 1 }, [this._title]),
             this._network,
             this._code,
+            this._radioing,
             this._pin,
             this._reads.root
           ]),
@@ -980,6 +984,7 @@ export default class Thread {
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
     restyle(this._pin, { display: this.ui.isPinned(contact) ? 'flex' : 'none' })
+    this._renderRadioing(this.ui.arriving(contact))
     const mast = contact.machine !== null || contact.fleet !== null
     this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0, mast)
     // A machine's own words, when something in a room isn't right.
@@ -1014,6 +1019,13 @@ export default class Thread {
     // Left while it was still filling in: on with it.
     if (this._page > 0 && this._page < PAGE) this._layLater(LAY_NEXT)
     this._renderLines(contact)
+  }
+
+  _renderRadioing(coming: boolean): void {
+    if (coming === this._radioing.children.length > 0) return
+    clear(this._radioing)
+    if (coming) this._radioing.appendChild(radioComing(colors.text))
+    this._radioing.style = { display: coming ? 'flex' : 'none' }
   }
 
   _renderEmpty(contact: Contact, empty: boolean): void {

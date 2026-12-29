@@ -64,6 +64,10 @@ on:
         description: Film ekho opening, and a chat opening from the list, instead of booting
         type: boolean
         default: false
+      start:
+        description: Time ekho opening from closed, beside the last release, instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -177,10 +181,12 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # An x86_64 image runs the arm64 APK through its ARM translation.
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: ${{ inputs.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated
-          script: sh scripts/${{ inputs.opening && 'opening' || inputs.film && 'film' || inputs.take && 'take' || inputs.voice && 'voice' || inputs.secrets && 'secrets' || inputs.swipe && 'swipe' || inputs.small && 'small' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.start && 'start' || inputs.opening && 'opening' || inputs.film && 'film' || inputs.take && 'take' || inputs.voice && 'voice' || inputs.secrets && 'secrets' || inputs.swipe && 'swipe' || inputs.small && 'small' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

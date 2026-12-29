@@ -2117,6 +2117,7 @@ ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
+setTimeout(() => ui.warm(), 1000)
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {

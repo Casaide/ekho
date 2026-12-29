@@ -73,11 +73,12 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
         ? 'radio only'
         : messenger.channelsKnown && !messenger.mirrored
           ? 'not on your radio'
-          : 'waiting for your radio'
+          : 'radio only'
     return {
       tag: null,
       reach,
-      info: index === null ? reach : priv ? 'private radio channel' : 'radio channel',
+      info:
+        reach === 'not on your radio' ? reach : priv ? 'private radio channel' : 'radio channel',
       paths:
         index === null
           ? []
@@ -101,7 +102,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     .filter((n, i, all) => all.indexOf(n) === i)
   const reach =
     names.length === 0
-      ? 'waiting for your radio'
+      ? 'radio only'
       : names.length === 1
         ? names[0] + ' only'
         : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
