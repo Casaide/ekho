@@ -574,6 +574,19 @@ test('how it stands, in words, and a waiting message', (t) => {
   t.notOk(why().includes('with their radio added'), 'it is')
 })
 
+test('on a linked device, what its phone has yet to send says so', (t) => {
+  const { ana, bos } = pair()
+  ana.messenger.relay = () => {}
+  const msg = ana.messenger.send(bos(), 'from the mac')
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(bos())
+  ui.render()
+  ui._thread._toggle(msg)
+  ui._thread._sheet.facts = true
+  ui._thread._renderDetail(bos())
+  t.ok(texts(ui._thread._detail).join('\n').includes('through your phone'))
+})
+
 test('joined into someone with a key of their own: the other key hears it is over', (t) => {
   const { ana, bo, bos, anas } = agree()
   const next = 'c'.repeat(64)

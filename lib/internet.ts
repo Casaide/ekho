@@ -2,7 +2,8 @@ import os from 'bare-os'
 
 // Never the way to the internet by themselves: this phone alone, and what a VPN
 // makes, which stays up in airplane mode.
-const INSIDE = /^(lo|tun|utun|tap|wg|ipsec|dummy|docker|veth|bridge)\d*/
+const INSIDE =
+  /^(lo|tun|utun|tap|wg|ipsec|ppp|tailscale|zt|nordlynx|proton|dummy|docker|veth|br-|bridge|virbr|vmnet)/
 
 interface Address {
   address: string
@@ -10,8 +11,15 @@ interface Address {
 }
 
 // Whether this device is on a network at all: Wi-Fi, mobile or a cable. It can
-// be on one that leads nowhere, so this only ever says why there's no way out.
-export function onNetwork(all: Record<string, Address[]> = os.networkInterfaces()): boolean {
+// be on one that leads nowhere, so this only ever says why there's no way out;
+// where it can't be told, it is.
+export function onNetwork(read: () => Record<string, Address[]> = os.networkInterfaces): boolean {
+  let all: Record<string, Address[]>
+  try {
+    all = read()
+  } catch {
+    return true
+  }
   return Object.entries(all).some(
     ([name, addresses]) => !INSIDE.test(name) && addresses.some((a) => !a.internal && given(a))
   )

@@ -165,6 +165,7 @@ const REASONS: Record<string, string> = {
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no internet, or no relay for places could be reached',
   NO_CELL: 'not a place',
+  RELAY_CLOSED: 'the connection dropped before it went',
   RELAY_OFFLINE: "the relay you two keep to couldn't be reached",
   NOT_FOLLOWED: 'not met in person yet'
 }
@@ -1960,13 +1961,15 @@ export default class Thread {
     )
     const reach = this._toThem(contact)
     const waits = mine ? waitsFor(msg, reach) : null
+    const far = this.ui.messenger.relay !== null
     const stands =
-      waits === null
-        ? msg.state + ' · ' + meaning(msg)
-        : waits + ' · ' + waitsWhy(contact, msg, reach, this.ui.messenger.relay !== null)
+      waits !== null
+        ? waits + ' · ' + waitsWhy(contact, msg, reach, far)
+        : msg.state + ' · ' + (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
     rows.push(row('state', style.say(stands), msg.state === 'failed' ? colors.failed : colors.text))
     // A fact, for whoever wonders what would have gone.
-    if (waits !== null && this.ui.setup.lora && isPerson(contact) && contact.nodes.length === 0) {
+    const radioless = isPerson(contact) && contact.nodes.length === 0
+    if (waits !== null && msg.via === 'nostr' && this.ui.setup.lora && radioless) {
       rows.push(row('radio', style.say('with their radio added, messages can go without internet')))
     }
     return rows
@@ -3211,7 +3214,7 @@ export default class Thread {
   _toThem(contact: Contact): Reach {
     const { messenger } = this.ui
     // On a linked device it's the phone that sends.
-    const offline = messenger.relay === null && !this.ui.onNetwork()
+    const offline = () => messenger.relay === null && !this.ui.onNetwork()
     return { offline, reached: this.ui.reached(contact) }
   }
 
