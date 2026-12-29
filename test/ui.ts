@@ -5969,6 +5969,9 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   ui.where.set('!00000001', { lat: 46.36, lon: 14.11, about: 0, at: Date.now(), name: 'Lena' })
   ui.open('map')
   await laidOut(map)
+  // The background for this very size is in: one still to come would be drawn
+  // under the fingers.
+  await until(() => map._drawing === null && map._landKey === map._keyOf(map.look!))
   const touch = map._stage.children[1]
   const finger = (pointerId: number) => (name: string, x: number, y: number) =>
     touch.emit(name, { x, y, pointerId, pointerType: 'touch' })
