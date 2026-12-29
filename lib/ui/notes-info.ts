@@ -63,7 +63,7 @@ export default class NotesInfo {
     const add = (node: any) => this._body.content.appendChild(node)
     add(words('saved on this ' + device() + '. anyone who opens ekho here can read them.'))
 
-    add(section('kept up to date, and locked.', 'kept up to date as you write, and locked.'))
+    add(section('a copy on your relay', 'kept up to date, and locked.'))
     if (notes.astray) {
       add(words('copied your notes to a relay before? pick the same one to get them back.'))
     }

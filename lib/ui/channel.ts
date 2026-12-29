@@ -326,7 +326,7 @@ export function why(err: Error): string {
     return 'your radio is full (8 channels). remove one first.'
   }
   if (err.message === 'REFUSED') {
-    return "couldn't save it to your radio. try again."
+    return "couldn't change your radio. try again."
   }
   if (err.message === 'NAMED') {
     return 'your radio has another channel with this name. remove it, or ask for a new name.'

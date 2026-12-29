@@ -560,7 +560,7 @@ test('how it stands, in words, and a waiting message', (t) => {
     return texts(ui._thread._detail).join('\n')
   }
   ui._thread._toggle(msg)
-  t.ok(why().includes("can't reach the relay you both use"))
+  t.ok(why().includes("the relay you both use can't take it now"))
 
   ui.onNetwork = () => false
   ui.render()

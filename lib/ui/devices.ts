@@ -42,7 +42,7 @@ export default class Devices {
             ? "stays on irc while this phone sleeps, so you don't miss messages. use a computer that's always on, such as a pi."
             : 'always-on ' +
                 linking.keeper +
-                ': stays on irc while this phone sleeps. whoever runs it can read your irc, direct messages too.',
+                ': stays on irc while this phone sleeps. whoever runs it can read your irc, including direct messages there, and no other chats.',
           [linking.keeper ?? '']
         ),
         {

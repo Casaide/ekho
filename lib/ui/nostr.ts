@@ -63,7 +63,7 @@ export default class NostrScreen {
     )
     if (!on) {
       content.appendChild(
-        text(style.say('messages to you wait until you turn it on.'), {
+        text(style.say('messages sent to you over nostr wait until you turn it on.'), {
           color: colors.muted,
           fontSize: 12,
           lineHeight: 18
@@ -84,11 +84,14 @@ export default class NostrScreen {
     content.appendChild(label('relays'))
     if (relays.length > 1) {
       content.appendChild(
-        text(style.say('each message goes to all of these.'), {
-          color: colors.muted,
-          fontSize: 12,
-          lineHeight: 18
-        })
+        text(
+          style.say('each message goes to all of these, except to someone you keep to one relay.'),
+          {
+            color: colors.muted,
+            fontSize: 12,
+            lineHeight: 18
+          }
+        )
       )
     }
     if (relays.length === 0) {

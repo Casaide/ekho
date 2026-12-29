@@ -232,7 +232,11 @@ export function whose(contact: Contact): string | null {
 
 // What adding a radio changes for someone you can write to privately.
 export function radioFirst(contact: Contact): string {
-  return 'messages to ' + displayName(contact) + ' then go by radio when others are in range.'
+  return (
+    'messages to ' +
+    displayName(contact) +
+    ' then go by radio when others are in range, unless your phones are connected.'
+  )
 }
 
 // Two people you know are joined only by hand.

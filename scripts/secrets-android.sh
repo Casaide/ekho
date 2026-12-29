@@ -177,7 +177,7 @@ press text '^make a backup$'
 press text '^show the words$'
 press text '^back up$'
 decline
-check 'backup: declined, and why' "$(shows 'needs your fingerprint or screen lock')"
+check 'backup: declined, and why' "$(shows 'need your fingerprint or screen lock')"
 check 'backup: its words are hidden again' "$(shows '^show the words$')"
 press text '^show the words$'
 press text '^back up$'
@@ -233,7 +233,7 @@ check 'gone: said, and a screen lock is asked for' "$(shows '^set a screen lock 
 adb shell locksettings set-pin $pin
 tab notes
 tab secrets
-check 'gone: said' "$(shows "isn't on this phone any more")"
+check 'gone: said' "$(shows "isn't on this phone")"
 check 'gone: a backup is the way back' "$(shows '^get it from a backup$')"
 
 press text '^get it from a backup$'

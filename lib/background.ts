@@ -82,7 +82,7 @@ export const STOPPED = 'ekho isn’t running. Tap to get your messages.'
 // The same while the listener carries on without it (lib/listening.ts):
 // direct messages over the internet still say so, nothing else does.
 export const STOPPED_LISTENING =
-  'ekho is closed. You’ll still hear of direct messages over the internet.'
+  'ekho is closed. You’ll still hear of direct messages over the internet. Open it for the rest.'
 
 // Why ekho went the last time it was listening, as the service says.
 export interface LastStop {

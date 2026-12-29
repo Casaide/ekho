@@ -135,7 +135,7 @@ export default class KeptScreen {
         ? 'delete 1 message older than a month?'
         : 'delete ' + count + ' messages older than a month?'
     add(note(some + " this can't be undone.", colors.text))
-    add(this._yes('yes, keep a month', () => this._keep(contact, kept)))
+    add(this._yes('yes, delete them', () => this._keep(contact, kept)))
   }
 
   _yes(words: string, run: () => void): any {

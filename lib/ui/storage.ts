@@ -266,7 +266,7 @@ export default class StorageScreen {
       )
     )
     content.appendChild(
-      note('messages and photos saved in your downloads stay. photos you sent show as file names.')
+      note('messages stay, and so do photos in your downloads. photos you sent show as file names.')
     )
   }
 

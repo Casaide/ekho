@@ -331,7 +331,7 @@ export default class Onboarding {
         note(
           setup.nostr
             ? 'Relays pass messages on. They see your internet address, not what you say.'
-            : 'Off: messages to you wait until you turn it on.'
+            : 'Off: messages sent to you over nostr wait until you turn it on.'
         )
       )
     }

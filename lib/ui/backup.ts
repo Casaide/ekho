@@ -27,7 +27,7 @@ const WHY: Record<string, string> = {
   NEWER: 'update ekho to open this backup.',
   WRONG_PASSPHRASE: 'wrong passphrase, or a damaged file. nothing was changed.',
   NO_KEY: 'no key to your secrets in this backup. try another.',
-  SECRETS_LOCKED: 'unlock your phone to include your secrets.',
+  SECRETS_LOCKED: 'your secrets need your fingerprint or screen lock. try again.',
   NOT_HERE: 'pick a folder on this phone.',
   NO_FOLDER: "can't save to that folder. pick it again.",
   NOT_WHOLE: "the last backup didn't save. older ones are still there.",

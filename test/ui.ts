@@ -1991,7 +1991,7 @@ test('how long chats are kept is asked once, and nothing goes before a yes', asy
   ui.open('kept')
   await tapped(pressable(ui._kept.root, 'a month'))
   t.ok(has('delete 1 message older than a month?'))
-  await tapped(pressable(ui._kept.root, 'yes, keep a month'))
+  await tapped(pressable(ui._kept.root, 'yes, delete them'))
   t.equal(ui.trimmer.kept, 'month')
   t.equal(messenger.thread(mia).length, 1)
   t.equal(messenger.thread(ana).length, 2, 'its own way')
@@ -3278,7 +3278,7 @@ test('the nostr screen says relays have no order, once there are two', (t) => {
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
-  const says = 'each message goes to all of these.'
+  const says = 'each message goes to all of these, except to someone you keep to one relay.'
   ui.open('nostr')
   t.notOk(texts(ui.root).includes(says))
   ui.setup.relays = ['wss://one.example', 'wss://two.example']
@@ -3312,7 +3312,7 @@ test('an always-on device is linked with a code of its own, and says what it can
 
   ui.setLinking({ ...ui.linking, role: 'hub', code: null, devices: ['pi'], keeper: 'pi' })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.includes('direct messages too')))
+  t.ok(texts(ui.root).some((value) => value.includes('including direct messages there')))
   t.notOk(texts(ui.root).includes('link an always-on device ›'), 'there is one')
 })
 
@@ -8651,7 +8651,11 @@ test("a radio's link says when anyone could have sent it, and what adding it cha
   ui.select(ana)
   await tap('Ana Pocket')
   t.ok(has('sent as Ana'))
-  t.ok(has('messages to Ana then go by radio when others are in range'))
+  t.ok(
+    has(
+      'messages to Ana then go by radio when others are in range, unless your phones are connected'
+    )
+  )
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
   t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
 
@@ -9023,7 +9027,7 @@ test('a channel sent to you shows as a card, and goes on your radio only on a ta
 
   radio.fails = 'REFUSED'
   await tap('add to my radio')
-  t.ok(has("couldn't save it to your radio"))
+  t.ok(has("couldn't change your radio"))
   radio.fails = null
   await tap('add to my radio')
   t.deepStrictEqual(radio.channels.get(1)!.psk, HIKERS.psk)

@@ -195,7 +195,7 @@ export default class ContactScreen {
     if (nostr) return ''
     return bluetooth
       ? ' nostr is off, so ' + only + ' people you saved, close by over bluetooth.'
-      : ' turn on nostr or bluetooth to share it.'
+      : ' nothing is shared until you turn on nostr or bluetooth.'
   }
 
   // Null, or why it couldn't be: the radio may have lost the channel since.
@@ -1079,7 +1079,7 @@ export default class ContactScreen {
       if (contact.room !== null && !contact.saved) {
         this._last('mute and delete this chat', () => this._mute(contact))
         content.appendChild(
-          says("you won't get their messages. undo it in settings › messages › muted.")
+          says('deletes this chat for good. unmute them in settings › messages › muted.')
         )
       }
     }
@@ -1732,7 +1732,7 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
       : "can't reach it yet." + wait
   }
   return sent === 0
-    ? name + " hasn't been asked yet." + wait
+    ? name + " hasn't been asked yet: no relay is connected." + wait
     : 'asked. waiting for ' + name + ' to accept.' + wait
 }
 
@@ -1765,7 +1765,7 @@ export function directly(
     if (sent === 0) return name + " hasn't been asked yet. turn on nostr, or meet over bluetooth."
     return seen >= said.at
       ? 'waiting for ' + name + ' to accept.'
-      : name + " hasn't got it yet. they need to open ekho."
+      : name + " hasn't got it yet. they need to open ekho and have you in their contacts."
   }
   if (now.connected) return 'connected straight to each other.'
   return now.failing

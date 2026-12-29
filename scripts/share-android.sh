@@ -160,7 +160,7 @@ check 'photo: its name' "$(on_screen 'trip.jpg')"
 check 'photo: why not there' "$(on_screen 'private chats only')"
 shot share-photo
 press jules
-check 'photo: by the message box' "$(on_screen 'straight from your phone to jules')"
+check 'photo: by the message box' "$(on_screen 'straight to jules')"
 shot share-photo-chat
 press SEND
 sleep 6
@@ -183,7 +183,7 @@ if [ "$(on_screen 'state.json')" = 0 ]; then ok 'own: not taken'; else fail 'own
 
 end
 share huge 25
-check 'huge: cut' "$(on_screen 'only the start of it')"
+check 'huge: cut' "$(on_screen 'only the start')"
 end
 share odd 25
 if [ -n "$(adb shell pidof $app | tr -d '\r')" ]; then ok 'odd: ekho is up'; else fail 'odd: ekho died'; fi

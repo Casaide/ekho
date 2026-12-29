@@ -881,7 +881,6 @@ export default class Thread {
   // A place a bridge copies onto a channel: what that means, and the offer
   // to read and write them as one chat.
   _renderBridge(contact: Contact, cell: string, channel: string): void {
-    const name = displayName(contact)
     this._request.appendChild(
       view(
         {
@@ -1854,10 +1853,16 @@ export default class Thread {
     if (msg.state !== 'sending' || waitsFor(msg, reach) === null) return null
     const { messenger, setup } = this.ui
     if (messenger.relay !== null) {
-      return text(style.say('waiting for your phone'), { color: colors.soft, fontSize: 13 })
+      return text(style.say("your phone can't reach them yet"), {
+        color: colors.soft,
+        fontSize: 13
+      })
     }
-    const bluetooth = !setup.bluetooth ? 'off in ekho' : this.ui.bluetoothProblem()
-    const ways = waysOut(contact, msg, reach, bluetooth)
+    const working = this.ui.nearby?.radio === 'on'
+    const bluetooth = !setup.bluetooth
+      ? 'off in ekho'
+      : (this.ui.bluetoothProblem() ?? (working ? null : 'not working'))
+    const ways = waysOut(contact, msg, reach, bluetooth, setup.nostr)
     if (ways.length === 0) return null
     const line = ({ name, says }: WayOut) =>
       view({ flexDirection: 'row', gap: 10 }, [

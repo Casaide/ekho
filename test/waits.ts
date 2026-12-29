@@ -62,14 +62,20 @@ test('a tap says each way out, nearest first, and what keeps it from going', (t:
   const waits = msg('nostr', 'RELAY_WAIT')
   const met = { conversations: [{}] }
   const agreed = { direct: { on: true, theirs: { on: true } } }
-  const says = (more: object, m: Message, reach = here, bluetooth: string | null = null) =>
-    waysOut(contact(more), m, reach, bluetooth).map((w) => [w.name, w.up, w.says])
+  const says = (
+    more: object,
+    m: Message,
+    reach = here,
+    bluetooth: string | null = null,
+    nostr = true
+  ) => waysOut(contact(more), m, reach, bluetooth, nostr).map((w) => [w.name, w.up, w.says])
 
   t.deepStrictEqual(says({}, waits, away), [['internet', false, 'offline']])
-  t.deepStrictEqual(says({}, waits), [['internet', true, "can't reach a relay"]])
+  t.deepStrictEqual(says({}, waits), [['internet', true, 'no relay can take it now']])
   t.deepStrictEqual(says({ machine: { relays: ['wss://relay.example.net'] } }, waits), [
-    ['internet', true, "can't reach its relay"]
+    ['internet', true, "its relay can't take it now"]
   ])
+  t.deepStrictEqual(says({}, waits, here, null, false), [['internet', false, 'nostr is off']])
   t.deepStrictEqual(says(met, waits, away), [
     ['bluetooth', true, 'not close by'],
     ['internet', false, 'offline']
