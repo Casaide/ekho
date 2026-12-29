@@ -127,3 +127,18 @@ test('people close by come up where you look for people', async (t) => {
   t.ok(texts(find.root).includes('boro'))
   await shown()
 })
+
+test('someone met there: how to go on once apart, and that they can', async (t) => {
+  const { ui, messenger, carrier, shown } = open(t)
+  const boro = messenger.nearPerson(BORO, 'boro')
+  ui.showInfo(boro)
+  t.ok((await shown()).includes('save boro here, and have them make you a favourite'))
+  messenger.save(boro, true)
+  t.ok((await shown()).includes('have them make you a favourite'))
+  t.notOk((await shown()).includes('save boro here'))
+  carrier.route(BORO, '01'.repeat(32))
+  messenger.contacts.setFar(boro, BORO, { told: '09'.repeat(32) })
+  const words = await shown()
+  t.ok(words.includes('to their bitchat, when apart'))
+  t.notOk(words.includes('make you a favourite'))
+})

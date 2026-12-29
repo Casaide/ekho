@@ -901,7 +901,7 @@ function makeBitchat() {
         () => new BitchatCarrier(bitchatSeed)
       )
       const near = new BitchatNear(carrier, new BitchatLinks(bluetooth))
-      messenger.setBitchat(carrier)
+      messenger.setBitchat(carrier, () => (setup.nostr ? nostrSecret : null))
       let state = near.state
       let met = ''
       near.on('update', () => {
@@ -1641,7 +1641,8 @@ function tappedNote(): number | null {
 // or a contact's over Nostr.
 function chatOf(url: string): Contact | null {
   const key = url.slice(CHAT_LINK.length)
-  return messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
+  const { contacts } = messenger
+  return contacts.byMachine(key) ?? contacts.byNostr(key) ?? contacts.byFar(key)
 }
 // The chat ekho starts in: the one tapped, or the one last open.
 function startsIn(): Contact | null {

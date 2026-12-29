@@ -2,7 +2,10 @@ import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import crypto from 'bare-crypto'
 import BitchatCarrier from 'anypath/bitchat'
+import NostrCarrier from 'anypath/nostr'
 import BitchatNear from '../lib/bitchat-near.ts'
+import { nostrKeys } from '../lib/contacts.ts'
+import Messenger from '../lib/messenger.ts'
 import { fakeTimers } from './helpers.ts'
 
 const { test } = tap
@@ -133,4 +136,95 @@ test('two connections to one phone: one goes only once there is no room', async 
   links.full = true
   timers.tick(30_000)
   t.deepStrictEqual(links.dropped, [ours])
+})
+
+// A relay that keeps nothing: what's sent goes to everyone else connected.
+class Relay {
+  sockets: Socket[] = []
+
+  connect(): Socket {
+    const socket = new Socket(this)
+    this.sockets.push(socket)
+    return socket
+  }
+}
+
+class Socket extends EventEmitter {
+  relay: Relay
+  asks = ''
+
+  constructor(relay: Relay) {
+    super()
+    this.relay = relay
+  }
+
+  write(data: string): boolean {
+    const [type, body] = JSON.parse(data)
+    if (type === 'REQ') this.say(['EOSE', (this.asks = body)])
+    if (type !== 'EVENT') return true
+    this.say(['OK', body.id, true, ''])
+    for (const socket of this.relay.sockets) {
+      if (socket !== this) socket.say(['EVENT', socket.asks, body])
+    }
+    return true
+  }
+
+  say(frame: unknown[]): void {
+    setImmediate(() => this.emit('data', JSON.stringify(frame)))
+  }
+
+  end(): this {
+    return this
+  }
+
+  destroy(): this {
+    return this
+  }
+}
+
+test('met near, each saved the other: they go on over the internet once apart', async (t) => {
+  const relay = new Relay()
+  const { near, links, carrier } = make()
+  const secrets = [crypto.randomBytes(32), crypto.randomBytes(32)]
+  const ours = new NostrCarrier(secrets[0])
+  const messenger = new Messenger({ nostr: ours as never })
+  const key = { publicKey: ours.publicKey, secretKey: secrets[0] }
+  const phone = { publicKey: new Uint8Array(32).fill(11), secretKey: secrets[0] }
+  messenger.setKeys({ nostr: key, ble: phone, irc: null })
+  messenger.setBitchat(carrier as never, () => secrets[0])
+  near.start()
+
+  // Boro's Bitchat, which makes a favourite of whoever does of them.
+  const { other } = someone(links, 'boro')
+  let favourite = ''
+  other.on('route', ((r: { from: string; nostr: string }) => {
+    favourite = r.nostr
+    other.share(r.from, secrets[1])
+  }) as never)
+  const heard: any[] = []
+  const theirNostr = new NostrCarrier(secrets[1], {
+    known: (pub: string) => pub === favourite,
+    bitchat: () => true
+  })
+  theirNostr.on('message', (m: any) => heard.push(m))
+  for (const end of [ours, theirNostr]) {
+    end.attach('wss://relay.test', relay.connect() as never)
+  }
+
+  await until(() => near.people().length === 1)
+  const boro = messenger.nearPerson(other.address, 'boro')
+  messenger.save(boro, true)
+  await until(() => messenger.routeFor(boro) === 'bitchat' && nostrKeys(boro).length === 1)
+  t.equal(favourite, ours.publicKey)
+
+  other.stop()
+  await until(() => messenger.routeFor(boro) === 'nostr')
+  const msg = messenger.send(boro, 'home yet?')
+  await until(() => msg.state === 'delivered')
+  t.deepStrictEqual([msg.via, heard[0].text, heard[0].id], ['nostr', 'home yet?', msg.rumor])
+
+  theirNostr.send({ channel: false, addresses: { nostr: [ours.publicKey] } }, { text: 'nearly' })
+  await until(() => messenger.thread(boro).length === 2)
+  t.equal(messenger.thread(boro)[1].text, 'nearly')
+  near.stop()
 })

@@ -375,9 +375,11 @@ Bitchat's own Bluetooth mesh, joined as any Bitchat app would (anypath's `Bitcha
 
 **Files** go whole inside a message there, unlike ekho's own, which are offered and got with a tap. So a photo is made to fit (about 110 KB) before it goes, what comes is held in memory until it's saved, capped in all and for each person, and a private one goes only to an app that said it takes them encrypted.
 
+**Once apart** it goes on over Nostr, as between favourites in Bitchat. Saving someone met there sends them the Nostr key ekho reads, inside the encrypted session, the next time they're near while Nostr is on: that's what making a favourite does there, and it tells that person the two keys are one, so nobody unsaved is told. When they make you a favourite their Bitchat says theirs, signed by it for the very key they talk with. Both are kept with the contact (`Contact.far`, one for each phone), and only with both, and while they're saved, is it a way to them. It's never put in `Contact.nostr`, which means they have ekho: profiles, new keys, files and direct connections would all be offered to an app that can't take them. What's sent is written the older way, which every Bitchat reads, in parts if it's long, and it says when it arrived, after a restart too. A message can come both ways when they're only just apart; it's one by its id. A key another contact has already is left with them, as joining two people is the user's to do. Android's listener opens these while ekho is closed (`Letters.java`). A phone that leaves without a goodbye counts as near for a minute and a half, so what's written just then may fail, to be tried again with a tap.
+
 **Not proven.** A key there proves its own messages are from the same phone as before, never who someone is. A public line counts as proven only once that key was used inside an encrypted session.
 
-**Left out.** Joining the nearby chat with a radio channel: nothing copies between those two, so it would have to send on both, against "never both ways at once". Private messages over Nostr after meeting there come next.
+**Left out.** Joining the nearby chat with a radio channel: nothing copies between those two, so it would have to send on both, against "never both ways at once".
 
 ## Profiles and pictures
 

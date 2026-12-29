@@ -27,6 +27,7 @@ function contact(fields: Partial<Contact>): Contact {
     nicks: [],
     nostr: [],
     ble: [],
+    far: [],
     conversations: [],
     channel: false,
     places: [],

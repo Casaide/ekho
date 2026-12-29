@@ -4,12 +4,14 @@ import { standing as roomStanding, roomLine } from './controls.ts'
 import {
   canTakeOff,
   displayName,
+  farKeys,
   hasPrivateWay,
   inboxOf,
   isPerson,
   knownFrom,
   machineRelays,
   onlyInPlaces,
+  waysTo,
   type Named
 } from '../contacts.ts'
 import { givenKey } from '../profiling.ts'
@@ -844,6 +846,8 @@ export default class ContactScreen {
       : contact.nodes.length +
         contact.nostr.length +
         contact.nicks.length +
+        Math.min(contact.bitchat.length, 1) +
+        Math.min(farKeys(contact).length, 1) +
         (closeBy === null ? 0 : 1) +
         (direct !== null && goesDirect(contact) ? 1 : 0) +
         (contact.fleet === null ? 0 : 1) +
@@ -951,12 +955,11 @@ export default class ContactScreen {
       if (direct !== null && goesDirect(contact)) {
         rows.push(row('direct', style.say('phone to phone'), ...direct))
       }
-      for (const _ of contact.bitchat) {
+      if (contact.bitchat.length > 0) {
         const here = this.ui.isMeshed(contact)
         rows.push(
           row('bitchat', here ? 'close by now' : "when you're close by", 'private', colors.geo)
         )
-        break
       }
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
@@ -972,6 +975,9 @@ export default class ContactScreen {
       }
       for (const key of contact.nostr) {
         rows.push(row('nostr', shortNpub(key), 'private', colors.nostr))
+      }
+      if (farKeys(contact).length > 0) {
+        rows.push(row('nostr', style.say('to their bitchat, when apart'), 'private', colors.nostr))
       }
       if (contact.fleet !== null) {
         rows.push(
@@ -1024,6 +1030,8 @@ export default class ContactScreen {
           )
         )
       }
+      const apart = this._apart(contact, name)
+      if (apart !== null) content.appendChild(apart)
       this._places(contact, name, placed)
       for (const nick of contact.nicks) this._radioOf(contact, nick)
       if (contact.fleet !== null) {
@@ -1349,6 +1357,18 @@ export default class ContactScreen {
     if (!setup.bluetooth) return 'off in settings'
     if (nearby.radio === 'unsupported') return "this device can't"
     return now ? 'close by now' : (this.ui.bluetoothProblem() ?? "when you're close by")
+  }
+
+  // Someone reached only near you, with Bitchat: how to go on once apart.
+  _apart(contact: Contact, name: string): any {
+    const others = waysTo(contact).some((via) => via !== 'bitchat')
+    if (contact.bitchat.length === 0 || others || this._editing) return null
+    if (!this.ui.setup.nostr || (contact.saved && contact.far.some((f) => f.key !== null))) {
+      return null
+    }
+    const saves = contact.saved ? '' : `save ${name} here, and `
+    const says = `to write when you're apart too, ${saves}have them make you a favourite in bitchat while you're close by.`
+    return text(style.say(says, [name]), { color: colors.muted, fontSize: 11, lineHeight: 16 })
   }
 
   // Connecting directly over the internet, once they say yes too: how it

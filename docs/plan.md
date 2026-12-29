@@ -151,7 +151,7 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Connections to phones with Bitchat beside the radio's and contacts' own (`lib/bitchat-links.ts`)
 - [x] The chat with everyone near, private messages with delivery marks, photos and files, catching up, a switch and a page (`lib/bitchat-near.ts`, `lib/ui/near.ts`)
 - [ ] Try it with real Bitchat phones, Android and iPhone, with a radio connected and Bluetooth to contacts on
-- [ ] Private messages over Nostr to someone met there once they're away, as Bitchat's favourites are
+- [x] Private messages over Nostr to someone met there once they're away, as Bitchat's favourites are (`Contact.far`, not tried with a real Bitchat)
 - [ ] The nearby chat and a radio channel as one: it would send on both, so it's the owner's choice
 - [ ] macOS
 

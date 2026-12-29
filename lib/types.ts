@@ -118,6 +118,9 @@ export interface Contact {
   // Their key (hex) on Bitchat's Bluetooth mesh, one for each phone they use
   // it on: what private messages to them there are locked to.
   bitchat: string[]
+  // How to go on writing to those once you're apart, over Nostr, as Bitchat does
+  // between favourites. Apart from `nostr`, whose keys are of people with ekho.
+  far: Far[]
   // The identity key (hex) of each phone of theirs met in person: what
   // their phone proves it is when it's close by.
   ble: string[]
@@ -174,6 +177,18 @@ export interface Contact {
   // You wrote to them once, though that may be gone from the chat since: never a
   // request.
   answered: boolean
+}
+
+// What a phone met on Bitchat's mesh and this one told each other.
+export interface Far {
+  // Their key on the mesh.
+  by: string
+  // The Nostr key they read there, which signed that it's theirs; null until
+  // they make you a favourite, or once they no longer do.
+  key: string | null
+  // The Nostr key of ours they have, or null: without it they'd drop what we
+  // send.
+  told: string | null
 }
 
 // How long a private chat is kept on this phone.

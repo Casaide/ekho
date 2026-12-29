@@ -20,6 +20,14 @@ Tap someone, on the page or by their name in the chat, to write to them alone. O
 
 While they're close by, ekho writes to them this way first. When they aren't, it goes by any other way you have for them. With none, it says so, and you can try again once they're near.
 
+## Once you're apart
+
+You can go on writing to each other over the internet. While you're close by, save them in ekho, and have them make you a favourite in Bitchat. The two apps then swap the keys that takes. In ekho their details say **to their Bitchat, when apart**.
+
+It goes over [[Nostr|Messaging]], so Nostr has to be on, with a relay their Bitchat uses too: the four ekho starts with are the same. Only the two of you can read it, it says **Delivered** once their phone has it, and you're told of what they write while ekho is closed. Photos and files still need you to be close by.
+
+Saving someone who has Bitchat gives them your Nostr key, which is how their app finds you. Nobody you haven't saved gets it.
+
 ## Photos and files
 
 Both ways: in the chat close by, and to one person. They go whole in a message, so they're small. ekho makes a photo smaller to fit; any other file has to be under about 110 KB. A tap saves one you're sent. Older versions of Bitchat can't take private files, and ekho says so.
@@ -27,5 +35,4 @@ Both ways: in the chat close by, and to one person. They go whole in a message, 
 ## What isn't there
 
 - Bitchat's live voice, groups and notices. ekho still passes them on to phones that have them.
-- Private messages once you're apart. Those need another way to reach each other, such as a Nostr key.
 - Bitchat's chats by area go over the internet and are on the [[Map]].

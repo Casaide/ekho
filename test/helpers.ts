@@ -126,6 +126,7 @@ export class FakeNostr extends EventEmitter {
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
   too: (pub: string) => string[]
+  bitchat: (pub: string) => boolean
   aside: (url: string) => boolean
   // The relays that are on, where a test cares which; and the ones each
   // message went to.
@@ -153,6 +154,7 @@ export class FakeNostr extends EventEmitter {
     this.known = () => false
     this.only = () => null
     this.too = () => []
+    this.bitchat = () => false
     this.aside = () => false
     this.relays = new Set()
     this.refs = []
@@ -392,6 +394,7 @@ export class FakeBitchat extends EventEmitter {
   old = new Set<string>()
   kept: string[] = []
   sends: { peer: any; out: any }[] = []
+  shares: { address: string; secret: Uint8Array }[] = []
 
   live(): boolean {
     return this.near.size > 0
@@ -423,6 +426,17 @@ export class FakeBitchat extends EventEmitter {
 
   keep(keys: string[]): void {
     this.kept = keys
+  }
+
+  // Tell someone our Nostr key: it arrives as a message does.
+  share(address: string, secret: Uint8Array) {
+    this.shares.push({ address, secret })
+    return this.send({ channel: false, addresses: { bitchat: [address] } }, { text: '' })
+  }
+
+  // They made us a favourite, with the Nostr key they read, or no longer.
+  route(from: string, nostr: string | null): void {
+    this.emit('route', { from, nostr })
   }
 
   peers() {
