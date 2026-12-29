@@ -179,7 +179,8 @@ gone() {
   fi
 }
 
-adb shell settings get secure navigation_mode
+# With no swipe back, there's nothing to take the finger.
+check 'away: with swipes to go back' "$([ "$(adb shell settings get secure navigation_mode | tr -d '\r')" = 2 ] && echo 1 || echo 0)"
 find_mic
 hold 2500 300 &
 sleep 1

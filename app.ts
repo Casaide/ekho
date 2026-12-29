@@ -3313,6 +3313,7 @@ if (Bare.platform === 'android') {
           hold.edge(node._native, width, height)
         } catch (err) {
           log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
+          setKeepEdge(() => {})
         }
       })
     },
