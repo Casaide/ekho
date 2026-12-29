@@ -589,7 +589,7 @@ let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
 // The cards drawn for everyone, and the landscapes (lib/cards/).
-const cards = new Cards(path.join(DATA, 'pictures'), letters)
+const cards = new Cards(path.join(DATA, 'pictures'), letters, pkg.version)
 setPictures(cards)
 const lands = starts.run('card pictures', () => new Lands(relief, towns), null)
 if (lands !== null) setLies((seed) => lands.of(seed))

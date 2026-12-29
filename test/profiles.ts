@@ -488,6 +488,13 @@ test('pictures from the last run go as ekho starts, and what it drew for its pag
 
   new Profiling(new Messenger(), { dir })
   t.equal(fs.readdirSync(dir).join(), drawn)
+
+  const next = new Pictures(dir, letters, '2.0.0')
+  t.notEqual(
+    next.icon('find', 16, '#ffffff', '#000000'),
+    path.join(dir, drawn),
+    'a new version its own'
+  )
 })
 
 test('your profile is set on its screen, with a picked picture', async (t) => {

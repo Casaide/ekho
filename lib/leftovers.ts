@@ -17,8 +17,8 @@ const ASIDE =
 // The most drawn pictures take together, those in use aside.
 const MOST = 64 * 1024 * 1024
 
-// Drawn pictures older than a week, and the oldest past `most` bytes, but those
-// in use.
+// Drawn pictures nothing has wanted for a week, and those wanted longest ago past
+// `most` bytes, but those in use.
 export async function dropDrawn(dir: string, now = Date.now(), most = MOST): Promise<void> {
   const kept: { file: string; size: number; at: number }[] = []
   for (const name of await names(dir)) {

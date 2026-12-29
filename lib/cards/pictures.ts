@@ -32,12 +32,15 @@ export function isDrawn(name: string): boolean {
 export default class Pictures {
   dir: string
   letters: Letters
+  version: string
   _warned: boolean
 
-  // `letters`: their outlines (letters.bin).
-  constructor(dir: string, letters: Uint8Array) {
+  // `letters`: their outlines (letters.bin). `version`: ekho's, as another may
+  // draw them another way, and they're kept from one start to the next.
+  constructor(dir: string, letters: Uint8Array, version = '') {
     this.dir = dir
     this.letters = new Letters(letters)
+    this.version = version
     this._warned = false
   }
 
@@ -138,7 +141,10 @@ export default class Pictures {
   }
 
   _name(what: unknown[]): string {
-    const hash = b4a.toString(sha256(b4a.from(JSON.stringify([DRAWN, ...what]))), 'hex')
+    const hash = b4a.toString(
+      sha256(b4a.from(JSON.stringify([DRAWN, this.version, ...what]))),
+      'hex'
+    )
     return 'card-' + hash.slice(0, 32) + '.bmp'
   }
 
