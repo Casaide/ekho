@@ -17,6 +17,12 @@ export interface Log<T> {
   on(event: 'append', listener: () => void): unknown
 }
 
+// An outbox: what the hub has done goes from it, on both ends.
+export interface Outbox extends Log<Command> {
+  has(index: number): Promise<boolean>
+  clear(start: number, end: number): Promise<unknown>
+}
+
 // On a linked device: the Messenger shows what the hub says, over a live
 // connection (`hear`) or, from an ekho too old for one, in its feed. What the
 // user sends goes into this device's outbox for the hub to do.
@@ -35,7 +41,7 @@ export default class Mirror extends EventEmitter {
   messenger: Messenger
   // Null once the hub tells it all over a live connection.
   feed: Log<Entry> | null
-  outbox: Log<Command>
+  outbox: Outbox
   applied: number
   // The phone's feed format, as its last entry said; 0 until known.
   format: number
@@ -59,12 +65,13 @@ export default class Mirror extends EventEmitter {
   // Sent, but not in the outbox yet, by their numbers here.
   _asking: Set<number>
   _applying: boolean
+  _start: number
   _tail: Promise<unknown>
 
   constructor(
     messenger: Messenger,
     feed: Log<Entry> | null,
-    outbox: Log<Command>,
+    outbox: Outbox,
     opts: { applied?: number; synced?: boolean; chats?: string | null } = {}
   ) {
     super()
@@ -85,6 +92,7 @@ export default class Mirror extends EventEmitter {
     this._taking = false
     this._asking = new Set()
     this._applying = false
+    this._start = 0
     this._tail = Promise.resolve()
 
     messenger.relay = (command: Command) => {
@@ -144,7 +152,10 @@ export default class Mirror extends EventEmitter {
           this._takeState(entry, unread)
         } catch (err) {
           console.error('linked device: the chats could not be applied', err)
+          continue
         }
+        // Chats of another phone are left as they are, and so is this.
+        if (connection === this._hearing) await this._clear(entry.clear ?? 0)
       }
     } finally {
       this._taking = false
@@ -189,6 +200,7 @@ export default class Mirror extends EventEmitter {
   // to `done`.
   async _unread(done: number): Promise<Set<number>> {
     const unread = new Set<number>()
+    done = Math.max(done, await this.start())
     for (; done < this.outbox.length; done++) {
       try {
         const command = await this.outbox.get(done)
@@ -199,6 +211,18 @@ export default class Mirror extends EventEmitter {
     }
     for (const local of this._asking) unread.add(local)
     return unread
+  }
+
+  // What the hub has done, and won't ask for again.
+  async _clear(upTo: number): Promise<void> {
+    const start = await this.start()
+    if (upTo > start) await this.outbox.clear(start, Math.min(upTo, this.outbox.length))
+  }
+
+  // Where what's still in the outbox starts.
+  async start(): Promise<number> {
+    while (this._start < this.outbox.length && !(await this.outbox.has(this._start))) this._start++
+    return this._start
   }
 
   // Apply what's new in the feed. Resolves once caught up.

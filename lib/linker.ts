@@ -696,11 +696,17 @@ export default class Linker extends EventEmitter {
     if (live === null) return
     mirror
       .flushed()
-      .then(() => {
+      .then(() => mirror.start())
+      .then((start) => {
         if (this._live !== live) return
         const profiles: { [key: string]: number } = {}
         for (const { key, profile } of this.profiles?.all() ?? []) profiles[key ?? ''] = profile.v
-        live.hello({ outbox: this.devices.outbox.length, ...this.devices.saved.told, profiles })
+        live.hello({
+          outbox: this.devices.outbox.length,
+          start,
+          ...this.devices.saved.told,
+          profiles
+        })
       })
       .catch(noop)
   }

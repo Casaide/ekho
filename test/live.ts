@@ -25,11 +25,17 @@ function dir(name: string): string {
 
 async function until(check: () => unknown, ms = 10_000): Promise<boolean> {
   const end = Date.now() + ms
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > end) return false
     await wait(20)
   }
   return true
+}
+
+// Whether anything is left in an outbox.
+async function some(outbox: any): Promise<boolean> {
+  for (let i = 0; i < outbox.length; i++) if (await outbox.has(i)) return true
+  return false
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -212,6 +218,67 @@ test(
     t.deepStrictEqual(lines(mac), ['one', 'lost'])
   }
 )
+
+test(
+  'what the phone did leaves the outbox on both ends, and nothing else does',
+  lots,
+  async (t) => {
+    let { phone, mac, stream, conn } = await linked(t)
+    const ana = mac.messenger.contacts.byNick('ana')!
+    const said = (text: string) => stream.lines.filter((l) => l === 'PRIVMSG ana :' + text).length
+    mac.messenger.send(ana, 'done')
+    t.ok(await until(() => said('done') === 1))
+    await apart(conn, mac)
+    mac.messenger.send(ana, 'waits')
+    await mac.linker.mirror!.flushed()
+
+    const [there] = (phone.linker as any).devices.saved.devices
+    const theirs: any = await phone.linker.devices.outboxOf(there)
+    const mine: any = mac.linker.devices.outbox
+    conn = connect(phone.linker.devices, mac.linker.devices)
+    t.ok(await until(() => said('waits') === 1))
+    t.ok(await until(async () => !(await some(mine))), 'none left on the Mac')
+    t.ok(await until(async () => !(await some(theirs))), 'nor on the phone')
+    await wait(300)
+    t.notOk(await some(theirs), 'and not brought back')
+
+    mac.messenger.send(ana, 'after')
+    t.ok(await until(() => said('after') === 1), 'what comes after goes')
+    await apart(conn, mac)
+    mac.messenger.send(ana, 'last')
+    await mac.linker.mirror!.flushed()
+    mac.save()
+    mac = await mac.again()
+    connect(phone.linker.devices, mac.linker.devices)
+    t.ok(await until(() => said('last') === 1), 'also once it was started again')
+    t.deepStrictEqual(['done', 'waits', 'after', 'last'].map(said), [1, 1, 1, 1])
+    t.ok(await until(() => lines(mac).length === 5))
+  }
+)
+
+test('a phone put back to before what it did passes over what is gone', lots, async (t) => {
+  let { phone, mac, stream, conn } = await linked(t)
+  const ana = mac.messenger.contacts.byNick('ana')!
+  await wait(200)
+  phone.save()
+  const old = copy({ messenger: phone.messenger.toJSON(), link: phone.linker.devices.saved })
+  for (const text of ['one more', 'two more']) mac.messenger.send(ana, text)
+  t.ok(await until(() => stream.lines.includes('PRIVMSG ana :two more')))
+  await apart(conn, mac)
+  conn = connect(phone.linker.devices, mac.linker.devices)
+  t.ok(await until(async () => !(await some(mac.linker.devices.outbox))))
+  await apart(conn, mac)
+
+  phone = await phone.again({ from: old })
+  stream = online(phone)
+  connect(phone.linker.devices, mac.linker.devices)
+  mac.messenger.send(ana, 'after')
+  t.ok(await until(() => stream.lines.includes('PRIVMSG ana :after')), 'not held up')
+  t.notOk(
+    stream.lines.some((l) => l.includes('more')),
+    'and nothing goes twice'
+  )
+})
 
 test('the phone saves what came before a linked device is told of it', lots, async (t) => {
   const { phone, mac, say, conn } = await linked(t)
