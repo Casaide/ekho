@@ -61,7 +61,12 @@ export default class MeetScreen {
 
     const name = meeting.card?.name ?? null
     if (meeting.words === null || meeting.state === 'refused' || meeting.state === 'closed') {
-      content.appendChild(lettered(name ?? style.say('connecting…'), 29, colors.ground))
+      // A name is theirs to choose: any letters, and long enough to wrap.
+      content.appendChild(
+        name === null
+          ? lettered(style.say('connecting…'), 29, colors.ground)
+          : text(name, style.title(27))
+      )
       content.appendChild(this._table(meeting))
     }
 

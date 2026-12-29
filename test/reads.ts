@@ -1,7 +1,7 @@
 import tap from 'bare-tap'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
-import Reads, { hear } from '../lib/reads.ts'
+import Reads, { hear, joinedReads } from '../lib/reads.ts'
 import { portable } from '../lib/restore.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeNostr, press, settle, texts } from './helpers.ts'
@@ -292,6 +292,17 @@ test('reads: on for one person alone, it is said anew by a restored phone', (t) 
   bo.messenger.markRead(bo.contact)
   talk(ana, bo)
   t.equal(last(ana).read, true)
+})
+
+test('reads: two contacts made one keep a no said to either', (t) => {
+  const theirs = { on: true, at: 5 }
+  const one = { theirs, said: 7, last: 'a' }
+  const two = { theirs: null, said: 9, last: null, mine: { on: false, at: 8 } }
+  t.deepStrictEqual(joinedReads(one, two), { ...one, said: 9, mine: { on: false, at: 10 } })
+  t.deepStrictEqual(joinedReads(two, one)?.mine, { on: false, at: 10 })
+  t.deepStrictEqual(joinedReads(null, two)?.mine, { on: false, at: 10 })
+  t.deepStrictEqual(joinedReads(one, null), one)
+  t.equal(joinedReads(null, null), null)
 })
 
 test('ticks in place of words, for how far ours got', async (t) => {

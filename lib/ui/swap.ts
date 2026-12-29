@@ -28,6 +28,9 @@ import style from './style.ts'
 
 const { Clipboard, Image } = native
 
+// How long after the last letter of a name its card is drawn again.
+const SETTLED = 300
+
 // Adding someone who isn't here: your key for them, and theirs for you. Nobody
 // gets through until both have added each other, so each of you does it.
 export default class SwapScreen {
@@ -43,11 +46,13 @@ export default class SwapScreen {
   _card: any
   _dealt: string
   _code: { key: string; code: Code | null } | null
+  _timer: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this._wrong = null
     this._code = null
+    this._timer = null
     this._key = input('their key (npub1…)', { exact: ['npub1'] })
     this._key.returnKeyType = 'next'
     this._key.on('submit', () => this._name.focus())
@@ -55,7 +60,15 @@ export default class SwapScreen {
     this._name.returnKeyType = 'done'
     this._name.on('submit', () => this._add())
     this._key.on('change', () => this._deal())
-    this._name.on('change', () => this._deal())
+    // Drawing it takes a moment: once they've stopped typing, not a letter at a
+    // time.
+    this._name.on('change', () => {
+      if (this._timer !== null) clearTimeout(this._timer)
+      this._timer = setTimeout(() => {
+        this._timer = null
+        if (this.ui.page === 'swap' && !this._card.destroyed) this._deal()
+      }, SETTLED)
+    })
     this._dealt = ''
     this._card = view({})
     this._slot = view(

@@ -1,6 +1,7 @@
 import native from 'bare-native'
 import { center } from 'anypath/geohash'
 import type Ui from './index.ts'
+import type GroundFile from '../ground-file.ts'
 import theme from '../theme.ts'
 import { mix } from '../cards/colour.ts'
 import { PAPERS } from '../cards/traits.ts'
@@ -129,6 +130,8 @@ export default function ways(ui: Ui, across: number, map = true): any {
   return view({ gap: 10, paddingTop: 12, paddingBottom: 6 }, rows)
 }
 
+const maps = new WeakMap<Ui, { of: string; drawn: ReturnType<GroundFile['draw']> }>()
+
 // A piece of the map round where you are, or of the world where that isn't
 // known: it's never looked up, only what your radio or you have said.
 function around(ui: Ui, across: number): any {
@@ -141,14 +144,17 @@ function around(ui: Ui, across: number): any {
   const size = { width: across, height: MAP }
   const look = { lat: at.lat, lon: at.lon, scale: across / (known ? CLOSE : 44) }
   const { towns } = messenger
-  const drawn =
-    ui.ground?.draw(
-      look,
-      size,
-      { ...colors, town: colors.accent },
-      known && towns !== null ? lived(look, size, towns) : [],
-      'find'
-    ) ?? null
+  // Find is drawn again with each letter typed; the map in it only once.
+  const of = [look.lat, look.lon, across, colors.ground, towns !== null].join()
+  let kept = maps.get(ui)
+  if (kept === undefined || kept.of !== of) {
+    const lit = known && towns !== null ? lived(look, size, towns) : []
+    const inks = { ...colors, town: colors.accent }
+    kept = { of, drawn: ui.ground?.draw(look, size, inks, lit, 'find') ?? null }
+    // One that couldn't be is tried again.
+    if (kept.drawn !== null) maps.set(ui, kept)
+  }
+  const { drawn } = kept
   const land = new Image()
   if (drawn !== null) {
     land.style = {

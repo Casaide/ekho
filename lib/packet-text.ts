@@ -11,8 +11,10 @@ const PACKET =
 // Whether every line of a message is one: several come as one when they're
 // pasted.
 export function isPacketText(text: string): boolean {
+  // By plain newlines: a pattern that takes the spaces round them too reads a
+  // long run of spaces over and over, and anyone can post one.
   return text
     .trim()
-    .split(/\s*\n\s*/)
-    .every((line) => PACKET.test(line))
+    .split('\n')
+    .every((line) => PACKET.test(line.trim()))
 }

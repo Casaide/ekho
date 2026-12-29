@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import { joined } from './only-relay.ts'
+import { joinedReads } from './reads.ts'
 import { radioLock, type Unlocked } from './radio-lock.ts'
 import type Towns from './towns.ts'
 import Contacts, {
@@ -1410,7 +1411,7 @@ export default class Messenger extends EventEmitter {
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
     contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
-    contact.reads ??= other.reads
+    contact.reads = joinedReads(contact.reads, other.reads)
     const has = contact.added.map((a) => a.key)
     contact.added = [...contact.added, ...other.added.filter((a) => !has.includes(a.key))]
     contact.open = [...new Set([...contact.open, ...other.open])]

@@ -550,6 +550,9 @@ test('spam: only a line that is nothing but a packet is one', (t) => {
   ]) {
     t.notOk(isPacketText(text), text)
   }
+  const from = Date.now()
+  t.notOk(isPacketText('x' + ' '.repeat(60_000) + 'x'), 'a long run of spaces')
+  t.ok(Date.now() - from < 200, 'read at once')
 })
 
 test('spam: a packet inside something someone pasted shows with the rest', (t) => {

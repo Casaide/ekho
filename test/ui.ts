@@ -5947,7 +5947,7 @@ test('the map: a town with radios on it is still named, beside them', async (t) 
   const shown = texts(map._ground)
   t.ok(shown.includes(one.name), 'the town with one radio is named')
   t.ok(shown.includes(two.name), 'and the one with two')
-  t.ok(shown.includes('Lena'), 'as is the radio')
+  t.notOk(shown.includes('Lena'), 'a radio of nobody saved is named only closer in')
 })
 
 test('the map: two fingers zoom it, and what is drawn moves with them until they lift', async (t) => {

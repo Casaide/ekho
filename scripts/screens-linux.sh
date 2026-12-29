@@ -241,7 +241,7 @@ shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
 shot docs/screenshots/phone-position-map.png 390x844 '100,329' "--position --map $aiko"
-shot docs/screenshots/phone-position-send.png 390x844 '26,815 100,747' "--map #mesh"
+shot docs/screenshots/phone-position-send.png 390x844 '26,815 100,722' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.
@@ -260,14 +260,14 @@ shot docs/screenshots/phone-backup.png 390x844 '362,37 200,752 95,287' '' --pick
 shot docs/screenshots/phone-storage.png 390x844 '362,37 200,808' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
-shot docs/screenshots/phone-message.png 390x844 '110,331' '#hiking' "$translations"
+shot docs/screenshots/phone-message.png 390x844 '180,350' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '348,37' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
-shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,534 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
+shot docs/screenshots/phone-language.png 390x844 '26,815 100,722' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,722 100,534 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '1203,28' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'

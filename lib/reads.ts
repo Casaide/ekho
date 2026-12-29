@@ -1,7 +1,7 @@
 import { isName } from './messenger.ts'
 import type Messenger from './messenger.ts'
 import { proven } from './agreements.ts'
-import type { Contact } from './types.ts'
+import type { Contact, ReadsState } from './types.ts'
 
 // Which messages were read, told to whoever wrote them once both want that, as
 // data for the app (anypath's `Outgoing.data`), never as a chat line.
@@ -237,4 +237,17 @@ export default class Reads {
     if (this.with(contact).on && said.on) this._messenger.noteRead(contact, said.read)
     this.settle(contact)
   }
+}
+
+// Two contacts made one: what you chose for either still holds, and off for
+// either is off, told again as it's later than anything they heard.
+export function joinedReads(one: ReadsState | null, two: ReadsState | null): ReadsState | null {
+  const base = one ?? two
+  if (base === null) return null
+  const said = Math.max(one?.said ?? 0, two?.said ?? 0)
+  const kept = { ...base, theirs: one?.theirs ?? two?.theirs ?? null, said }
+  const chosen = [one?.mine, two?.mine].filter((mine) => mine !== undefined)
+  if (chosen.length === 0) return kept
+  const at = Math.max(...chosen.map((mine) => mine.at), said + 1)
+  return { ...kept, mine: { on: chosen.every((mine) => mine.on), at } }
 }

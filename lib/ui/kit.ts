@@ -1324,7 +1324,8 @@ export function drawn(
 // A page's own words, in letters of ekho's; the system's where they can't be
 // drawn. `under`: what they're on.
 export function lettered(words: string, points: number, under: string): any {
-  const said = pictures?.word(words, 'ptserif', points, colors.text, under) ?? null
+  const can = pictures?.letters.has('ptserif', words) === true
+  const said = can ? pictures!.word(words, 'ptserif', points, colors.text, under) : null
   if (said === null) return text(words, style.title(points - 2))
   const image: any = new Image()
   image.style = { width: said.width, height: said.height }
