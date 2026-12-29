@@ -3088,6 +3088,7 @@ export default class Messenger extends EventEmitter {
   // On a linked device, as its phone did: all from before then but those it
   // still has, by number, and what was written here and not sent.
   trimmed(contact: Contact, before: number, kept: number[]): void {
+    this._trimmed.set(contact.id, Math.max(before, this._trimmed.get(contact.id) ?? 0))
     const still = new Set(kept)
     const gone = this.thread(contact).filter((m) => wentThere(m, before, still))
     if (gone.length === 0) return
@@ -5079,11 +5080,10 @@ function cameAt(msg: Message): number {
   return Math.max(msg.time, msg.came ?? 0)
 }
 
-// On a linked device, whether the phone removed one: what waits here or never
-// went is this device's own.
+// On a linked device, whether the phone removed one: one without its number
+// never got there, and those it hasn't sent are among what it still has.
 function wentThere(msg: Message, before: number, still: Set<number>): boolean {
-  if (cameAt(msg) >= before || msg.ref === undefined || still.has(msg.ref)) return false
-  return msg.state !== 'sending' && msg.state !== 'failed'
+  return cameAt(msg) < before && msg.ref !== undefined && !still.has(msg.ref)
 }
 
 // When a message was said: when its sender wrote it, if they said and it

@@ -383,6 +383,29 @@ test('what was removed is not brought back from an old feed', async (t) => {
   t.equal(messenger.bringBack(ana, old), 0)
 })
 
+test('nor on a linked device, from its own copy of that', async (t) => {
+  const { messenger, ana, trimmer } = ekho([90, 80, 1])
+  const { mac, lines } = linked(messenger)
+  const theirs = mac.contacts.get(ana.id)!
+  mac.keep = 1
+  const old = copy(mac.thread(theirs))
+  trimmer.choose('month')
+  t.deepStrictEqual(lines(ana), ['1 days old'])
+  t.equal(mac.bringBack(theirs, old), 0)
+})
+
+test('one that went while a linked device was away does not wait there for good', async (t) => {
+  const { messenger, ana, trimmer } = ekho([90, 1])
+  ;(messenger as any)._cut.add(ana.id)
+  const link = linked(messenger)
+  const theirs = link.mac.contacts.get(ana.id)!
+  link.mac.thread(theirs)[0].state = 'sending'
+  link.on = false
+  trimmer.choose('month')
+  link.again()
+  t.deepStrictEqual(link.lines(ana), ['1 days old'])
+})
+
 test('sent with the date ahead, it can still be deleted by hand', async (t) => {
   const { messenger, ana, trimmer } = ekho([1])
   said(messenger, ana, line(ana, -100, { state: 'sent' }))
