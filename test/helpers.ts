@@ -78,11 +78,13 @@ export function typing(): () => number {
 // A Hypercore stand-in with JSON values, as the feed and outboxes use: kept
 // in memory, copied in and out as replication would.
 export class FakeLog<T> extends EventEmitter {
-  values: string[]
+  values: (string | null)[]
+  key: Uint8Array
 
   constructor() {
     super()
     this.values = []
+    this.key = new Uint8Array(32)
   }
 
   get length(): number {
@@ -95,7 +97,17 @@ export class FakeLog<T> extends EventEmitter {
   }
 
   async get(index: number): Promise<T> {
-    return JSON.parse(this.values[index])
+    const value = this.values[index]
+    // Gone: a Hypercore waits for someone to bring it.
+    return value === null ? new Promise(() => {}) : JSON.parse(value)
+  }
+
+  async has(index: number): Promise<boolean> {
+    return this.values[index] !== null
+  }
+
+  async clear(start: number, end: number): Promise<void> {
+    this.values.fill(null, start, end)
   }
 }
 

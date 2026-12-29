@@ -405,7 +405,8 @@ export default class Linker extends EventEmitter {
     const hub = new Hub(this.messenger, null, {
       profiles: this.profiles,
       numbers: this.devices.saved,
-      save: (lasting) => this._save(lasting)
+      save: (lasting) => this._save(lasting),
+      stored: () => this.devices.stored()
     })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
@@ -696,11 +697,18 @@ export default class Linker extends EventEmitter {
     if (live === null) return
     mirror
       .flushed()
-      .then(() => {
+      .then(() => mirror.start())
+      .then((start) => {
         if (this._live !== live) return
         const profiles: { [key: string]: number } = {}
         for (const { key, profile } of this.profiles?.all() ?? []) profiles[key ?? ''] = profile.v
-        live.hello({ outbox: this.devices.outbox.length, ...this.devices.saved.told, profiles })
+        live.hello({
+          outbox: this.devices.outbox.length,
+          start,
+          key: b4a.toString(this.devices.outbox.key, 'hex'),
+          ...this.devices.saved.told,
+          profiles
+        })
       })
       .catch(noop)
   }

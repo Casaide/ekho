@@ -14,7 +14,7 @@ import type { StrangersOptions } from './strangers.ts'
 import unreachable from './unreachable.ts'
 import type { Entry } from './hub.ts'
 import type { KeepEntry } from './keep.ts'
-import type { Log } from './mirror.ts'
+import type { Log, Outbox } from './mirror.ts'
 import type { Command } from './types.ts'
 import type { Ask, Record } from 'anypath/history'
 
@@ -227,7 +227,7 @@ export default class Devices extends EventEmitter {
   bleKeyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
   pairing: any
   feed: Log<Entry> & { key: Uint8Array; discoveryKey: Uint8Array }
-  outbox: Log<Command> & { key: Uint8Array }
+  outbox: Outbox & { key: Uint8Array }
   // What this device's own paths did (anypath's history).
   history: Log<Record> & Forks & { key: Uint8Array }
   // What devices that keep IRC for this one are told.
@@ -844,12 +844,18 @@ export default class Devices extends EventEmitter {
 
   // A linked device's outbox, as the hub reads it.
   // `onconflict`: as for remoteLog.
-  async outboxOf(device: Device, opts: { onconflict?: () => void } = {}): Promise<Log<Command>> {
+  async outboxOf(device: Device, opts: { onconflict?: () => void } = {}): Promise<Outbox> {
     const core = this.store.get(open(device.outbox))
     if (opts.onconflict) core.on('conflict', opts.onconflict)
     await core.ready()
-    core.download({ start: 0, end: -1 })
+    // What's done is cleared, here too: not asked for again.
+    core.download({ start: device.done, end: -1 })
     return core
+  }
+
+  // Resolves once what's in the store now is on the disk for good.
+  stored(): Promise<void> {
+    return this.store.storage.fsyncs.flush()
   }
 
   forget(device: Device): void {

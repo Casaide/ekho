@@ -1,8 +1,9 @@
 import EventEmitter from 'bare-events'
+import b4a from 'b4a'
 import type Messenger from './messenger.ts'
 import type { SavedState, Status } from './messenger.ts'
 import type { Command, Contact, Message, RadioChannel } from './types.ts'
-import type { Log } from './mirror.ts'
+import type { Log, Outbox } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { Battery } from './battery.ts'
@@ -137,6 +138,9 @@ export type Entry = { format?: number; next?: number } & (
   // Only over a live connection: the one sent with this number there isn't sent,
   // as it can't be.
   | { type: 'refused'; local: number }
+  // Only over a live connection: what's below `upTo` in its outbox (that core's
+  // key, hex) was done, and won't be asked for again.
+  | { type: 'clear'; outbox: string; upTo: number }
 )
 
 // A linked device told over a live connection.
@@ -174,11 +178,17 @@ export default class Hub extends EventEmitter {
     string,
     { live: Live; upTo: number; start: () => void; timer: ReturnType<typeof setTimeout> }
   >
+  // Where each device said which outbox of its starts, and what's following
+  // each.
+  _starts: Map<string, { key?: string; start?: number }>
+  _following: Map<string, { moved: () => void; clear: () => void }>
   // Kept with what's saved, so no number is given twice.
   _numbers: { next?: number }
   // Saves what the Messenger has, `lasting` on the disk for good. Says whether
   // it could.
   _save: (lasting: boolean) => boolean
+  // Resolves once what came of the outboxes until now is on the disk for good.
+  _stored: () => Promise<void>
   // Told once saved: a phone that stopped before that would tell the device
   // later that it never happened, and what came would be gone from both.
   _out: Uint8Array[]
@@ -221,6 +231,7 @@ export default class Hub extends EventEmitter {
       feedKey?: string
       numbers?: { next?: number }
       save?: (lasting: boolean) => boolean
+      stored?: () => Promise<void>
     } = {}
   ) {
     super()
@@ -234,10 +245,13 @@ export default class Hub extends EventEmitter {
     this._behind = new Set()
     this._done = new Map()
     this._greeting = new Map()
+    this._starts = new Map()
+    this._following = new Map()
     // From the clock: past any number given before the last save was lost.
     this._numbers = opts.numbers ?? {}
     this._numbers.next = Math.max(this._numbers.next ?? 1, Date.now() * 1000)
     this._save = opts.save ?? (() => true)
+    this._stored = opts.stored ?? (() => Promise.resolve())
     this._out = []
     this._size = 0
     this._over = false
@@ -351,8 +365,10 @@ export default class Hub extends EventEmitter {
       this.lives.set(key, { live, profiles, since })
       this.retell(key)
     }
+    this._starts.set(key, { key: hello.key, start: hello.start })
     if (this._done.get(key)! >= hello.outbox) return start()
     this._greeting.set(key, { live, upTo: hello.outbox, start, timer: setTimeout(start, UNREAD) })
+    this._following.get(key)?.moved()
   }
 
   // Its connection closed, unless it's told over another by now.
@@ -385,6 +401,7 @@ export default class Hub extends EventEmitter {
       live.state(this._told({ ...this._state(from), done: this._done.get(key) }))
     // Away for so long that all it missed is too much: the newest of it.
     if (!state(since) && !state(0)) console.error('linked device: too many messages to tell it')
+    this._following.get(key)?.clear()
     if (this._around !== null) {
       const around = {
         ...this._around,
@@ -504,10 +521,12 @@ export default class Hub extends EventEmitter {
     return this._tail
   }
 
-  // Read a linked device's outbox from `done`, now and as it grows. Returns
+  // Read a linked device's outbox from `done`, now and as it grows. What it
+  // cleared was done, though a state saved before that doesn't know: passed
+  // over, as waiting for it would hold up all that comes after. Returns
   // what stops it. `onerror`: it can't be read any further.
   follow(
-    outbox: Log<Command>,
+    outbox: Outbox,
     key: string,
     done = 0,
     onerror: (err: Error) => void = () => {}
@@ -515,13 +534,43 @@ export default class Hub extends EventEmitter {
     let reading = false
     let stopped = false
     let again: ReturnType<typeof setTimeout> | null = null
+    let skip = () => {}
+    const id = b4a.toString(outbox.key, 'hex')
+    // Linked again, it may still have said where the one before starts.
+    const start = () => {
+      const said = this._starts.get(key) ?? {}
+      return said.key === id ? (said.start ?? 0) : 0
+    }
+    // What's saved as done goes from both ends. Only once our copy is on the
+    // disk too: one that lost its end can't follow on over what's gone there.
+    const clear = async () => {
+      const upTo = done
+      try {
+        await this._stored()
+        if (stopped) return
+        await outbox.clear(0, upTo)
+        const entry = this._told({ type: 'clear', outbox: id, upTo })
+        this.lives.get(key)?.live.entry(bytes(entry))
+      } catch (err) {
+        // Left for the next time.
+        if (!stopped) console.error('linked device: its outbox could not be cleared', err)
+      }
+    }
     const read = async () => {
       if (reading) return
       reading = true
       while (!stopped && done < outbox.length) {
+        if (done < start()) {
+          done = start()
+          this._done.set(key, done)
+          this.emit('done', key, done)
+          this._greet(key)
+          continue
+        }
         let command: Command | null = null
         try {
-          command = await outbox.get(done)
+          const skipped = new Promise<null>((resolve) => (skip = () => resolve(null)))
+          command = await Promise.race([outbox.get(done), skipped])
         } catch (err) {
           if (stopped) return
           // One that came and isn't JSON is passed over like any other that
@@ -529,6 +578,7 @@ export default class Hub extends EventEmitter {
           if ((err as { code?: string }).code !== 'DECODING_ERROR') return onerror(err as Error)
         }
         if (stopped) return
+        if (done < start()) continue
         done++
         this._done.set(key, done)
         this.emit('done', key, done)
@@ -542,6 +592,7 @@ export default class Hub extends EventEmitter {
           again = setTimeout(read, AGAIN)
           break
         }
+        if (goesOut(command)) clear()
         // One that fails is passed over, or nothing after it is ever read.
         try {
           if (command !== null) this.run(readCommand(command))
@@ -554,12 +605,18 @@ export default class Hub extends EventEmitter {
     }
     this._done.set(key, done)
     this._greet(key)
+    this._following.set(key, {
+      moved: () => done < start() && skip(),
+      clear
+    })
     outbox.on('append', read)
     read()
     return () => {
       stopped = true
       if (again !== null) clearTimeout(again)
       this._done.delete(key)
+      this._starts.delete(key)
+      this._following.delete(key)
       outbox.off('append', read)
     }
   }
@@ -864,7 +921,8 @@ export default class Hub extends EventEmitter {
       this._numberAll()
       this._unsaved = true
     }
-    if (this._unsaved && !this._save(false)) {
+    // For good, with all there is: what a device asked for is cleared after.
+    if (this._unsaved && !this._save(this._behind.size > 0)) {
       this._outTimer = setTimeout(() => this._flush(), AGAIN)
       return
     }
