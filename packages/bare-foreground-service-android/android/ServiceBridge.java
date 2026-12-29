@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -119,6 +120,12 @@ public class ServiceBridge {
   private static void dress(Activity a, boolean dark) {
     // Only how it looks: never worth ending for.
     try {
+      // The opening screen's landscape is behind every page until now, and would
+      // show wherever one is laid out anew, as with the keyboard.
+      int ground = dark ? 0xFF0B1326 : 0xFFFAF8F4;
+      a.getWindow().setBackgroundDrawable(new ColorDrawable(ground));
+      a.getWindow().setStatusBarColor(ground);
+      a.getWindow().setNavigationBarColor(ground);
       WindowInsetsController bars = a.getWindow().getInsetsController();
       if (bars == null) return;
       int both =

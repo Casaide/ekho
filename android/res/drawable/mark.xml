@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark alone, while ekho opens and where the phone gives icons its own
+     colour -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="M65.55 59.22A15.54 15.54 0 0 0 65.55 38.42" android:strokeColor="@color/wave" android:strokeWidth="4.44" />
+  <path android:pathData="M42.45 38.42A15.54 15.54 0 0 0 42.45 59.22" android:strokeColor="@color/wave" android:strokeWidth="4.44" />
+  <path android:pathData="M72.15 65.16A24.42 24.42 0 0 0 72.15 32.48" android:strokeColor="@color/wave" android:strokeWidth="4.44" />
+  <path android:pathData="M35.85 32.48A24.42 24.42 0 0 0 35.85 65.16" android:strokeColor="@color/wave" android:strokeWidth="4.44" />
+  <path android:pathData="M46.23 48.82A7.77 7.77 0 0 1 61.77 48.82A7.77 7.77 0 0 1 46.23 48.82Z" android:fillColor="@color/wave" />
+  <path android:pathData="M28.84 82.12Q44.38 77.68 54 61.4Q63.62 77.68 79.16 82.12Z" android:fillColor="@color/peak" />
+</vector>

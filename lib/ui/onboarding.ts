@@ -11,6 +11,7 @@ import {
   action,
   splits,
   list,
+  drawn,
   lettered,
   drawings,
   fitOnApple,
@@ -220,7 +221,12 @@ export default class Onboarding {
       view({ marginHorizontal: -PAD, height }, [land(this.ui.ownSeed(), width, height)])
     )
     content.appendChild(view({ height: 8 }))
-    content.appendChild(lettered('ekho', 34, colors.ground))
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+        drawn('mark', 46),
+        lettered('ekho', 34, colors.ground)
+      ])
+    )
     content.appendChild(
       big('Message people, not networks. Radio, internet or Bluetooth: ekho finds the way.')
     )

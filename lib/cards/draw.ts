@@ -124,6 +124,15 @@ function heightAt(points: number[], x: number): number {
   return points[points.length - 1]
 }
 
+// Where a thing's foot is on a line of ground: a wide one's is as low as the
+// ground at either side of it, so none of it hangs over a slope.
+function footing(thing: Thing, points: number[], x: number, scale: number): number {
+  if (thing !== 'peak') return heightAt(points, x) + 2 * scale
+  const [left, right] = REACH.peak
+  const sides = [heightAt(points, x - left * scale), heightAt(points, x + right * scale)]
+  return Math.max(...sides) - 3 * scale
+}
+
 function moved(shape: Shape, x: number, y: number): Shape {
   return shape.map((points) => points.map((n, i) => n + (i % 2 === 0 ? x : y)))
 }
@@ -199,7 +208,7 @@ function view(canvas: Canvas, t: Traits, x: number, y: number, w: number, h: num
     put(canvas, t.thing, x + w * t.thingX, y + shore + h * 0.05, scale, t.paper)
   } else {
     const px = w * t.thingX
-    put(canvas, t.thing, x + px, y + heightAt(near, px) + 2 * scale, scale, t.paper)
+    put(canvas, t.thing, x + px, y + footing(t.thing, near, px, scale), scale, t.paper)
     canvas.fill(under(near), ink)
   }
   canvas.clip()
@@ -387,7 +396,8 @@ export function drawScene(
   )
   canvas.fill(filled(back), far)
   const inks: Paper = [under, near, fresh ? sun : near]
-  put(canvas, t.thing, x, heightAt(front, x) + 4, fresh ? 2.8 : 1.8, inks)
+  const scale = fresh ? 2.8 : 1.8
+  put(canvas, t.thing, x, footing(t.thing, front, x, scale), scale, inks)
   canvas.fill(filled(front), near)
   return canvas.image()
 }

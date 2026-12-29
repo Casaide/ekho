@@ -167,7 +167,16 @@ export default class Chats {
 
     this._banner = new Banner([
       press(
-        view({ gap: 5, paddingRight: 24, cursor: 'pointer' }, [this._title(), this._ways]),
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingRight: 24,
+            cursor: 'pointer'
+          },
+          [this._mark(), view({ gap: 5 }, [this._title(), this._ways])]
+        ),
         () => this.ui.open('settings')
       ),
       press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile')),
@@ -246,6 +255,11 @@ export default class Chats {
       this._find.root,
       this._foot
     ])
+  }
+
+  _mark(): any {
+    const { sky } = stripColors(traits(this.ui.ownSeed()), theme.current.night)
+    return drawn('mark', 40, colors.text, sky)
   }
 
   _title(): any {

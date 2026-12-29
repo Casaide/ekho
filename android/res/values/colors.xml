@@ -2,6 +2,13 @@
 <resources>
   <!-- Until ekho draws its first page, by day: almost white. -->
   <color name="ground">#FAF8F4</color>
+  <!-- The sky behind the mark: the icon, and the screen while ekho opens. -->
+  <color name="sky">#F3DDB5</color>
+  <color name="launch">#F3DDB5</color>
+  <color name="far">#E7B98A</color>
+  <color name="near">#1F3F48</color>
+  <color name="wave">#DE6B4F</color>
+  <color name="peak">#1F3F48</color>
   <!-- What an empty text field says (`hint` in lib/theme.ts): one for every
        card, as Android reads it before ekho picks one. -->
   <color name="hint">#6E6B66</color>
