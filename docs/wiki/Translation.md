@@ -10,7 +10,7 @@ In **Settings** › **Messages**, tap **Translate**. Mozilla's Bulgarian→Engli
 
 ## Reading
 
-- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **translated** in the signal look; in calm, a message's details show the original. English words in it, like "hop to gw", are left as they are.
+- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **Translated**. Its details show the original. English words in it, like "hop to gw", are left as they are.
 - **The original:** tap the message, then **Original** or **English** to switch. Its **Details** have the original too.
 - **Both together:** in **Settings** › **Messages**, under **Translate**, turn on **Original**. Each translated message then shows the Bulgarian with the English under it, and so do the ones you send translated. Handy if you're learning.
 
@@ -32,7 +32,7 @@ The plus at the start of the message box opens the options for what you send. **
 
 To stop, pick **Don't translate**. The menu lists every language Mozilla has a model for.
 
-In your conversation the message shows what you typed, marked **translated** in the signal look, and its details show what was sent. Emoji, links and anything in Cyrillic go as they are.
+In your conversation the message shows what you typed, marked **Translated**, and its details show what was sent. Emoji, links and anything in Cyrillic go as they are.
 
 ## Where it works
 

@@ -56,7 +56,7 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server asks whether to restart, and is answered">
+  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server's questions, one answered and one with buttons to answer">
   &nbsp;
   <img src="docs/screenshots/phone-feed.png" width="250" alt="Weather alerts from an ntfy topic as a feed, an urgent one outlined in red">
 </p>
