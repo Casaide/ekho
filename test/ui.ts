@@ -4680,11 +4680,17 @@ test('the message box: send lights once there is something to send, the cross cl
   t.notOk(texts(composer.root).includes("can't tell yet"), 'only what is needed to write')
   t.ok(texts(ui.root).includes("can't tell yet"), 'how it goes is at the top')
   const wait = () => new Promise((r) => setTimeout(r, 50))
-  for (let i = 0; i < 100 && !(composer.root.measure().height > 0); i++) await wait()
+  // A Mac lays out the box and what's in it one after the other.
+  const parts = [composer.root, thread._input, composer._send]
+  const placed = () => parts.every((part) => part.measure().width > 0)
+  for (let i = 0; i < 100 && !placed(); i++) await wait()
   const box = thread._input.measure()
   const send = composer._send.measure()
   t.ok(composer.root.measure().height < 65, 'one line')
-  t.ok(box.width > 200 && box.pageX + box.width <= send.pageX, 'the text has the room, then send')
+  t.ok(
+    box.width > 200 && box.pageX + box.width <= send.pageX,
+    'the text has the room, then send: ' + JSON.stringify([box, send])
+  )
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
