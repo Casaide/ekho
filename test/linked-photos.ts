@@ -218,3 +218,61 @@ test('photos on a linked device are under photos, and open large', async (t: any
   t.ok(await until(() => shown() === path.join(mac.photos.dir, 'in-' + id + '.jpg')))
   t.equal(mac.photos.get('in', other.id), null)
 })
+
+test('each is asked for once, however often it is drawn, also when it cannot be saved', async (t: any) => {
+  const { phone, mac, ana, tell } = both(t)
+  const ids: string[] = []
+  for (let i = 0; i < 10; i++) ids.push((await photo(phone, ana)).id)
+  tell()
+  connected(t, phone, mac)
+  t.ok(await until(() => mac.lent._links.length === 1))
+  const [link] = mac.lent._links
+  const ask = link.ask.bind(link)
+  let asks = 0
+  link.ask = (which) => {
+    asks++
+    ask(which)
+  }
+  const draw = () => ids.map((id) => mac.attachments.photo(line(mac, id)))
+  mac.attachments.on('photo', draw)
+  const take = mac.photos.take.bind(mac.photos)
+  mac.photos.take = async (...args) => {
+    draw()
+    await take(...args)
+  }
+  t.ok(await until(() => draw().every((shown) => shown !== null)))
+  t.equal(asks, 10)
+
+  const { id } = await photo(phone, ana)
+  tell()
+  fs.rmSync(mac.photos.dir, { recursive: true })
+  ids.push(id)
+  t.ok(await until(() => (draw(), mac.errors.length > 0)))
+  for (let i = 0; i < 20; i++) {
+    draw()
+    await wait(5)
+  }
+  t.equal(mac.errors.length, 1)
+  t.equal(asks, 11)
+})
+
+test('a small copy that comes late leaves the large one', async (t: any) => {
+  const { photos } = end(t, false)
+  const key = 'in-' + 'a'.repeat(32)
+  await photos.take(key, false, plainJpeg(300, 300))
+  await photos.take(key, true, plainJpeg(900, 900))
+  await photos.take(key, false, plainJpeg(300, 300))
+  t.notEqual(photos.get('in', 'a'.repeat(32))!.large, photos.get('in', 'a'.repeat(32))!.file)
+})
+
+test('a copy the phone cannot read is said not to be there', async (t: any) => {
+  const { phone, mac, ana, tell } = both(t)
+  const { id } = await photo(phone, ana)
+  tell()
+  t.ok(await until(() => phone.attachments.find('in-' + id)))
+  fs.rmSync(phone.photos.get('in', id)!.file)
+  connected(t, phone, mac)
+  mac.attachments.photo(line(mac, id))
+  t.ok(await until(() => !mac.attachments.coming(line(mac, id))))
+  t.equal(phone.errors.length, 1)
+})

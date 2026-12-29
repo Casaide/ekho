@@ -126,12 +126,11 @@ export default class Photos {
   }
 
   // A copy as the phone made it, to keep here. Rejects for one that isn't what
-  // the phone makes.
+  // the phone makes, or can't be saved, and it isn't lacking again this run.
   take(key: string, large: boolean, data: Uint8Array): Promise<void> {
     const taking = this._making.then(async () => {
       const size = jpegSize(data)
       if (size === null || !jpegWithin(data, (large ? LARGE : SMALL).size)) {
-        // Not asked for again this run.
         this._tried.add(key)
         throw new Error('UNREADABLE')
       }
@@ -146,9 +145,10 @@ export default class Photos {
         await fs.promises.rename(part, to)
       } catch (err) {
         await remove(part)
+        this._tried.add(key)
         throw err
       }
-      this._known.set(key, { ...photo, large: large ? to : photo.file })
+      this._known.set(key, { ...photo, large: large ? to : (known?.large ?? photo.file) })
     })
     this._making = taking.catch(noop)
     return taking

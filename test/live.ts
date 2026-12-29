@@ -691,11 +691,14 @@ test(
   async (t) => {
     const { phone, mac } = await linked(t)
     const ends: string[] = []
-    phone.linker.on('link', (_conn: any, key: any) => ends.push('phone ' + phone.linker.shows(key)))
-    mac.linker.on('link', () => ends.push('mac'))
+    phone.linker.on('connected', (_conn: any, key: any) =>
+      ends.push('phone ' + phone.linker.shows(key))
+    )
+    mac.linker.on('connected', () => ends.push('mac'))
     connect(phone.linker.devices, mac.linker.devices)
     t.ok(await until(() => ends.length === 2))
-    t.deepStrictEqual(ends.sort(), ['mac', 'phone true'])
+    phone.linker.emit('link', '#bansko', 'sx8', true)
+    t.deepStrictEqual(ends.sort(), ['mac', 'phone true'], 'a place linked is not a connection')
     const [device] = phone.linker.devices.saved.devices
     phone.linker.forget(device.name)
     t.notOk(phone.linker.shows(device.swarm))

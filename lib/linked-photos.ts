@@ -6,8 +6,8 @@ import type { Asked } from './photo-link.ts'
 import type { Photo } from './photos.ts'
 
 // The most asked for and not here yet, on either end: past it the first asked
-// for go, and are asked for again when next shown.
-const ASKED = 300
+// for go, and stay files until the next run.
+const ASKED = 1000
 
 // The photos in chats on a linked device, which has none of the files: it asks
 // the phone for each as it's shown, small, and large once opened, and keeps
@@ -21,6 +21,8 @@ export default class LinkedPhotos {
   // what's asked for.
   _links: PhotoLink[]
   _wanted: Map<string, Asked>
+  // Here, and being saved.
+  _taking: Set<string>
   // As the phone: what each connection asked for and couldn't be sent yet.
   _waiting: Map<PhotoLink, Map<string, Asked>>
 
@@ -30,6 +32,7 @@ export default class LinkedPhotos {
     this._onerror = onerror
     this._links = []
     this._wanted = new Map()
+    this._taking = new Set()
     this._waiting = new Map()
 
     attachments.on('missing', (which: any) => this._want(which))
@@ -52,9 +55,7 @@ export default class LinkedPhotos {
     })
     link.on('photo', (which: any, data: any) => {
       // Only what was asked for, once. Empty, it comes later.
-      if (!this._wanted.has(name(which))) return
-      if (data.byteLength > 0) this._wanted.delete(name(which))
-      this.attachments.lent(which, data).catch(this._onerror)
+      if (this._wanted.has(name(which))) this._take(which, data).catch(this._onerror)
     })
   }
 
@@ -69,6 +70,7 @@ export default class LinkedPhotos {
       let sending = Promise.resolve()
       link.on('close', () => this._waiting.delete(link))
       link.on('ask', (which: any) => {
+        if (!linked()) return
         const photo = this.attachments.find(which.key)
         if (photo === null) add(waiting, which)
         sending = sending.then(() => this._send(link, which, photo)).catch(this._onerror)
@@ -80,6 +82,20 @@ export default class LinkedPhotos {
     if (this._wanted.has(name(which))) return
     add(this._wanted, which)
     this._links.at(-1)?.ask(which)
+  }
+
+  // Wanted until it's saved, so what's drawn meanwhile doesn't ask again.
+  async _take(which: Asked, data: Uint8Array): Promise<void> {
+    if (data.byteLength === 0) return this.attachments.lent(which, data)
+    const key = name(which)
+    if (this._taking.has(key)) return
+    this._taking.add(key)
+    try {
+      await this.attachments.lent(which, data)
+    } finally {
+      this._taking.delete(key)
+      this._wanted.delete(key)
+    }
   }
 
   _look(): void {
@@ -94,9 +110,15 @@ export default class LinkedPhotos {
 
   async _send(link: PhotoLink, which: Asked, photo: Photo | null): Promise<void> {
     if (!link.opened) return
-    if (photo === null) return link.send(which, b4a.alloc(0))
-    const file = which.large ? photo.large : photo.file
-    await link.send(which, (await fs.promises.readFile(file)) as Uint8Array)
+    let data: Uint8Array = b4a.alloc(0)
+    try {
+      if (photo !== null) {
+        data = (await fs.promises.readFile(which.large ? photo.large : photo.file)) as Uint8Array
+      }
+    } finally {
+      // It's told either way.
+      await link.send(which, data)
+    }
   }
 }
 

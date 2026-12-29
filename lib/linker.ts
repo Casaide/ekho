@@ -43,7 +43,7 @@ const FORKED = 'forked'
 // device joins or leaves an IRC channel; place (cell, follow, name), topic
 // (url, follow) and link (channel, cell, link), as the hub, when a linked
 // device follows a place or topic or links a place into a channel; runner
-// (device), as the hub, when a device that runs IRC itself links; link (conn,
+// (device), as the hub, when a device that runs IRC itself links; connected (conn,
 // key), for each connection to the hub or a device that shows chats; forgot
 // (device), as the hub, when one is forgotten; unreadable
 // (name, error), recovered (count), once messages the chats had lost are back;
@@ -635,7 +635,7 @@ export default class Linker extends EventEmitter {
     if (conn.destroyed) return
     if (hub !== null ? hub.swarm !== key : device === undefined || keepsIrc(device)) return
 
-    this.emit('link', conn, key)
+    this.emit('connected', conn, key)
     if (hub !== null) this._withHub(new Live(conn, key), conn)
     // It opens it, once it knows it's linked: on the connection it was linked
     // over that's after this.
