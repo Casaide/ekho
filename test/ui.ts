@@ -6848,7 +6848,7 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
   const { height } = name.measure()
   t.ok(before.measure().width > 0 && height > 0, 'after the words before it')
 
-  type('hi @lena and @nobody ')
+  type('hi @lena, @who ')
   t.deepStrictEqual(named(), ['@lena'])
   type('hi @lenax ')
   t.deepStrictEqual(named(), [], 'and no longer once it is another')
