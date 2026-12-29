@@ -7,6 +7,8 @@ import path from 'bare-path'
 import native from 'bare-native'
 import Ui from '../lib/ui/index.ts'
 import { colors } from '../lib/ui/kit.ts'
+import Pictures from '../lib/cards/pictures.ts'
+import letters from '../lib/cards/letters.bin' with { type: 'binary' }
 import Profiling from '../lib/profiling.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
@@ -475,6 +477,17 @@ test('a saved contact shows the picture and words they sent; a stranger shows th
   t.equal(pictures(ui.root).length, 1, 'their picture')
   t.ok(profiling.picture(ana)!.endsWith('.jpg'))
   t.equal(profiling.picture(stranger), null, "a stranger's isn't shown")
+})
+
+test('pictures from the last run go as ekho starts, and what it drew for its pages stays', (t) => {
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  t.teardown(() => fs.rmSync(dir, { recursive: true }))
+  const cards = new Pictures(dir, letters)
+  const drawn = path.basename(cards.icon('find', 16, '#ffffff', '#000000')!)
+  for (const name of ['mine-1.jpg', 'code-0a.bmp']) fs.writeFileSync(path.join(dir, name), 'old')
+
+  new Profiling(new Messenger(), { dir })
+  t.equal(fs.readdirSync(dir).join(), drawn)
 })
 
 test('your profile is set on its screen, with a picked picture', async (t) => {

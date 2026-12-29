@@ -2,6 +2,7 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { isDrawn } from './cards/pictures.ts'
 import { openKeys } from './contacts.ts'
 import { isTopic } from './messenger.ts'
 import Profiles, { fleetKey, machineKey, roomKey, topicKey } from './profiles.ts'
@@ -70,10 +71,14 @@ export default class Profiling {
     this._files = new Map()
     this._picks = 0
     this._now = now
-    // Written again as they're shown, so none from an older run is left.
+    // Written again as they're shown, so none from an older run is left, nor a
+    // code that was shown. The cards and icons drawn for every page stay: drawing
+    // them all again was much of what ekho did as it opened.
     if (this._dir !== null) {
       try {
-        fs.rmSync(this._dir, { recursive: true, force: true })
+        for (const name of fs.readdirSync(this._dir) as string[]) {
+          if (!isDrawn(name)) fs.unlinkSync(path.join(this._dir, name))
+        }
       } catch {}
     }
     this.profiles = opts.saved ? Profiles.from(opts.saved, { now }) : new Profiles({ now })

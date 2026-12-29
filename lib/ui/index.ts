@@ -977,7 +977,7 @@ export default class Ui extends EventEmitter {
     const next = (['_thread', '_contact', '_settings', '_notes', '_map'] as const).find(
       (name) => !this._made.has(name)
     )
-    if (next === undefined) return
+    if (next === undefined) return this._chats.warm()
     void this[next]
     setTimeout(() => this.warm(), 100)
   }

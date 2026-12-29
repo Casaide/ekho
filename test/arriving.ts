@@ -123,3 +123,20 @@ test('dark or light by itself: what is being written stays, and it changes once 
   ui.render()
   t.equal(look.current.night, true)
 })
+
+test('ekho opens on the chats alone: finding people is made after, or when it’s asked for', (t) => {
+  const { ui } = open(t, OURS)
+  const chats = (ui as any)._chats
+  t.equal(chats._begins, null, 'no first page, with a chat there')
+  t.equal(chats._found, null)
+
+  ui._chats.search(true)
+  t.equal(chats._found.root.style.display, 'flex')
+  t.equal(chats._list.style.display, 'none')
+  ui._chats.search(false)
+  t.equal(chats._found.root.style.display, 'none')
+
+  const other = open(t, OURS).ui
+  other._chats.warm()
+  t.equal((other as any)._chats._found.root.style.display, 'none', 'made, and not shown')
+})
