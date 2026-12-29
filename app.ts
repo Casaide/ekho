@@ -636,7 +636,7 @@ const where = part(
 // By day, by night or as the phone is (lib/theme.ts): a device's own choice,
 // never sent to linked devices.
 let theme: string | undefined = saved?.theme
-// Before the first window, there's no telling.
+// Before the window has anything in it, there's no telling.
 let windowed = false
 followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
 // Developer options (the log): hidden until the app's name in settings is
@@ -1756,8 +1756,6 @@ function startsIn(): Contact | null {
 // size on a desktop.
 const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
 const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
-// Only now can the phone be asked whether it's dark.
-windowed = true
 
 // The icons in the phone's own bars, once there's what changes them.
 let bars: (night: boolean) => void = () => {}
@@ -2123,6 +2121,10 @@ ui.onNetwork = onNetwork
 
 starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
+// Only a window with something in it can say whether the phone is dark: asked
+// any sooner it throws, and ekho never starts.
+windowed = true
+ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window

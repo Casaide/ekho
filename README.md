@@ -89,17 +89,17 @@ You write to a person. ekho sends it by the first of these that reaches them, an
   <img src="docs/screenshots/desktop.png" width="820" alt="ekho on a computer: conversations, a thread and its details side by side">
 </p>
 
-## Two looks
+## Everyone brings their own card
 
 <p align="center">
-  <img src="docs/screenshots/phone-look.png" width="250" alt="Settings, look: calm and signal side by side, and four colours">
+  <img src="docs/screenshots/phone-night-chats.png" width="250" alt="Chats by night, each with its own landscape">
   &nbsp;
-  <img src="docs/screenshots/phone-signal-chats.png" width="250" alt="Chats in signal, in green, like a terminal">
+  <img src="docs/screenshots/phone-night.png" width="250" alt="A conversation by night, under the landscape on Lena's card">
   &nbsp;
-  <img src="docs/screenshots/phone-signal.png" width="250" alt="A conversation in signal, in green">
+  <img src="docs/screenshots/phone-look.png" width="250" alt="Settings: as the phone is, by day or by night">
 </p>
 
-ekho starts in **Calm**, in blue. Prefer the terminal look it began with? Open **Settings › Look**, tap **Signal** and pick **Green**, or blue, purple or pink. You can change it whenever you like.
+Every person and every room has a landscape of its own, drawn from their key and the same on everyone's phone. Add a photo and it goes on your card. ekho is nearly white by day and midnight blue by night, as your phone is.
 
 ## Getting started
 
@@ -113,10 +113,10 @@ ekho is new, and still being tested. Get the latest from the [releases page](htt
 
 Then ekho asks a few things, all of which you can skip or change later:
 
-1. **How ekho should look.** Like other messengers or like a terminal, in one of four colours.
-2. **Ways to reach people.** Private messages over the internet and Bluetooth are on. Add a radio or an IRC server if you have one.
-3. **You.** A name and a picture, for people you save and people in your private channels.
-4. **A friend.** If they're next to you, add each other in person.
+1. **Your card.** A name and a photo, for people you save and people in your private channels.
+2. **People near you.** Type your town to join its public chat, or add a friend who's next to you.
+
+Private messages over the internet and Bluetooth are on from the start. Add a radio or an IRC server if you have one, then or later.
 
 A radio pairs with one phone at a time, so disconnect it from the Meshtastic app first. The [guide](https://github.com/Casaide/ekho/wiki/Getting-started) has each step.
 
