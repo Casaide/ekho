@@ -14,6 +14,7 @@ import { FakeBitchat, plainJpeg, shrink } from './helpers.ts'
 const { test } = tap
 
 const LENA = 'a'.repeat(60) + 'beef'
+const IVAN = 'b'.repeat(64)
 
 async function until(done: () => boolean, ms = 10_000) {
   const end = Date.now() + ms
@@ -164,10 +165,43 @@ test('near files: to everyone near, and from them', async (t) => {
   t.equal(attachments.of(msg)!.state, 'offered')
 })
 
-test('near files: only so much is kept waiting', (t) => {
-  const { near, files } = setup(t)
-  for (let i = 0; i < 60; i++) {
-    near.tell(LENA, '', { id: 'm' + i, ...file(i + '.txt', 'text/plain', b4a.from('x' + i)) })
+test('near files: too many at once, and the oldest of theirs goes', (t) => {
+  const { near, files, messenger } = setup(t)
+  const send = (from: string, i: number) =>
+    near.tell(from, '', { id: from + i, ...file(i + '.txt', 'text/plain', b4a.from('x' + i)) })
+  send(IVAN, 0)
+  for (let i = 0; i < 30; i++) send(LENA, i)
+  const waits = files.records.filter((r) => r.state === 'offered')
+  t.equal(waits.length, 21)
+  t.ok(
+    waits.some((r) => r.from === IVAN),
+    'never someone else’s'
+  )
+  const [first] = files.records.filter((r) => r.from === LENA)
+  t.deepStrictEqual([first.state, first.problem], ['failed', 'full'])
+  t.equal(messenger.requests().length, 2)
+})
+
+test('near files: strangers cannot take the room of a contact', (t) => {
+  const { near, files, messenger } = setup(t)
+  const lena = messenger.addContact({ bitchat: [LENA], name: 'Lena' })
+  messenger.save(lena, true)
+  const large = new Uint8Array(6 * 1024 * 1024)
+  for (let i = 0; i < 12; i++) {
+    const from = String(i % 10).repeat(64)
+    near.say(from, '', { id: 'm' + i, name: 's', ...file('a.jpg', 'image/jpeg', large) })
   }
-  t.equal(files.records.length, 50)
+  near.tell(LENA, '', { ...file('b.jpg', 'image/jpeg', large) })
+  const waits = files.records.filter((r) => r.state === 'offered')
+  t.equal(waits.filter((r) => r.from !== LENA).length, 8, '50 MB of them')
+  t.equal(waits.filter((r) => r.from === LENA).length, 1)
+})
+
+test('near files: turned off and on, what waited is still there', (t) => {
+  const { near, files, messenger } = setup(t)
+  near.say(LENA, '', { name: 'lena', ...file('a.txt', 'text/plain', b4a.from('milk')) })
+  messenger.closeNear()
+  t.equal(files.records[0].state, 'offered')
+  const [msg] = messenger.thread(messenger.openNear())
+  t.equal(msg.file!.id, files.records[0].id)
 })

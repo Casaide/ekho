@@ -340,6 +340,19 @@ test('bitchat links: a phone that cannot be found still finds others', (t) => {
   t.equal(p.links.state, 'on')
   meet(p, 'a')
   t.equal(p.came.length, 1)
+  p.air.refuses = false
+  p.timers.tick(2 * 60_000)
+  t.equal(p.links.found, true, 'tried again')
+})
+
+test('bitchat links: a request from just before bluetooth went off does no harm', (t) => {
+  const p = up()
+  p.air.server.respondToRequest = () => {
+    throw new Error('GATT server unavailable')
+  }
+  p.air.server.emit('readRequest', {})
+  p.air.server.emit('writeRequest', [{ data: new Uint8Array(1) }])
+  t.equal(p.links.state, 'on')
 })
 
 test('bitchat links: bluetooth off and on again, and stopped', (t) => {
@@ -355,8 +368,15 @@ test('bitchat links: bluetooth off and on again, and stopped', (t) => {
   )
   t.equal(p.links.count, 0)
   t.equal(p.air.scanning, null)
+  const { central, server } = p.air
+  p.timers.tick(20_000)
+  p.power('poweredOn')
+  p.timers.tick(0)
+  t.notEqual(p.air.central, central, 'made anew')
+  t.notEqual(p.air.server, server)
   p.power('poweredOn')
   t.equal(p.air.scanning, 1)
+  t.deepStrictEqual(p.air.advertised, [SERVICE])
   meet(p, 'a')
   t.equal(p.links.count, 1)
 
@@ -376,7 +396,9 @@ test('bitchat links: starts its scan over seldom, and off screen rests', (t) => 
   t.ok(p.air.starts <= 9, p.air.starts + ' starts in five minutes')
   t.equal(p.air.scanning, 1)
 
+  p.timers.tick(20_000)
   p.links.away(true)
+  p.timers.tick(20_000)
   t.equal(p.air.scanning, 0)
   p.timers.tick(20_000)
   t.equal(p.air.scanning, null)
@@ -384,5 +406,14 @@ test('bitchat links: starts its scan over seldom, and off screen rests', (t) => 
   p.timers.tick(2 * 60_000)
   t.equal(p.air.scanning, 0)
   p.links.away(false)
+  p.timers.tick(20_000)
   t.equal(p.air.scanning, 1)
+
+  // In and out of ekho again and again.
+  const { starts } = p.air
+  for (let i = 0; i < 15; i++) {
+    p.links.away(i % 2 === 0)
+    p.timers.tick(2000)
+  }
+  t.ok(p.air.starts - starts <= 2, 'and never in a hurry')
 })

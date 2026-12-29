@@ -52,7 +52,12 @@ for (const look of ['calm', 'signal']) {
       name: 'Boro from the other end of the hall',
       linked: true
     }
-    ui.bitchat = { state: 'on', carrier: near, people: () => [boro] } as never
+    ui.bitchat = {
+      state: 'on',
+      carrier: near,
+      links: { found: false },
+      people: () => [boro]
+    } as never
     const nearby = messenger.openNear()
     const window = new Window(320, 568)
     window.content(ui.root)

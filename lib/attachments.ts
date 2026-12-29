@@ -99,8 +99,8 @@ export default class Attachments extends EventEmitter {
       this._saying.delete(key)
       if (sent.state === 'failed') files.missed(id)
     })
-    messenger.on('file', (contact: any, file: any, data: any) => {
-      files.hold(contact.id, file, data)
+    messenger.on('file', (contact: any, file: any, data: any, by: any) => {
+      files.hold(contact.id, file, data, by)
     })
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
     messenger.on('left', (contact: any) => files.missed(contact.id))
@@ -283,6 +283,7 @@ export default class Attachments extends EventEmitter {
       let sent = await whole(copy?.picked ?? picked, most, isPhoto(name))
       const from = copy?.file() ?? null
       // A photo as it is can say where it was taken, and is slow to go.
+      if (from === null && isPhoto(name)) throw new Error('NO_COPY')
       if (from !== null) {
         sent = await this._photos!.fit(from, most)
         name = name.replace(/\.[^.]*$/, '') + '.jpg'
@@ -312,7 +313,8 @@ export default class Attachments extends EventEmitter {
     const settled = (s: { state: string; reason: string | null }): boolean => {
       if (s.state === 'sending') return false
       const old = s.reason === 'NO_FILES'
-      this.files.went(record, s.state === 'failed' ? (old ? 'old' : 'away') : null)
+      const problem = s.state !== 'failed' ? null : old ? 'old' : 'away'
+      this.files.went(record, problem, s.state === 'delivered')
       if (s.state === 'delivered') this._arrived(record)
       return true
     }
@@ -421,8 +423,11 @@ export default class Attachments extends EventEmitter {
       this._links.set(link, true)
       this.files.add(link.conn, contact.id, link.kind)
     }
+    const parted = new Set(this._messenger.parted().map((one) => one.id))
     for (const { contact: id, near } of this.files.records.filter(live)) {
       const contact = contacts.get(id)
+      // The chat with everyone near, turned off, can come back.
+      if (contact === null && near && parted.has(id)) continue
       // Over Bitchat anyone near may send one: it waits here for a tap.
       if (contact === null || (!contact.saved && !near)) this.files.drop(id)
     }

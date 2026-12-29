@@ -934,7 +934,7 @@ export default class ContactScreen {
         rows.push(row('direct', style.say('phone to phone'), ...direct))
       }
       for (const _ of contact.bitchat) {
-        const here = this.ui.bitchat?.people().some((p) => contact.bitchat.includes(p.address))
+        const here = this.ui.isMeshed(contact)
         rows.push(
           row('bitchat', here ? 'close by now' : "when you're close by", 'private', colors.geo)
         )
@@ -1039,7 +1039,9 @@ export default class ContactScreen {
       this._last('unfollow', unfollow)
     }
     if (isNear(contact)) {
-      this._last('turn off', () => this.ui.actions.setBitchat(false))
+      // A linked device leaves it to the phone.
+      if (this.ui.linking.role !== 'linked')
+        this._last('turn off', () => this.ui.actions.setBitchat(false))
     } else if (contact.channel) this._leave(contact, name)
     if (contact.fleet !== null) {
       // Where it's controlled: elsewhere it would be back in a moment.

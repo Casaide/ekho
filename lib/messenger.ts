@@ -230,6 +230,8 @@ const AGAIN_LINES = 50
 const AGAIN_TRIES = 3
 // A line from before rumor ids is the original when its words match and it
 // came this close to when the copy says it was written.
+// New people who may write from Bitchat's mesh, in how long.
+const NEW_NEAR = { most: 20, within: 60 * 60_000 }
 const AGAIN_NEAR = 10 * 60 * 1000
 
 // How far apart the same message over both paths can arrive and still be
@@ -349,6 +351,10 @@ export default class Messenger extends EventEmitter {
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
+  // On a linked device, who's near its phone on Bitchat's mesh, by id.
+  meshed: Set<string>
+  // When each new person there first wrote, of late.
+  _newNear: number[]
   // The ways still connecting, as the app says.
   coming: () => string[]
   // Your keys as last announced, and the secrets that sign them this run.
@@ -469,6 +475,8 @@ export default class Messenger extends EventEmitter {
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
+    this.meshed = new Set()
+    this._newNear = []
     this._mine = { seq: 0, nostr: null, ble: null, irc: null }
     this._own = null
     this._body = null
@@ -768,10 +776,10 @@ export default class Messenger extends EventEmitter {
   // call themselves now, until you say.
   nearPerson(key: string, name: string): Contact {
     const known = this.contacts.byBitchat(key)
-    if (known === null) return this.addContact({ bitchat: [key], name: name || null })
-    if (this.relay === null && onlyNear(known) && name !== '' && known.name !== name) {
-      this.named(known, name)
-    }
+    const called = this._nearName(name, key)
+    if (known === null) return this.addContact({ bitchat: [key], name: called })
+    const goes = this.relay === null && onlyNear(known) && !known.saved
+    if (goes && called !== null && known.name !== called) this.named(known, called)
     return known
   }
 
@@ -2461,6 +2469,8 @@ export default class Messenger extends EventEmitter {
   // that might, else the route, where it fails with a reason. A linked device
   // has no carriers of its own and goes by the route it was told.
   routeFor(contact: Contact): Via {
+    // The chat of everyone near goes no other way, whoever is there.
+    if (isNear(contact)) return 'bitchat'
     if (this.relay !== null) return this._guess(contact)
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
@@ -2482,7 +2492,7 @@ export default class Messenger extends EventEmitter {
   // arrived, and waits for them if they've just left; else Nostr where it's
   // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
-    if (!SEALED.includes(via)) return null
+    if (!SEALED.includes(via) || isNear(contact)) return null
     if (via === 'ntfy-private' || via === 'bitchat') return via
     const live = this.remote?.live ?? []
     if (nostrKeys(contact).length === 0) return 'log'
@@ -2521,7 +2531,7 @@ export default class Messenger extends EventEmitter {
 
   // Whether a message between two people went, or was to go, by such a way.
   sealed(msg: Message): boolean {
-    if (msg.via === 'bitchat') return !isNear(this._of(msg))
+    if (isNear(this._of(msg))) return false
     if (msg.via !== 'lora') return SEALED.includes(msg.via)
     return msg.key === 'private' && !this._of(msg).channel
   }
@@ -2546,6 +2556,7 @@ export default class Messenger extends EventEmitter {
       if (via === 'lora' && !heard) continue
       const linked = this.near.has(contact.id) || this.across.has(contact.id)
       if (via === 'log' && !linked) continue
+      if (via === 'bitchat' && !this.meshed.has(contact.id)) continue
       ways.push(via)
     }
     return ways[0] ?? fallback
@@ -4046,8 +4057,12 @@ export default class Messenger extends EventEmitter {
 
     const known = this.contacts.byBitchat(m.from)
     if (known?.saved !== true && this._muted.has('bitchat:' + m.from)) return
-    const contact = known ?? this.contacts.add({ bitchat: [m.from], name: name || null })
-    if (onlyNear(contact) && name !== '') contact.name = name
+    if (known === null && !this._letIn()) return
+    const contact =
+      known ?? this.contacts.add({ bitchat: [m.from], name: this._nearName(name, m.from) })
+    if (onlyNear(contact) && !contact.saved && name !== '') {
+      contact.name = this._nearName(name, m.from)
+    }
     const msg: Message = {
       id: randomId(),
       contact: contact.id,
@@ -4066,9 +4081,29 @@ export default class Messenger extends EventEmitter {
     this._came(contact, msg, m)
   }
 
+  // Whether one more new person's message is taken: a key there costs nothing,
+  // so someone could be hundreds of people.
+  _letIn(): boolean {
+    const since = this.now() - NEW_NEAR.within
+    this._newNear = this._newNear.filter((at) => at > since)
+    if (this._newNear.length >= NEW_NEAR.most) return false
+    this._newNear.push(this.now())
+    return true
+  }
+
+  // What someone there calls themselves, told apart from a saved contact it
+  // looks like.
+  _nearName(name: string, key: string): string | null {
+    if (name === '') return null
+    return this._alike(name) === null ? name : name + ' (' + key.slice(-4) + ')'
+  }
+
   // A file that came whole in a message: whoever keeps files takes it.
   _came(contact: Contact, msg: Message, m: Incoming): void {
-    if (msg.file !== undefined) this.emit('file', contact, msg.file, m.file!.data)
+    if (msg.file === undefined) return
+    const known = this.contacts.byBitchat(m.from)
+    const saved = known?.saved === true && (m.direct === true || msg.proof !== undefined)
+    this.emit('file', contact, msg.file, m.file!.data, { from: m.from, saved })
   }
 
   // One of ours, whole in a message to someone near or everyone there. Its line
@@ -4811,7 +4846,11 @@ function fileIn(m: Incoming): { text?: string; file?: SentFile } {
   if (m.file === undefined) return {}
   const { name, type, data } = m.file
   const id = b4a.toString(crypto.randomBytes(16), 'hex')
-  const file = { id, name: clean(name || unnamed(type ?? undefined)), size: data.byteLength }
+  const file = {
+    id,
+    name: clean(name && name !== 'file' ? name : unnamed(type ?? undefined)),
+    size: data.byteLength
+  }
   return { text: fileLine(file), file }
 }
 

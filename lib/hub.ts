@@ -46,6 +46,8 @@ export interface Around extends Seen {
   bridges?: Record<string, string>
   // Saved contacts whose phone is linked over Bluetooth now, by id.
   near?: string[]
+  // Contacts near it on Bitchat's mesh, by id.
+  meshed?: string[]
   // Those connected to it directly over the internet instead, by id.
   across?: string[]
   // Whether a radio message to each person goes locked to their radio alone

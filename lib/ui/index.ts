@@ -1326,6 +1326,7 @@ export default class Ui extends EventEmitter {
     if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
     else if (message === 'NO_SPACE') this.say('not enough space here to send that')
     else if (message === 'TOO_BIG') this.say('that file is too big to go over bitchat')
+    else if (message === 'NO_COPY') this.say("couldn't make that photo small enough to send")
     else if (message === 'NOBODY') this.say("not sent: files can't go to them any more")
     else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
     else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
@@ -1668,8 +1669,10 @@ export default class Ui extends EventEmitter {
 
   // A channel, place or topic you left, joined again: its messages are back.
   rejoin(id: string): void {
-    if (id === NEAR) this.actions.setBitchat(true)
-    else if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
+    if (id === NEAR) {
+      if (this.linking.role === 'linked') this.say('turn it on from your phone')
+      else this.actions.setBitchat(true)
+    } else if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
     else if (id.startsWith('#')) this.actions.toggleChannel(id)
     else this.actions.followTopic(id)
   }
@@ -2436,6 +2439,12 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.closeBy().includes(contact) || this.messenger.across.has(contact.id)) return true
+    return this.isMeshed(contact)
+  }
+
+  // Near on Bitchat's mesh: us, or the phone this is linked to.
+  isMeshed(contact: Contact): boolean {
+    if (this.messenger.relay !== null) return this.messenger.meshed.has(contact.id)
     return this.bitchat?.people().some((p) => contact.bitchat.includes(p.address)) ?? false
   }
 

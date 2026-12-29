@@ -1933,6 +1933,11 @@ export default class Thread {
             ? style.say(now.name + ' has it', [now.name])
             : ''
       if (stands !== '') rows.push(row('state', stands))
+      if (msg.via === 'bitchat') {
+        const { word, says, locked } = privacyOf(this.ui.messenger, contact, msg)
+        rows.push(row(word, style.say(says, [displayName(contact)]), lockColor(locked)))
+        return rows
+      }
       const straight = 'it goes straight between your phones, so only you two can open it'
       rows.push(row('private', style.say(straight), lockColor(true)))
       return rows

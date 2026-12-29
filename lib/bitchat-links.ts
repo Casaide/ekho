@@ -8,6 +8,10 @@ type Bluetooth = typeof import('bare-bluetooth')
 // the radio's and ble-swarm's each take one every 15. It drops one past that
 // without a word, so this starts over too, only seldom.
 const AGAIN = 40_000
+// Never two starts closer than this, whatever made it stop.
+const APART = 20_000
+// An advert that was refused is tried again.
+const ADVERTISE = 2 * 60_000
 // Off screen: a look now and then, as it's found by others all the while.
 const LOOK = 15_000
 const REST = 2 * 60_000
@@ -64,6 +68,12 @@ export default class BitchatLinks extends EventEmitter {
   _shared: Shared | null
   _left: Map<string, { until: number; times: number }>
   _scanning: boolean
+  // When it last started, for the pace.
+  _scanned: number
+  // The phone's Bluetooth went off since these were made.
+  _worn: boolean
+  _advert: unknown
+  _renewing: unknown
   _away: boolean
   _timer: unknown
 
@@ -84,6 +94,10 @@ export default class BitchatLinks extends EventEmitter {
     this._shared = null
     this._left = new Map()
     this._scanning = false
+    this._scanned = -Infinity
+    this._worn = false
+    this._advert = null
+    this._renewing = null
     this._away = false
     this._timer = null
   }
@@ -116,15 +130,8 @@ export default class BitchatLinks extends EventEmitter {
     if (this.state === 'off') return
     this.state = 'off'
     this._down()
-    for (const end of [this._central, this._server]) {
-      try {
-        end?.destroy()
-      } catch (err) {
-        this.emit('warning', err)
-      }
-    }
-    this._central = null
-    this._server = null
+    this._timers.clearTimeout(this._renewing)
+    this._destroy()
     this.emit('update')
   }
 
@@ -140,6 +147,36 @@ export default class BitchatLinks extends EventEmitter {
     for (const dial of this._dials.values()) if (dial.link === link) this._hangUp(dial, LEAVE_MOST)
   }
 
+  _destroy(): void {
+    for (const end of [this._central, this._server]) {
+      try {
+        end?.destroy()
+      } catch (err) {
+        this.emit('warning', err)
+      }
+    }
+    this._central = null
+    this._server = null
+    this._worn = false
+  }
+
+  // Bluetooth is back. Those made before it went seem to work, but what we send
+  // to phones that connect to us is lost: made anew, once their event is over.
+  _renew(): void {
+    this._timers.clearTimeout(this._renewing)
+    this._renewing = this._timers.setTimeout(() => {
+      this._destroy()
+      try {
+        this._listen()
+        this._look()
+      } catch (err) {
+        this._destroy()
+        this._set('unsupported')
+        this.emit('warning', err)
+      }
+    }, 0)
+  }
+
   _set(state: string): void {
     this.state = state
     this.emit('update')
@@ -149,6 +186,7 @@ export default class BitchatLinks extends EventEmitter {
   _down(): void {
     this._rest()
     this._timers.clearTimeout(this._timer)
+    this._timers.clearTimeout(this._advert)
     for (const dial of [...this._dials.values()]) this._hangUp(dial)
     this._shared?.closed()
     this._shared = null
@@ -165,11 +203,13 @@ export default class BitchatLinks extends EventEmitter {
     central.on('stateChange', (state: string) => {
       if (this._central !== central) return
       if (state === 'poweredOn') {
+        if (this._worn) return this._renew()
         this._set('on')
         this._scan()
       } else if (state === 'unsupported') {
         this._set('unsupported')
       } else {
+        if (this.state === 'on') this._worn = true
         this.state = 'waiting'
         this._down()
         this.emit('update')
@@ -198,6 +238,12 @@ export default class BitchatLinks extends EventEmitter {
   _scan(): void {
     if (this.state !== 'on' || this._scanning || this._dials.size >= MOST) return
     this._timers.clearTimeout(this._timer)
+    const wait = this._scanned + APART - this._now()
+    if (wait > 0) {
+      this._timer = this._timers.setTimeout(() => this._scan(), wait)
+      return
+    }
+    this._scanned = this._now()
     const { Central } = this._bluetooth as any
     try {
       this._central.startScan([SERVICE], {
@@ -338,27 +384,26 @@ export default class BitchatLinks extends EventEmitter {
         this.emit('warning', err)
       }
     })
-    server.on('serviceAdd', () => {
-      try {
-        server.stopAdvertising()
-        // Refused, it says so itself, at once or later.
-        this.found = true
-        server.startAdvertising({ serviceUUIDs: [SERVICE] })
-      } catch (err) {
-        this.found = false
-        this.emit('warning', err)
-      }
-    })
+    server.on('serviceAdd', () => this._advertise(server))
     server.on('error', (err: Error & { code?: string }) => {
-      if (err.code === 'ADVERTISE_FAILED') this.found = false
+      if (err.code === 'ADVERTISE_FAILED') this._unfound(server)
       this.emit('warning', err)
     })
+    // Asked just before Bluetooth went off, there's nobody to answer any more,
+    // and it throws.
+    const answer = (request: any, value?: Uint8Array) => {
+      try {
+        server.respondToRequest(request, ATT_SUCCESS, value)
+      } catch (err) {
+        this.emit('warning', err)
+      }
+    }
     server.on('readRequest', (request: any) => {
-      server.respondToRequest(request, ATT_SUCCESS, new Uint8Array(0))
+      answer(request, new Uint8Array(0))
     })
     server.on('writeRequest', (requests: any[]) => {
       for (const request of requests) {
-        if (request.responseNeeded !== false) server.respondToRequest(request, ATT_SUCCESS)
+        if (request.responseNeeded !== false) answer(request)
         if (request.data) this._shared?.emit('data', request.data)
       }
     })
@@ -367,6 +412,27 @@ export default class BitchatLinks extends EventEmitter {
     server.on('unsubscribe', (phone: string) => this._ongone(phone))
     server.on('disconnected', (phone: string) => this._ongone(phone))
     server.on('notifySent', (phone: string, status: number) => this._shared?.sent(phone, status))
+  }
+
+  _advertise(server: any): void {
+    if (this._server !== server) return
+    try {
+      server.stopAdvertising()
+      // Refused, it says so itself, at once or later.
+      this.found = true
+      server.startAdvertising({ serviceUUIDs: [SERVICE] })
+    } catch (err) {
+      this._unfound(server)
+      this.emit('warning', err)
+    }
+  }
+
+  // Something else may have the phone's last place for an advert now.
+  _unfound(server: any): void {
+    this.found = false
+    this._timers.clearTimeout(this._advert)
+    this._advert = this._timers.setTimeout(() => this._advertise(server), ADVERTISE)
+    this.emit('update')
   }
 
   _onsubscribe(phone: string): void {

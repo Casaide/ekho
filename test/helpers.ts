@@ -274,7 +274,7 @@ export class FakeNtfy extends EventEmitter {
 
   reaches(peer: { addresses: Record<string, string[]> }): string {
     if ((peer.addresses.ntfy ?? []).length === 0) return 'no'
-    return this.live() ? 'now' : 'maybe'
+    return this.live() ? 'now' : 'no'
   }
 
   send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {

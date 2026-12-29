@@ -117,6 +117,7 @@ export default class Mirror extends EventEmitter {
     this.messenger.mirrored = false
     this.messenger.drops = true
     this.messenger.near = new Set()
+    this.messenger.meshed = new Set()
     this.messenger.across = new Set()
     this.messenger.phone = null
     this.messenger.setRemote(null)
@@ -142,6 +143,7 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
       messenger.near = new Set(entry.around.near ?? [])
+      messenger.meshed = new Set(entry.around.meshed ?? [])
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
       messenger.drops = entry.around.drops === true

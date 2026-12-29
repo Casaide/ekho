@@ -888,8 +888,15 @@ function makeBitchat() {
       const near = new BitchatNear(carrier, new BitchatLinks(bluetooth))
       messenger.setBitchat(carrier)
       let state = near.state
+      let met = ''
       near.on('update', () => {
         shownUi?.schedule()
+        // Linked devices show who's near too.
+        const now = meshed().join()
+        if (now !== met) {
+          met = now
+          tellLinked()
+        }
         if (near.state === state) return
         log.info('bitchat: ' + (state = near.state))
         // Kept running off screen while it's on.
@@ -937,6 +944,11 @@ function setBitchat(on: boolean) {
     messenger.closeNear()
   }
   shownUi?.render()
+}
+
+// The name others there may write you by.
+function bitchatNames(): string[] {
+  return bitchat?.active === true ? [bitchat.carrier.nick] : []
 }
 
 // Your name there: the one you gave it, else as you're known already.
@@ -1755,6 +1767,7 @@ const ui = new Ui(
       messenger.ircServer = server.host.toLowerCase() || null
       setup.nick = nick
       if (geo !== null) geo.nick = nick || null
+      callBitchat()
       setup.password = password
       registering = register
       want('irc', true)
@@ -2748,10 +2761,16 @@ function tellLinked() {
     bridges: messenger.bridges(),
     locks: messenger.radioLocks(),
     near: ui.closeBy().map((c) => c.id),
+    meshed: meshed(),
     across: [...messenger.across],
     battery:
       ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
+}
+// Contacts near on Bitchat's mesh.
+function meshed(): string[] {
+  const near = bitchat?.people().map((p) => messenger.contacts.byBitchat(p.address)?.id) ?? []
+  return [...new Set(near)].filter((id) => id !== undefined)
 }
 function tellRelease() {
   if (updates !== null && updates.event !== null) linker.hub?.release(updates.event)
@@ -3228,7 +3247,7 @@ if (Bare.platform === 'android') {
 }
 
 // Its notifications, once there's somewhere to show them (above).
-messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
+messenger.names = () => [presence.self.nick, setup.nick, ...radioNames, ...bitchatNames()]
 messenger.who = (node) => presence.who(node)
 const notifier =
   notifications === null
@@ -3240,6 +3259,7 @@ const notifier =
             names: () => [
               setup.nick,
               ...radioNames,
+              ...bitchatNames(),
               ...(messenger.node === null ? [] : [messenger.node])
             ],
             picture: facePicture,

@@ -26,6 +26,8 @@ const WAITING = 50
 // called in its folder.
 const HELD = 50 * 1024 * 1024
 const WHOLE = 'whole'
+// Of those, the most from one person.
+const EACH = 20
 // Where a record has no core to open.
 const NONE = '0'.repeat(64)
 // How many are got at once, and how many are open to be got from us: each
@@ -47,7 +49,8 @@ export type FileState =
 
 // No room for it; it couldn't be saved; what's here of it can't be read. Over
 // Bitchat: it didn't get to them; their app is too old for it.
-export type Problem = 'space' | 'save' | 'broken' | 'away' | 'old'
+// `full`: more came than is kept waiting, and it was the oldest.
+export type Problem = 'space' | 'save' | 'broken' | 'away' | 'old' | 'full'
 
 export interface FileRecord {
   // The sender's name for it, new for each.
@@ -57,6 +60,11 @@ export interface FileRecord {
   // Over Bitchat's Bluetooth mesh, where one comes whole in a message: nothing
   // is said about it by data, and one of theirs is here already.
   near?: true
+  // For one of theirs, by whose key it came, and whether from a contact.
+  from?: string
+  known?: true
+  // For one of ours, that it went, as nothing says it arrived.
+  unsure?: true
   name: string
   size: number
   key: string | null
@@ -345,14 +353,25 @@ export default class Files extends EventEmitter {
     return record
   }
 
-  // One of theirs that came whole, kept here until the user wants it. False
-  // when there's too much waiting already.
-  hold(contact: string, file: SentFile, data: Uint8Array): boolean {
-    const held = this.records.filter((r) => r.near && r.way === 'in' && !over(r))
-    const theirs = held.filter((r) => r.contact === contact)
-    const bytes = held.reduce((sum, r) => sum + r.size, 0)
-    if (theirs.length >= WAITING || bytes + data.byteLength > HELD) return false
+  // One of theirs that came whole, kept here until the user wants it. With too
+  // much waiting, the oldest goes: from whoever sent it, and of all from people
+  // who aren't contacts, whose room is their own.
+  hold(contact: string, file: SentFile, data: Uint8Array, by: { from: string; saved: boolean }) {
     const record = this._near(contact, 'in', file)
+    record.from = by.from
+    if (by.saved) record.known = true
+    this.records.push(record)
+    const waits = (r: FileRecord) => r.near === true && r.way === 'in' && r.state === 'offered'
+    const theirs = this.records.filter((r) => waits(r) && r.from === by.from)
+    for (const r of theirs.slice(0, -EACH)) this._full(r)
+    const alike = this.records.filter((r) => waits(r) && r.known === record.known)
+    let bytes = alike.reduce((sum, r) => sum + r.size, 0)
+    for (const r of alike) {
+      if (bytes <= HELD) break
+      bytes -= r.size
+      this._full(r)
+    }
+
     record.folder = random()
     try {
       const folder = path.join(this.root, record.folder)
@@ -360,12 +379,17 @@ export default class Files extends EventEmitter {
       fs.writeFileSync(path.join(folder, WHOLE), data)
     } catch (err) {
       this._warn(err as Error)
-      return false
+      record.problem = 'space'
+      this._end(record, 'failed')
+      return
     }
-    this.records.push(record)
     this._keep()
     this.emit('update')
-    return true
+  }
+
+  _full(record: FileRecord): void {
+    record.problem = 'full'
+    this._end(record, 'failed')
   }
 
   // One of ours that goes whole in a message, until `went` says how that was.
@@ -378,9 +402,10 @@ export default class Files extends EventEmitter {
     return record
   }
 
-  went(record: FileRecord, problem: Problem | null): void {
+  went(record: FileRecord, problem: Problem | null, arrived = true): void {
     if (over(record)) return
     record.problem = problem
+    if (!arrived) record.unsure = true
     if (problem === null) record.have = record.size
     this._end(record, problem === null ? 'done' : 'failed')
   }

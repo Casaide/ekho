@@ -10,7 +10,7 @@ ekho uses it at the same time as your radio and as Bluetooth to your contacts. W
 
 ## The chat close by
 
-**nearby** shows in chats, with everyone around who has Bitchat, or ekho with this on. Anyone close by can read it. Messages are passed on from phone to phone, so it can reach further than your own Bluetooth does, up to seven phones away. Someone who just arrived is sent what was said in the last minutes.
+**nearby** shows in chats, with everyone around who has Bitchat, or ekho with this on. Anyone close by can read it. Messages are passed on from phone to phone, so it can reach further than your own Bluetooth does, up to seven phones away. Someone who just arrived is sent what others there still have, up to six hours back.
 
 Who's there now is on the Bitchat page and in the chat's own details.
 

@@ -66,6 +66,10 @@ export default class NearScreen {
       content.appendChild(text(style.say(problem), { color: colors.failed, fontSize: 12 }))
     }
 
+    if (on && this.ui.bitchat?.state === 'on' && !this.ui.bitchat.links.found) {
+      content.appendChild(note("other phones can't find yours right now. yours still finds them."))
+    }
+
     content.appendChild(label('your name there'))
     content.appendChild(this._name)
     if (!on) return

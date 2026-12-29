@@ -1,7 +1,7 @@
 import tap from 'bare-tap'
 import Messenger, { NEAR } from '../lib/messenger.ts'
 import { onlyNear } from '../lib/contacts.ts'
-import { FakeBitchat, clock } from './helpers.ts'
+import { FakeBitchat, FakeNostr, clock } from './helpers.ts'
 
 const { test } = tap
 
@@ -156,4 +156,44 @@ test('near: people and the chat are there after a restart', (t) => {
   const lena = next.messenger.contacts.byBitchat(LENA)!
   t.equal(lena.name, 'lena')
   t.equal(next.messenger.thread(next.chat).length, 1)
+})
+
+test('near: with nobody there it is still not private, nor once tried again', (t) => {
+  const { near, messenger, chat } = setup()
+  const nostr = new FakeNostr()
+  messenger.addPaths({ nostr: nostr as never })
+  t.equal(messenger.routeFor(chat), 'bitchat')
+  t.equal(messenger.sealsNow(chat), false)
+  const msg = messenger.send(chat, 'anyone?')
+  t.deepStrictEqual([msg.state, msg.via, messenger.sealed(msg)], ['failed', 'bitchat', false])
+  near.near.add(LENA)
+  messenger.retry(msg)
+  t.deepStrictEqual([msg.state, msg.via], ['sent', 'bitchat'])
+})
+
+test('near: only so many new people an hour, and nobody by the name of a contact', (t) => {
+  const { near, messenger, now } = setup()
+  messenger.save(messenger.addContact({ nodes: ['!0a0a0a0a'], name: 'Lena' }), true)
+  for (let i = 0; i < 50; i++) {
+    near.tell(String(i).padStart(64, '0'), 'hi', { name: i === 0 ? 'Lena' : 'n' + i })
+  }
+  t.equal(messenger.requests().length, 20)
+  t.equal(messenger.contacts.byBitchat('0'.repeat(64))!.name, 'Lena (0000)')
+  now.tick(60 * 60_000)
+  near.tell(IVAN, 'hi', { name: 'ivan' })
+  t.equal(messenger.requests().length, 21)
+  near.tell(IVAN, 'hi', { name: 'Lena' })
+  t.equal(messenger.contacts.byBitchat(IVAN)!.name, 'Lena (' + IVAN.slice(-4) + ')')
+})
+
+test('near: a linked device asks for that way only while the phone has them near', (t) => {
+  const { messenger } = setup()
+  const lena = messenger.addContact({ bitchat: [LENA], nostr: 'c'.repeat(64), name: 'Lena' })
+  const asked: any[] = []
+  messenger.relay = (command: any) => void asked.push(command)
+  const live = ['bitchat', 'nostr'] as never
+  messenger.setRemote({ radio: false, irc: false, heard: 0, route: 'nostr', live })
+  t.equal(messenger.routeFor(lena), 'nostr')
+  messenger.meshed = new Set([lena.id])
+  t.equal(messenger.routeFor(lena), 'bitchat')
 })
