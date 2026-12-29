@@ -26,7 +26,7 @@ import { withoutSource } from 'anypath/source'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, privacyOf, lineLock, wentPrivate } from './privacy.ts'
+import { privacy, privacyOf, lineLock, wentPrivate, UNKNOWN } from './privacy.ts'
 import type { Privacy } from './privacy.ts'
 import { opensHere } from '../gallery.ts'
 import { parts, links, site, media, fileName, lines, without } from '../links.ts'
@@ -3794,7 +3794,10 @@ export default class Thread {
     this._drawn = { id: contact.id, locked: lock.locked }
     // Nothing by a room's name: anyone can be in it, unless only its people are.
     const open = contact.channel && !lock.locked
-    this._reads.show(contact.fleet !== null || open ? null : lock.locked, colors.text)
+    // Nor before our radio has said whether it can lock it.
+    const unknown = lock.word === UNKNOWN
+    const shows = contact.fleet === null && !open && !unknown
+    this._reads.show(shows ? lock.locked : null, colors.text)
     this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
     restyle(this._told, {
       ...style.composer.told().box,

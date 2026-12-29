@@ -15,13 +15,15 @@ test('scrolled up, a message in is counted on the arrow, not gone to', async (t)
   const { ui, thread, says, laid } = await reading(t)
   thread._list.contentOffset = { y: 400 }
   await wait(300)
+  // Further down by now: earlier ones came in above.
+  const up = thread._list.contentOffset.y
   t.ok(shows(thread), 'an arrow to the latest')
   t.equal(thread._arrow.count, 0)
 
   says('the hut is open')
   says('come up')
   await laid()
-  t.equal(thread._list.contentOffset.y, 400, 'still reading there')
+  t.equal(thread._list.contentOffset.y, up, 'still reading there')
   t.equal(thread._arrow.count, 2)
 
   thread.toEnd()
@@ -43,14 +45,15 @@ test('scrolled up in a busy channel, only so much is drawn, and the rest once go
   const { ui, thread, says, laid } = await reading(t)
   thread._list.contentOffset = { y: 400 }
   await wait(300)
-  const held = thread._reading(400).id
+  const up = thread._list.contentOffset.y
+  const held = thread._reading(up).id
   for (let i = 0; i < 400; i++) says('busy ' + i)
   ui.render()
   await laid()
   t.ok(thread._views.size <= 200, thread._views.size + ' drawn')
   t.equal(thread._arrow.count, 400, 'all counted')
   t.ok(thread._views.has(held), 'what was being read is still there')
-  t.equal(thread._list.contentOffset.y, 400)
+  t.equal(thread._list.contentOffset.y, up)
 
   const drawn = [...thread._views.keys()].at(-1)
   thread._list.contentOffset = { y: thread._reach() }
@@ -145,7 +148,7 @@ test('back from another screen, a chat is where it was left', async (t) => {
   const { ui, thread, laid, says, hills } = await reading(t)
   thread._list.contentOffset = { y: 400 }
   await wait(300)
-  const at = thread._reading(400)
+  const at = thread._reading(thread._list.contentOffset.y)
   ui.toggleInfo()
   await wait(50)
   // As Android has a list taken off the screen and put back.

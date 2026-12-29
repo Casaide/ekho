@@ -225,6 +225,7 @@ export default class Settings {
         : []),
       ...(ui.storage === null ? [] : [this._storage(ui.storage)]),
       to('messages', 'messages', 'messages', ''),
+      ...(ui.streets === null ? [] : [this._streets()]),
       {
         ...to('day and night', 'night', 'look', find(ui.theme).label),
         paper: PAPER.day
@@ -242,6 +243,21 @@ export default class Settings {
     const newest = this.ui.backupFolder?.newest ?? null
     if (newest === null) return 'keep a copy, or bring one back'
     return 'last one ' + ago(Math.max(0, Date.now() - newest))
+  }
+
+  // The map's streets, which come from a server that sees who asks.
+  _streets(): Row {
+    const { streets } = this.ui.setup
+    const flip = () => this.ui.actions.setStreets(!streets)
+    return {
+      name: 'street map',
+      icon: 'map',
+      paper: PAPER.places,
+      detail: streets ? 'its server sees your IP address' : 'only the map inside ekho',
+      page: flip,
+      on: streets,
+      flip
+    }
   }
 
   _storage({ sizes }: Storage): Row {
