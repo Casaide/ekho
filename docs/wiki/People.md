@@ -1,6 +1,6 @@
 # People
 
-Find anyone from the search at the top of **Chats**. Tap it before typing and it shows buttons to **Add someone in person** (see [[Bluetooth]]) and **Add someone far away**, then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. **Cancel** or back leaves search.
+Find anyone with **Find** at the bottom of **Chats**. Before you type it has the map, **Someone beside you** (see [[Bluetooth]]) and **Someone far away**, then who's **Close by now** (saved contacts whose phone is in range over Bluetooth, then radios yours heard directly), then your **Saved contacts**, **Your rooms** and the others your radio heard. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **Online** or **Offline**. Tap someone to open your conversation with them. The arrow at the top, or back, leaves it.
 
 ## Save to contacts
 
@@ -23,7 +23,13 @@ Turn on **Show my profile to everyone** on the same screen, and people who use e
 
 You see theirs the same way: their picture in chats, and their name and line on their info, marked **From their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over Nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone (soft bars in the calm look). Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over Nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone has a card, and one without a picture shows the landscape on it: drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, drawn as their place is (mountains, sea or plain) where ekho knows it, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own landscape. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+
+### Their card
+
+Tap someone's name for their card. Three boxes under it say what's between you: **Saved** and when, **Private** once the two of you can write privately, and **Met** and when, if you added each other in person. An empty box says nothing against them.
+
+The landscape is never proof of who someone is: go by the boxes.
 
 ## When something about a message changed
 
@@ -44,7 +50,7 @@ If you'd already heard their radio or seen their nick before meeting, ekho doesn
 
 Adding someone is a choice you both make, so you swap keys, like phone numbers:
 
-1. Tap the search at the top of **Chats**, then **Add someone far away**.
+1. Tap **Find** at the bottom of **Chats**, then **Someone far away**.
 2. Tap **Copy your key** and send it to them with any app you both have.
 3. Paste the key they send you, type their name and tap **Add**.
 
@@ -137,7 +143,7 @@ If the nick belongs to someone's radio, shown on IRC by a gateway, ekho asks by 
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio-link.png" width="260" align="right" alt="A radio's link opened: its name, id and key, and adding it to someone">
 
-Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into the search on **Chats** or into someone's info. Then:
+Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into **Find** on **Chats** or into someone's info. Then:
 
 - **Add to …** adds the radio to whoever sent you the link. **Add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, messages go by radio instead whenever yours hears others nearby, unless your phones are connected directly.
 - If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know, tap **Edit** and join them under **Same person as…**.
@@ -187,6 +193,6 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **Online** or **Offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. For someone added in person that begins with Bluetooth, which carries your messages first while your phones are connected close by, and a direct connection over the internet, with what it means under it. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
+Tap a person's name in their conversation and ekho says **Online** or **Offline**, as it does when you search: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. For someone added in person that begins with Bluetooth, which carries your messages first while your phones are connected close by, and a direct connection over the internet, with what it means under it. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
 In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them.

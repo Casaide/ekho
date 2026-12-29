@@ -2,7 +2,7 @@
 
 A place to write to yourself: the wifi at the hut, a part number, something to ask someone. It works like a chat with nobody else in it.
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-notes.png" width="230" alt="Notes: three notes in bubbles, the newest at the end, and a box to write another"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-notes-info.png" width="230" alt="Where notes are kept: on this phone, in a backup, and a copy on your relay">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-notes.png" width="230" alt="Notes: three notes, the newest at the end, and a box to write another"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-notes-info.png" width="230" alt="Where notes are kept: on this phone, in a backup, and a copy on your relay">
 
 Tap the page at the top of chats to open them.
 
