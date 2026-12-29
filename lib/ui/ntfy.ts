@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import { topic } from '../setup.ts'
-import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
+import { colors, view, text, scroll, input, label, back, link, redraw } from './kit.ts'
+import type { Content } from './kit.ts'
 import { titleBar } from './radio.ts'
 import { inPlace, leftRow } from './left.ts'
 import style from './style.ts'
@@ -29,13 +30,12 @@ export default class NtfyScreen {
   }
 
   render(): void {
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    // Built once, so typing survives a redraw.
-    detach(this._topic)
-    clear(content)
+    redraw(this._body.content, [this._topic], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
     content.appendChild(
       text(
         style.say(

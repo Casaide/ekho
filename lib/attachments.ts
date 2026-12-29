@@ -102,10 +102,14 @@ export default class Attachments extends EventEmitter {
     })
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
+    files.on('got', (record: any) => this._arrived(record))
     files.on('update', () => this.emit('update'))
     files.on('wake', (id) => this.emit('wake', id))
-    // Offered, but ekho closed before its line was saved.
-    for (const record of files.records) if (live(record)) this._line(record)
+    // Offered or got, but ekho closed before its line, or that, was saved.
+    for (const record of files.records) {
+      if (live(record)) this._line(record)
+      else if (record.way === 'out' && record.state === 'done') this._arrived(record)
+    }
     this._known()
     this._sweep()
   }
@@ -326,6 +330,11 @@ export default class Attachments extends EventEmitter {
     if (contact === null) return
     const m = way === 'out' ? null : (this._hearing ?? { via: 'nostr' })
     this._messenger.file(contact, { id: file, name, size }, m)
+  }
+
+  _arrived({ contact: id, id: file }: FileRecord): void {
+    const contact = this._messenger.contacts.get(id)
+    if (contact !== null) this._messenger.fileArrived(contact, file)
   }
 
   // Links of contacts go to Files, and files of someone no longer one end.

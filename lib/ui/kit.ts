@@ -947,6 +947,22 @@ export function clear(node: any): void {
   for (const child of [...node.children]) child.destroy()
 }
 
+// Draw what's in `box` anew. Those in `kept` are built once and drawn when
+// they're wanted: one that was there and still is never leaves, as a field
+// taken out and put back, even at once, loses the cursor and the keyboard.
+export function redraw(box: any, kept: any[], draw: (content: Content) => void): void {
+  for (const child of [...box.children]) if (!kept.includes(child)) child.destroy()
+  const drawn: any[] = []
+  draw({ appendChild: (node) => void drawn.push(node) })
+  for (const child of [...box.children]) if (!drawn.includes(child)) detach(child)
+  drawn.forEach((node, i) => {
+    if (box.children[i] !== node) box.insertChild(node, i)
+  })
+}
+
+// What a page is drawn into, top to bottom.
+export type Content = { appendChild(node: any): void }
+
 // Take a node out of wherever it is, to place it again.
 export function detach(node: any): void {
   if (node.parent !== null) node.parent.removeChild(node)

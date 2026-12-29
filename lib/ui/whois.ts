@@ -13,6 +13,7 @@ export function whoisText(nick: string, info: Whois | null): string {
   if (info.idle !== null) lines.push('idle ' + idle(info.idle))
   if (info.away !== null) lines.push('away: ' + info.away)
   if (info.server !== null) lines.push('on ' + info.server)
+  lines.push(...(info.more ?? []))
   return lines.join('\n')
 }
 

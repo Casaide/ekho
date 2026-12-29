@@ -7,8 +7,6 @@ import {
   view,
   text,
   scroll,
-  clear,
-  detach,
   label,
   back,
   button,
@@ -16,8 +14,10 @@ import {
   primary,
   link,
   input,
-  lines
+  lines,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import style from './style.ts'
 import { titleBar } from './radio.ts'
 
@@ -79,7 +79,6 @@ export default class BackupScreen {
   }
 
   render(): void {
-    const content = this._body.content
     const backups = this.ui.backups!
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
@@ -88,10 +87,12 @@ export default class BackupScreen {
     const shown = [backups.shown, ...now, this._least()].join()
     if (shown === this._shown) return
     this._shown = shown
-    detach(this._words)
-    detach(this.form.root)
-    clear(content)
+    redraw(this._body.content, [this._words, this.form.root], (content) =>
+      this._draw(content, backups)
+    )
+  }
 
+  _draw(content: Content, backups: Backups): void {
     // One that's ready is all there is to do.
     if (backups.restoring !== 'ready') this._make(content, backups)
     if (!backups.picks) return
@@ -100,7 +101,7 @@ export default class BackupScreen {
     content.appendChild(this.form.root)
   }
 
-  _make(content: any, backups: Backups): void {
+  _make(content: Content, backups: Backups): void {
     const add = (node: any) => content.appendChild(node)
     if (backups.made !== this._past) return this._made(add, backups)
     add(
@@ -285,9 +286,11 @@ export class RestoreForm {
   }
 
   render(backups: Backups): void {
-    detach(this._words)
-    clear(this.root)
-    const add = (node: any) => this.root.appendChild(node)
+    redraw(this.root, [this._words], (content) => this._draw(content, backups))
+  }
+
+  _draw(content: Content, backups: Backups): void {
+    const add = (node: any) => content.appendChild(node)
     const row = (items: any[]) => add(view({ flexDirection: 'row', gap: 8 }, items))
 
     if (backups.restoring === 'ready') {

@@ -1,6 +1,7 @@
 // Everything but the screens: every test there adds to what GTK restyles, so
 // CI runs them apart, side by side.
 import './small.ts'
+import './fields.ts'
 import './always-on.ts'
 import './agreements.ts'
 import './only-relay.ts'
@@ -83,6 +84,7 @@ import './qr-image.ts'
 import './radio-choice.ts'
 import './radio-link.ts'
 import './radio-lock.ts'
+import './radio-names.ts'
 import './channel-link.ts'
 import './channel-writer.ts'
 import './radio-rooms.ts'

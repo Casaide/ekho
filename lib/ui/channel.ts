@@ -14,8 +14,6 @@ import {
   input,
   scroll,
   press,
-  clear,
-  detach,
   label,
   link,
   back,
@@ -24,8 +22,10 @@ import {
   primary,
   topBar,
   titled,
-  bytes
+  bytes,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { picture } from './radio.ts'
 import style from './style.ts'
 
@@ -78,25 +78,24 @@ export default class ChannelScreen {
 
   render(): void {
     this._back.style = { ...this._back.style, display: 'flex' }
-    const { content } = this._body
-    // Built once and kept, with what's typed in it.
-    detach(this._name)
-    clear(content)
+    redraw(this._body.content, [this._name], (content) => this._draw(content))
+  }
+
+  _draw(content: Content): void {
     const what = this.ui.channel
     this._title.text = style.say(
       what === null ? 'new private channel' : 'of' in what ? 'add people' : 'a radio channel'
     )
-    if (what === null) this._making()
-    else if ('of' in what) this._sharing(what.of)
-    else this._offered(what)
+    if (what === null) this._making(content)
+    else if ('of' in what) this._sharing(content, what.of)
+    else this._offered(content, what)
   }
 
-  _making(): void {
-    const { content } = this._body
+  _making(content: Content): void {
     content.appendChild(
       says('a group chat over the radio, with no internet. only people it is sent to can read it.')
     )
-    if (!this._ready()) return
+    if (!this._ready(content)) return
     content.appendChild(this._name)
     const { region, preset } = this.ui.radioInfo
     if (region !== null && preset !== null) {
@@ -105,7 +104,7 @@ export default class ChannelScreen {
       )
     }
     if (this._busy === null) content.appendChild(button('create', () => this._make(), primary()))
-    this._progress()
+    this._progress(content)
   }
 
   _make(): void {
@@ -134,8 +133,7 @@ export default class ChannelScreen {
 
   // Who to add: people you have a private way to, as its link is its key;
   // anyone beside you by a code.
-  _sharing(id: string): void {
-    const { content } = this._body
+  _sharing(content: Content, id: string): void {
     const { messenger } = this.ui
     const contact = messenger.contacts.get(id)
     if (contact === null) return
@@ -212,8 +210,10 @@ export default class ChannelScreen {
 
   // From a link: anyone can write one, so nothing goes on the radio without
   // a tap.
-  _offered({ channels, from, proven }: Exclude<Channels, { of: string } | null>): void {
-    const { content } = this._body
+  _offered(
+    content: Content,
+    { channels, from, proven }: Exclude<Channels, { of: string } | null>
+  ): void {
     const { messenger } = this.ui
     const sender = from === null ? null : messenger.contacts.get(from)
     if (sender !== null) {
@@ -229,7 +229,7 @@ export default class ChannelScreen {
             )
       )
     }
-    const ready = this._ready()
+    const ready = this._ready(content)
     for (const channel of channels) {
       content.appendChild(
         text(channel.name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 1)
@@ -270,7 +270,7 @@ export default class ChannelScreen {
         content.appendChild(button('add to my radio', () => this._put(channel), primary()))
       }
     }
-    this._progress()
+    this._progress(content)
   }
 
   _put(channel: ChannelKey, then: (contact: Contact | null) => void = () => {}): void {
@@ -293,8 +293,7 @@ export default class ChannelScreen {
     this.render()
   }
 
-  _progress(): void {
-    const { content } = this._body
+  _progress(content: Content): void {
     if (this._busy !== null) {
       content.appendChild(
         says('putting ' + this._busy + ' on your radio…', colors.accent, [this._busy])
@@ -305,9 +304,8 @@ export default class ChannelScreen {
   }
 
   // Whether the radio can be asked, said when it can't.
-  _ready(): boolean {
+  _ready(content: Content): boolean {
     if (this._writable()) return true
-    const { content } = this._body
     if (this.ui.messenger.relay !== null) {
       content.appendChild(says('do this on your phone, which has the radio.', colors.irc))
       return false

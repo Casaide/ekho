@@ -145,7 +145,7 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   await press(ana.ui, 'choose a file')
   // Packing takes as long as the machine needs.
   await until(() => ana.files.records[0]?.state === 'offered')
-  t.ok(shows(ana).includes('waiting for bo to download it'))
+  t.ok(shows(ana).includes('not downloaded yet'))
   t.ok(shows(ana).includes('3.4 MB'))
 
   talk(ana, bo)
@@ -505,7 +505,7 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
     'whole, as wide as it can be'
   )
   t.notOk(shows(ana).includes('trip.jpg'), 'in place of its name')
-  t.ok(shows(ana).includes('waiting for bo to download it'), 'and how it stands')
+  t.ok(shows(ana).includes('not downloaded yet'), 'and how it stands')
 
   talk(ana, bo)
   t.ok(shows(bo).includes('trip.jpg'), 'theirs asks first, by name')
@@ -532,6 +532,91 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
     0,
     'the copy it was made from is gone'
   )
+})
+
+test('a photo of ours has how it goes on it, and nothing once it arrived', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const record = ana.files.records[0]
+  await until(() => ana.photos.get('out', record.id) !== null)
+  const msg = ana.messenger.thread(ana.contact)[0]
+  const { file } = ana.photos.get('out', record.id)!
+  const node = showing(ana, file)
+  const card = ana.ui._thread._files.get(msg)!
+  const on = () => ['bar', 'stop'].filter((k) => card.over[k].style.display !== 'none')
+  const inside = () => texts(card)
+  t.deepStrictEqual(on(), ['stop'])
+  t.deepStrictEqual(inside(), [], 'no words on it or under it')
+
+  talk(ana, bo)
+  ana.messenger.setDirect(ana.contact, true)
+  bo.messenger.setDirect(bo.contact, true)
+  shows(bo)
+  await press(bo.ui, 'download')
+  talk(ana, bo)
+  t.ok(shows(ana).includes('waiting'))
+  t.deepStrictEqual(on(), ['bar', 'stop'])
+  // On its way, as with a link up (test/files.ts).
+  let moving = true
+  ana.files.runs = () => moving
+  record.have = Math.round(record.size / 3)
+  t.ok(shows(ana).includes('sending'))
+  t.equal(card.across.style.flex, record.have)
+
+  moving = false
+  ana.files.hear(ana.contact.id, JSON.stringify({ v: 1, id: record.id, is: 'got' }))
+  t.ok(shows(ana).includes('delivered'))
+  t.deepStrictEqual(on(), [])
+  t.deepStrictEqual(inside(), [])
+  t.equal(showing(ana, file), node, 'the same picture all along, so it never blinks')
+  t.equal(msg.state, 'delivered', 'kept with its line')
+  const sheet = () => texts(ana.ui._thread._detail)
+  ana.ui._thread._toggle(msg)
+  ana.ui._thread._sheet.facts = true
+  ana.ui._thread._renderDetail(ana.contact)
+  t.ok(sheet().includes('bo has it'), 'in words in its details')
+  ana.ui._thread._toggle(msg)
+
+  // Long over, or on a linked device.
+  ana.files.records = []
+  t.ok(shows(ana).includes('delivered'))
+  ana.ui._thread._toggle(msg)
+  ana.ui._thread._sheet.facts = true
+  ana.ui._thread._renderDetail(ana.contact)
+  t.ok(sheet().includes('bo has it'))
+})
+
+test('a photo of ours is stopped from its corner', async (t: any) => {
+  const { ana } = couple(t)
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const record = ana.files.records[0]
+  await until(() => ana.photos.get('out', record.id) !== null)
+  shows(ana)
+  const [stop] = icons(ana.ui._thread._list, 'stop')
+  stop.emit('pointerdown', { x: 2, y: 2 })
+  stop.emit('pointerup', { x: 2, y: 2 })
+  await settle()
+  t.equal(record.state, 'stopped')
+  t.equal(ana.ui.page, 'thread', 'not a tap on the photo')
+  t.ok(shows(ana).includes('stopped'))
+  t.equal(stop.style.display, 'none')
+})
+
+test('a file sent says it arrived by its time, as any message does', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(crypto.randomBytes(2000))
+  await ana.attachments.send(ana.contact)
+  talk(ana, bo)
+  const record = ana.files.records[0]
+  const [msg] = ana.messenger.thread(ana.contact)
+  shows(ana)
+  t.notOk(texts(ana.ui._thread._files.get(msg)).some((s: string) => s.includes('waiting')))
+  ana.files.hear(ana.contact.id, JSON.stringify({ v: 1, id: record.id, is: 'got' }))
+  const said = shows(ana)
+  t.ok(said.includes('delivered'))
+  t.notOk(said.includes('bo has it'))
 })
 
 test('a photo got shows in the chat once it is here, and opens from its own screen', async (t: any) => {

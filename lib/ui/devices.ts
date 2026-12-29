@@ -1,17 +1,6 @@
 import type Ui from './index.ts'
-import {
-  colors,
-  view,
-  text,
-  scroll,
-  clear,
-  detach,
-  label,
-  back,
-  button,
-  chip,
-  primary
-} from './kit.ts'
+import { colors, view, text, scroll, label, back, button, chip, primary, redraw } from './kit.ts'
+import type { Content } from './kit.ts'
 import { titleBar } from './radio.ts'
 import style from './style.ts'
 
@@ -33,14 +22,13 @@ export default class Devices {
   }
 
   render(): void {
-    const { linking } = this.ui
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    // Built once and kept: out before the rest is cleared away.
-    detach(this.ui.linkCard.root)
-    clear(content)
+    redraw(this._body.content, [this.ui.linkCard.root], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
+    const { linking } = this.ui
     this.ui.linkCard.render()
     content.appendChild(this.ui.linkCard.root)
 
@@ -73,13 +61,14 @@ export default class Devices {
         )
       )
     }
-    if (linking.keeper !== null && this.ui.waking !== null) this._notifications(linking.keeper)
+    if (linking.keeper !== null && this.ui.waking !== null) {
+      this._notifications(content, linking.keeper)
+    }
   }
 
   // Woken when ekho is closed: through a push app, which the always-on
   // device sends to.
-  _notifications(keeper: string): void {
-    const content = this._body.content
+  _notifications(content: Content, keeper: string): void {
     const waking = this.ui.waking!
     const actions = this.ui.actions
     const say = (value: string, color = colors.soft) =>

@@ -8,13 +8,14 @@ import {
   scroll,
   input,
   clear,
-  detach,
   label,
   back,
   link,
   button,
-  chip
+  chip,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { titleBar } from './radio.ts'
 import type { Found } from '../towns.ts'
 import { inPlace, leftRow } from './left.ts'
@@ -57,14 +58,12 @@ export default class PlacesScreen {
   }
 
   render(): void {
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    // Built once, so typing survives a redraw.
-    detach(this._cell)
-    detach(this._results)
-    clear(content)
+    redraw(this._body.content, [this._cell, this._results], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
     content.appendChild(
       text(
         style.say(

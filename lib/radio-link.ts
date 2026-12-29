@@ -177,9 +177,11 @@ export function unbase64(value: string): Uint8Array | null {
 
 // A name as shown: nothing in it that hides or turns the text around it.
 export function name(data: Uint8Array | null): string | null {
-  if (data === null) return null
-  const shown = b4a
-    .toString(data)
+  return data === null ? null : readable(b4a.toString(data))
+}
+
+export function readable(value: string): string | null {
+  const shown = value
     .replace(/[\p{Cc}\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu, '')
     .trim()
   return shown === '' ? null : shown

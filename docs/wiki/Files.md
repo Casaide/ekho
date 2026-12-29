@@ -10,6 +10,8 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
 3. If it's a photo, it shows in your chat. They see its name and size, and choose **Download** or **No thanks**. Nothing is sent before they say yes.
 
+By its time you see how it stands, as for any message: **Not downloaded yet**, **Sending**, then **Delivered** once it's saved on their phone. **Waiting** means they want it, and it goes once your phones are connected. While a photo is on its way, a bar along it fills up, and the cross in its corner stops it. Tap and hold it, then **Details**, for more.
+
 If **Send photos** and **Send a file** are dimmed, they can't go to that person yet. Tap one to see why, and what to do: save them to your contacts, or ask them to connect on ekho.
 
 ## Send photos you have
