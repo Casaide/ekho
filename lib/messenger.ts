@@ -2882,7 +2882,7 @@ export default class Messenger extends EventEmitter {
     return this.paths.carriers.some((c) => networkOf(c) === 'irc' && c.live())
   }
 
-  thread(contact: Contact): Message[] {
+  thread(contact: { id: string }): Message[] {
     return this._threads.get(contact.id) ?? []
   }
 
@@ -3205,7 +3205,8 @@ export default class Messenger extends EventEmitter {
     const known = new Set([this._meshIrc, ...this.hiddenRooms, ...this._parted.keys()])
     return [...this._threads]
       .filter(([id, thread]) => thread.length > 0 && !known.has(id))
-      .filter(([id]) => this.contacts.get(id) === null && /^(#|geo:|https?:)/.test(id))
+      .filter(([id]) => this.contacts.get(id) === null)
+      .filter(([id]) => id === NEAR || /^(#|geo:|https?:)/.test(id))
       .map(([id]) => ({ id, name: this._nameOf(id) }))
   }
 

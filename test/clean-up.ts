@@ -91,6 +91,17 @@ test('one saved wrong costs no chat, and is never gone by itself', (t) => {
   }
 })
 
+test('the chat near by, brought back by a backup without it, can be deleted', (t) => {
+  const { messenger } = inHiking()
+  const saved = JSON.parse(JSON.stringify(messenger))
+  const { ['#hiking']: lines } = saved.threads
+  saved.threads = { nearby: lines.map((m: object) => ({ ...m, contact: 'nearby' })) }
+  const later = new Messenger({ state: saved })
+  t.deepStrictEqual(later.strays(), [{ id: 'nearby', name: 'nearby' }])
+  t.ok(later.dropParted('nearby'))
+  t.deepStrictEqual(later.strays(), [])
+})
+
 test('a chat kept, and one with nothing in it, are never counted as left', (t) => {
   const { clock, messenger } = inHiking()
   messenger.addChannel('#quiet')

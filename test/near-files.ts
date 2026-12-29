@@ -210,3 +210,25 @@ test('near files: turned off and on, what waited is still there', (t) => {
   const [msg] = messenger.thread(messenger.openNear())
   t.equal(msg.file!.id, files.records[0].id)
 })
+
+test('near files: turned off, a photo is there again once it is back on', async (t) => {
+  const { near, messenger, attachments } = setup(t)
+  near.tell(LENA, '', { name: 'lena', ...file('hut.jpg', 'image/jpeg', plainJpeg(300, 300)) })
+  const [lena] = messenger.requests()
+  near.say(LENA, '', { name: 'lena', ...file('hut.jpg', 'image/jpeg', plainJpeg(300, 200)) })
+  const [msg] = messenger.thread(messenger.openNear())
+  attachments.get(attachments.of(msg)!)
+  await until(() => attachments.photo(msg) !== null)
+
+  messenger.closeNear()
+  // Any other chat's messages going has the photos looked over.
+  messenger.forget(lena)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const [back] = messenger.thread(messenger.openNear())
+  const photo = attachments.photo(back)
+  t.ok(photo !== null && fs.existsSync(photo.file))
+
+  messenger.closeNear()
+  t.ok(messenger.dropParted('nearby'))
+  await until(() => !fs.existsSync(photo!.file))
+})

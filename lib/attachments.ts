@@ -405,7 +405,10 @@ export default class Attachments extends EventEmitter {
   async lent({ key, large }: Asked, data: Uint8Array): Promise<void> {
     if (this._photos === null) return
     if (data.byteLength === 0) this._absent.add(key)
-    else await this._photos.take(key, large, data)
+    else {
+      this._absent.delete(key)
+      await this._photos.take(key, large, data)
+    }
     // Its line can go meanwhile.
     if (!this._shown().has(key)) return this._sweep()
     this.emit('photo', key.slice(key.indexOf('-') + 1))
@@ -428,11 +431,13 @@ export default class Attachments extends EventEmitter {
     this._photos?.keep(() => this._shown()).catch((err) => this.emit('warning', err))
   }
 
-  // The files with a line, as Photos keys them.
+  // The files with a line, as Photos keys them: also in a chat left, whose
+  // lines are back once it's joined again.
   _shown(): Set<string> {
-    const keys = this._messenger.contacts
-      .all()
-      .flatMap((c) => this._messenger.thread(c))
+    const messenger = this._messenger
+    const chats = [...messenger.contacts.all(), ...messenger.parted(), ...messenger.strays()]
+    const keys = chats
+      .flatMap((c) => messenger.thread(c))
       .filter((m) => m.file !== undefined)
       .map((m) => (m.state === 'received' ? 'in-' : 'out-') + m.file!.id)
     return new Set(keys)
