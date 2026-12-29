@@ -102,7 +102,8 @@ export function signed(sender: Contact, msg: Message): boolean {
   const proof = msg.proof
   if (proof?.kind !== 'key') return false
   return proof.via === 'nostr'
-    ? sender.nostr.includes(proof.key) || sender.far.some((f) => f.key === proof.key)
+    ? sender.nostr.includes(proof.key) ||
+        sender.far.some((f) => f.key === proof.key && (f.signed || f.by === null))
     : proof.via === 'bitchat' && sender.bitchat.includes(proof.key)
 }
 

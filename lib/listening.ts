@@ -81,7 +81,11 @@ export function listenFor(opts: {
       }
       continue
     }
+    // One that somebody near only said is theirs may be someone else's: told as
+    // someone new, until a message of theirs opens here and shows it is.
+    const said = contact.far.filter((f) => f.by !== null && !f.signed).map((f) => f.key)
     for (const key of nostrKeys(contact)) {
+      if (said.includes(key) && !contact.nostr.includes(key)) continue
       names[key] = displayName(contact)
       const met = proven(contact, key)
       chats[key] = {

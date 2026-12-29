@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import { meshId } from 'anypath/bitchat'
 import Messenger from '../lib/messenger.ts'
 import { displayName, nostrKeys, onlyNear, otherNames, waysTo } from '../lib/contacts.ts'
 import { listenFor } from '../lib/listening.ts'
@@ -213,9 +214,9 @@ test('apart: a saved entry that is not one is dropped', (t) => {
 })
 
 // What someone writes from Bitchat over Nostr.
-function letter(nostr: FakeNostr, from: string, text: string, id: string) {
+function letter(nostr: FakeNostr, from: string, text: string, id: string, by = LENA) {
   const proof = { kind: 'key', key: from }
-  nostr.emit('message', { via: 'nostr', from, to: OURS, text, id, proof, bitchat: true })
+  nostr.emit('message', { via: 'nostr', from, to: OURS, text, id, proof, bitchat: meshId(by) })
 }
 
 test('apart: someone you no longer have saved still writes in their chat', (t) => {
@@ -306,4 +307,34 @@ test('apart: our own key changed, they are told again before we use it', (t) => 
   near.near.add(LENA)
   near.emit('update')
   t.equal(near.shares.length, before + 1)
+})
+
+test('apart: a key someone only said is theirs is, once it writes as them', (t) => {
+  const { near, nostr, messenger, lena } = apart()
+  near.route(LENA, null)
+  near.route(LENA, READS, false)
+  letter(nostr, READS, 'home', 'm5')
+  t.equal(messenger.thread(lena).at(-1)!.text, 'home')
+  t.equal(lena.far[0].signed, true)
+})
+
+test('apart: what someone else writes never shows under the name of who claimed their key', (t) => {
+  for (const by of [IVAN, null]) {
+    const { near, nostr, messenger, lena } = apart()
+    near.route(LENA, null)
+    near.route(LENA, READS, false)
+    const before = messenger.thread(lena).length
+    if (by !== null) letter(nostr, READS, 'hello', 'm5', by)
+    else nostr.hear(READS, 'hello')
+    t.equal(messenger.thread(lena).length, before)
+    t.equal(messenger.requests().length, 1)
+    t.deepStrictEqual(nostrKeys(lena), [], 'nor is she written to there')
+  }
+})
+
+test('apart: nostr failing to start once forgets nothing', (t) => {
+  const { messenger, lena } = apart()
+  const phone = { publicKey: new Uint8Array(32).fill(11), secretKey: SECRET }
+  messenger.setKeys({ nostr: null, ble: phone, irc: null })
+  t.deepStrictEqual(nostrKeys(lena), [READS])
 })

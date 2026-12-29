@@ -31,6 +31,7 @@ import type { Quoted } from 'anypath/replies'
 import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
+import { meshId } from 'anypath/bitchat'
 import { size } from './sizes.ts'
 import { clean } from './files.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
@@ -1410,8 +1411,13 @@ export default class Messenger extends EventEmitter {
       this.emit('contacts')
       return
     }
-    // Said both ways at once, the better one stays.
-    if (had?.key === nostr && (had.signed || !signed)) return
+    // Said both ways at once, the better one stays. Said again, it's the phone
+    // they use now.
+    if (had?.key === nostr && (had.signed || !signed)) {
+      this.contacts.setFar(contact, from, { key: nostr, at: this.now() })
+      this.emit('contacts')
+      return
+    }
     if (signed) this._unclaim(nostr, contact)
     // Someone else's already: whose it is, is yours to say, but for someone who
     // only ever wrote with that very key, which now says who they are.
@@ -1625,7 +1631,8 @@ export default class Messenger extends EventEmitter {
     this._own = own
     // Those near with Bitchat are told the new one when they're next near.
     if (was.nostr !== now.nostr) this._shared.clear()
-    for (const contact of this.contacts.all()) {
+    // Not when Nostr only failed to start: it's the same one next time.
+    for (const contact of now.nostr === null ? [] : this.contacts.all()) {
       for (const far of contact.far) if (far.told !== now.nostr) far.told = null
     }
     if (was.nostr !== now.nostr || was.ble !== now.ble || !sameLogin(was.irc, now.irc)) {
@@ -1712,6 +1719,7 @@ export default class Messenger extends EventEmitter {
         this.join(contact, holder)
       }
       this.contacts.link(contact, { nostr: key })
+      this._unclaim(key, contact)
       // Sent to first from now on.
       contact.nostr = [key, ...contact.nostr.filter((k) => k !== key)]
       contact.proofs.push({ path: 'nostr', key, how: 'sent', since, anchor: a.anchor })
@@ -4439,6 +4447,7 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
+    this._bears(m)
     const known = this._onNostr(m.from)
     const saved = known?.saved === true
     // Someone in a channel with you that you muted, or near you.
@@ -4446,7 +4455,7 @@ export default class Messenger extends EventEmitter {
     const muted = ['nostr:' + m.from, 'bitchat:' + far?.by].some((key) => this._muted.has(key))
     if (!saved && muted) return
     // They have our key, or they couldn't have written.
-    if (m.bitchat === true && far !== undefined && far.told !== this._mine.nostr) {
+    if (m.bitchat !== undefined && far !== undefined && far.told !== this._mine.nostr) {
       this.contacts.setFar(known!, far.by, { key: far.key, told: this._mine.nostr })
       this.emit('contacts')
     }
@@ -4458,10 +4467,22 @@ export default class Messenger extends EventEmitter {
     this._takeNostr(contact ?? this._newOnNostr(m), m)
   }
 
+  // Someone near only said that key was theirs, and now it writes: a letter names
+  // who wrote it on the mesh, and if it's them each has named the other. If
+  // not, it's somebody else's, whose words never show under their name.
+  _bears(m: Incoming): void {
+    const holder = this.contacts.byFar(m.from)
+    if (holder === null || this.farHolder(m.from) !== null) return
+    const far = holder.far.find((f) => f.key === m.from && meshId(f.by!) === m.bitchat)
+    if (far === undefined) this._unclaim(m.from, null)
+    else this.contacts.setFar(holder, far.by, { key: far.key, signed: true })
+    this.emit('contacts')
+  }
+
   // Someone new, by the key they wrote with. One with Bitchat isn't taken for
   // someone with ekho, who'd be offered what only it can do.
   _newOnNostr(m: Incoming): Contact {
-    if (m.bitchat !== true) return this.contacts.add({ nostr: m.from })
+    if (m.bitchat === undefined) return this.contacts.add({ nostr: m.from })
     const told = this._mine.nostr
     return this.contacts.add({
       far: [{ by: null, key: m.from, signed: true, told, at: this.now() }]
