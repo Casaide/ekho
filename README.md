@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/phone-chats.png" width="250" alt="Chats: people, channels, a public place and a home server in one list, sending by radio with 4 heard">
+  <img src="docs/screenshots/phone-chats.png" width="250" alt="Chats: people, channels, a public place and a home server in one list, sending by radio">
   &nbsp;
   <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Lena, with a reply and a reaction, private by radio and over the internet">
   &nbsp;
@@ -56,7 +56,7 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server asks whether to restart, and is answered">
+  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server's questions, one answered and one with buttons to answer">
   &nbsp;
   <img src="docs/screenshots/phone-feed.png" width="250" alt="Weather alerts from an ntfy topic as a feed, an urgent one outlined in red">
 </p>
