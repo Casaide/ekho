@@ -37,7 +37,7 @@ export default class NodeScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
-        titled(text(style.say('a radio'), { color: colors.text, fontSize: 18, fontWeight: 'bold' }))
+        titled(text(style.say('a radio'), { color: colors.text, fontSize: 19, fontWeight: '600' }))
       ]),
       this._body
     ])
@@ -50,7 +50,7 @@ export default class NodeScreen {
     if (this.ui.link === null) return
     const { user } = this.ui.link
     content.appendChild(
-      text(named(user), { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 2)
+      text(named(user), { color: colors.text, fontSize: 18, fontWeight: '600' }, 2)
     )
     content.appendChild(fact('radio', user.id))
     content.appendChild(
@@ -251,5 +251,5 @@ function short(key: string): string {
 }
 
 function says(words: string, color: string = colors.muted, names: string[] = []): any {
-  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(words, names), { color, fontSize: 14, lineHeight: 20 })
 }

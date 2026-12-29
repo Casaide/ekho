@@ -47,7 +47,7 @@ export default class Setup {
     this._body = scroll({ padding: 18, gap: 14 })
 
     this.root = view({ flex: 1 }, [
-      topBar([this._back, titled(crumbs('~/settings/', 'irc'))]),
+      topBar([this._back, titled(crumbs('irc'))]),
       this._body
     ])
   }
@@ -62,7 +62,7 @@ export default class Setup {
     content.appendChild(
       text(
         "Any IRC server you like, for when your radio can't reach someone. Some need a registered nick: register once, and ekho logs you in.",
-        { color: colors.soft, fontSize: 13, lineHeight: 19 }
+        { color: colors.soft, fontSize: 15, lineHeight: 21 }
       )
     )
 
@@ -71,8 +71,8 @@ export default class Setup {
       content.appendChild(
         text(style.say('kept by ' + keeper + ': stays on irc while this phone sleeps.', [keeper]), {
           color: colors.irc,
-          fontSize: 12,
-          lineHeight: 18
+          fontSize: 14,
+          lineHeight: 20
         })
       )
     }
@@ -92,7 +92,7 @@ export default class Setup {
           '"radio" means it\'s on your radio too. a channel you leave keeps its messages for a week.',
           ['"radio"']
         ),
-        { color: colors.muted, fontSize: 11, lineHeight: 16 }
+        { color: colors.muted, fontSize: 13, lineHeight: 19 }
       )
     )
   }
@@ -112,7 +112,7 @@ export default class Setup {
       []
     )
     if (lines.length === 0) {
-      box.appendChild(text('> nothing yet', { color: colors.muted, fontSize: 11 }))
+      box.appendChild(text('> nothing yet', { color: colors.muted, fontSize: 13 }))
     }
     for (const entry of lines) {
       box.appendChild(
@@ -125,7 +125,7 @@ export default class Setup {
                 : entry.text.includes('NickServ')
                   ? colors.irc
                   : colors.soft,
-            fontSize: 11
+            fontSize: 13
           },
           2
         )
@@ -156,12 +156,12 @@ export default class Setup {
           : "the ones you're in, through " +
             via +
             '. the rest show when this device logs in itself.'
-      wrap.appendChild(text(style.say(rest, [via ?? '']), { color: colors.muted, fontSize: 12 }))
+      wrap.appendChild(text(style.say(rest, [via ?? '']), { color: colors.muted, fontSize: 14 }))
       return wrap
     }
     if (this.channels.length === 0) {
       wrap.appendChild(
-        text(style.say('the server lists none'), { color: colors.muted, fontSize: 12 })
+        text(style.say('the server lists none'), { color: colors.muted, fontSize: 14 })
       )
       return wrap
     }

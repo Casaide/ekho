@@ -13,7 +13,7 @@ export default function showCrash(
   window: InstanceType<typeof Window> | null = null
 ): InstanceType<typeof Window> {
   const body = new Text('ekho stopped with an error\n\n' + message)
-  body.style = { color: colors.failed, fontFamily: theme.current.look.font, fontSize: 12 }
+  body.style = { color: colors.failed, fontSize: 14 }
 
   const scroll = new ScrollView()
   scroll.style = { flex: 1 }

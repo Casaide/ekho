@@ -132,16 +132,16 @@ export default class ContactScreen {
       () => (this.pick.cropping ? this.pick.cancel() : leave()),
       opts.side ? '×' : undefined
     )
-    this._where = text(style.path('~/contacts/'), {
+    this._where = text('', {
       color: colors.muted,
-      fontSize: 18,
-      fontWeight: 'bold'
+      fontSize: 19,
+      fontWeight: '600'
     })
     // Narrow beside a conversation: the name alone, cut short to fit.
     if (opts.side) this._where.style = { display: 'none' }
     this._crumb = text(
       '',
-      { color: colors.text, fontSize: 18, fontWeight: 'bold', flexShrink: 1 },
+      { color: colors.text, fontSize: 19, fontWeight: '600', flexShrink: 1 },
       1
     )
 
@@ -227,13 +227,13 @@ export default class ContactScreen {
           style.say('picture set by ' + who + ' · ' + dayLabel(set.at, messenger.now()), [who]),
           {
             color: colors.muted,
-            fontSize: 11
+            fontSize: 13
           }
         )
       )
     }
     if (this.pick.error !== null) {
-      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
     }
     if (!sharing?.has(contact.id)) return
 
@@ -244,8 +244,8 @@ export default class ContactScreen {
     content.appendChild(
       text(style.say('everyone here on ekho sees it, and can change it.' + this._limits()), {
         color: colors.muted,
-        fontSize: 11,
-        lineHeight: 16
+        fontSize: 13,
+        lineHeight: 19
       })
     )
   }
@@ -286,7 +286,7 @@ export default class ContactScreen {
     if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
     const content = this._page
     if (this.pick.error !== null) {
-      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
     }
     const set = (profiling.given(contact)?.picture ?? null) !== null
     content.appendChild(
@@ -320,7 +320,7 @@ export default class ContactScreen {
           view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
             face,
             view({ flex: 1, gap: 3 }, [
-              text(called, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+              text(called, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
               text(
                 style.say(
                   saved
@@ -331,7 +331,7 @@ export default class ContactScreen {
                 ),
                 {
                   color: colors.muted,
-                  fontSize: 11
+                  fontSize: 13
                 }
               )
             ])
@@ -347,7 +347,7 @@ export default class ContactScreen {
       content.appendChild(
         text(style.say('and ' + (members.length - HERE) + ' more'), {
           color: colors.muted,
-          fontSize: 11
+          fontSize: 13
         })
       )
     }
@@ -358,8 +358,8 @@ export default class ContactScreen {
       content.appendChild(
         text(style.say('so people here on ekho can see who you are.'), {
           color: colors.muted,
-          fontSize: 11,
-          lineHeight: 16
+          fontSize: 13,
+          lineHeight: 19
         })
       )
       return
@@ -425,7 +425,7 @@ export default class ContactScreen {
       )
     )
     if (leaving.error !== null) {
-      content.appendChild(text(style.say(leaving.error), { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(leaving.error), { color: colors.failed, fontSize: 13 }))
     }
     const drop = () => {
       // Its slot now: the radio can go, or change, before the tap.
@@ -572,12 +572,12 @@ export default class ContactScreen {
       content.appendChild(
         text(style.say('their name: ' + found.name, [found.name]), {
           color: colors.muted,
-          fontSize: 11
+          fontSize: 13
         })
       )
     }
     if (found.about !== '') {
-      content.appendChild(text(found.about, { color: colors.text, fontSize: 13 }))
+      content.appendChild(text(found.about, { color: colors.text, fontSize: 15 }))
     }
     content.appendChild(
       text(
@@ -586,7 +586,7 @@ export default class ContactScreen {
         ),
         {
           color: colors.muted,
-          fontSize: 11
+          fontSize: 13
         }
       )
     )
@@ -608,8 +608,8 @@ export default class ContactScreen {
                   ? 'nostr'
                   : PROOF_COLORS[proof.path]
               ],
-            fontSize: 12,
-            fontWeight: 'bold',
+            fontSize: 14,
+            fontWeight: '600',
             width: 44
           }),
           view({ flex: 1, gap: 2 }, [
@@ -619,7 +619,7 @@ export default class ContactScreen {
                 : shortKey(proof.key),
               {
                 color: colors.text,
-                fontSize: 12
+                fontSize: 14
               }
             ),
             text(
@@ -633,7 +633,7 @@ export default class ContactScreen {
               ),
               {
                 color: colors.muted,
-                fontSize: 11
+                fontSize: 13
               }
             )
           ])
@@ -644,7 +644,7 @@ export default class ContactScreen {
     content.appendChild(
       text(style.label('used to check that messages are theirs.').words, {
         color: colors.muted,
-        fontSize: 11
+        fontSize: 13
       })
     )
     // Their IRC login: no check, only a warning when it's someone else's.
@@ -653,15 +653,15 @@ export default class ContactScreen {
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(style.say('irc'), {
             color: colors.irc,
-            fontSize: 12,
-            fontWeight: 'bold',
+            fontSize: 14,
+            fontWeight: '600',
             width: 44
           }),
           view({ flex: 1, gap: 2 }, [
-            text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
+            text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 14 }),
             text(style.say('their usual login'), {
               color: colors.muted,
-              fontSize: 11
+              fontSize: 13
             })
           ])
         ])
@@ -681,9 +681,7 @@ export default class ContactScreen {
     this._back.style = { ...this._back.style, display: 'flex' }
     // The name is under the picture, unless that's being cut.
     this._crumb.text = ''
-    this._where.text = style.path(
-      isTopic(contact) ? '~/ntfy' : contact.channel ? '~/channels' : '~/contacts'
-    )
+    this._where.text = ''
 
     // By id: a linked device gets each contact anew from the phone.
     if (this._for?.id !== contact.id) {
@@ -737,7 +735,7 @@ export default class ContactScreen {
               text(name, {
                 color: colors.text,
                 fontSize: 22,
-                fontWeight: 'bold',
+                fontWeight: '600',
                 textAlign: 'center'
               })
             ]),
@@ -766,8 +764,8 @@ export default class ContactScreen {
           ),
           {
             color: colors.soft,
-            fontSize: 13,
-            lineHeight: 18,
+            fontSize: 15,
+            lineHeight: 20,
             textAlign: 'center',
             alignSelf: 'stretch'
           }
@@ -802,12 +800,12 @@ export default class ContactScreen {
         content.appendChild(
           text(style.say('their name: ' + profile.name, [profile.name]), {
             color: colors.muted,
-            fontSize: 11
+            fontSize: 13
           })
         )
       }
       if (profile.about !== '') {
-        content.appendChild(text(profile.about, { color: colors.text, fontSize: 13 }))
+        content.appendChild(text(profile.about, { color: colors.text, fontSize: 15 }))
       }
       content.appendChild(
         text(
@@ -817,7 +815,7 @@ export default class ContactScreen {
               ' · ' +
               dayLabel(profile.v, messenger.now())
           ),
-          { color: colors.muted, fontSize: 11 }
+          { color: colors.muted, fontSize: 13 }
         )
       )
     } else this._public(contact, name)
@@ -867,14 +865,14 @@ export default class ContactScreen {
     ) => {
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
         ...(ways > 1 && counted
-          ? [text(String(order++), { color: colors.muted, fontSize: 13, width: 10 })]
+          ? [text(String(order++), { color: colors.muted, fontSize: 15, width: 10 })]
           : []),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
-            text(style.say(network), { color, fontSize: 15, fontWeight: 'bold' }),
-            text(style.say(seen), { color: colors.muted, fontSize: 12, flexShrink: 1 }, 1)
+            text(style.say(network), { color, fontSize: 17, fontWeight: '600' }),
+            text(style.say(seen), { color: colors.muted, fontSize: 14, flexShrink: 1 }, 1)
           ]),
-          text(address, { color: colors.text, fontSize: 13 }, 1)
+          text(address, { color: colors.text, fontSize: 15 }, 1)
         ]),
         ...(end === null ? [] : [end])
       ])
@@ -904,17 +902,17 @@ export default class ContactScreen {
             style.say(
               'a gateway on the irc server shares messages between this channel and these places.'
             ),
-            { color: colors.muted, fontSize: 11, lineHeight: 16 }
+            { color: colors.muted, fontSize: 13, lineHeight: 19 }
           )
         )
         for (const cell of contact.places) {
           const named = messenger.placeName(cell)
           content.appendChild(
             view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-              text(named, { color: colors.geo, fontSize: 12 }),
+              text(named, { color: colors.geo, fontSize: 14 }),
               text(named === '#' + cell ? '' : '#' + cell, {
                 color: colors.muted,
-                fontSize: 11,
+                fontSize: 13,
                 flex: 1
               }),
               ...(messenger.relay === null
@@ -926,8 +924,8 @@ export default class ContactScreen {
         content.appendChild(
           text(style.say('splitting gives a place its own chat. earlier messages stay here.'), {
             color: colors.muted,
-            fontSize: 11,
-            lineHeight: 16
+            fontSize: 13,
+            lineHeight: 19
           })
         )
       }
@@ -1005,7 +1003,7 @@ export default class ContactScreen {
             this.ui.online(nick) ? 'online' : 'offline',
             colors.irc,
             off({ nick }) ?? asks,
-            said === undefined ? null : text(said, { color: colors.soft, fontSize: 12 })
+            said === undefined ? null : text(said, { color: colors.soft, fontSize: 14 })
           )
         )
       }
@@ -1204,7 +1202,7 @@ export default class ContactScreen {
       content.appendChild(
         text(style.say('and ' + (here.length - HERE) + ' more: see contacts'), {
           color: colors.muted,
-          fontSize: 11
+          fontSize: 13
         })
       )
     }
@@ -1222,7 +1220,7 @@ export default class ContactScreen {
       content.appendChild(
         text(style.say('and ' + (wrote.length - HERE) + ' more'), {
           color: colors.muted,
-          fontSize: 11
+          fontSize: 13
         })
       )
     }
@@ -1241,10 +1239,10 @@ export default class ContactScreen {
       const town = messenger.placeName(cell)
       const line = [
         view({ flex: 1, gap: 2 }, [
-          text(called, { color: colors.geo, fontSize: 12, fontWeight: 'bold' }, 1),
+          text(called, { color: colors.geo, fontSize: 14, fontWeight: '600' }, 1),
           text(
             town === '#' + cell ? town : town + ' · #' + cell,
-            { color: colors.muted, fontSize: 11 },
+            { color: colors.muted, fontSize: 13 },
             1
           )
         ])
@@ -1307,8 +1305,8 @@ export default class ContactScreen {
     const card = (title: string, words: string, names: string[], does: any) =>
       content.appendChild(
         view({ ...style.panel(), gap: 8 }, [
-          text(style.say(title, [name]), { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
-          text(style.say(words, names), { color: colors.soft, fontSize: 13, lineHeight: 19 }),
+          text(style.say(title, [name]), { color: colors.text, fontSize: 17, fontWeight: '600' }),
+          text(style.say(words, names), { color: colors.soft, fontSize: 15, lineHeight: 21 }),
           does
         ])
       )
@@ -1362,7 +1360,7 @@ export default class ContactScreen {
     }
     const saves = contact.saved ? '' : `save ${name} here, and `
     const says = `to write when you're apart, ${saves}ask them to favourite you in bitchat while you're close by.`
-    return text(style.say(says, [name]), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+    return text(style.say(says, [name]), { color: colors.muted, fontSize: 13, lineHeight: 19 })
   }
 
   // Connecting directly over the internet, once they say yes too: how it
@@ -1425,7 +1423,7 @@ export default class ContactScreen {
     const found = this._others(contact, typed)
     if (found.length === 0) {
       this._matches.appendChild(
-        text(style.say('nobody by that name'), { color: colors.muted, fontSize: 11 })
+        text(style.say('nobody by that name'), { color: colors.muted, fontSize: 13 })
       )
     }
     for (const { name, open } of found) {
@@ -1595,7 +1593,7 @@ function tile(
       [
         icon,
         view({ flexShrink: 1 }, [
-          text(style.say(words, names), { color, fontSize: 14, fontWeight: 'bold' }, 1)
+          text(style.say(words, names), { color, fontSize: 16, fontWeight: '600' }, 1)
         ])
       ]
     ),
@@ -1612,7 +1610,7 @@ function named({ machine, name, alias }: Contact): string {
 function act(words: string, onpress: () => void, color: string, names: string[] = []): any {
   return press(
     view({ paddingVertical: 14, cursor: 'pointer' }, [
-      text(style.say(words, names), { color, fontSize: 15 })
+      text(style.say(words, names), { color, fontSize: 17 })
     ]),
     onpress
   )
@@ -1630,7 +1628,7 @@ function bare(row: any): any {
 }
 
 function says(words: string, names: string[] = []): any {
-  return text(style.say(words, names), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(words, names), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }
 
 // The choices of what notifies you, and what each does.

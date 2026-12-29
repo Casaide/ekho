@@ -44,12 +44,12 @@ export class DeviceCard {
     this._dot = view({})
     this._title = text(style.say('your radio'), {
       color: colors.text,
-      fontSize: 14,
-      fontWeight: 'bold',
+      fontSize: 16,
+      fontWeight: '600',
       flex: 1
     })
-    this._role = text('', { color: colors.muted, fontSize: 12 })
-    this._state = text('', { color: colors.muted, fontSize: 12 })
+    this._role = text('', { color: colors.muted, fontSize: 14 })
+    this._state = text('', { color: colors.muted, fontSize: 14 })
     this._wheel = spinner()
     this._details = view({ gap: 6 })
     this._buttons = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
@@ -165,8 +165,8 @@ export class DeviceCard {
           cursor: 'pointer'
         },
         [
-          text(name ?? style.say('radio with no name'), { color: colors.text, fontSize: 14 }, 1),
-          text(style.say(mine ? how + ' · used last' : how), { color: colors.muted, fontSize: 11 })
+          text(name ?? style.say('radio with no name'), { color: colors.text, fontSize: 16 }, 1),
+          text(style.say(mine ? how + ' · used last' : how), { color: colors.muted, fontSize: 13 })
         ]
       ),
       () => actions.pickRadio(found)
@@ -190,7 +190,7 @@ export class DeviceCard {
 
   _roleIs(role: Role): void {
     this._role.text = style.say(role)
-    this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 12 }
+    this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 14 }
   }
 
   // Linked to a phone: its radio, IRC and nodes heard, and nothing to press.
@@ -227,8 +227,8 @@ const STALE = 20 * 60_000
 
 function row(name: string, value: string, color = colors.text): any {
   return view({ flexDirection: 'row' }, [
-    text(style.say(name), { color: colors.muted, fontSize: 12, width: 110 }),
-    text(value, { color, fontSize: 12, flex: 1 })
+    text(style.say(name), { color: colors.muted, fontSize: 14, width: 110 }),
+    text(value, { color, fontSize: 14, flex: 1 })
   ])
 }
 
@@ -291,10 +291,10 @@ export class IrcForm {
       label('password'),
       this.password
     ])
-    this._state = text('', { color: colors.muted, fontSize: 12 })
+    this._state = text('', { color: colors.muted, fontSize: 14 })
     this._wheel = spinner()
     this._buttons = view({ flexDirection: 'row', gap: 8 })
-    this._notice = text('', { color: colors.muted, fontSize: 11 })
+    this._notice = text('', { color: colors.muted, fontSize: 13 })
 
     this.root = view({ gap: 10 }, [
       this._fields,

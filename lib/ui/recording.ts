@@ -50,8 +50,8 @@ export default class RecordingBar {
     this.mic = view({ ...MIC, display: 'none' }, [glyph('mic', colors.ground)])
     this.mic.icon = 'mic'
     this._dot = view({ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.failed })
-    this._time = text('0:00', { color: colors.text, fontSize: 15 })
-    this._hint = text('', { color: colors.soft, fontSize: 13, flex: 1 }, 1)
+    this._time = text('0:00', { color: colors.text, fontSize: 17 })
+    this._hint = text('', { color: colors.soft, fontSize: 15, flex: 1 }, 1)
     this._discard = press(
       view({ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, [
         glyph('delete', colors.soft)

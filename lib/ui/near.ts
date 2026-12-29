@@ -63,7 +63,7 @@ export default class NearScreen {
     )
     const problem = this.ui.bitchatProblem()
     if (problem !== null) {
-      content.appendChild(text(style.say(problem), { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(problem), { color: colors.failed, fontSize: 14 }))
     }
 
     if (on && this.ui.bitchat?.links.refused === true) {
@@ -104,12 +104,12 @@ export function nearRow(ui: Ui, near: Near): any {
       view({ flex: 1, gap: 3 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           view({ flexShrink: 1 }, [
-            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+            text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)
           ]),
           networkMark('bitchat'),
           dot(true)
         ]),
-        text(style.say('close by'), { color: colors.accent, fontSize: 11 }, 1)
+        text(style.say('close by'), { color: colors.accent, fontSize: 13 }, 1)
       ])
     ]),
     open
@@ -117,5 +117,5 @@ export function nearRow(ui: Ui, near: Near): any {
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }

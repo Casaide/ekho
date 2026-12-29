@@ -39,7 +39,7 @@ export default class NtfyScreen {
     content.appendChild(
       text(
         style.say('alerts from topics on ntfy.sh or your own server. the server can read them.'),
-        { color: colors.soft, fontSize: 12, lineHeight: 18 }
+        { color: colors.soft, fontSize: 14, lineHeight: 20 }
       )
     )
 
@@ -52,8 +52,8 @@ export default class NtfyScreen {
       content.appendChild(
         text(style.say('follow a topic to get it here'), {
           color: colors.muted,
-          fontSize: 12,
-          lineHeight: 18
+          fontSize: 14,
+          lineHeight: 20
         })
       )
     }
@@ -64,7 +64,7 @@ export default class NtfyScreen {
       }
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(url, { color: colors.ntfy, fontSize: 12, flex: 1 }, 1),
+          text(url, { color: colors.ntfy, fontSize: 14, flex: 1 }, 1),
           link('unfollow', () => this.ui.actions.unfollowTopic(url))
         ])
       )

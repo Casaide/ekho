@@ -50,6 +50,8 @@ export default class Swipe {
   _acts: Swipes
   _others: Others
   _behind: any
+  // The row's own, when it's shut: slid aside it hides what's behind it.
+  _ground: string | undefined
   // Which side is drawn behind it, so it's drawn once a swipe.
   _drawn: 'right' | 'left' | 'far' | null
   _width: number
@@ -77,6 +79,7 @@ export default class Swipe {
     this._width = 0
     this._from = 0
     this._slide = 0
+    this._ground = row.style.backgroundColor
     this.root = view({}, [this._behind, row])
     this.root.on('layout', ({ width }: { width: number }) => (this._width = width))
 
@@ -189,6 +192,10 @@ export default class Swipe {
   _draw(side: 'right' | 'left' | 'far' | null): void {
     if (side === this._drawn) return
     this._drawn = side
+    this.row.style = {
+      ...this.row.style,
+      backgroundColor: side === null ? this._ground : colors.ground
+    }
     for (const child of [...this._behind.children]) child.destroy()
     this._behind.style = {
       ...this._behind.style,
@@ -227,7 +234,7 @@ function face(act: Act, color: string, width: number): any {
     { width, alignItems: 'center', justifyContent: 'center', gap: 5, cursor: 'pointer' },
     [
       view({ height: 20, justifyContent: 'center' }, [glyph(act.icon, color)]),
-      text(style.say(act.name), { color, fontSize: 12, fontWeight: 'bold' }, 1)
+      text(style.say(act.name), { color, fontSize: 14, fontWeight: '600' }, 1)
     ]
   )
 }

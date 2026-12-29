@@ -1,5 +1,5 @@
 import native from 'bare-native'
-import { colors, view, glows } from './kit.ts'
+import { colors, view } from './kit.ts'
 
 const { View } = native
 
@@ -98,6 +98,6 @@ export function rings(ways: boolean[], size: number, color: string): any {
 
 export function mark(size = 22, color = colors.accent): any {
   const echo = new Echo(size)
-  echo.paint(color, 3, { glow: glows() })
+  echo.paint(color, 3, {})
   return echo
 }

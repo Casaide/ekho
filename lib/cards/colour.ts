@@ -30,9 +30,9 @@ export function ends([paper, ink]: Paper): [string, string] {
   return light(paper) > light(ink) ? [paper, ink] : [ink, paper]
 }
 
-// A page's ground: almost white or almost black, with a breath of the colours
-// of whoever it's about.
+// A page's ground: almost white by day and midnight blue by night, with a
+// breath of the colours of whoever it's about.
 export function ground(paper: Paper, night: boolean): string {
   const [pale, deep] = ends(paper)
-  return night ? mix(deep, '#191817', 0.14) : mix(pale, '#FDFDFC', 0.13)
+  return night ? mix(deep, '#0B1326', 0.04) : mix(pale, '#FDFDFC', 0.13)
 }

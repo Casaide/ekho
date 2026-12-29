@@ -80,7 +80,7 @@ export function personRow(
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
             view({ flexShrink: 1 }, [
-              text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+              text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)
             ]),
             ...(network === null ? [] : [networkMark(network)]),
             dot(online)
@@ -95,7 +95,7 @@ export function personRow(
                     ? 'on bitchat'
                     : 'offline'
             ),
-            { color: online ? colors.accent : colors.muted, fontSize: 11 },
+            { color: online ? colors.accent : colors.muted, fontSize: 13 },
             1
           )
         ])
@@ -114,10 +114,10 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
     contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38),
     view({ flex: 1, gap: 3 }, [
-      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+      text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
       text(
         style.say('wrote ' + ago(messenger.now() - msg.time)),
-        { color: colors.muted, fontSize: 11 },
+        { color: colors.muted, fontSize: 13 },
         1
       )
     ])

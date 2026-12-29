@@ -1,0 +1,108 @@
+import b4a from 'b4a'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { drawnFile } from '../drawn-file.ts'
+import Letters from './letters.ts'
+import type { Known } from './draw.ts'
+import traits from './traits.ts'
+import type { Paper, Traits } from './traits.ts'
+import { drawIcon, drawTile } from './icons.ts'
+import type { Drawn } from './icons.ts'
+import type { FaceName } from './letters.ts'
+import Canvas from './canvas.ts'
+import { drawBoxes, drawCard, drawScene, drawSmall, drawStrip } from './draw.ts'
+
+// Pixels drawn for each of the screen's.
+const SHARP = 3
+// The faint landscape has no fine lines in it.
+const SCENE_SHARP = 2
+
+// Raised when any of them is drawn another way, so none from before is shown.
+const DRAWN = 1
+
+// Cards, and what goes with them, as files in `dir`: all an image view takes.
+// Each is drawn the first time it's wanted and kept. Null when one can't be
+// written: a full disk costs the picture, not the page.
+export default class Pictures {
+  dir: string
+  letters: Letters
+  _warned: boolean
+
+  // `letters`: their outlines (letters.bin).
+  constructor(dir: string, letters: Uint8Array) {
+    this.dir = dir
+    this.letters = new Letters(letters)
+    this._warned = false
+  }
+
+  small(seed: string, width: number, height: number, mast = false): string | null {
+    return this._file(['small', seed, width, height, mast], () =>
+      drawSmall(traits(seed, { mast }), width, height, SHARP)
+    )
+  }
+
+  strip(seed: string, night: boolean, mast = false): string | null {
+    return this._file(['strip', seed, night, mast], () =>
+      drawStrip(traits(seed, { mast }), night, SHARP)
+    )
+  }
+
+  scene(seed: string, night: boolean, fresh: boolean, width: number, mast = false): string | null {
+    return this._file(['scene', seed, night, fresh, width, mast], () =>
+      drawScene(traits(seed, { mast }), night, fresh, width, SCENE_SHARP)
+    )
+  }
+
+  card(seed: string, name: string, width: number, facts: number, mast = false): string | null {
+    return this._file(['card', seed, name, width, facts, mast], () =>
+      drawCard(this.letters, traits(seed, { mast }), name, width, facts, SHARP)
+    )
+  }
+
+  boxes(t: Traits, seed: string, known: Known, width: number): string | null {
+    const { saved, met } = known
+    return this._file(['boxes', seed, saved, known.private, met, width], () =>
+      drawBoxes(this.letters, t, known, width, SHARP)
+    )
+  }
+
+  icon(kind: Drawn, size: number, ink: string, ground: string): string | null {
+    return this._file(['icon', kind, size, ink, ground], () =>
+      drawIcon(kind, size, ink, ground, SHARP)
+    )
+  }
+
+  tile(kind: Drawn, width: number, height: number, paper: Paper): string | null {
+    return this._file(['tile', kind, width, height, ...paper], () =>
+      drawTile(kind, width, height, paper, SHARP)
+    )
+  }
+
+  // A word in one of the cards' own letters, as wide as it comes.
+  word(
+    words: string,
+    face: FaceName,
+    size: number,
+    ink: string,
+    ground: string
+  ): { file: string; width: number; height: number } | null {
+    const width = Math.ceil(this.letters.width(face, words) * size) + 2
+    const height = Math.ceil(size * 1.1)
+    const file = this._file(['word', words, face, size, ink, ground], () => {
+      const canvas = new Canvas(width, height, SHARP, ground)
+      canvas.fill(this.letters.draw(face, words, size, 1, size * 0.86), ink)
+      return canvas.image()
+    })
+    return file === null ? null : { file, width, height }
+  }
+
+  _file(what: unknown[], draw: () => Uint8Array): string | null {
+    const name = b4a.toString(sha256(b4a.from(JSON.stringify([DRAWN, ...what]))), 'hex')
+    try {
+      return drawnFile(this.dir, 'card-' + name.slice(0, 32) + '.bmp', draw)
+    } catch (err) {
+      if (!this._warned) console.warn('cards: not drawn', err)
+      this._warned = true
+      return null
+    }
+  }
+}

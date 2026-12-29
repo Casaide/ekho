@@ -26,7 +26,6 @@ import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import theme from '../theme.ts'
-import type { LookName, Worn } from '../theme.ts'
 import style, { wear } from './style.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
@@ -43,7 +42,8 @@ import {
   clear,
   detach,
   whenUntouched,
-  enter
+  enter,
+  drawings
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
@@ -55,6 +55,10 @@ import type { Status } from '../messenger.ts'
 import type { Via } from '../types.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
+import traits from '../cards/traits.ts'
+import { ground } from '../cards/colour.ts'
+import { sceneHeight } from '../cards/draw.ts'
+import { skyOf } from './banner.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
@@ -305,8 +309,6 @@ const ABOUT: Page[] = [...CHAT, 'contact', 'gallery', 'chat-kept']
 
 const NOTES: Page[] = ['notes', 'secrets', 'notes-info']
 
-// Where being moved to the new look is said (`_placeMoved`).
-const MOVED_ON: Page[] = [...TABS, ...CHAT]
 
 // Being woken while ekho is closed, as the devices screen shows it: where
 // it stands, the push app in use, and those installed.
@@ -340,6 +342,8 @@ export interface RadioInfo {
 // The version in package.json, which only a release's build changes.
 const UNRELEASED = '0.1.0'
 
+// Pages under your own landscape.
+const BANNERED: Page[] = ['chats', 'settings']
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
 // And until it's asked again who somebody on IRC is.
@@ -482,11 +486,8 @@ export default class Ui extends EventEmitter {
   updates: Updates | null
   // The theme on, by name (lib/theme.ts).
   theme: string
-  // The look on, by name.
-  look: LookName
-  // The look and colour it had until ekho moved it to calm, until they've
-  // said keep it or undo.
-  before: Worn | null
+  // Whose colours the pages are in: your own card's seed.
+  _worn: string
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
@@ -536,10 +537,12 @@ export default class Ui extends EventEmitter {
   // Taps on the app's name in settings, towards developer options.
   _taps: number
   _banner: any
-  _moved: any
   _typing: boolean
   _error: { message: string; action?: { label: string; fn: () => void } } | null
   _stage: any
+  _pages: any
+  _scene: any
+  _sceneKey!: string
   _left: any
   _center: any
   _right: any
@@ -630,10 +633,6 @@ export default class Ui extends EventEmitter {
       phone?: Phone | null
       // The theme by name; the first one when not given.
       theme?: string
-      // The look by name; the same.
-      look?: string
-      // What it had before it was moved to that; none if it wasn't.
-      before?: Worn | null
       developer?: boolean
       version?: string
     } = {}
@@ -735,10 +734,9 @@ export default class Ui extends EventEmitter {
     this._roomDrawn = 0
     this._found = () => this.schedule()
     setSwipeBack(() => this.swipeBack())
-    wear(opts.theme, opts.look)
+    this._worn = this.ownSeed()
+    wear(opts.theme, traits(this._worn).paper)
     this.theme = theme.current.theme.name
-    this.look = theme.current.look.name
-    this.before = opts.before ?? null
     this._typing = false
     this._error = null
     this.developer = opts.developer ?? false
@@ -842,7 +840,6 @@ export default class Ui extends EventEmitter {
 
   _keyboard(height: number): void {
     this._typing = height > 0
-    this._placeMoved()
     this.root.style = {
       ...this.root.style,
       paddingBottom: height > 0 ? height : 'env(safe-area-inset-bottom)'
@@ -906,7 +903,7 @@ export default class Ui extends EventEmitter {
     this._left = view({ width: 320 })
     this._center = swipeable(view({ flex: 1 }))
     this._right = view({ width: 320 })
-    this._hint = text(style.say('pick a chat'), { color: colors.muted, fontSize: 13, padding: 24 })
+    this._hint = text(style.say('pick a chat'), { color: colors.muted, fontSize: 15, padding: 24 })
     this._panes = view({ flex: 1, flexDirection: 'row' }, [
       this._left,
       view({ width: 1, backgroundColor: colors.line }),
@@ -915,67 +912,17 @@ export default class Ui extends EventEmitter {
       this._right
     ])
 
-    this.root.appendChild(this._banner)
-    this.root.appendChild(this._stage)
-    this.root.appendChild(this._panes)
-    // Below the rest, so it covers nothing, and there until it's answered.
-    this._moved = this.before === null ? null : this._newLook()
-    if (this._moved !== null) this.root.appendChild(this._moved)
-  }
-
-  // ekho was moved to a new look: said once, with the old one a tap away.
-  _newLook(): any {
-    return view({ paddingHorizontal: 12, paddingBottom: 12, paddingTop: 4, alignItems: 'center' }, [
-      view({ ...style.panel(), width: '100%', maxWidth: 480, gap: 6 }, [
-        text(style.say('ekho has a new look'), {
-          color: colors.text,
-          fontSize: 16,
-          fontWeight: 'bold'
-        }),
-        text(style.say('change it any time in settings.'), {
-          color: colors.soft,
-          fontSize: 13,
-          lineHeight: 18
-        }),
-        view({ flexDirection: 'row', gap: 10, marginTop: 6 }, [
-          button('keep it', () => this.keepLook(), primary()),
-          button('undo', () => this.undoLook(), chip(colors.soft))
-        ])
-      ])
+    // The landscape every page stands on, behind all of it.
+    this._scene = new Image()
+    this._sceneKey = ''
+    this._pages = view({ flex: 1, backgroundColor: colors.ground }, [
+      this._scene,
+      this._stage,
+      this._panes
     ])
-  }
 
-  // On the main screens only, as undo builds every screen again and others
-  // have fields it would empty; and never between a message and the keys.
-  _placeMoved(): void {
-    if (this._moved === null) return
-    const shown = MOVED_ON.includes(this.page) && !this._typing
-    this._moved.style = { ...this._moved.style, display: shown ? 'flex' : 'none' }
-  }
-
-  // Told of the new look, and it stays.
-  keepLook(): void {
-    if (this._answered()) this.emit('told')
-  }
-
-  // The look and colour they had, both back at once.
-  undoLook(): void {
-    const { before } = this
-    if (!this._answered()) return
-    this._wear(before!.theme, before!.look)
-    this.emit('theme', this.theme)
-    this.emit('look', this.look)
-    this.emit('told')
-  }
-
-  // The card, if it's up, goes. `told` tells whoever saves it, last: ending
-  // before then, what they had is still kept.
-  _answered(): boolean {
-    if (this.before === null) return false
-    this.before = null
-    this._moved.destroy()
-    this._moved = null
-    return true
+    this.root.appendChild(this._banner)
+    this.root.appendChild(this._pages)
   }
 
   // A tap on the app's name in settings: the seventh turns developer
@@ -996,29 +943,24 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Another colour, by name. `theme` tells whoever saves it.
+  // By day, by night or as the phone, by name. `theme` tells whoever saves it.
   setTheme(name: string): void {
-    const told = this._answered()
-    this._wear(name, this.look)
+    this._wear(name)
     this.emit('theme', this.theme)
-    if (told) this.emit('told')
   }
 
-  // Another look, by name. `look` tells whoever saves it.
-  setLook(name: string): void {
-    const told = this._answered()
-    this._wear(this.theme, name)
-    this.emit('look', this.look)
-    if (told) this.emit('told')
+  // The phone went dark or light.
+  darkened(): void {
+    if (this.theme === 'auto') this._wear(this.theme)
   }
 
-  // Put them on, and build every screen again in them: each reads the colours
-  // and the look as it's built. Where you are stays: the page and how far down
-  // settings, the open conversation, what IRC listed, the step of the first run.
-  _wear(colour: string, look: string): void {
-    wear(colour, look)
+  // Put it on, and build every screen again in it: each reads the colours as
+  // it's built. Where you are stays: the page and how far down settings, the
+  // open conversation, what IRC listed, the step of the first run.
+  _wear(name: string): void {
+    this._worn = this.ownSeed()
+    wear(name, traits(this._worn).paper)
     this.theme = theme.current.theme.name
-    this.look = theme.current.look.name
     const old = [...this._screens(), this.device, this.form, this.linkCard]
     const channels = this._setup.channels
     const joined = this._setup.joined
@@ -2002,6 +1944,12 @@ export default class Ui extends EventEmitter {
 
   // The ways shown as up, in the order tried, IRC once whoever holds it: as
   // they were until it's sure (lib/steady.ts).
+  wayUp(name: string): boolean {
+    // A linked device's are its phone's.
+    if (this.linking.role === 'linked') return this._phoneStatus()?.live?.includes(name as Via) ?? false
+    return this._waysUp().includes(name)
+  }
+
   _waysUp(): string[] {
     const { paths } = this.messenger
     const names = paths.list().map((c) => networkName(paths.get(c.name)!))
@@ -2246,7 +2194,7 @@ export default class Ui extends EventEmitter {
       backgroundColor: colors.panel
     }
     this._banner.appendChild(
-      text(style.say(message), { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
+      text(style.say(message), { color: colors.soft, fontSize: 14, lineHeight: 20, flex: 1 }, 4)
     )
     if (action !== undefined) {
       this._banner.appendChild(
@@ -2538,9 +2486,8 @@ export default class Ui extends EventEmitter {
   // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
     const picture = this.picture(contact)
-    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
-    const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-    return avatar(seedOf(contact), size, { color, picture })
+    const mast = contact.machine !== null || contact.fleet !== null
+    return avatar(seedOf(contact), size, { picture, mast })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's
@@ -2669,12 +2616,14 @@ export default class Ui extends EventEmitter {
   }
 
   render(): void {
+    // Your keys came, or changed, and your card with them.
+    if (this.ownSeed() !== this._worn) return this._wear(this.theme)
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
-      this.watching?.stop()
+      if (this.page !== 'chats') this.watching?.stop()
       this._map.left()
     }
     // Left some other way than back, with no way back to it.
@@ -2723,8 +2672,8 @@ export default class Ui extends EventEmitter {
     if (this.compact && this.page !== 'chats') this._recheck()
 
     const split = !this.compact && !first
-    this._placeMoved()
 
+    this._dress(split)
     this._stage.style = { flex: 1, display: split ? 'none' : 'flex' }
     this._panes.style = { flex: 1, flexDirection: 'row', display: split ? 'flex' : 'none' }
 
@@ -2765,6 +2714,36 @@ export default class Ui extends EventEmitter {
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
     else this._side.left()
+  }
+
+  // The page in its colours: a conversation in those of whoever it's with,
+  // everything else in yours. Over a landscape, its sky goes on up behind the
+  // phone's status bar.
+  _dress(split: boolean): void {
+    const { selected } = this
+    const about = CHAT.includes(this.page) && selected !== null && !split
+    const seed = about ? seedOf(selected) : this._worn
+    const mast = about && (selected.machine !== null || selected.fleet !== null)
+    const { night } = theme.current
+    const under = ground(traits(seed).paper, night)
+    const landscape = !split && (about || BANNERED.includes(this.page))
+    this.root.style = { ...this.root.style, backgroundColor: landscape ? skyOf(seed) : under }
+    this._pages.style = { flex: 1, backgroundColor: under }
+
+    const width = Math.min(this.width, 480)
+    const key = [seed, mast, width, night].join()
+    if (key === this._sceneKey) return
+    this._sceneKey = key
+    const file = drawings()?.scene(seed, night, false, width, mast) ?? null
+    this._scene.style = {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width,
+      height: sceneHeight(false),
+      display: file === null ? 'none' : 'flex'
+    }
+    if (file !== null) this._scene.source = file
   }
 
   // Put each container's children in place, touching only those that differ.

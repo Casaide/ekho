@@ -257,7 +257,7 @@ export default class MapScreen {
             borderColor: colors.edge,
             borderRadius: 6
           },
-          [text(label, { color: colors.text, fontSize: 18 })]
+          [text(label, { color: colors.text, fontSize: 19 })]
         ),
         () => this.zoom(by)
       )
@@ -288,7 +288,7 @@ export default class MapScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
-        view({ flex: 1 }, [heading('~/', 'map')]),
+        view({ flex: 1 }, [heading('map')]),
         icon('centre', () => this.centre())
       ]),
       this._stage
@@ -632,7 +632,7 @@ export default class MapScreen {
         },
         [
           person(color, FIGURE),
-          text(value, { color, fontSize: 11, fontWeight: talking ? 'bold' : 'normal' }, 1)
+          text(value, { color, fontSize: 13, fontWeight: talking ? '600' : 'normal' }, 1)
         ]
       )
     )
@@ -736,7 +736,7 @@ export default class MapScreen {
     const { says, width } = rule(look)
     const side = { width: 1, height: 5, backgroundColor: colors.soft }
     clear(this._rule)
-    this._rule.appendChild(text(style.say(says), { color: colors.soft, fontSize: 10 }, 1))
+    this._rule.appendChild(text(style.say(says), { color: colors.soft, fontSize: 13 }, 1))
     this._rule.appendChild(
       view({ width, flexDirection: 'row', alignItems: 'flex-end' }, [
         view(side),
@@ -776,8 +776,8 @@ export default class MapScreen {
           {
             ...centred(rect),
             color,
-            fontSize: bold ? 12 : 11,
-            fontWeight: bold ? 'bold' : 'normal'
+            fontSize: bold ? 14 : 13,
+            fontWeight: bold ? '600' : 'normal'
           },
           1
         )
@@ -896,8 +896,8 @@ export default class MapScreen {
             {
               ...centred(rect),
               color: colors.muted,
-              fontSize: 10,
-              fontWeight: 'bold',
+              fontSize: 13,
+              fontWeight: '600',
               letterSpacing: 2
             },
             1
@@ -963,7 +963,7 @@ export default class MapScreen {
           color: this._chatColor(cell),
           opacity: picked ? 1 : NEXT,
           fontSize: 9.5,
-          fontWeight: picked ? 'bold' : 'normal'
+          fontWeight: picked ? '600' : 'normal'
         },
         1
       )
@@ -1100,7 +1100,7 @@ export default class MapScreen {
       [
         text(
           String(crowd.of.length),
-          { color: lately ? colors.ground : colors.soft, fontSize: 13, fontWeight: 'bold' },
+          { color: lately ? colors.ground : colors.soft, fontSize: 15, fontWeight: '600' },
           1
         )
       ]
@@ -1166,13 +1166,13 @@ export default class MapScreen {
     const key = (mark: object, words: string) =>
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
         view({ width: 10, height: 10, borderRadius: 3, ...mark }),
-        text(style.say(words), { color: colors.soft, fontSize: 12, flex: 1 })
+        text(style.say(words), { color: colors.soft, fontSize: 14, flex: 1 })
       ])
     const area = this._area(look)
     return panel([
       ...(area === null
         ? []
-        : [text(area, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)]),
+        : [text(area, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)]),
       ...(lately > 0
         ? [key({ backgroundColor: colors.soft }, count(lately) + ' heard lately')]
         : []),
@@ -1200,10 +1200,10 @@ export default class MapScreen {
           view({ height: LISTING, flexDirection: 'row', alignItems: 'center', gap: 10 }, [
             text(
               this._nameOf(id),
-              { color: this._lately(id) ? colors.text : colors.soft, fontSize: 13, flex: 1 },
+              { color: this._lately(id) ? colors.text : colors.soft, fontSize: 15, flex: 1 },
               1
             ),
-            text('›', { color: colors.muted, fontSize: 14 })
+            text('›', { color: colors.muted, fontSize: 16 })
           ]),
           () => {
             this.picked = { kind: 'radio', id }
@@ -1215,8 +1215,8 @@ export default class MapScreen {
     return panel([
       text(style.say(count(ids.length) + ' here'), {
         color: colors.text,
-        fontSize: 14,
-        fontWeight: 'bold'
+        fontSize: 16,
+        fontWeight: '600'
       }),
       list
     ])
@@ -1244,11 +1244,11 @@ export default class MapScreen {
     return panel([
       text(
         this._nameOf(id),
-        { color: this._known(id) ? colors.accent : colors.text, fontSize: 16, fontWeight: 'bold' },
+        { color: this._known(id) ? colors.accent : colors.text, fontSize: 17, fontWeight: '600' },
         1
       ),
-      text(style.say(said), { color: colors.text, fontSize: 13 }),
-      text(note, { color: colors.soft, fontSize: 12, lineHeight: 17 }),
+      text(style.say(said), { color: colors.text, fontSize: 15 }),
+      text(note, { color: colors.soft, fontSize: 14, lineHeight: 20 }),
       buttons([
         button('message', () => open('thread'), primary()),
         button('info', () => open('contact'), chip(colors.text))
@@ -1268,15 +1268,15 @@ export default class MapScreen {
   // where you look.
   _askPeople(): any {
     return panel([
-      text(style.say("see who's here"), { color: colors.text, fontSize: 16, fontWeight: 'bold' }),
+      text(style.say("see who's here"), { color: colors.text, fontSize: 17, fontWeight: '600' }),
       text('How many people are in each public chat, and when someone last wrote.', {
         color: colors.text,
-        fontSize: 13
+        fontSize: 15
       }),
       text('The servers Bitchat uses will see your internet address and the areas you look at.', {
         color: colors.soft,
-        fontSize: 12,
-        lineHeight: 17
+        fontSize: 14,
+        lineHeight: 20
       }),
       buttons([
         button(
@@ -1319,21 +1319,21 @@ export default class MapScreen {
         ...(town === null
           ? []
           : [
-              text(town, { color: colors.text, fontSize: 16, fontWeight: 'bold', flexShrink: 1 }, 1)
+              text(town, { color: colors.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }, 1)
             ]),
-        text('#' + cell, { color: this._chatColor(cell), fontSize: 14 }, 1),
+        text('#' + cell, { color: this._chatColor(cell), fontSize: 16 }, 1),
         view({ flex: 1 }),
-        text(style.say(level(cell) ?? ''), { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(level(cell) ?? ''), { color: colors.muted, fontSize: 14 }, 1)
       ]),
       text(said === '' ? 'A public chat for everyone in this square.' : style.say(said), {
         color: colors.text,
-        fontSize: 13
+        fontSize: 15
       }),
       text(
         followed
           ? "You're in it. Anyone can read it."
           : 'Anyone can read it. People on Bitchat are here too.',
-        { color: colors.soft, fontSize: 12, lineHeight: 17 }
+        { color: colors.soft, fontSize: 14, lineHeight: 20 }
       ),
       buttons([
         followed
@@ -1375,13 +1375,13 @@ export default class MapScreen {
     return panel([
       text(
         name ?? style.say('public chats by area'),
-        { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+        { color: colors.text, fontSize: 17, fontWeight: '600' },
         1
       ),
-      ...(name === null ? [] : [text(where, { color: colors.soft, fontSize: 12 })]),
+      ...(name === null ? [] : [text(where, { color: colors.soft, fontSize: 14 })]),
       text(gridAt(look) !== null ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
         color: colors.text,
-        fontSize: 13
+        fontSize: 15
       }),
       buttons([
         button('find a town', () => ui.open('places'), primary()),

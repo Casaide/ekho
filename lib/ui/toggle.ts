@@ -1,27 +1,21 @@
 import { colors, view, press } from './kit.ts'
 
-// A switch, as a phone's settings have: its knob on the right, over the
-// accent, when on. Only drawn; a tap on it, or on the row it ends, flips it.
+// A switch, as a phone's settings have: its knob on the right, over your
+// card's colour, when on. Only drawn; a tap on it, or on the row it ends, flips it.
 export function toggle(on: boolean): any {
+  const color = on ? colors.on : colors.muted
   const node = view(
     {
-      width: 42,
-      height: 24,
-      borderRadius: 12,
+      width: 46,
+      height: 26,
       padding: 3,
+      borderWidth: 1.5,
+      borderColor: color,
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: on ? 'flex-end' : 'flex-start',
-      backgroundColor: on ? colors.accent : colors.edge
+      backgroundColor: on ? color : undefined
     },
-    [
-      view({
-        width: 18,
-        height: 18,
-        borderRadius: 9,
-        backgroundColor: on ? colors.ground : colors.soft
-      })
-    ]
+    [view({ width: 17, backgroundColor: on ? colors.ground : color })]
   )
   node.shows = on
   return node

@@ -30,7 +30,6 @@ import {
   clock,
   when,
   dayIndex,
-  font
 } from './kit.ts'
 
 const { Clipboard, TextFragment } = native
@@ -81,7 +80,7 @@ export default class NotesScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this.searching = false
-    this._where = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._where = text('', { color: colors.muted, fontSize: 13 }, 1)
     this._find = input('search your notes')
     this._find.on('change', () => {
       this._page = PAGE
@@ -125,15 +124,15 @@ export default class NotesScreen {
       () => {},
       'save'
     )
-    this._full = text('', { color: colors.failed, fontSize: 12 })
+    this._full = text('', { color: colors.failed, fontSize: 14 })
     this._above = view({ display: 'none' }, [
-      text(style.say('changing a note'), { color: colors.soft, fontSize: 13, flex: 1 }),
+      text(style.say('changing a note'), { color: colors.soft, fontSize: 15, flex: 1 }),
       link('cancel', () => this._done(), { color: colors.accent })
     ])
     this._composer.above.appendChild(this._above)
     this._composer.above.appendChild(this._full)
-    const reads = new Reads(() => this.ui.open('notes-info'))
-    reads.show(true, 'only you')
+    const reads = new Reads()
+    reads.show(true, colors.text)
 
     this._list.on('layout', ({ height }: { height: number }) => (this._viewHeight = height))
     // Secrets are only where a screen lock keeps them.
@@ -141,7 +140,7 @@ export default class NotesScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.goBack()),
-        press(titled(crumbs('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        press(titled(crumbs('notes'), this._where), () => this.ui.open('notes-info')),
         reads.root,
         icon('search', () => this.search(!this.searching)),
         icon('info', () => this.ui.open('notes-info'))
@@ -291,7 +290,7 @@ export default class NotesScreen {
       empty('copied your notes to a relay before? pick the same one to get them back.'),
       view({ flexDirection: 'row', gap: 18, alignItems: 'center' }, [
         button('pick the relay', () => this.ui.open('notes-info'), primary()),
-        link('they were not', () => this.ui.notes!.settle(), { color: colors.accent, fontSize: 14 })
+        link('they were not', () => this.ui.notes!.settle(), { color: colors.accent, fontSize: 16 })
       ])
     ])
   }
@@ -306,13 +305,13 @@ export default class NotesScreen {
       if (url !== null) fragment.style = { color: colors.accent, textDecorationLine: 'underline' }
       body.appendChild(fragment)
     }
-    const small = { color: colors.muted, fontSize: 11 }
+    const small = { color: colors.muted, fontSize: 13 }
     const bubble = press(
-      view({ ...look.box(true, open, false), alignSelf: 'flex-end', cursor: 'pointer' }, [
+      view({ ...look.box(open), alignSelf: 'flex-end', cursor: 'pointer' }, [
         body,
         ...(words === note.text
           ? []
-          : [text(style.say('show all'), { color: colors.accent, fontSize: 13 })])
+          : [text(style.say('show all'), { color: colors.accent, fontSize: 15 })])
       ]),
       () => {
         this._open = open ? null : note.id
@@ -386,7 +385,7 @@ export default class NotesScreen {
       paddingVertical: 8,
       backgroundColor: colors.panel
     }
-    this._said.appendChild(text(style.say(words), { color: colors.soft, fontSize: 13, flex: 1 }))
+    this._said.appendChild(text(style.say(words), { color: colors.soft, fontSize: 15, flex: 1 }))
     const done = () => {
       this._undo = null
       this._said.style = { display: 'none' }
@@ -401,7 +400,7 @@ export default class NotesScreen {
             undo()
             this.render()
           },
-          { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
+          { color: colors.accent, fontWeight: '600', fontSize: 16 }
         )
       )
     }
@@ -442,7 +441,6 @@ export default class NotesScreen {
   _grow(): void {
     const lines = this._perLine === 0 ? 1 : wrapped(this._input.value, this._perLine)
     this._input.style = {
-      fontFamily: font(),
       color: colors.text,
       fontSize: SIZE,
       paddingLeft: LEFT,
@@ -498,7 +496,7 @@ export function device(): string {
 }
 
 function empty(words: string): any {
-  return text(style.say(words), { color: colors.muted, fontSize: 14, lineHeight: 20 })
+  return text(style.say(words), { color: colors.muted, fontSize: 16, lineHeight: 23 })
 }
 
 // The start of a long one, until it's tapped.

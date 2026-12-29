@@ -39,18 +39,18 @@ export function sentPosition(ui: Ui, position: Position, by: string | null): any
   return panel([
     text(
       style.say(placeOf(ui, position)),
-      { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+      { color: colors.text, fontSize: 17, fontWeight: '600' },
       1
     ),
     text(style.say(said.filter((s) => s !== '').join(' · '), [by ?? '']), {
       color: colors.text,
-      fontSize: 13
+      fontSize: 15
     }),
     ...(position.about > 0
       ? [
           text(style.say('somewhere within ' + far(position.about) + ' of the middle'), {
             color: colors.soft,
-            fontSize: 12
+            fontSize: 14
           })
         ]
       : []),
@@ -114,11 +114,11 @@ export default class Choosing {
     const cancel = button('cancel', () => this.ui.back(), chip(colors.text))
     const title = text(
       style.say('send a position to ' + displayName(contact), [displayName(contact)]),
-      { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+      { color: colors.text, fontSize: 17, fontWeight: '600' },
       1
     )
     const line = (value: string) =>
-      text(style.say(value), { color: colors.soft, fontSize: 12, lineHeight: 17 })
+      text(style.say(value), { color: colors.soft, fontSize: 14, lineHeight: 20 })
     if (aim === null && mine === null) {
       return panel([
         title,
@@ -141,7 +141,7 @@ export default class Choosing {
       title,
       text(
         style.say(placeOf(this.ui, at) + (mine === null ? '' : ' · ' + whose(mine))),
-        { color: colors.text, fontSize: 13 },
+        { color: colors.text, fontSize: 15 },
         1
       ),
       ...(mine === null || !precise(mine)
@@ -156,8 +156,8 @@ export default class Choosing {
         lock(locked),
         text(style.say(word + ': ' + says, [displayName(contact)]), {
           color: locked ? colors.accent : colors.irc,
-          fontSize: 12,
-          lineHeight: 17,
+          fontSize: 14,
+          lineHeight: 20,
           flex: 1
         })
       ]),

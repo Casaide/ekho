@@ -20,12 +20,11 @@ import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
 import { mark } from './echo.ts'
-import { lookPicker } from './look.ts'
 import { meshSwitch } from './radio.ts'
 import style from './style.ts'
 
 export type Step =
-  'welcome' | 'look' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
+  'welcome' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
 interface Kept {
   step: Step
@@ -35,7 +34,7 @@ interface Kept {
   words: string
 }
 
-// The first run, kept short: what ekho is, how it looks, the ways to reach
+// The first run, kept short: what ekho is, the ways to reach
 // people on one page, you, then adding a friend close by. You come after the ways, as the
 // radio or IRC may already have a name for you. Nostr and Bluetooth are on, as
 // they need nothing set up; the radio and IRC are off, each set up from the
@@ -71,7 +70,7 @@ export default class Onboarding {
     this._code.returnKeyType = 'go'
     this._code.on('submit', () => this.join())
 
-    this._count = text('', { color: colors.muted, fontSize: 12, flex: 1, textAlign: 'center' })
+    this._count = text('', { color: colors.muted, fontSize: 14, flex: 1, textAlign: 'center' })
     this._skip = link('skip', () => this.next())
     this._header = view(
       {
@@ -93,7 +92,6 @@ export default class Onboarding {
     const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
     return [
       'welcome',
-      'look',
       'ways',
       // After the radio and IRC, which may already have a name for you.
       ...(profiles ? (['you'] as Step[]) : []),
@@ -212,7 +210,6 @@ export default class Onboarding {
     }
 
     if (this.step === 'welcome') this._welcome(content)
-    else if (this.step === 'look') this._look(content)
     else if (this.step === 'link') this._link(content)
     else if (this.step === 'restore') this._bringBack(content)
     else if (this.step === 'you') this._you(content)
@@ -226,7 +223,7 @@ export default class Onboarding {
   _welcome(content: Content): void {
     content.appendChild(view({ height: 120 }))
     content.appendChild(view({ flexDirection: 'row' }, [mark(48)]))
-    content.appendChild(text('ekho', { color: colors.text, fontSize: 30, fontWeight: 'bold' }))
+    content.appendChild(text('ekho', { color: colors.text, fontSize: 30, fontWeight: '600' }))
     content.appendChild(
       big('Message people, not networks. Radio, internet or Bluetooth: ekho finds the way.')
     )
@@ -247,15 +244,6 @@ export default class Onboarding {
         link('restore it ›', () => this.goTo('restore'))
       ])
     )
-  }
-
-  // The look and the colour, each put on as it's tapped.
-  _look(content: Content): void {
-    content.appendChild(title('how should ekho look?'))
-    content.appendChild(lookPicker(this.ui))
-    content.appendChild(note('You can change this later in settings.'))
-    content.appendChild(view({ height: 10 }))
-    content.appendChild(wide(button('next', () => this.next(), primary())))
   }
 
   // Everything as it was on another phone, or before ekho was removed: none
@@ -281,7 +269,7 @@ export default class Onboarding {
         : wide(button('link', () => this.join(), primary()))
     )
     if (linking.error !== null) {
-      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 14 }))
     }
     content.appendChild(note('Messages then go through that device.'))
   }
@@ -441,17 +429,17 @@ function title(value: string, align = 'left'): any {
   return text(style.say(value), {
     color: colors.text,
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '600',
     textAlign: align
   })
 }
 
 function big(value: string, align = 'left'): any {
-  return text(value, { color: colors.soft, fontSize: 15, lineHeight: 22, textAlign: align })
+  return text(value, { color: colors.soft, fontSize: 17, lineHeight: 24, textAlign: align })
 }
 
 function note(value: string, align = 'left'): any {
-  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: align })
+  return text(value, { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: align })
 }
 
 // A button as wide as the page, its words in the middle.
@@ -490,7 +478,7 @@ function setUp(
       color,
       text(style.say(on ? 'on ›' : 'set up ›'), {
         color: on ? colors.accent : colors.text,
-        fontSize: 14
+        fontSize: 16
       }),
       names
     ),
@@ -502,8 +490,8 @@ function row(name: string, what: string, color: string, end: any, names: string[
   return view({ cursor: 'pointer' }, [
     view({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }, [
       view({ flex: 1, gap: 2 }, [
-        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
-        text(style.say(what, names), { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(name), { color, fontSize: 17, fontWeight: '600' }),
+        text(style.say(what, names), { color: colors.muted, fontSize: 14 }, 1)
       ]),
       end
     ]),

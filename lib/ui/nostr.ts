@@ -44,7 +44,7 @@ export default class NostrScreen {
         style.say(
           "private messages over the internet. relays pass them on: they see your internet address, but can't read them."
         ),
-        { color: colors.soft, fontSize: 12, lineHeight: 18 }
+        { color: colors.soft, fontSize: 14, lineHeight: 20 }
       )
     )
 
@@ -65,8 +65,8 @@ export default class NostrScreen {
       content.appendChild(
         text(style.say('messages sent to you over nostr wait until you turn it on.'), {
           color: colors.muted,
-          fontSize: 12,
-          lineHeight: 18
+          fontSize: 14,
+          lineHeight: 20
         })
       )
     }
@@ -75,7 +75,7 @@ export default class NostrScreen {
     content.appendChild(label('your key · share it with contacts'))
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-        text(key, { color: colors.nostr, fontSize: 11, flex: 1 }, 1),
+        text(key, { color: colors.nostr, fontSize: 13, flex: 1 }, 1),
         link('copy', () => Clipboard.setString(key))
       ])
     )
@@ -88,8 +88,8 @@ export default class NostrScreen {
           style.say('each message goes to all of these, except to someone you keep to one relay.'),
           {
             color: colors.muted,
-            fontSize: 12,
-            lineHeight: 18
+            fontSize: 14,
+            lineHeight: 20
           }
         )
       )
@@ -98,14 +98,14 @@ export default class NostrScreen {
       content.appendChild(
         text(
           style.say('add a relay to send and receive. you and your contacts need one in common'),
-          { color: colors.muted, fontSize: 12, lineHeight: 18 }
+          { color: colors.muted, fontSize: 14, lineHeight: 20 }
         )
       )
     }
     for (const url of relays) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(url, { color: colors.text, fontSize: 12, flex: 1 }, 1),
+          text(url, { color: colors.text, fontSize: 14, flex: 1 }, 1),
           link('remove', () => this.ui.actions.removeRelay(url))
         ])
       )
@@ -118,7 +118,7 @@ export default class NostrScreen {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           view({ flex: 1 }, [
-            text(url, { color: colors.text, fontSize: 12 }, 1),
+            text(url, { color: colors.text, fontSize: 14 }, 1),
             text(
               style.say(
                 'only for messages with ' + people.map(displayName).join(', '),
@@ -126,7 +126,7 @@ export default class NostrScreen {
               ),
               {
                 color: colors.muted,
-                fontSize: 11
+                fontSize: 13
               }
             )
           ]),
@@ -149,7 +149,7 @@ export default class NostrScreen {
     for (const url of suggested) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(url, { color: colors.soft, fontSize: 12, flex: 1 }, 1),
+          text(url, { color: colors.soft, fontSize: 14, flex: 1 }, 1),
           link('add', () => this.ui.actions.addRelay(url))
         ])
       )

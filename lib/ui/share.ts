@@ -49,7 +49,7 @@ export default class ShareScreen {
     this._shown = null
     this._key = null
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), heading('~/', 'share with')]),
+      topBar([back(() => this.ui.goBack()), heading('share with')]),
       view({ paddingHorizontal: 18, paddingTop: 14, gap: 10 }, [this._what, this._find]),
       this._list
     ])
@@ -96,7 +96,7 @@ export default class ShareScreen {
     for (const { contact, why } of shut) add(this._row(contact, why))
     if (rows.length === 0) {
       const words = typed === '' ? 'no chats yet' : 'nothing found'
-      add(text(style.say(words), { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
+      add(text(style.say(words), { color: colors.muted, fontSize: 14, paddingVertical: 8 }))
     }
   }
 
@@ -126,8 +126,8 @@ export default class ShareScreen {
             glyph('note')
           ]),
           view({ flex: 1, gap: 3 }, [
-            text(style.say('notes'), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(style.say('only you can read them'), { color: colors.muted, fontSize: 11 }, 1)
+            text(style.say('notes'), { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
+            text(style.say('only you can read them'), { color: colors.muted, fontSize: 13 }, 1)
           ])
         ]
       ),
@@ -175,7 +175,7 @@ export default class ShareScreen {
       view({ flex: 1, gap: 3 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           view({ flexShrink: 1 }, [
-            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+            text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1)
           ]),
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
@@ -183,7 +183,7 @@ export default class ShareScreen {
         // Who could read a note is said whole.
         text(
           style.say(why ?? this._line(contact), [name, displayName(contact)]),
-          { color: colors.muted, fontSize: 11 },
+          { color: colors.muted, fontSize: 13 },
           this.ui.incoming!.note === true ? 0 : 1
         )
       ])
@@ -200,7 +200,7 @@ export default class ShareScreen {
 // Its words, its files, and what of it was left out.
 function what({ text: words, cut, files, left }: Shared): any {
   const line = (value: string, color: string, lines = 1) =>
-    text(value, { color, fontSize: 12, lineHeight: 17 }, lines)
+    text(value, { color, fontSize: 14, lineHeight: 20 }, lines)
   return view({ ...box(), gap: 4 }, [
     ...(files.length === 0 ? [] : [line(filesLine(files), colors.text)]),
     ...(words === '' ? [] : [line(words, colors.soft, 3)]),

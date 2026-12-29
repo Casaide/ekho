@@ -174,7 +174,7 @@ export default class PicturePick {
       if (file !== null) image.source = file
       fitOnApple(image)
       const box = view({ borderWidth: 2, padding: 1 }, [image])
-      const label = text(name, { fontSize: 10 }, 1)
+      const label = text(name, { fontSize: 13 }, 1)
       this._boxes.set(name, { box, label })
       return press(
         view({ flex: 1, maxWidth: CHOICE, alignItems: 'center', gap: 3, cursor: 'pointer' }, [
@@ -279,7 +279,7 @@ export default class PicturePick {
     shown.appendChild(
       text(style.say('drag to choose what shows'), {
         color: colors.text,
-        fontSize: 12,
+        fontSize: 14,
         alignSelf: 'flex-start'
       })
     )
@@ -289,18 +289,18 @@ export default class PicturePick {
     if (most > 1) {
       shown.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          text('−', { color: colors.muted, fontSize: 14 }),
+          text('−', { color: colors.muted, fontSize: 16 }),
           track,
-          text('+', { color: colors.muted, fontSize: 14 })
+          text('+', { color: colors.muted, fontSize: 16 })
         ])
       )
     }
     if (this._picked!.thumbs.length > 0) shown.appendChild(this._choices())
     if (this.note !== null) {
-      shown.appendChild(text(style.say(this.note), { color: colors.muted, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.note), { color: colors.muted, fontSize: 13 }))
     }
     if (this.error !== null) {
-      shown.appendChild(text(style.say(this.error), { color: colors.failed, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.error), { color: colors.failed, fontSize: 13 }))
     }
     shown.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 20 }, [

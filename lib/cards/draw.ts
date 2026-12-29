@@ -2,7 +2,7 @@ import Canvas, { box } from './canvas.ts'
 import type { Shape } from './canvas.ts'
 import path from './path.ts'
 import type Letters from './letters.ts'
-import { contrast, ends, mix } from './colour.ts'
+import { contrast, ends, ground, mix } from './colour.ts'
 import type { Face, Paper, Thing, Traits } from './traits.ts'
 
 // Cards, the small square by a name, and the landscape over a page: printed
@@ -271,12 +271,21 @@ export function stripColors({ paper }: Traits, night: boolean): Strip {
   const [pale, deep] = ends(paper)
   return night
     ? {
-        sky: mix(deep, '#ffffff', 0.9),
-        land: mix(deep, '#000000', 0.45),
-        ink: mix(pale, '#ffffff', 0.25)
+        sky: mix(deep, '#13244A', 0.16),
+        land: mix(deep, '#050A18', 0.14),
+        ink: mix(pale, '#EDF1F9', 0.2)
       }
     : { sky: pale, land: deep, ink: mix(deep, '#000000', 0.55) }
 }
+
+const STARS = [
+  [206, 30],
+  [232, 62],
+  [300, 28],
+  [334, 46],
+  [366, 24],
+  [188, 58]
+]
 
 export const STRIP = { width: 390, height: 112 }
 
@@ -287,10 +296,17 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
   const { sky, land } = stripColors(t, night)
   const [pale, deep] = ends(t.paper)
   const second = t.paper[2]
-  const far = night ? mix(deep, '#000000', 0.7) : mix(deep, pale, 0.34)
+  const far = night ? mix(deep, '#0C1733', 0.2) : mix(deep, pale, 0.34)
   const q = (i: number) => t.lie[i] * 6
   const canvas = new Canvas(W, H, sharp, sky)
-  if (t.sky === 'moon') {
+  if (night) {
+    // Whatever it has by day, a moon and a few stars.
+    const moon = mix(pale, '#DCE6FA', 0.35)
+    canvas.fill(path('M262 34a15 15 0 1 0 16 20a12.5 12.5 0 0 1-16-20Z'), moon)
+    STARS.forEach(([x, y], i) =>
+      canvas.circle(x + q(i), y + q(i + 3), i % 2 === 0 ? 1.6 : 1.1, moon)
+    )
+  } else if (t.sky === 'moon') {
     canvas.fill(path('M268 40a13 13 0 1 0 14 17a11 11 0 0 1-14-17Z'), second)
   } else if (t.sky === 'streaks') {
     ;[37, 45, 53].forEach((y, i) =>
@@ -311,6 +327,45 @@ export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array 
     land
   )
   return canvas.image()
+}
+
+// The landscape at the foot of a page, so faint that words read over it. On a
+// page with nothing on it yet it's larger and in its colours: a start, not a
+// blank.
+export function drawScene(
+  t: Traits,
+  night: boolean,
+  fresh: boolean,
+  width: number,
+  sharp: number
+): Uint8Array {
+  const under = ground(t.paper, night)
+  const height = sceneHeight(fresh)
+  const deep = ends(t.paper)[1]
+  const base = night ? mix(deep, '#8FA9DC', 0.3) : deep
+  const far = mix(base, under, fresh ? 0.16 : night ? 0.09 : 0.05)
+  const near = mix(base, under, fresh ? 0.34 : night ? 0.17 : 0.1)
+  const sun = mix(night ? '#C9D8F5' : t.paper[2], under, fresh ? 0.6 : 0.1)
+  const canvas = new Canvas(width, height, sharp, under)
+  const back = ridge(t, width, height * 0.98, height * (fresh ? 0.5 : 0.6), 0, t.land < 2)
+  const front = ridge(t, width, height * 1.02, height * (fresh ? 0.3 : 0.42), 4, false)
+  const filled = (points: number[]) => [[...points, width, height, 0, height]]
+  const x = width * (0.3 + t.thingX * 0.4)
+  canvas.circle(
+    width * (x < width / 2 ? 0.73 : 0.27),
+    height * (fresh ? 0.24 : 0.26),
+    fresh ? 44 : 26,
+    sun
+  )
+  canvas.fill(filled(back), far)
+  const inks: Paper = [under, near, fresh ? sun : near]
+  put(canvas, t.thing, x, heightAt(front, x) + 4, fresh ? 2.8 : 1.8, inks)
+  canvas.fill(filled(front), near)
+  return canvas.image()
+}
+
+export function sceneHeight(fresh: boolean): number {
+  return fresh ? 430 : 250
 }
 
 // Where things go on a card, for what the system draws over it: words, and

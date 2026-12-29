@@ -34,12 +34,14 @@ export default class GroundFile {
     size: Size,
     paints: Paints,
     towns: Patch[],
-    grid: Grid | null = null
+    grid: Grid | null = null,
+    // Each place it's shown has files of its own.
+    name = 'map'
   ): Picture | null {
     try {
       const opts = { sharp: SHARP, towns, grid }
       const { image, width, height } = this._ground.draw(look, size, paints, opts)
-      const source = path.join(this._dir, 'map-' + this._next + '.bmp')
+      const source = path.join(this._dir, name + '-' + this._next + '.bmp')
       fs.mkdirSync(this._dir, { recursive: true })
       fs.writeFileSync(source, image)
       this._next = 1 - this._next

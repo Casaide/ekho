@@ -250,12 +250,12 @@ export default class Find {
           cursor: 'pointer'
         },
         [
-          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38, { color }),
+          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38),
           view({ flex: 1, gap: 3 }, [
-            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(style.say(where, [code]), { color, fontSize: 11 }, 1)
+            text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
+            text(style.say(where, [code]), { color, fontSize: 13 }, 1)
           ]),
-          text(room.joined ? '' : style.say('join'), { color: colors.irc, fontSize: 12 })
+          text(room.joined ? '' : style.say('join'), { color: colors.irc, fontSize: 14 })
         ]
       ),
       () => this.ui.openChannel(room.name)
@@ -264,5 +264,5 @@ export default class Find {
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value), { color: colors.muted, fontSize: 14, lineHeight: 20 })
 }

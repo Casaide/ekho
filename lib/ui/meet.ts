@@ -31,7 +31,7 @@ export default class MeetScreen {
     this.ui = ui
     this._body = scroll({ padding: 18, gap: 14 })
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), titled(crumbs('~/', 'add in person'))]),
+      topBar([back(() => this.ui.goBack()), titled(crumbs('add in person'))]),
       this._body
     ])
   }
@@ -63,10 +63,10 @@ export default class MeetScreen {
         view({ flex: 1, gap: 3 }, [
           text(name ?? style.say('connecting…'), {
             color: colors.text,
-            fontSize: 15,
-            fontWeight: 'bold'
+            fontSize: 17,
+            fontWeight: '600'
           }),
-          text(style.say('next to you'), { color: colors.muted, fontSize: 11 })
+          text(style.say('next to you'), { color: colors.muted, fontSize: 13 })
         ])
       ])
     )
@@ -92,7 +92,7 @@ export default class MeetScreen {
         { flexDirection: 'row', gap: 8 },
         meeting.words.map((word) =>
           view({ ...box(), flex: 1, alignItems: 'center', paddingVertical: 18 }, [
-            text(word, { color: colors.accent, fontSize: 15, fontWeight: 'bold' })
+            text(word, { color: colors.accent, fontSize: 17, fontWeight: '600' })
           ])
         )
       )
@@ -117,5 +117,5 @@ export default class MeetScreen {
 }
 
 function say(value: string): any {
-  return text(style.say(value), { color: colors.soft, fontSize: 13, lineHeight: 19 })
+  return text(style.say(value), { color: colors.soft, fontSize: 15, lineHeight: 21 })
 }

@@ -94,7 +94,7 @@ export class ProfileForm {
               (suggestion.from === 'radio' ? "your radio's name" : 'your irc nick') +
                 ' · change it if you like'
             ),
-            { color: colors.muted, fontSize: 11 }
+            { color: colors.muted, fontSize: 13 }
           )
         : view({})
 
@@ -115,13 +115,13 @@ export class ProfileForm {
       content.appendChild(
         text(style.say('new picture picked · save to share it'), {
           color: colors.accent,
-          fontSize: 11
+          fontSize: 13
         })
       )
     }
     const error = this._error ?? this.pick.error
     if (error !== null) {
-      content.appendChild(text(style.say(error), { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(error), { color: colors.failed, fontSize: 13 }))
     }
 
     if (this._short) {
@@ -238,7 +238,7 @@ export default class ProfileScreen {
       content.appendChild(
         text(style.say("profiles aren't working right now."), {
           color: colors.muted,
-          fontSize: 12
+          fontSize: 14
         })
       )
       return
@@ -253,13 +253,13 @@ export default class ProfileScreen {
             avatar(this.ui.ownSeed(), 120, {
               picture: profiling.mine()
             }),
-            text(mine.name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }),
-            ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 })] : [])
+            text(mine.name, { color: colors.text, fontSize: 16, fontWeight: '600' }),
+            ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 14 })] : [])
           ])
         )
       }
       content.appendChild(
-        text(style.say('your profile is set on your phone.'), { color: colors.muted, fontSize: 12 })
+        text(style.say('your profile is set on your phone.'), { color: colors.muted, fontSize: 14 })
       )
       return
     }
@@ -275,7 +275,7 @@ export default class ProfileScreen {
             'who sees this · ' +
               (this.ui.setup.publicProfile ? 'everyone' : 'your contacts and private channels')
           ),
-          { color: colors.text, fontSize: 12 }
+          { color: colors.text, fontSize: 14 }
         ),
         text(
           style.say(
@@ -284,7 +284,7 @@ export default class ProfileScreen {
               : 'sent privately. channels get your name and picture, unless you turn that off in their details. ') +
               'when and where the photo was taken is never sent.'
           ),
-          { color: colors.muted, fontSize: 11, lineHeight: 16 }
+          { color: colors.muted, fontSize: 13, lineHeight: 19 }
         )
       ])
     )
@@ -317,10 +317,10 @@ export default class ProfileScreen {
     for (const [path, name, note, color] of rows) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }, [
-          text(style.say(path), { color, fontSize: 12, fontWeight: 'bold', width: 52 }),
+          text(style.say(path), { color, fontSize: 14, fontWeight: '600', width: 52 }),
           view({ flex: 1 }, [
-            text(name, { color: colors.text, fontSize: 12 }, 1),
-            ...(note ? [text(style.say(note), { color: colors.muted, fontSize: 11 }, 1)] : [])
+            text(name, { color: colors.text, fontSize: 14 }, 1),
+            ...(note ? [text(style.say(note), { color: colors.muted, fontSize: 13 }, 1)] : [])
           ])
         ])
       )
@@ -358,7 +358,7 @@ export default class ProfileScreen {
               : ', and shows that your irc nick and nostr key are both yours. ') +
             'turning this off with nostr on takes it down, but others may keep copies.'
         ),
-        { color: colors.muted, fontSize: 11, lineHeight: 16 }
+        { color: colors.muted, fontSize: 13, lineHeight: 19 }
       )
     )
   }

@@ -80,7 +80,9 @@ import { clean } from './lib/saved.ts'
 import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
-import { starting } from './lib/theme.ts'
+import { followSystem } from './lib/theme.ts'
+import Cards from './lib/cards/pictures.ts'
+import { setHoldTouch, setKeepEdge, setPictures } from './lib/ui/kit.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -94,11 +96,8 @@ import { wayState } from './lib/way-state.ts'
 import type { Ways } from './lib/way-state.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
-import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
-import { colors, setHoldTouch, setKeepEdge } from './lib/ui/kit.ts'
-import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
@@ -137,6 +136,7 @@ import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
+import letters from './lib/cards/letters.bin' with { type: 'binary' }
 import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
@@ -145,7 +145,7 @@ import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
-const { Window, Clipboard } = native
+const { Window, Clipboard, Appearance } = native
 
 // Everything printed goes into the log too, readable and copyable in the app.
 const log = new Log()
@@ -548,14 +548,14 @@ let askedNotifications: boolean = saved?.askedNotifications ?? false
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
-// Someone's picture for a notification, or their signal as it shows in chats.
+// The cards drawn for everyone, and the landscapes (lib/cards/).
+const cards = new Cards(path.join(DATA, 'pictures'), letters)
+setPictures(cards)
+// Someone's picture for a notification, or their card's, as wide as this.
+const FACE = 54
 function facePicture(contact: Contact): string | null {
-  const { bars } = style.avatar(SIZE)
-  const ground = bars ? colors.well : colors.ground
-  return (
-    shownUi?.picture(contact) ??
-    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, ground, { soft: bars })
-  )
+  const mast = contact.machine !== null || contact.fleet !== null
+  return shownUi?.picture(contact) ?? cards.small(seedOf(contact), FACE, FACE, mast)
 }
 async function loadSenders(): Promise<SenderPush> {
   const addon: any = await import('bare-unifiedpush-android')
@@ -595,10 +595,12 @@ const where = part(
   () => new Where(saved?.where ?? {}),
   () => new Where()
 )
-// How ekho looks on this device, by its colour's and its look's name
-// (lib/theme.ts): a device's own choice, never
-// sent to linked devices.
-let { theme, look, before } = starting(saved)
+// By day, by night or as the phone is (lib/theme.ts): a device's own choice,
+// never sent to linked devices.
+let theme: string | undefined = saved?.theme
+// The first window asks before it has anything in it, when there's no telling.
+let windowed = false
+followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false
@@ -1088,8 +1090,6 @@ function state() {
     askedUnrestricted,
     translate,
     theme,
-    look,
-    before,
     developer,
     cleared: ui.cleared,
     pinned: ui.pinned,
@@ -2037,8 +2037,6 @@ const ui = new Ui(
     code: (value: string) => qrFile(path.join(DATA, 'pictures'), value),
     nearby: nearby ?? undefined,
     theme,
-    look,
-    before,
     developer,
     version: pkg.version,
     previews
@@ -2053,6 +2051,9 @@ const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Wind
 
 starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
+// Only now can the phone be asked whether it's dark.
+windowed = true
+ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
@@ -2085,14 +2086,7 @@ ui.on('theme', (name) => {
   theme = name as string
   saveNow()
 })
-ui.on('look', (name) => {
-  look = name as string
-  saveNow()
-})
-ui.on('told', () => {
-  before = null
-  saveNow()
-})
+Appearance.on('change', () => ui.darkened())
 ui.on('developer', (on) => {
   developer = on as boolean
   saveNow()

@@ -189,7 +189,7 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         alignItems: 'center',
         justifyContent: 'center'
       },
-      [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
+      [text('i', { color, fontSize: 14, fontWeight: '600' })]
     )
   }
   if (kind === 'settings') {
@@ -676,7 +676,7 @@ export function labelled(
   return press(
     view({ ...size, ...LABELLED }, [
       view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
-      text(style.say(word), { color, fontSize: 11 })
+      text(style.say(word), { color, fontSize: 13 })
     ]),
     onpress
   )

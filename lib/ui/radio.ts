@@ -89,18 +89,18 @@ export default class RadioScreen {
         [
           text(channel === null ? '–' : String(channel.index), {
             color: colors.muted,
-            fontSize: 12,
+            fontSize: 14,
             width: 16
           }),
           view({ flex: 1, gap: 2 }, [
-            text(room.name, { color: colors.text, fontSize: 13 }),
+            text(room.name, { color: colors.text, fontSize: 15 }),
             text(
               style.say(channel === null ? 'not on the radio now' : pairing(channel, irc), [
                 irc ?? ''
               ]),
               {
                 color: colors.soft,
-                fontSize: 11
+                fontSize: 13
               }
             )
           ]),
@@ -108,7 +108,7 @@ export default class RadioScreen {
             ? [
                 text(style.say(room.shown ? 'shown' : 'hidden'), {
                   color: room.shown ? colors.accent : colors.muted,
-                  fontSize: 12
+                  fontSize: 14
                 })
               ]
             : [])
@@ -185,7 +185,7 @@ export default class RadioScreen {
 
 // `‹ ~/settings/radio`: back, and where this screen is.
 export function titleBar(backButton: any, name: string): any {
-  return topBar([backButton, titled(crumbs('~/settings/', name))])
+  return topBar([backButton, titled(crumbs(name))])
 }
 
 // What a radio channel shares: its IRC channel, or that it stays on the
@@ -228,8 +228,8 @@ export function switchRow(
       },
       [
         view({ flex: 1, gap: 4 }, [
-          text(style.say(title, names), { color: colors.text, fontSize: 13 }),
-          text(style.say(what, names), { color: colors.soft, fontSize: 11, lineHeight: 16 })
+          text(style.say(title, names), { color: colors.text, fontSize: 15 }),
+          text(style.say(what, names), { color: colors.soft, fontSize: 13, lineHeight: 19 })
         ]),
         toggle(on)
       ]
@@ -239,7 +239,7 @@ export function switchRow(
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }
 
 export function picture({ source, squares }: Code): any {

@@ -1,5 +1,5 @@
 import { displayName } from '../contacts.ts'
-import { LOADING, NOBODY } from './role.ts'
+import { LOADING } from './role.ts'
 import type { Role } from './role.ts'
 import { said } from '../battery.ts'
 import { find } from '../theme.ts'
@@ -7,74 +7,107 @@ import type Ui from './index.ts'
 import type { Page } from './index.ts'
 import {
   ago,
-  colors,
-  view,
-  scroll,
-  pathRow,
   avatar,
-  section,
-  group,
-  clear,
-  heading,
   back,
-  topBar,
-  titled,
+  clear,
+  colors,
+  heading,
+  press,
+  scroll,
   text,
-  press
+  tile,
+  titled,
+  view
 } from './kit.ts'
-import { Echo } from './echo.ts'
+import Banner from './banner.ts'
+import { chevron } from './icons.ts'
+import { toggle } from './toggle.ts'
+import { PAPERS } from '../cards/traits.ts'
+import type { Drawn } from '../cards/icons.ts'
 import { size } from '../sizes.ts'
 import type Storage from '../storage.ts'
 import style from './style.ts'
 import { says } from './whats-new.ts'
-import { statusEcho, toneColor, isLive } from './status.ts'
 
-// A way to send as a row, led by the logo: all three arcs lit in use, two
-// ready, one while loading, none and faded when off. `names`: those in its
-// detail.
-function way(
-  name: string,
-  detail: string,
-  state: string,
-  color: string,
-  onpress: () => void,
-  names: string[] = []
-): any {
-  const echo = new Echo(24)
-  const lit =
-    state === 'in use'
-      ? 3
-      : state === 'ready' || state === 'on'
-        ? 2
-        : state === NOBODY || state === LOADING
-          ? 1
-          : 0
-  echo.paint(lit === 0 ? colors.muted : color, lit, {
-    dim: lit === 0 ? 0.6 : 1,
-    glow: state === 'in use'
-  })
-  return pathRow(name, detail, state, color, onpress, echo, names)
+const FOLLOWED = ['places', 'alerts']
+
+// The colours of each one's square, by its place among the papers.
+const PAPER: Record<string, number> = {
+  bluetooth: 11,
+  bitchat: 14,
+  radio: 0,
+  internet: 13,
+  irc: 3,
+  places: 6,
+  alerts: 10,
+  machines: 4,
+  devices: 2,
+  backup: 8,
+  storage: 9,
+  messages: 5,
+  day: 7,
+  about: 15
 }
 
-// `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
-// own screen; then the rest, each a screen too.
+interface Row {
+  // Its name, and what it's drawn as.
+  name: string
+  icon: Drawn
+  paper: number
+  detail: string
+  page: () => void
+  // Null where there's nothing to turn on or off.
+  on?: boolean | null
+  flip?: () => void
+  // Those in what it says, as they are.
+  names?: string[]
+}
+
+// One of ekho's own things: a coloured square, its name and how it is. The row
+// opens its page; a switch at its end turns it on or off there and then.
+function row({ name, icon, paper, detail, page, on = null, flip, names = [] }: Row): any {
+  const words = view(
+    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, cursor: 'pointer' },
+    [
+      tile(icon, PAPERS[paper]),
+      view({ flex: 1, gap: 2 }, [
+        text(style.say(name), { color: colors.text, fontSize: 17 }, 1),
+        ...(detail === ''
+          ? []
+          : [text(style.say(detail, names), { color: colors.muted, fontSize: 14 }, 1)])
+      ])
+    ]
+  )
+  const end =
+    on === null || flip === undefined
+      ? press(view({ paddingHorizontal: 18 }, [chevron(colors.muted)]), page)
+      : press(view({ paddingHorizontal: 18, paddingVertical: 18 }, [toggle(on)]), flip)
+  const node = view(
+    { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line },
+    [press(words, page), end]
+  )
+  node.state = on
+  return node
+}
+
+// Settings: you, every way your messages go in the order they're tried, what you
+// follow, then the rest, each opening a page of its own.
 export default class Settings {
   ui: Ui
   root: any
 
   _body: any
+  _banner: Banner
   // Where it's to be put back to, until it is.
   _to: number | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this._to = null
-    this._body = scroll({ padding: 18, gap: 10 })
+    this._body = scroll({ paddingBottom: 24 })
     // Back to chats, the home screen.
-    this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), titled(heading('~/', 'settings'))]),
-      this._body
-    ])
+    this._banner = new Banner([back(() => this.ui.goBack()), titled(heading('settings'))])
+    this.root = view({ flex: 1 }, [this._banner.root, this._body])
   }
 
   // How far down it is, to be put back there once it's built again and shown.
@@ -100,92 +133,99 @@ export default class Settings {
     const content = this._body.content
     clear(content)
 
-    // How messages go out now, said once at the top; a tap does the one
-    // thing to do about it, if there is one.
-    const line = this.ui.overview()
-    const tone = toneColor(line)
-    const live = isLive(line)
-    const echo = statusEcho(line, this.ui.pathsUp(), 44)
-    const tile = view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, [
-      echo,
-      view({ flex: 1, gap: 4 }, [
-        // Only what's up now can be said to send.
-        text(
-          style.say(live && line.loading === undefined ? 'sending over ' + line.head : line.head),
-          {
-            color: tone,
-            fontSize: 15,
-            fontWeight: 'bold'
-          }
-        ),
-        text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 2)
-      ]),
-      ...(line.action === null ? [] : [text('›', { color: colors.accent, fontSize: 16 })])
-    ])
-    content.appendChild(
-      line.action === null
-        ? tile
-        : press(tile, () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio'))
-    )
+    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320)
 
     // What your contacts see of you.
     const profiling = this.ui.profiling
     const mine = profiling?.profiles.mine ?? null
-    content.appendChild(
-      group([
-        pathRow(
-          'profile',
-          mine === null ? 'add a picture and name' : mine.name || 'your picture',
-          '›',
-          colors.text,
-          () => this.ui.open('profile'),
-          avatar(this.ui.ownSeed(), 38, {
-            picture: profiling?.mine() ?? null
-          }),
-          [mine?.name ?? '']
-        )
-      ])
-    )
+    content.appendChild(this._you(mine, profiling?.mine() ?? null))
 
     // Top to bottom is the order messages try them; the first that's up
     // takes it.
     const proxied = this.ui.proxied() !== null
-    content.appendChild(section('ways to send', proxied ? null : 'tried in this order'))
-    content.appendChild(group(this._paths()))
-
-    content.appendChild(section('more'))
-    content.appendChild(group(this._more()))
+    const ways = this._paths()
+    const lists = proxied ? ways.slice(1) : ways.filter(({ name }) => FOLLOWED.includes(name))
+    const sends = ways.filter((one) => !lists.includes(one))
+    this._list(proxied ? 'how your messages go' : 'how your messages go, in order', sends)
+    this._list('what you follow', lists)
+    this._list('ekho', this._more())
     this._move()
   }
 
-  // Everything else, each on a screen of its own.
-  _more(): any[] {
-    const to = (page: Page, detail: string, names: string[] = []) =>
-      pathRow(page, detail, '›', colors.text, () => this.ui.open(page), null, names)
-    const { linking } = this.ui
-    const theme = find(this.ui.theme)
-    const out = this.ui.updates?.out ?? null
-    return [
-      ...(this.ui.proxied() !== null || this.ui.takesMachines()
-        ? [to('machines', this._machines())]
-        : []),
-      to('devices', this._devices(), linking.devices),
-      // A linked device shows its phone's: that's the one to back up.
-      ...(this.ui.backups !== null && linking.role !== 'linked'
-        ? [to('backup', this._backup())]
-        : []),
-      ...(this.ui.storage === null ? [] : [this._storage(this.ui.storage)]),
-      to(
-        'messages',
-        this.ui.translator === null
-          ? "older ones, links, and people you've muted"
-          : "translation, older ones, links, and people you've muted"
+  _list(name: string, rows: Row[]): void {
+    if (rows.length === 0) return
+    const over = { color: colors.muted, fontSize: 15, padding: 18, paddingBottom: 10 }
+    this._body.content.appendChild(text(style.say(name), over))
+    for (const one of rows) this._body.content.appendChild(row(one))
+  }
+
+  // Your card, as those you saved have it.
+  _you(mine: { name: string; about?: string } | null, picture: string | null): any {
+    const name = mine?.name ?? ''
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 16,
+          borderBottomWidth: 1,
+          borderColor: colors.line,
+          cursor: 'pointer'
+        },
+        [
+          avatar(this.ui.ownSeed(), 60, { picture }),
+          view({ flex: 1, gap: 2 }, [
+            name === ''
+              ? text(style.say('your card'), { color: colors.text, fontSize: 17, fontWeight: '600' })
+              : text(name, { color: colors.text, fontSize: 17, fontWeight: '600' }, 1),
+            text(
+              mine?.about || style.say('add a photo and a few words'),
+              { color: colors.muted, fontSize: 14 },
+              1
+            )
+          ]),
+          view({ paddingHorizontal: 18 }, [chevron(colors.muted)])
+        ]
       ),
-      to('look', this.ui.look + ', ' + theme.label),
-      to(
-        'about',
-        out === null ? 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy' : says(out)
-      )
+      () => this.ui.open('profile')
+    )
+  }
+
+  // Everything else, each on a screen of its own.
+  _more(): Row[] {
+    const { ui } = this
+    const to = (
+      name: string,
+      icon: Drawn,
+      page: Page,
+      detail: string,
+      names: string[] = []
+    ): Row => ({
+      name,
+      icon,
+      paper: PAPER[page] ?? PAPER.about,
+      detail,
+      names,
+      page: () => ui.open(page)
+    })
+    const { linking } = ui
+    const out = ui.updates?.out ?? null
+    return [
+      ...(ui.proxied() !== null || ui.takesMachines()
+        ? [to('machines', 'machines', 'machines', this._machines())]
+        : []),
+      to('devices', 'devices', 'devices', this._devices(), linking.devices),
+      // A linked device shows its phone's: that's the one to back up.
+      ...(ui.backups !== null && linking.role !== 'linked'
+        ? [to('backup', 'backup', 'backup', this._backup())]
+        : []),
+      ...(ui.storage === null ? [] : [this._storage(ui.storage)]),
+      to('messages', 'messages', 'messages', ''),
+      {
+        ...to('day and night', 'night', 'look', find(ui.theme).label),
+        paper: PAPER.day
+      },
+      to('about', 'about', 'about', out === null ? 'ekho ' + (ui.version ?? 'test build') : says(out))
     ]
   }
 
@@ -195,13 +235,14 @@ export default class Settings {
     return 'last one ' + ago(Math.max(0, Date.now() - newest))
   }
 
-  _storage({ sizes }: Storage): any {
+  _storage({ sizes }: Storage): Row {
     const detail = sizes === null ? 'what ekho takes on this device' : size(sizes.total)
-    return pathRow('storage', detail, '›', colors.text, () => this.ui.showStorage())
+    const page = () => this.ui.showStorage()
+    return { name: 'storage', icon: 'storage', paper: PAPER.storage, detail, page }
   }
 
   // Linked to a phone, one path: the phone, which holds the rest.
-  _paths(): any[] {
+  _paths(): Row[] {
     const { messenger, linking } = this.ui
     const proxied = this.ui.proxied()
     if (proxied !== null) {
@@ -209,34 +250,20 @@ export default class Settings {
       const { places, ntfy } = this.ui.setup
       const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
       return [
-        pathRow(
-          'phone',
-          'messages go through your phone · ' + proxied.state,
-          proxied.on ? 'on' : 'off',
-          colors.accent,
-          () => this.ui.open('devices')
-        ),
-        pathRow(
-          'places',
-          places.length === 0
-            ? 'public chat by area, with bitchat'
-            : count(places.length, 'place', 'places'),
-          '›',
-          colors.geo,
-          () => this.ui.open('places')
-        ),
-        pathRow(
-          'ntfy',
-          ntfy.length === 0 ? 'follow a topic' : count(ntfy.length, 'topic', 'topics'),
-          '›',
-          colors.ntfy,
-          () => this.ui.open('ntfy')
-        )
+        {
+          name: 'phone',
+          icon: 'devices',
+          paper: PAPER.devices,
+          detail: 'through your phone · ' + proxied.state,
+          page: () => this.ui.open('devices')
+        },
+        this._places(places.length === 0 ? '' : count(places.length, 'place', 'places')),
+        this._alerts(ntfy.length === 0 ? '' : count(ntfy.length, 'topic', 'topics'))
       ]
     }
 
     // In the order anypath tries them, each opening its own screen.
-    const rows: any[] = []
+    const rows: Row[] = []
     // A linked device's IRC (`irc via pi`) is not a path of its own: its
     // messages still go over IRC, so it shows on the IRC row.
     const remote = messenger.paths.carriers.filter(
@@ -250,75 +277,115 @@ export default class Settings {
       if (carrier.name === 'log' && !bluetooth && messenger.across.size === 0) continue
       if (carrier.name === 'ntfy-private') continue
       if (carrier.name === 'bitchat' && this.ui.bitchat === null) continue
-      rows.push(this._path(carrier.name, carrier.state, linking.keeper))
+      const row = this._path(carrier.name, linking.keeper)
+      if (row !== null) rows.push(row)
     }
     return rows
   }
 
   _machines(): string {
     const n = this.ui.machineContacts().length
-    if (n === 0) return 'a server or a script can message you'
+    if (n === 0) return ''
     return n + (n === 1 ? ' machine' : ' machines')
   }
 
-  _path(name: string, state: string, keeper: string | null): any {
-    const role = this.ui.role(name)
+  _places(detail: string): Row {
+    const page = () => this.ui.open('places')
+    return { name: 'places', icon: 'map', paper: PAPER.places, detail, page }
+  }
+
+  _alerts(detail: string): Row {
+    const page = () => this.ui.open('ntfy')
+    return { name: 'alerts', icon: 'alerts', paper: PAPER.alerts, detail, page }
+  }
+
+  _path(name: string, keeper: string | null): Row | null {
+    const { ui } = this
+    const { actions, messenger, setup } = ui
     if (name === 'lora') {
-      const names = [this.ui.radioInfo.longName ?? '']
-      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'), names)
+      const on = ui.radio.wanted || ui.radio.state === 'on'
+      return {
+        name: 'radio',
+        icon: 'radio',
+        paper: PAPER.radio,
+        detail: this._radio(),
+        names: [ui.radioInfo.longName ?? ''],
+        page: () => ui.open('radio'),
+        on,
+        flip: () => (on ? actions.disconnectRadio() : actions.connectRadio())
+      }
     }
     if (name === 'irc') {
-      const { messenger, setup } = this.ui
-      const names = [keeper ?? '', setup.server.host, messenger.irc?.nick ?? setup.nick]
-      const open = () => this.ui.open('setup')
-      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, open, names)
+      const { server, nick, password } = setup
+      const on = ui.irc.wanted || this._ircRole() !== 'off'
+      return {
+        name: 'irc',
+        icon: 'irc',
+        paper: PAPER.irc,
+        detail: this._irc(keeper),
+        names: [keeper ?? '', server.host, messenger.irc?.nick ?? nick],
+        page: () => ui.open('setup'),
+        // Nothing to turn on until there's a server.
+        on: server.host === '' ? null : on,
+        flip: () =>
+          on ? actions.logOutIrc() : actions.connectIrc({ server, nick, password, register: false })
+      }
     }
     if (name === 'nostr') {
-      const relays = this.ui.setup.relays.length
-      const detail = !this.ui.setup.nostr
-        ? 'private messages over the internet'
-        : relays === 0
-          ? 'add a relay to start'
-          : relays + (relays === 1 ? ' relay' : ' relays')
-      return way('nostr', detail, this.ui.setup.nostr ? role : 'off', colors.nostr, () =>
-        this.ui.open('nostr')
-      )
+      const relays = setup.relays.length
+      return {
+        name: 'internet',
+        icon: 'internet',
+        paper: PAPER.internet,
+        detail: relays === 0 ? 'no relay yet' : relays + (relays === 1 ? ' relay' : ' relays'),
+        page: () => ui.open('nostr'),
+        on: setup.nostr,
+        flip: () => actions.setNostr(!setup.nostr)
+      }
     }
     if (name === 'log') {
       // Both carry the conversations kept with a contact, so they're one way.
-      const { contacts, across } = this.ui.messenger
-      const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
-      const names = [...this.ui.closeBy(), ...direct].map(displayName)
-      const near = this.ui.closeBy().length > 0
+      const direct = [...messenger.across]
+        .map((id) => messenger.contacts.get(id))
+        .filter((c) => c !== null)
+      const near = ui.closeBy().length > 0
       const reach =
         direct.length === 0
           ? this._bluetooth()
-          : (near || this.ui.bluetoothProblem() !== null ? this._bluetooth() + ' · ' : '') +
+          : (near || ui.bluetoothProblem() !== null ? this._bluetooth() + ' · ' : '') +
             (direct.length === 1 ? displayName(direct[0]) : direct.length + ' contacts') +
             ' connected directly'
-      const open = () => this.ui.open('bluetooth')
-      const state = direct.length === 0 ? role : 'in use'
-      const called = this.ui.nearby === null ? 'direct' : 'bluetooth and direct'
-      return way(called, reach, state, colors.ble, open, names)
+      return {
+        name: ui.nearby === null ? 'direct' : 'bluetooth',
+        icon: ui.nearby === null ? 'direct' : 'bluetooth',
+        paper: PAPER.bluetooth,
+        detail: reach,
+        names: [...ui.closeBy(), ...direct].map(displayName),
+        page: () => ui.open('bluetooth'),
+        on: ui.nearby === null ? null : setup.bluetooth,
+        flip: () => actions.setBluetooth(!setup.bluetooth)
+      }
     }
     if (name === 'bitchat') {
-      return way('bitchat', this._bitchat(), role, colors.geo, () => this.ui.open('bitchat'))
+      return {
+        name: 'bitchat',
+        icon: 'near',
+        paper: PAPER.bitchat,
+        detail: this._bitchat(),
+        page: () => ui.open('bitchat'),
+        on: setup.bitchat,
+        flip: () => actions.setBitchat(!setup.bitchat)
+      }
     }
     if (name === 'ntfy') {
-      const topics = this.ui.setup.ntfy.length
-      const detail =
-        topics === 0 ? 'follow a topic to start' : topics + (topics === 1 ? ' topic' : ' topics')
-      return way('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
+      const topics = setup.ntfy.length
+      return this._alerts(topics === 0 ? '' : topics + (topics === 1 ? ' topic' : ' topics'))
     }
     if (name === 'geo') {
-      const places = this.ui.setup.places.length
-      const detail =
-        places === 0
-          ? 'public chat by area, with bitchat'
-          : places + (places === 1 ? ' place' : ' places')
-      return way('places', detail, role, colors.geo, () => this.ui.open('places'))
+      const places = setup.places.length
+      return this._places(places === 0 ? '' : places + (places === 1 ? ' place' : ' places'))
     }
-    return pathRow(name, state, role, colors.text)
+    return null
   }
 
   // The radio by its name once connected, with how many it hears.
@@ -380,7 +447,7 @@ export default class Settings {
       .filter((c) => c.name === 'irc' || (c as { network?: string }).network === 'irc')
       .map((c) => this.ui.role(c.name))
     const role = ['in use', 'ready', LOADING].find((r) => roles.includes(r as Role)) ?? 'off'
-    return role === 'off' && this.ui.setup.server.host === '' ? 'set up ›' : role
+    return role
   }
 
   _devices(): string {

@@ -182,8 +182,8 @@ export function attachment(
   const { name, size: bytes } = msg.file!
   const lines = [
     view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
-      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
+      text(name, { color: colors.text, fontSize: 16, fontWeight: '600', flex: 1 }),
+      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 14 })] : [])
     ])
   ]
   const words = r === null ? (linked ? style.say('the file is on your phone') : '') : says(r, now)
@@ -307,7 +307,7 @@ function row(children: any[]): any {
 
 function line(words: string, r: FileRecord | null): any {
   const bad = r !== null && (r.problem !== null || r.state === 'failed')
-  return text(words, { color: bad ? colors.failed : colors.muted, fontSize: 12, lineHeight: 17 })
+  return text(words, { color: bad ? colors.failed : colors.muted, fontSize: 14, lineHeight: 20 })
 }
 
 // How much is across, and what's left of it.

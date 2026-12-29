@@ -12,7 +12,7 @@ export default class Down {
 
   constructor(onpress: () => void) {
     this.count = 0
-    this._count = text('', { color: colors.ground, fontSize: 12, fontWeight: 'bold' }, 1)
+    this._count = text('', { color: colors.ground, fontSize: 14, fontWeight: '600' }, 1)
     this._badge = view(
       {
         display: 'none',

@@ -69,7 +69,7 @@ export default class PlacesScreen {
         style.say(
           "public chats by area, shared with bitchat. anyone can read them. your nick gets a different tag in each, so nobody can tell it's you in two places."
         ),
-        { color: colors.soft, fontSize: 12, lineHeight: 18 }
+        { color: colors.soft, fontSize: 14, lineHeight: 20 }
       )
     )
 
@@ -89,8 +89,8 @@ export default class PlacesScreen {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           view({ flex: 1, gap: 2 }, [
-            text(name, { color: colors.geo, fontSize: 13 }),
-            text(style.say(across(cell) + code), { color: colors.muted, fontSize: 11 })
+            text(name, { color: colors.geo, fontSize: 15 }),
+            text(style.say(across(cell) + code), { color: colors.muted, fontSize: 13 })
           ]),
           link('unfollow', () => this.ui.actions.unfollowPlace(cell))
         ])
@@ -107,7 +107,7 @@ export default class PlacesScreen {
     content.appendChild(
       text(style.say('town names adapted from geonames.org (cc by 4.0)'), {
         color: colors.muted,
-        fontSize: 11
+        fontSize: 13
       })
     )
   }
@@ -136,7 +136,7 @@ export default class PlacesScreen {
           style.say('no town called ' + typed + '. try another spelling, or a bitchat code', [
             typed
           ]),
-          { color: colors.muted, fontSize: 12, lineHeight: 18 }
+          { color: colors.muted, fontSize: 14, lineHeight: 20 }
         )
       )
     }
@@ -195,10 +195,10 @@ export default class PlacesScreen {
 // A town or code to follow, or followed already.
 function row(name: string, detail: string, following: boolean, follow: () => void): any {
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-    text(name, { color: colors.text, fontSize: 12 }),
-    text(style.say(detail), { color: colors.muted, fontSize: 11, flex: 1 }),
+    text(name, { color: colors.text, fontSize: 14 }),
+    text(style.say(detail), { color: colors.muted, fontSize: 13, flex: 1 }),
     following
-      ? text(style.say('following'), { color: colors.muted, fontSize: 11 })
+      ? text(style.say('following'), { color: colors.muted, fontSize: 13 })
       : link('follow', follow)
   ])
 }

@@ -94,8 +94,8 @@ export default class ControlsScreen {
     this.ui = ui
     this._back = back(() => ui.goBack())
     this._face = view({})
-    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
-    this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._title = text('', { color: colors.text, fontSize: 19, fontWeight: '600' }, 1)
+    this._sub = text('', { color: colors.muted, fontSize: 13 }, 1)
     this._body = scroll({ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 24 })
     this._sheet = view({ display: 'none' })
     this._asked = null
@@ -271,8 +271,8 @@ export default class ControlsScreen {
       ),
       text((this.ui.fleets!.identity ?? '').slice(0, 12), {
         color: colors.text,
-        fontSize: 15,
-        fontWeight: 'bold',
+        fontSize: 17,
+        fontWeight: '600',
         paddingVertical: 6
       })
     ])
@@ -392,8 +392,8 @@ export default class ControlsScreen {
           view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
             text(style.say(open ? 'hide reports' : 'everything it reported ›'), {
               color: colors.muted,
-              fontSize: 13,
-              lineHeight: 19
+              fontSize: 15,
+              lineHeight: 21
             })
           ]),
           () => {
@@ -417,7 +417,7 @@ export default class ControlsScreen {
       const its = dayLabel(one.at, now)
       if (its !== day) {
         parts.push(
-          this._piece('day', [key, its], () => text(its, { color: colors.muted, fontSize: 11 }))
+          this._piece('day', [key, its], () => text(its, { color: colors.muted, fontSize: 13 }))
         )
       }
       day = its
@@ -431,7 +431,7 @@ export default class ControlsScreen {
           this._from += by
           this.render()
         },
-        { ...chip(colors.muted), fontSize: 13 }
+        { ...chip(colors.muted), fontSize: 15 }
       )
     const newer = this._from > 0
     const older = lines.length > this._from + LINES
@@ -494,7 +494,7 @@ export default class ControlsScreen {
       {
         ...chip(lit ? colors.text : colors.hint),
         borderColor: lit ? colors.edge : colors.line,
-        fontSize: 13,
+        fontSize: 15,
         exact: true,
         ...style
       }
@@ -544,15 +544,15 @@ export default class ControlsScreen {
     this._sheet.appendChild(inside)
     const { title, fields, wrong } = asked
     inside.appendChild(
-      text(title, { color: colors.text, fontSize: 16, fontWeight: 'bold', lineHeight: 22 })
+      text(title, { color: colors.text, fontSize: 17, fontWeight: '600', lineHeight: 24 })
     )
     if (asked.says !== '') inside.appendChild(says(asked.says))
     for (const field of fields) inside.appendChild(field.input)
     if (wrong !== '') inside.appendChild(says(wrong, colors.failed))
     inside.appendChild(
       view({ flexDirection: 'row', gap: 8 }, [
-        button(asked.label, () => this._yes(asked), { ...primary(), fontSize: 13, exact: true }),
-        button('cancel', () => this.cancel(), { ...chip(colors.muted), fontSize: 13 })
+        button(asked.label, () => this._yes(asked), { ...primary(), fontSize: 15, exact: true }),
+        button('cancel', () => this.cancel(), { ...chip(colors.muted), fontSize: 15 })
       ])
     )
   }
@@ -657,14 +657,14 @@ interface More {
 // what's known of it.
 function named(row: Row, more: More, style: object, value: string): any {
   const box = view({ flex: 1, gap: 2 }, [
-    text(row.label + (more.closed ? ' ›' : ''), { fontSize: 14, lineHeight: 20, ...style })
+    text(row.label + (more.closed ? ' ›' : ''), { fontSize: 16, lineHeight: 23, ...style })
   ])
   if (value !== '') {
-    box.appendChild(text(value, { color: COLORS[row.is](), fontSize: 13, lineHeight: 19 }))
+    box.appendChild(text(value, { color: COLORS[row.is](), fontSize: 15, lineHeight: 21 }))
   }
   if (more.caption !== '') {
     const color = more.high ? colors.failed : colors.muted
-    box.appendChild(text(more.caption, { color, fontSize: 12, lineHeight: 17 }))
+    box.appendChild(text(more.caption, { color, fontSize: 14, lineHeight: 20 }))
   }
   if (more.onpress === null) return box
   box.style = { ...box.style, cursor: 'pointer' }
@@ -684,7 +684,7 @@ function line(row: Row, more: More, runs: { beside: any; below: any[] }): any {
   )
   const all = row.is === 'plain' ? [words] : [light(row.is), words]
   if (across) {
-    const style = { color: colors.text, fontSize: 13, lineHeight: 19, flex: 1, textAlign: 'right' }
+    const style = { color: colors.text, fontSize: 15, lineHeight: 21, flex: 1, textAlign: 'right' }
     all.push(text(row.value, style))
   }
   if (runs.beside !== null) all.push(runs.beside)
@@ -702,7 +702,7 @@ function cell({ row, more }: { row: Row; more: More }): any {
     named(
       row,
       more,
-      { color: row.is === 'ok' ? colors.soft : colors.text, fontSize: 13, lineHeight: 19 },
+      { color: row.is === 'ok' ? colors.soft : colors.text, fontSize: 15, lineHeight: 21 },
       row.is === 'ok' ? '' : row.value
     )
   ])
@@ -726,8 +726,8 @@ function stat(reading: Said): any {
   const { label, value, of } = reading
   const color = isHigh(reading) ? colors.failed : colors.text
   const box = view({ flex: 1, gap: 3 }, [
-    text(label, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
-    text(reading.says, { color, fontSize: 14, lineHeight: 20 })
+    text(label, { color: colors.muted, fontSize: 13, lineHeight: 19 }),
+    text(reading.says, { color, fontSize: 16, lineHeight: 23 })
   ])
   if (of !== null && typeof value === 'number') {
     box.appendChild(track(value / of, isHigh(reading) ? colors.failed : colors.accent))
@@ -739,21 +739,21 @@ function stat(reading: Said): any {
 function fact(reading: Said): any {
   const color = isHigh(reading) ? colors.failed : colors.soft
   return view({ flexDirection: 'row', gap: 12, paddingLeft: 17 }, [
-    text(reading.label, { color: colors.muted, fontSize: 12, lineHeight: 17, flex: 1 }),
-    text(reading.says, { color, fontSize: 12, lineHeight: 17, flex: 1, textAlign: 'right' })
+    text(reading.label, { color: colors.muted, fontSize: 14, lineHeight: 20, flex: 1 }),
+    text(reading.says, { color, fontSize: 14, lineHeight: 20, flex: 1, textAlign: 'right' })
   ])
 }
 
 // One line of a log: when, what, and what came with it.
 function logged({ at, text: words, detail, failed }: Line): any {
   const said = view({ flex: 1, gap: 1 }, [
-    text(words, { color: failed ? colors.failed : colors.soft, fontSize: 12, lineHeight: 17 })
+    text(words, { color: failed ? colors.failed : colors.soft, fontSize: 14, lineHeight: 20 })
   ])
   if (detail !== '') {
-    said.appendChild(text(detail, { color: colors.muted, fontSize: 12, lineHeight: 17 }))
+    said.appendChild(text(detail, { color: colors.muted, fontSize: 14, lineHeight: 20 }))
   }
   return view({ flexDirection: 'row', gap: 12 }, [
-    text(clock(at), { color: colors.muted, fontSize: 12, lineHeight: 17 }),
+    text(clock(at), { color: colors.muted, fontSize: 14, lineHeight: 20 }),
     said
   ])
 }
@@ -803,20 +803,20 @@ function ended(thing: Thing, command: Command): { words: string; failed: boolean
 }
 
 function ending({ words, failed }: { words: string; failed: boolean }): any {
-  return text(words, { color: failed ? colors.failed : colors.irc, fontSize: 12, lineHeight: 17 })
+  return text(words, { color: failed ? colors.failed : colors.irc, fontSize: 14, lineHeight: 20 })
 }
 
 // Its name and what it's doing, over what it can do.
 function top(name: string, off: string | null, wrong: string, words: string[]): any {
   const box = view({ gap: 5 }, [
-    text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
+    text(name, { color: colors.text, fontSize: 18, fontWeight: '600', lineHeight: 23 })
   ])
   if (off !== null) box.appendChild(says(style.say(off)))
   if (wrong !== '') {
     box.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
         light('wrong'),
-        text(wrong, { color: colors.failed, fontSize: 13, lineHeight: 19, flex: 1 })
+        text(wrong, { color: colors.failed, fontSize: 15, lineHeight: 21, flex: 1 })
       ])
     )
   }
@@ -840,7 +840,7 @@ function part(progress: number | null): string {
 
 function bar(label: string, share: number): any {
   return view({ gap: 6 }, [
-    text(label, { color: colors.soft, fontSize: 12 }),
+    text(label, { color: colors.soft, fontSize: 14 }),
     track(share, colors.accent)
   ])
 }
@@ -862,5 +862,5 @@ function filled(type: 'string' | 'number' | 'bool', value: string): unknown {
 }
 
 function says(words: string, color = colors.muted): any {
-  return text(words, { color, fontSize: 13, lineHeight: 19 })
+  return text(words, { color, fontSize: 15, lineHeight: 21 })
 }

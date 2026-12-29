@@ -37,7 +37,7 @@ export default class BluetoothScreen {
       content.appendChild(note("nobody connected. turn it on from a contact's info."))
     }
     for (const contact of direct) {
-      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
+      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 15 }))
     }
 
     if (!bluetooth) return
@@ -62,7 +62,7 @@ export default class BluetoothScreen {
       content.appendChild(
         text(style.say(problem + " · turn it on in your phone's settings"), {
           color: colors.failed,
-          fontSize: 12
+          fontSize: 14
         })
       )
     }
@@ -74,11 +74,11 @@ export default class BluetoothScreen {
       content.appendChild(note(on ? 'no contacts close by' : 'bluetooth is off'))
     }
     for (const contact of near) {
-      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
+      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 15 }))
     }
   }
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 13, lineHeight: 19 })
 }
