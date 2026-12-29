@@ -28,6 +28,8 @@ export interface Paints {
   road: string
   street: string
   wood: string
+  // How much of that shows, up to 1, which is what it is if not said.
+  woods?: number
   house: string
 }
 
@@ -298,7 +300,7 @@ function bitmap(width: number, height: number, paints: Paints): Uint8Array {
     rgb(paints.water),
     land,
     mixed(land, rgb(paints.town), TINT),
-    rgb(paints.wood),
+    mixed(land, rgb(paints.wood), paints.woods ?? 1),
     rgb(paints.house)
   ]
   const over = [paints.land, paints.coast, paints.border, paints.water, paints.road, paints.street]

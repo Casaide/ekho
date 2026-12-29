@@ -136,6 +136,7 @@ const STREETS = 26_000
 const LABELS = 30
 const SMALLER = 6.3
 // From how close hamlets and quarters are named, and what counts as one.
+const VILLAGES = 500
 const HAMLETS = 9_000
 const HAMLET = 300
 // How far from a village's middle still is it, in metres.
@@ -822,7 +823,8 @@ export default class MapScreen {
     this._landKey = key
     const { towns } = ui.messenger
     this._streets = ui.streets?.within(look, size) ?? []
-    this._smaller = smaller(this._streets)
+    // Further out, the towns inside the app are all there's room for.
+    this._smaller = look.scale < VILLAGES ? [] : smaller(this._streets)
     const picture = ui.ground.draw(
       look,
       size,

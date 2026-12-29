@@ -4204,7 +4204,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.emit('keys')
   ui.render()
   t.equal(ui._thread._reads.root.locked, false)
-  t.ok(told(ui._thread).some((line) => line.includes('your radio has no key')))
+  t.ok(told(ui._thread).some((line) => line.includes('Your radio has no key')))
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()

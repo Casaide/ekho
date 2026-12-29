@@ -26,10 +26,11 @@ export interface Spread {
 
 // The map is made in tiles down to this close; any closer they're drawn larger.
 const CLOSEST = 14
-// Further out than this the map inside the app does.
-const FURTHEST = 9
+// Further out than this the map inside the app does. From about a few countries
+// across, so roads, then woods and small roads, come in a step at a time.
+const FURTHEST = 5
 // A tile fills this many pixels at least, and up to twice as many.
-const WIDE = 420
+const WIDE = 300
 // Asked for at a time.
 const AT_ONCE = 4
 // Kept read, ready to draw: what's on screen a few times over.

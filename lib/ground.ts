@@ -43,6 +43,9 @@ const BORDERS = 6
 const NEAR = 90
 // And closer than this, a province, small roads and rivers.
 const CLOSE = 420
+// Woods and wide roads come in little by little between these.
+const FADED = 140
+const FULL = 1500
 // A border's dash, and as much again between two.
 const DASH = 4
 // The outlines run past the date line on either side, and so can the screen.
@@ -74,7 +77,7 @@ export default class Ground {
     // Rows are padded to four bytes, so the width is kept to that.
     const width = Math.ceil((size.width * 2 * sharp) / 4) * 4
     const height = Math.ceil(size.height * 2 * sharp)
-    const raster = new Raster(width, height, paints)
+    const raster = new Raster(width, height, { ...paints, woods: nearness(look) })
 
     const levels = (this._levels ??= read(this._data))
     const lines = levels[look.scale < FINE ? 0 : 1]
@@ -146,10 +149,11 @@ export default class Ground {
     const from = { x: -left / across, y: -top / down }
     const to = { x: (raster.width - left) / across, y: (raster.height - top) / down }
     const metre = (look.scale / DEGREE) * sharp
+    const thin = 0.5 + nearness(look) / 2
     for (const shape of tile.shapes) {
       if (shape.west > to.x || shape.east < from.x) continue
       if (shape.north > to.y || shape.south < from.y) continue
-      drawShape(raster, shape, place, metre, sharp, tile.side)
+      drawShape(raster, shape, place, metre, sharp, tile.side, thin)
     }
     raster.within(0, 0, raster.width, raster.height)
   }
@@ -210,7 +214,8 @@ function drawShape(
   place: Place,
   metre: number,
   sharp: number,
-  side: number
+  side: number,
+  thin: number
 ): void {
   if (kind === tiles.HOUSE && metre / sharp < HOUSES) return
   const under = AREAS[kind]
@@ -219,10 +224,17 @@ function drawShape(
     if (kind === tiles.LAKE) for (const edge of parts) shore(raster, edge, place, sharp, side)
     return
   }
-  const { paint, metres, least, most, from = 0, dash = Infinity } = CLOSER[kind]
+  const { paint, metres, most, from = 0, dash = Infinity } = CLOSER[kind]
+  const least = CLOSER[kind].least * thin
   if (metre / sharp < from) return
   const half = Math.min(most * sharp, Math.max(least * sharp, metres * metre)) / 2
   for (const points of parts) raster.trail(points, place, paint, half, { dash: dash * sharp })
+}
+
+// From nothing far out to all of it close in, evenly as it's zoomed.
+function nearness({ scale }: Look): number {
+  const at = Math.log(scale / FADED) / Math.log(FULL / FADED)
+  return Math.max(0, Math.min(1, at))
 }
 
 // A thin line where water ends, but not where only the tile does.

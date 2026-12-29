@@ -20,7 +20,6 @@ import {
   clear,
   cover,
   covered,
-  restyle,
   detach,
   whenUntouched,
   clock,

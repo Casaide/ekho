@@ -23,7 +23,6 @@ import {
   clear,
   cover,
   covered,
-  restyle,
   detach,
   rule,
   dot,

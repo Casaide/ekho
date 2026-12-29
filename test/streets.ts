@@ -98,7 +98,9 @@ test('streets: a tile is read for what the map draws, in the order it does', (t)
 })
 
 test('streets: none from far out, then those looked at, and kept for next time', async (t) => {
-  t.equal(closeness({ ...LOOK, scale: 90 }), null)
+  t.equal(closeness({ ...LOOK, scale: 20 }), null)
+  const steps = [40, 90, 200, 400, 640].map((scale) => closeness({ ...LOOK, scale }))
+  t.deepStrictEqual(steps, [5, 6, 7, 8, 9], 'a step at a time from there')
   const asked: string[] = []
   const store = kept()
   const get = async (tile: string) => {
@@ -106,7 +108,7 @@ test('streets: none from far out, then those looked at, and kept for next time',
     return TOWN
   }
   const streets = new Streets(get, store)
-  streets.look({ ...LOOK, scale: 90 }, SIZE)
+  streets.look({ ...LOOK, scale: 20 }, SIZE)
   await settled()
   t.equal(asked.length, 0)
 
@@ -161,7 +163,8 @@ test('lands: a room is drawn as the land is where it is, and a country as neithe
   t.ok(on('#bansko').includes('peak'))
   t.deepStrictEqual(on('#varna'), ['boat'])
   t.ok(on('geo:sx2wn').includes('peak'))
-  for (const name of ['#bulgaria', '#hiking', 'geo:sx'])
+  for (const name of ['#bulgaria', '#hiking', 'geo:sx']) {
     t.deepStrictEqual(on(name), ['firs', 'tree'], name)
+  }
   t.equal(lands.of('key:00'), null, "a person's own says nothing of where they are")
 })
