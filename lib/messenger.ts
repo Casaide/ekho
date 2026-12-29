@@ -82,6 +82,7 @@ import { add, follows, full, start, type Block } from './pasted.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as ADDED } from './added.ts'
+import MachinePictures, { TYPE as PICTURE } from './machine-pictures.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -391,6 +392,8 @@ export default class Messenger extends EventEmitter {
   nostr: Nostr | null
   // Private messages with machines, once lib/machines.ts has started.
   machines: Carrier | null
+  // Pictures from machines over Nostr, in parts until whole.
+  _pictures: MachinePictures
   ntfy: Ntfy | null
   geo: Geo | null
   // Bitchat's Bluetooth mesh, once lib/near.ts has started.
@@ -542,6 +545,7 @@ export default class Messenger extends EventEmitter {
     this.logs = null
     this.nostr = opts.nostr ?? null
     this.machines = null
+    this._pictures = new MachinePictures(() => this.now())
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this.bitchat = null
@@ -1485,7 +1489,8 @@ export default class Messenger extends EventEmitter {
       // One you removed is dropped, as over ntfy, and data from one says
       // nothing here.
       if (machine !== null) {
-        if (!machine.saved || m.data !== undefined) return
+        if (!machine.saved) return
+        if (m.data !== undefined) return this._machinePicture(machine, m)
         this._takeNostr(machine, m, besideIn(m))
         this.emit('machine-wrote', machine)
         return
@@ -4916,6 +4921,20 @@ export default class Messenger extends EventEmitter {
     if (far === undefined) this._unclaim(m.from, null)
     else this.contacts.setFar(holder, far.by, { key: far.key, signed: true })
     this.emit('contacts')
+  }
+
+  // A part of a picture from a machine (lib/machine-pictures.ts); once it's
+  // whole, a line in its chat like a photo that came close by, kept until
+  // it's wanted. Any other data from one says nothing here.
+  _machinePicture(machine: Contact, m: Incoming): void {
+    if (m.data!.type !== PICTURE) return
+    const file = this._pictures.take(m.from, m.data!.body)
+    if (file === null) return
+    const whole = { ...m, text: '', data: undefined, file }
+    const said = fileIn(whole)
+    this._takeNostr(machine, whole, said)
+    this.emit('file', machine, said.file, file.data, { from: m.from, saved: true })
+    this.emit('machine-wrote', machine)
   }
 
   _takeNostr(contact: Contact, m: Incoming, more: Partial<Message> = {}): void {

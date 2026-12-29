@@ -5,6 +5,7 @@ import NostrCarrier from 'anypath/nostr'
 import { keys } from 'anypath/keys'
 import { invite, parseHello, type Way } from 'anypath/ways'
 import Machines, { type MachinesState } from '../lib/machines.ts'
+import { TYPE as PICTURE } from '../lib/machine-pictures.ts'
 import Messenger, { isWaiting } from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
@@ -161,6 +162,50 @@ test('what on a machine a message is from comes with it, and only from a machine
   await settle()
   const stranger = s.messenger.contacts.all().find((c) => c.nostr.length > 0)!
   t.notOk('source' in s.messenger.thread(stranger)[0])
+  s.machines.close()
+})
+
+test('a picture from it comes in parts, and only from it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(PUBLIC, RELAY)
+  const files: any[] = []
+  s.messenger.on('file', (c: any, file: any, data: any, by: any) =>
+    files.push({ c, file, data, by })
+  )
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const picture = b4a.alloc(25_000, 7)
+  const parts = [0, 1, 2].map((i) => ({
+    id: 'ab12cd34',
+    i,
+    n: 3,
+    type: 'image/jpeg',
+    name: 'calm-night.jpg',
+    data: b4a.toString(picture.subarray(i * 10_000, (i + 1) * 10_000), 'base64')
+  }))
+  for (const part of [parts[2], parts[0]]) {
+    s.server.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(part) } })
+  }
+  await settle()
+  t.equal(s.messenger.thread(contact).length, 0, 'nothing until it is whole')
+
+  const person = keys()
+  s.messenger.addContact({ nostr: person.key, saved: true })
+  const ana = new NostrCarrier(person.secret, { now: s.time.now })
+  ana.attach(RELAY, s.net.get(RELAY)!.socket())
+  await settle()
+  ana.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(parts[1]) } })
+  await settle()
+  t.equal(s.messenger.thread(contact).length, 0, 'a part from anyone else is no part of it')
+
+  s.server.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(parts[1]) } })
+  await settle()
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.file!.name, 'calm-night.jpg')
+  t.equal(msg.file!.size, 25_000)
+  t.equal(files.length, 1)
+  t.ok(b4a.equals(files[0].data, picture), 'the picture as it was sent')
+  t.equal(files[0].by.saved, true)
   s.machines.close()
 })
 

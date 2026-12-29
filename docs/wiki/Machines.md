@@ -32,6 +32,8 @@ A machine's relays are used for that machine alone, unless you also have them in
 
 One machine can send for several things. `anypath send --from "build status" "all tests pass"` says which, and ekho shows it beside the message's time. `ask` takes `--from` too.
 
+A machine on Nostr relays can also send you a picture, such as a screenshot. It comes sealed for your phone alone, in parts, and shows in its chat like a photo; tap it to keep it. It shows once ekho is open.
+
 Its messages notify you even when ekho is closed (on Android). A relay that makes you sign in is the exception: what comes through one waits until you open ekho. If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as those of someone added in person do.
 
 <br clear="right">
