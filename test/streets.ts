@@ -88,11 +88,11 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 test('streets: a tile is read for what the map draws, in the order it does', (t) => {
   const tile = readTile(TOWN)!
-  t.same(
+  t.deepStrictEqual(
     tile.shapes.map(({ kind }) => kind),
     [BUILT, LAKE, STREET]
   )
-  t.same([...tile.shapes[2].parts[0]], [0, 0, 900, 40])
+  t.deepStrictEqual([...tile.shapes[2].parts[0]], [0, 0, 900, 40])
   t.equal(tile.places[0].name, 'Banya', 'in the letters the towns are in')
   t.equal(readTile(TOWN.subarray(0, TOWN.length - 7)), null, 'one cut short is none')
 })
@@ -159,8 +159,9 @@ test('lands: a room is drawn as the land is where it is, and a country as neithe
   const lands = new Lands(relief, new Towns(townList))
   const on = (name: string) => lands.of('room:' + name)!.things
   t.ok(on('#bansko').includes('peak'))
-  t.same(on('#varna'), ['boat'])
+  t.deepStrictEqual(on('#varna'), ['boat'])
   t.ok(on('geo:sx2wn').includes('peak'))
-  for (const name of ['#bulgaria', '#hiking', 'geo:sx']) t.same(on(name), ['firs', 'tree'], name)
+  for (const name of ['#bulgaria', '#hiking', 'geo:sx'])
+    t.deepStrictEqual(on(name), ['firs', 'tree'], name)
   t.equal(lands.of('key:00'), null, "a person's own says nothing of where they are")
 })

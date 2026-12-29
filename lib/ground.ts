@@ -187,7 +187,7 @@ const CLOSER: Record<
 > = {
   [tiles.STREAM]: { paint: over.WATER, metres: 3, least: 1, most: 5, from: 0.02 },
   [tiles.RIVER]: { paint: over.WATER, metres: 12, least: 2, most: 14 },
-  [tiles.PATH]: { paint: over.STREET, metres: 1.5, least: 0.9, most: 2.5, from: 0.12, dash: 4 },
+  [tiles.PATH]: { paint: over.STREET, metres: 1.5, least: 0.9, most: 2.5, from: 0.25, dash: 4 },
   [tiles.RAIL]: { paint: over.BORDER, metres: 2, least: 1, most: 2.5, dash: 7 },
   [tiles.STREET]: { paint: over.STREET, metres: 6, least: 0.8, most: 13, from: 0.03 },
   [tiles.LANE]: { paint: over.WAY, metres: 8, least: 1.1, most: 15 },
