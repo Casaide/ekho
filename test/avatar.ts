@@ -3,7 +3,11 @@ import native from 'bare-native'
 import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
-import { avatar } from '../lib/ui/kit.ts'
+import Cards from '../lib/cards/pictures.ts'
+import { avatar, setPictures } from '../lib/ui/kit.ts'
+import letters from '../lib/cards/letters.bin' with { type: 'binary' }
+import os from 'bare-os'
+import path from 'bare-path'
 
 const { test } = tap
 const { Window } = native
@@ -12,6 +16,8 @@ const { Window } = native
 const actions = {} as never
 
 test('without a picture, a face is their card’s own drawing, the same each time', (t) => {
+  setPictures(new Cards(path.join(os.tmpdir(), 'ekho-cards-' + Date.now()), letters))
+  t.teardown(() => setPictures(null))
   const source = (seed: string) => avatar(seed, 52).children[0].source
   t.equal(source('name:ana'), source('name:ana'))
   t.notEqual(source('name:ana'), source('name:boris'))

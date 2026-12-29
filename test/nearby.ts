@@ -357,12 +357,13 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const at = shown.indexOf('Bluetooth and direct')
+  const at = shown.indexOf('Bluetooth')
   t.ok(at >= 0 && at < shown.indexOf('Radio'), 'tried first, before the radio')
   t.ok(shown.includes('Phones close by, no radio or internet'))
 
   ui.open('bluetooth')
-  t.ok(texts(ui.root).includes('Bluetooth is off'))
+  t.ok(texts(ui.root).includes('Phones close by'), 'its switch')
+  t.notOk(texts(ui.root).includes('No contacts close by'), 'off')
   ui.actions.setBluetooth(true)
   ui.render()
   t.equal(turned, true)
@@ -373,7 +374,7 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
   t.equal(ui.role('log'), 'ready', 'ready, not off, while on and nobody is near')
   ;(p.bt as any).state = 'waiting'
   ui.render()
-  t.ok(texts(ui.root).includes("Is your phone's Bluetooth on?"))
+  t.ok(texts(ui.root).includes("Your phone's Bluetooth is off"))
   t.equal(ui.role('log'), 'off')
 })
 
@@ -389,7 +390,7 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   t.equal(ui.page, 'meet')
   t.ok(setup.bluetooth, 'turned on to look')
   t.ok(a.nearby.looking)
-  t.ok(texts(ui.root).some((value) => value.startsWith('looking')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('Looking')))
 
   b.nearby.look()
   const theirs = once(b.nearby, 'meeting')
@@ -400,7 +401,7 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   const other: Meeting = await theirs
   await (mine.card ?? once(mine, 'card'))
   ui.render()
-  t.ok(texts(ui.root).includes('Bo'), 'their name')
+  t.ok(texts(ui.root).includes('bo'), 'their name')
 
   const saved = once(a.messenger, 'contacts')
   ui._meet.confirm(mine)
