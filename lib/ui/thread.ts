@@ -2759,20 +2759,11 @@ export default class Thread {
     // it, so a tap on one doesn't also open the message's details.
     const cards = plain
       ? [
-          button(
-            'show link',
-            () => {
-              this._unlocked.add(msg.id)
-              for (const url of urls) this.ui.previews?.again(url)
-              this.render()
-            },
-            {
-              color: colors.text,
-              fontSize: 15,
-              paddingVertical: 6,
-              textDecorationLine: 'underline'
-            }
-          )
+          link('show link', () => {
+            this._unlocked.add(msg.id)
+            for (const url of urls) this.ui.previews?.again(url)
+            this.render()
+          })
         ]
       : [...new Set(urls.slice(0, 2))].flatMap((url) => {
           if (url === opens) return []
