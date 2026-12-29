@@ -9,6 +9,7 @@ import style from '../lib/ui/style.ts'
 import { EACH, directly, whatConnects, whyConnect } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
 import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 
@@ -324,7 +325,7 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   ui.render()
   await press(ui, 'Connect on ekho')
   t.deepStrictEqual(toBo.nostr, [BO])
-  t.notOk(texts(ui.root).includes('Ask to connect on ekho'))
+  t.notOk(low(texts(ui.root)).includes('ask to connect on ekho'))
 })
 
 test('asking to connect shows as a card on both sides, and says once they say yes', async (t) => {
@@ -353,7 +354,7 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   theirs.render()
   t.ok(list(theirs).includes('ana asked to connect on ekho'))
   t.ok(list(theirs).includes(style.say(whatConnects(bo.messenger, bo.messenger.asking(toAna)!))))
-  t.notOk(list(ui).includes('connect'), 'nothing for the one who asked to tap')
+  t.notOk(low(list(ui)).includes('connect'), 'nothing for the one who asked to tap')
 
   await press(theirs, 'Connect')
   t.deepStrictEqual(toAna.nostr, [ANA])
@@ -363,7 +364,7 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   t.ok(list(ui).includes('Connected. You can chat privately over the internet now'))
   t.ok(list(theirs).includes('Connected. You can chat privately over the internet now'))
   t.notOk(list(ui).includes(WAITING))
-  t.notOk(list(theirs).includes('connect'), 'answered')
+  t.notOk(low(list(theirs)).includes('connect'), 'answered')
 })
 
 test('asked by someone with a radio, which may be private already, it says what more there is', (t) => {
@@ -500,7 +501,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   await flip(ui)
   t.equal(toBo.direct!.on, false)
   ui._contact._edit()
-  t.notOk(texts(ui.root).includes('Direct'), 'not while editing')
+  t.notOk(low(texts(ui.root)).includes('direct'), 'not while editing')
   ui._contact._edit()
   await flip(ui)
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')

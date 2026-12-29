@@ -13,7 +13,7 @@ const { test } = tap
 const { Window } = native
 
 // The actions the screens call, none of them used here.
-const actions = {} as never
+const actions = { wore: () => {} } as never
 
 test('without a picture, a face is their card’s own drawing, the same each time', (t) => {
   setPictures(new Cards(path.join(os.tmpdir(), 'ekho-cards-' + Date.now()), letters))

@@ -19,6 +19,7 @@ import { fresh } from '../lib/setup.ts'
 import { clean } from '../lib/saved.ts'
 import { clock, press } from './helpers.ts'
 import { jpegOf } from './crop.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window, Image } = native
@@ -601,5 +602,5 @@ test('making your profile public is a switch, off, that says what it gives away'
 
   ui.publics = null
   ui.render()
-  t.notOk(texts(ui.root).includes('Show my card to everyone'), 'not on a linked device')
+  t.notOk(low(texts(ui.root)).includes('show my card to everyone'), 'not on a linked device')
 })

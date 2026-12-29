@@ -30,6 +30,7 @@ import { jpegOf } from './crop.ts'
 import { grey } from './filters.ts'
 import type { Square } from '../lib/crop.ts'
 import type { Profile } from '../lib/profiles.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window, Image } = native
@@ -499,7 +500,7 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   await screen.pick.use()
   t.deepStrictEqual(cropped, [{ x: 80, y: 0, side: 480 }], 'the middle square, untouched')
   ui.render()
-  t.notOk(texts(ui.root).includes('Drag to choose what shows'))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
   screen._name.value = 'Ana'
   screen._about.value = 'out walking'
   screen.save()
@@ -584,7 +585,7 @@ test('a picture the filters cannot read is still used, with none offered', async
   picked.push(jpegOf(640, 480))
   await screen.pick.open()
   ui.render()
-  t.notOk(texts(ui.root).includes('Green'))
+  t.notOk(low(texts(ui.root)).includes('green'))
   await screen.pick.use()
   t.equal(cropped.length, 1)
 })
@@ -625,7 +626,7 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
 
   screen.pick.cancel()
   ui.render()
-  t.notOk(texts(ui.root).includes('Drag to choose what shows'))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
   t.equal(screen._picture, undefined, 'nothing picked')
   t.equal(profiling.profiles.mine, null)
 
@@ -662,7 +663,7 @@ test('a picture that is not a JPEG is said, not cropped', async (t) => {
   await screen.pick.open()
   ui.render()
   t.ok(texts(ui.root).includes("That picture couldn't be read"))
-  t.notOk(texts(ui.root).includes('Drag to choose what shows'))
+  t.notOk(low(texts(ui.root)).includes('drag to choose what shows'))
 })
 
 test('a photo the system could not read is said, and another can be picked', async (t) => {
@@ -679,7 +680,7 @@ test('a photo the system could not read is said, and another can be picked', asy
   await screen.pick.open()
   ui.render()
   t.ok(screen.pick.cropping)
-  t.notOk(texts(ui.root).includes("That picture couldn't be read"))
+  t.notOk(low(texts(ui.root)).includes("that picture couldn't be read"))
 })
 
 test('a linked device shows your profile as the phone has it, set there', (t) => {
@@ -730,7 +731,7 @@ test('onboarding: you set your picture and name, or skip it', async (t) => {
   ui.render()
   let shown = texts(ui.root)
   t.ok(shown.includes('Add a photo'))
-  t.notOk(shown.includes('A line about you'), 'just a picture and a name')
+  t.notOk(low(shown).includes('a line about you'), 'just a picture and a name')
 
   // Nothing put in: next saves nothing.
   onboarding.saveProfile()
@@ -916,7 +917,7 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   ui.showInfo(nas)
   ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('Add picture'))
-  t.notOk(texts(ui.root).includes('Remove'))
+  t.notOk(low(texts(ui.root)).includes('remove'))
 
   picked.push(jpegOf(640, 480))
   const { pick } = (ui as any)._contact
@@ -948,7 +949,7 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   // Linked, it's the phone's to set.
   ui.linking = { role: 'linked' } as never
   ui.render()
-  t.notOk(texts(ui.root).includes('Add picture'))
+  t.notOk(low(texts(ui.root)).includes('add picture'))
 })
 
 test('a room you control has a picture of its own, yours alone', (t) => {
@@ -1016,7 +1017,7 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   ui.showInfo(alerts)
   ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('Add picture'))
-  t.notOk(texts(ui.root).includes('Remove'))
+  t.notOk(low(texts(ui.root)).includes('remove'))
 
   const { pick } = (ui as any)._contact
   picked.push(jpegOf(640, 480))
@@ -1039,7 +1040,7 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   const role = ui.linking
   ui.linking = { role: 'linked' } as never
   ui.render()
-  t.notOk(texts(ui.root).includes('Add picture'))
+  t.notOk(low(texts(ui.root)).includes('add picture'))
   ui.linking = role
 
   // Unfollowed on a linked device while the square was being chosen.

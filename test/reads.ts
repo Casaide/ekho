@@ -272,7 +272,7 @@ test('ticks in place of words, for how far ours got', async (t) => {
   await press(ui, 'Read marks')
   t.equal(ana.reads.on, false)
   ui.select(ana.contact)
-  t.notOk(says('read'))
+  t.notOk(says('Read'))
   ana.nostr.relay(false)
   ana.messenger.send(ana.contact, 'later')
   t.ok(

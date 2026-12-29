@@ -5,6 +5,7 @@ import type { Contact } from '../lib/types.ts'
 import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
 import { FakeBitchat, press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -49,7 +50,7 @@ test('bitchat is a way to send in settings, off until turned on', async (t) => {
   ui.open('bitchat')
   const words = await shown()
   t.ok(words.includes('phones near you can see your name'))
-  t.notOk(words.includes('here now'), 'and nothing more until then')
+  t.notOk(low(words).includes('here now'), 'and nothing more until then')
   await press(ui, 'Chat with everyone close by')
   t.deepStrictEqual(did, [true])
 })
@@ -140,5 +141,5 @@ test('someone met there: how to go on once apart, and that they can', async (t) 
   messenger.contacts.setFar(boro, BORO, { told: '09'.repeat(32) })
   const words = await shown()
   t.ok(words.includes('to their bitchat, when apart'))
-  t.notOk(words.includes('make you a favourite'))
+  t.notOk(low(words).includes('make you a favourite'))
 })

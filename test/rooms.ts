@@ -408,7 +408,7 @@ test('with paths off, it says who a picture still reaches', (t) => {
   ;(ui as any)._contact._edit()
   const says = (words: string) => {
     ui.render()
-    return texts(ui.root).some((s) => s.includes(words))
+    return texts(ui.root).some((s) => s.toLowerCase().includes(words.toLowerCase()))
   }
   Object.assign(ui.setup, { nostr: true, bluetooth: true })
   t.notOk(says('is off'))

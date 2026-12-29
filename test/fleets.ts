@@ -26,6 +26,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { portable } from '../lib/restore.ts'
 import { press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -793,11 +794,11 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   say('state', { key: puzzle, state: JSON.stringify({ ...state, details }), ts: 0 })
   await until(() => shown().includes('exit code 1 · memory none'))
   t.ok(shown().includes('channel 6'))
-  t.notOk(shown().includes('tried'))
+  t.notOk(low(shown()).includes('tried'))
   await press(ui, 'photos ›')
   t.ok(shown().includes('tried') && shown().includes('3 times'))
   await press(ui, 'photos')
-  t.notOk(shown().includes('tried'))
+  t.notOk(low(shown()).includes('tried'))
 
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
   await until(() => fleets.things(key)[0].state.wifi === 'failed')
@@ -1010,19 +1011,19 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
 
   for (let n = 2; n <= 40; n++) event(n)
   await until(() => shown().includes('n 40'))
-  t.notOk(shown().includes('n 1'))
+  t.notOk(low(shown()).includes('n 1'))
   await press(ui, 'Older')
   t.ok(shown().includes('n 1'))
-  t.notOk(shown().includes('n 40'), 'a page at a time')
+  t.notOk(low(shown()).includes('n 40'), 'a page at a time')
   await press(ui, 'Newer')
   t.ok(shown().includes('n 40'))
   await press(ui, 'Older')
   fleets._fleets.get(key)!.log.clear()
   event(41)
   await until(() => shown().includes('n 41'))
-  t.notOk(shown().includes('newer'), 'begun anew, it shows from its start')
+  t.notOk(low(shown()).includes('newer'), 'begun anew, it shows from its start')
   await press(ui, 'Hide reports')
-  t.notOk(shown().includes('n 41'))
+  t.notOk(low(shown()).includes('n 41'))
 })
 
 test('back from a room goes where it was opened from, whatever was over it', async (t) => {
@@ -1294,7 +1295,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
   t.equal(messenger.thread(contact).at(-1)!.text, 'reset for the next team · you')
 
   ui.showInfo(contact)
-  t.notOk(shown().includes('save to contacts'))
+  t.notOk(low(shown()).includes('save to contacts'))
   await press(ui, 'Remove this room')
   t.equal(messenger.contacts.get(contact.id), null)
   t.equal(messenger.requests().length, 0)

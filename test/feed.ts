@@ -4,6 +4,7 @@ import EventEmitter from 'bare-events'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeNtfy } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -102,8 +103,8 @@ test('a topic is a feed: the newest at the end, titles apart, and no message box
   t.ok(at('from an older ekho') < at('⚠️ Freezer'))
   t.ok(shown.includes('warm'), 'its words under its title')
   t.ok(shown.some((s) => s.startsWith('Urgent · ')))
-  t.notOk(shown.includes('Send'))
-  t.notOk(shown.includes('Message'))
+  t.notOk(low(shown).includes('send'))
+  t.notOk(low(shown).includes('message'))
   t.equal(messenger.unread(alerts), 0, 'read by being open')
 })
 
@@ -131,14 +132,14 @@ test("an alert's links say where they go, and only a browser's open", async (t: 
   t.notOk(texts(ui.root).some((s) => s.includes('tel:') && s.endsWith('›')))
   t.equal(previews.asked.size, 0, 'nothing is fetched for being there')
 
-  t.notOk(texts(ui.root).includes('nas'))
+  t.notOk(low(texts(ui.root)).includes('nas'))
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
   t.ok(texts(ui.root).includes('nas'), 'its tags, once tapped')
   t.ok(texts(ui.root).some((s) => s.includes('not shown: they can act')))
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
-  t.notOk(texts(ui.root).includes('nas'), 'and put away again')
+  t.notOk(low(texts(ui.root)).includes('nas'), 'and put away again')
 })
 
 test("a picture on the topic's server shows by itself, unless links aren't loaded", (t) => {
@@ -159,7 +160,7 @@ test("a picture on the topic's server shows by itself, unless links aren't loade
   previews.found.set(PHOTO, { image: '/tmp/front.jpg', bytes: 8_000_000 })
   ui.render()
   t.ok(pictures(ui.root).includes('/tmp/front.jpg'))
-  t.notOk(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'))
+  t.notOk(low(texts(ui.root)).includes('📎 ntfy.example.org · front.jpg ›'))
   t.ok(texts(ui.root).includes('📎 elsewhere.example · front.jpg ›'))
 })
 
@@ -242,11 +243,11 @@ test('many alerts show a page at a time', async (t: any) => {
   ui.select(alerts)
   ui.render()
   t.ok(texts(ui.root).includes('alert 49'))
-  t.notOk(texts(ui.root).includes('alert 9'))
+  t.notOk(low(texts(ui.root)).includes('alert 9'))
   await touch(ui.root, 'Show earlier alerts')
   ui.render()
   t.ok(texts(ui.root).includes('alert 0'))
-  t.notOk(texts(ui.root).includes('Show earlier alerts'))
+  t.notOk(low(texts(ui.root)).includes('show earlier alerts'))
 })
 
 test('it opens on as many as fill the screen, and the rest are laid above them', async (t: any) => {
@@ -321,7 +322,7 @@ test("an alert can't hide where its links go", async (t: any) => {
   ui.select(alerts)
   const links = texts(ui.root).filter((s) => s.endsWith('›'))
   t.ok(links.some((s) => s.startsWith('📎 evil.example · ')))
-  t.notOk(links.some((s) => s.includes('/login')))
+  t.notOk(links.some((s: string) => low(s).includes('/login')))
   t.equal(previews.asked.size, 0)
 })
 

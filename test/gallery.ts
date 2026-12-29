@@ -5,6 +5,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import type { Message } from '../lib/types.ts'
 import { FakeRadio, press, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -113,7 +114,7 @@ test("someone's info leads to the links in their chat, and each to its message",
   const { messenger, ui, hear, lena, known, opened } = chat(t)
   ui.select(lena)
   ui.toggleInfo()
-  t.notOk(texts(ui.root).includes('Photos, files and links'), 'not with nothing shared')
+  t.notOk(low(texts(ui.root)).includes('photos, files and links'), 'not with nothing shared')
   ui.back()
 
   hear('the hut: ' + HUT)
@@ -162,7 +163,7 @@ test('photos, files and links share the width between them, each a tap', async (
   await press(ui, 'Links · 1')
   await wait(100)
   t.deepStrictEqual(tabs(), [190, 190])
-  t.notOk(texts(ui._gallery._list).includes('trip.pdf'))
+  t.notOk(low(texts(ui._gallery._list)).includes('trip.pdf'))
 })
 
 test('a link that waits for a yes in the chat asks nothing of its site here', async (t) => {
