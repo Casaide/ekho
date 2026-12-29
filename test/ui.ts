@@ -6420,6 +6420,11 @@ test('one tap at the top shows a whole chat as it was written, and back', async 
   t.ok(said().includes('Good morning'), 'one alone the other way')
   await tapped(thread._language)
   t.ok(said().includes('Good morning') && said().includes('We leave at nine'))
+
+  await tapped(thread._language)
+  ui.showOriginals(true)
+  ui.render()
+  t.ok(said().includes('Добро утро') && said().includes('Good morning'), 'both, once asked for')
 })
 
 test('translations coming in leave what is being read where it is', async (t) => {

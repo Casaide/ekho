@@ -44,8 +44,8 @@ export function sentence(words: string, exact: string[] = []): string {
   return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
 }
 
-// The look every screen is drawn in: flat, square, in ink on the page's own
-// ground, with lines between things rather than boxes round them. The colour
+// The look every screen is drawn in: flat, in ink on the page's own ground,
+// soft at the corners, with a tone of the page for what holds words. The colour
 // is the cards' (lib/cards/). Screens and components ask here for sizes and
 // styles rather than writing them inline; the colours come from the theme, so
 // read them when building.
@@ -367,20 +367,12 @@ const style = {
     }
   },
 
-  // The message area: edge to edge along the bottom, the route on top, the
-  // text, a row of tools with send at its right, and how much of the limit
-  // is used along the bottom edge.
+  // The message area: a rounded box at the bottom of the page, with the
+  // options, the text and send, what it answers above it, and under it how
+  // much of the limit is used.
   composer: {
     frame() {
       return {}
-    },
-    // Along its top edge, heavier while you type.
-    rule(focused: boolean) {
-      return {
-        height: focused ? 2 : 1,
-        marginTop: focused ? 0 : 1,
-        opacity: 0
-      }
     },
     // Send, and what goes over it in a taller box, or `beside` it in one that
     // stays a line.

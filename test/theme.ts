@@ -39,8 +39,11 @@ test('words can be read on the paper of any card, by day and by night', (t) => {
     for (const name of ['day', 'night']) {
       apply(name, of)
       const { ground, text, soft, muted, hint } = theme.colors
-      for (const words of [text, soft, muted]) t.ok(contrast(words, ground) >= 4.5, name)
-      t.ok(contrast(hint, ground) >= 3, name)
+      // On the page, and in the boxes that are a tone of it.
+      for (const under of [ground, mix(text, ground, 0.06)]) {
+        for (const words of [text, soft, muted]) t.ok(contrast(words, under) >= 4.5, name)
+        t.ok(contrast(hint, under) >= 3, name)
+      }
     }
   }
 })

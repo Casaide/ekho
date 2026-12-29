@@ -651,7 +651,7 @@ export default class Thread {
     this._input.autoCorrect = true
     this._input.autoCapitalize = 'sentences'
     this._input.returnKeyType = 'send'
-    // The composer's top line lights instead.
+    // The cursor in it says enough.
     this._input.focusRing = false
     this._perLine = 0
     this._input.on('submit', () => this._return())
@@ -2134,7 +2134,12 @@ export default class Thread {
       if (!mine && parseReport(msg.text) === null && translator?.state === 'on') {
         const english = translator.translation(this._question(msg))
         if (english === null) {
-          const translate = () => this._act(() => translator.translate(this._question(msg)))
+          const translate = () =>
+            this._act(() => {
+              // Asked for by itself: in English in a chat shown as written too.
+              if (this._written.has(this.ui.selected!.id)) this._original.add(msg.id)
+              translator.translate(this._question(msg))
+            })
           quiet('language', 'translate', translate)
         } else if (english !== this._question(msg) && !this.ui.originals) {
           const original = this._asWritten(contact, msg)
@@ -2895,7 +2900,7 @@ export default class Thread {
   _turnOver(): void {
     const { id } = this.ui.selected!
     if (!this._written.delete(id)) this._written.add(id)
-    this._original.clear()
+    for (const msg of this.ui.messenger.thread(this.ui.selected!)) this._original.delete(msg.id)
     this._shown = ''
     this.render()
   }
@@ -3533,6 +3538,7 @@ export default class Thread {
   // only its original.
   showOriginals(): void {
     this._original.clear()
+    this._written.clear()
     this.invalidate(null)
   }
 
