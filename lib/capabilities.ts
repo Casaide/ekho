@@ -72,8 +72,9 @@ export function answer(
     case 'lora.recent': {
       const wanted = text(params.channel)
       const rooms = radioChannels(source).filter((c) => wanted === null || same(c.name, wanted))
-      if (wanted !== null && rooms.length === 0)
+      if (wanted !== null && rooms.length === 0) {
         throw new Refused('failed', 'no public radio channel ' + wanted)
+      }
       const lines = rooms.flatMap((room) =>
         open(source.thread(room))
           .filter((m) => m.via === 'lora')
