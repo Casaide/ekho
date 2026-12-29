@@ -147,7 +147,8 @@ const WHY: Record<string, string> = {
   muted: 'muted',
   fast: 'too fast',
   flood: 'part of a flood',
-  repeat: 'said already'
+  repeat: 'said already',
+  packet: 'radio data'
 }
 
 // Failure reasons, in words.

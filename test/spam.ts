@@ -3,6 +3,7 @@ import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
+import { isPacketText } from '../lib/packet-text.ts'
 import Shield, { foldable, skeleton } from '../lib/spam.ts'
 import { FakeGeo, FakeRadio, FakeStream, clock } from './helpers.ts'
 
@@ -465,4 +466,111 @@ test('spam: unmuting after the chat is gone, or when it was all hidden, loses no
   messenger.unfollowPlace(SOFIA)
   messenger.unmute(messenger.muted()[0].key)
   t.equal(messenger.contacts.get('geo:' + SOFIA), null)
+})
+
+// A radio packet as text, from a sender made up for it, as seen in a channel.
+function packet(n: number): string {
+  const node = (0x7b53a9d3 + n * 7919).toString(16)
+  return 'Echo !' + node + '>!ffffffff p67: 0dcf02f46a1216085815105881401d97f' + n.toString(16)
+}
+
+test('spam: radio packets posted as text are hidden, whoever they say they are', (t) => {
+  const { c, stream, messenger, hills } = setup()
+  const said: string[] = []
+  messenger.on('message', (m: any) => said.push(m.text))
+
+  irc(stream, '_7d1550cd|mt', "Now tell me who's doing the bridges")
+  // Enough of them to be a flood, were they counted.
+  for (let i = 0; i < 80; i++) {
+    c.tick(500)
+    irc(stream, '_' + (0x07c091a5 + i).toString(16) + '|mt', packet(i))
+  }
+  irc(stream, 'maria', 'what is all this?')
+
+  const shown = messenger.thread(hills).map((m) => m.text)
+  t.deepStrictEqual(shown, ["Now tell me who's doing the bridges", 'what is all this?'])
+  t.deepStrictEqual(said, shown, 'nothing told of them')
+  t.equal(messenger.unread(hills), 2)
+  t.equal(messenger.hidden(hills).length, 80, 'kept behind a count')
+  t.ok(messenger.hidden(hills).every((m) => m.hidden === 'packet'))
+})
+
+test('spam: radio packets already in a chat are hidden at the next start', (t) => {
+  const { stream, messenger, hills } = setup()
+  irc(stream, 'maria', 'anyone up the hill?')
+  irc(stream, '_07c091a5|mt', 'to be a packet')
+  irc(stream, 'ivan', 'me, at noon')
+  irc(stream, '_6dacbd7a|mt', 'to be another')
+  messenger.markRead(hills)
+  const state = JSON.parse(JSON.stringify(messenger.toJSON()))
+  // As one saved before ekho knew them.
+  state.threads['#hills'][1].text = packet(1)
+  state.threads['#hills'][3].text = packet(2)
+
+  const again = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net', state })
+  const there = again.contacts.get('#hills')!
+  const lines = again.thread(there)
+  t.deepStrictEqual(
+    lines.map((m) => m.text),
+    ['anyone up the hill?', 'me, at noon']
+  )
+  t.deepStrictEqual(
+    again.hidden(there).map((m) => [m.hidden, m.after]),
+    [
+      ['packet', lines[0].id],
+      ['packet', lines[1].id]
+    ],
+    'each where it was'
+  )
+  t.equal(again.unread(there), 0, 'still read')
+})
+
+test('spam: only a line that is nothing but a packet is one', (t) => {
+  for (const text of [
+    'Echo !7b53a9d3>!ffffffff p67: 0dcf02f46a1216085815105881401d97fcda40250fe6093f2898dbd103',
+    'Echo !abcd700f>!7d1550cd p4: 0a092161626364373030',
+    '!abcd700f -> !7d1550cd p4: 0a0921…',
+    'Echo !abcd700f>!7d1550cd p3:',
+    'Echo !abcd700f>!7d1550cd p4: 0a\n',
+    'Echo !abcd700f>!7d1550cd p4: 0a\nEcho !abcd700f>!1543e33d p4: 0b'
+  ]) {
+    t.ok(isPacketText(text), text)
+  }
+  for (const text of [
+    '',
+    'Echo',
+    'is !7b53a9d3 anyone here?',
+    'Why !7b53a9d3>!ffffffff p67: 0dcf02',
+    'See: !7b53a9d3>!ffffffff p67: 0dcf02',
+    '!7b53a9d3 > !ffffffff',
+    'why does Echo !abcd700f>!7d1550cd p4: 0a0921 keep coming?',
+    'Echo !abcd700f>!7d1550cd p4: 0a0921 what is this',
+    'my key: 0dcf02f46a1216085815105881401d97fcda40250fe6093f2898dbd1030dcf02',
+    'Echo !abcd700f>!7d1550cd p4: 0a\nwhat is this?'
+  ]) {
+    t.notOk(isPacketText(text), text)
+  }
+})
+
+test('spam: a packet inside something someone pasted shows with the rest', (t) => {
+  const { c, stream, messenger, hills } = setup()
+  for (const line of ['what is this log?', packet(1), packet(2), 'it came from my radio']) {
+    irc(stream, 'maria', line)
+    c.tick(50)
+  }
+  const [msg] = messenger.thread(hills)
+  t.equal(msg.text, ['what is this log?', packet(1), packet(2), 'it came from my radio'].join('\n'))
+  t.equal(messenger.hidden(hills).length, 0)
+})
+
+test("spam: unmuting someone doesn't bring radio packets back", (t) => {
+  const { stream, messenger, hills } = setup()
+  irc(stream, 'maria', 'hello')
+  messenger.mute(messenger.thread(hills)[0])
+  irc(stream, 'maria', packet(1))
+  messenger.unmute(messenger.muted()[0].key)
+  t.deepStrictEqual(
+    messenger.thread(hills).map((m) => m.text),
+    ['hello']
+  )
 })
