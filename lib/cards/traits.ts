@@ -48,6 +48,20 @@ const SKIES: Sky[] = ['sun', 'moon', 'streaks', 'stars', 'birds', 'low sun', 'lo
 export type Thing = 'mast' | 'firs' | 'peak' | 'reeds' | 'boat' | 'palm' | 'tree' | 'heron'
 const THINGS: Thing[] = ['firs', 'boat', 'tree', 'peak', 'reeds', 'palm', 'heron', 'firs']
 
+// What may stand on it, and how the land behind lies, where that's known; null
+// for the seed's own.
+export interface Lie {
+  things: Thing[]
+  land: number | null
+}
+
+let lies: (seed: string) => Lie | null = () => null
+
+// Where rooms are, set by the app (lib/cards/lands.ts).
+export function setLies(fn: (seed: string) => Lie | null): void {
+  lies = fn
+}
+
 export interface Traits {
   paper: Paper
   face: Face
@@ -76,8 +90,11 @@ export default function traits(
   const face = FACES[pick(6)]
   const layout = pick(4)
   const sky = SKIES[pick(8)]
-  const land = pick(5)
-  const thing = THINGS[pick(8)]
+  const own = { land: pick(5), thing: pick(8) }
+  const lie = lies(seed)
+  const thing = lie === null ? THINGS[own.thing] : lie.things[own.thing % lie.things.length]
+  // Never water behind what isn't by any.
+  const land = lie === null ? own.land : (lie.land ?? own.land % 4)
   return {
     paper: PAPERS[opts.paper ?? paper] ?? PAPERS[paper],
     face,

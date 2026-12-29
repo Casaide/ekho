@@ -30,11 +30,12 @@ export default class Pictures {
   }
 
   // One saved before; null if it's gone.
-  async read(name: string): Promise<{ file: string; bytes: Uint8Array } | null> {
+  async read(name: string): Promise<{ file: string; bytes: Uint8Array; at: number } | null> {
     await this._trimmed
     const file = path.join(this.dir, name)
     try {
-      return { file, bytes: (await fs.promises.readFile(file)) as Uint8Array }
+      const bytes = (await fs.promises.readFile(file)) as Uint8Array
+      return { file, bytes, at: (await fs.promises.stat(file)).mtimeMs }
     } catch {
       return null
     }

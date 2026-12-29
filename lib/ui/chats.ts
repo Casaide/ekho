@@ -224,7 +224,7 @@ export default class Chats {
               [
                 drawn('find', 22),
                 text(
-                  style.say('find people and places'),
+                  style.say('find'),
                   {
                     color: colors.muted,
                     fontSize: 17,
@@ -488,7 +488,7 @@ export default class Chats {
 
     const row = view({ backgroundColor: selected ? colors.well : undefined, cursor: 'pointer' }, [
       view(look.box, [
-        this.ui.face(contact, 60),
+        this.ui.face(contact, 50),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
             text(name, { ...look.name, flexShrink: 1 }, 1),

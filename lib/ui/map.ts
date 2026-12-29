@@ -34,6 +34,8 @@ import type { Position } from '../position.ts'
 import { addPerson } from './people.ts'
 import { roomSeed } from '../sigil.ts'
 import { buttons, panel } from './map-panel.ts'
+import { named as streetNames, places as smaller } from '../streets.ts'
+import type { Somewhere, Spread } from '../streets.ts'
 import Choosing, { sentPosition } from './position.ts'
 import {
   colors,
@@ -54,6 +56,7 @@ import {
   list,
   listed,
   pinch,
+  pathRow,
   press,
   splits,
   topBar,
@@ -124,6 +127,40 @@ const FRIENDS = 2
 const FRAME = 40
 // How many towns are offered as one is typed.
 const FOUND = 5
+// People in a city, and in a big town.
+const HUGE = 250_000
+const LARGE = 8_000
+// From how close streets have their names, how many at once, and how wide a
+// letter of one is.
+const STREETS = 26_000
+const LABELS = 30
+const SMALLER = 6.3
+// From how close hamlets and quarters are named, and what counts as one.
+const HAMLETS = 9_000
+const HAMLET = 300
+// How far from a village's middle still is it, in metres.
+const INSIDE = 1500
+// How far a street may turn and still be written along.
+const STRAIGHT = 0.3
+
+interface Lettering {
+  fontSize: number
+  fontWeight: string
+  // How wide one letter is counted as.
+  letter: number
+}
+
+const BIG: Lettering = { fontSize: 15, fontWeight: '600', letter: LETTER }
+const MIDDLE: Lettering = { fontSize: 14, fontWeight: '500', letter: LETTER }
+const LITTLE: Lettering = { fontSize: 13, fontWeight: 'normal', letter: LETTER }
+
+// Part of a street, straight enough: its middle, how long, and its slope.
+interface Run {
+  x: number
+  y: number
+  long: number
+  angle: number
+}
 
 interface Mark {
   id: string
@@ -153,6 +190,8 @@ type Picked =
   | { kind: 'radios'; ids: string[] }
   | { kind: 'place'; cell: string }
   | { kind: 'people' }
+  // Whose map it is.
+  | { kind: 'credit' }
   // One someone sent, and who.
   | { kind: 'sent'; position: Position; by: string | null }
   | null
@@ -160,9 +199,9 @@ type Picked =
 // `~/map`: the radios heard and where they last said they were, over the
 // places (public chats by area) you follow or could join. It opens on what's
 // known of where you are: your radio, those near it, a place you follow, or the
-// town you gave. With none of them it asks for one. The background is land,
-// water, roads and towns from inside the app: nothing is fetched, so it works
-// with no internet and nobody learns where you look.
+// town you gave. With none of them it asks for one. From far out the
+// background is land, water, roads and towns from inside the app; close in it's
+// OpenStreetMap's streets, fetched for where you look and kept.
 export default class MapScreen {
   ui: Ui
   root: any
@@ -197,6 +236,8 @@ export default class MapScreen {
   _found: any
   // How far a round distance is, in the corner.
   _rule: any
+  // Whose map it is, as its licence asks.
+  _credit: any
   _size: Size
   // Over the middle while a position is picked.
   _cross: any
@@ -208,10 +249,15 @@ export default class MapScreen {
   // What the panel lists, for a list not to be built again under a finger.
   _panelKey: string | null
   // Where each area's bubble is, to tap.
-  _bubbles: { cell: string; rect: Rect }[]
+  _bubbles: { cell: string; called: string; rect: Rect }[]
   // Towns named at that scale when last drawn: they stay as it moves.
   _named: Set<string>
   _namedAt: number
+  // Whether it's what's on screen.
+  _shown: boolean
+  // The streets drawn last, and what's called what on them.
+  _streets: Spread[]
+  _smaller: Somewhere[]
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -230,6 +276,9 @@ export default class MapScreen {
     this._drawing = null
     this._named = new Set()
     this._namedAt = 0
+    this._shown = false
+    this._streets = []
+    this._smaller = []
 
     this._back = back(() => this.ui.back())
     // As big as the stage, and in a holder that doesn't cut it off: Android
@@ -243,6 +292,10 @@ export default class MapScreen {
     this._landKey = ''
     this._landLook = null
     this._found = view({ position: 'absolute', left: 0, right: 0, top: 0 })
+    // Streets as they come, a few at a time.
+    this.ui.streets?.on('change', () => {
+      if (this._shown && !this.root.destroyed) this._drawLater(this.look)
+    })
     this._field = input('find a town or a friend')
     this._field.returnKeyType = 'search'
     this._field.style = { flex: 1, color: colors.text, fontSize: 17, padding: 0 }
@@ -250,6 +303,15 @@ export default class MapScreen {
     this._field.on('submit', () => this._finds()[0]?.go())
     this._panel = view({ position: 'absolute', left: 0, right: 0, bottom: 0 })
     this._rule = view({ position: 'absolute', left: 14, top: 14, gap: 3 })
+    this._credit = press(
+      view({ position: 'absolute', right: 8, top: 8, padding: 6 }, [
+        text('© OpenStreetMap', { color: colors.soft, fontSize: 12 }, 1)
+      ]),
+      () => {
+        this.picked = { kind: 'credit' }
+        this.render()
+      }
+    )
     // Over the map and under the panel: a finger moves it, two zoom it, a tap
     // picks what's nearest.
     const touch = view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 })
@@ -305,12 +367,13 @@ export default class MapScreen {
       ...(Bare.platform === 'android'
         ? []
         : [
-            view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [
+            view({ position: 'absolute', right: 12, top: 36, gap: 8 }, [
               zoom('+', 2),
               zoom('−', 0.5)
             ])
           ]),
       this._rule,
+      this._credit,
       this._panel,
       this._found
     ])
@@ -367,11 +430,11 @@ export default class MapScreen {
   }
 
   // Round a town, with its public chat to join.
-  showTown(cell: string): void {
+  showTown(cell: string, spot = cell): void {
     this.choosing = null
     this.picked = { kind: 'place', cell }
     this.ui.town ??= cell
-    this._lookAt(center(cell))
+    this._lookAt(center(spot))
   }
 
   // For a position to send in a conversation, starting from your radio.
@@ -383,6 +446,7 @@ export default class MapScreen {
 
   // Off screen: what a chat opened it for is done with.
   left(): void {
+    this._shown = false
     if (this._drawing !== null) clearTimeout(this._drawing)
     this._drawing = null
     if (this._field.value !== '') this._type('')
@@ -518,6 +582,7 @@ export default class MapScreen {
   }
 
   render(): void {
+    this._shown = true
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     // Whoever it was for is gone.
     if (this.choosing !== null && this.choosing.contact === null) this.choosing = null
@@ -553,14 +618,15 @@ export default class MapScreen {
 
   // The page first, with the background it had: a new one takes a moment, and
   // coming back to the map, or to another part of it, must not wait for that.
-  _drawLater(look: Look): void {
-    if (this._drawing !== null) return
+  _drawLater(look: Look | null): void {
+    if (this._drawing !== null || look === null) return
+    this.ui.streets?.look(look, this._size)
     if (this._landKey === this._keyOf(look)) return
     this._drawing = setTimeout(() => {
       this._drawing = null
       if (this.root.destroyed || this.look === null || this._live !== null) return
       this._drawLand(this.look)
-      this._place(this.look)
+      this.render()
     }, FRAME)
   }
 
@@ -620,6 +686,7 @@ export default class MapScreen {
       ]),
       setup.places.map((cell) => [cell, this._townOf(cell)]),
       messenger.towns !== null,
+      this._landKey,
       this._areas(look)
     ])
   }
@@ -638,7 +705,7 @@ export default class MapScreen {
   }
 
   // The areas to say: those you're in, those with someone in them once that's
-  // counted, and the one picked. Several by one name are one, the busiest.
+  // counted, and the one picked.
   _areas(look: Look): Area[] {
     const { messenger, setup } = this.ui
     const length = gridAt(look)
@@ -658,15 +725,7 @@ export default class MapScreen {
     })
     const worth = (area: Area) =>
       (area.cell === picked ? 2e6 : 0) + (area.followed ? 1e6 : 0) + area.here
-    const said = new Set<string>()
-    return areas
-      .sort((a, b) => worth(b) - worth(a))
-      .filter(({ town, cell, followed }) => {
-        const name = town ?? cell
-        if (said.has(name) && !followed && cell !== picked) return false
-        said.add(name)
-        return true
-      })
+    return areas.sort((a, b) => worth(b) - worth(a))
   }
 
   // What the list of radios says, when it's shown.
@@ -746,7 +805,13 @@ export default class MapScreen {
   }
 
   _keyOf(look: Look): string {
-    return JSON.stringify([look, this._size, colors.land])
+    const streets = this.ui.streets?.within(look, this._size) ?? []
+    return JSON.stringify([
+      look,
+      this._size,
+      colors.land,
+      streets.map(({ z, x, y }) => [z, x, y].join('/'))
+    ])
   }
 
   _drawLand(look: Look): void {
@@ -756,11 +821,15 @@ export default class MapScreen {
     if (key === this._landKey) return
     this._landKey = key
     const { towns } = ui.messenger
+    this._streets = ui.streets?.within(look, size) ?? []
+    this._smaller = smaller(this._streets)
     const picture = ui.ground.draw(
       look,
       size,
       { ...colors, town: colors.accent },
-      towns === null ? [] : lived(look, size, towns)
+      towns === null ? [] : lived(look, size, towns),
+      'map',
+      this._streets
     )
     this._land.source = picture?.source ?? null
     this._landLook = look
@@ -778,6 +847,8 @@ export default class MapScreen {
     const { says, width } = rule(look)
     const side = { width: 1, height: 5, backgroundColor: colors.soft }
     clear(this._rule)
+    const credited = this._streets.length > 0
+    this._credit.style = { ...this._credit.style, display: credited ? 'flex' : 'none' }
     this._rule.appendChild(text(style.say(says), { color: colors.soft, fontSize: 13 }, 1))
     this._rule.appendChild(
       view({ width, flexDirection: 'row', alignItems: 'flex-end' }, [
@@ -798,11 +869,11 @@ export default class MapScreen {
       y: number,
       value: string,
       color: string,
-      bold = false,
+      size: Lettering,
       must = false,
       apart = 0
     ) => {
-      const width = value.length * LETTER + 4
+      const width = value.length * size.letter + 4
       const rect = { x: x - width / 2, y, width, height: 16 }
       const room = {
         x: rect.x - apart,
@@ -818,8 +889,8 @@ export default class MapScreen {
           {
             ...centred(rect),
             color,
-            fontSize: bold ? 15 : 13,
-            fontWeight: bold ? '600' : 'normal'
+            fontSize: size.fontSize,
+            fontWeight: size.fontWeight
           },
           1
         )
@@ -867,7 +938,7 @@ export default class MapScreen {
       else this._mark(crowd.of[0], look)
     }
     if (you !== null) {
-      name(you.x, you.y + 13, style.say('you'), colors.text, true, true)
+      name(you.x, you.y + 13, style.say('you'), colors.text, BIG, true)
     }
     const alone = this._crowds.filter((crowd) => crowd.of.length === 1).map((crowd) => crowd.of[0])
     for (const mark of alone.sort((a, b) => rank(this, a) - rank(this, b))) {
@@ -878,7 +949,7 @@ export default class MapScreen {
       if (!friend && !chosen && look.scale < NAMES) continue
       // Under a friend's card; over the dot of anyone else.
       const y = friend ? mark.y + cardHeight(CARD) / 2 + 3 : mark.y - 26
-      name(mark.x, y, this._nameOf(mark.id), friend ? colors.text : colors.soft, true, chosen)
+      name(mark.x, y, this._nameOf(mark.id), friend ? colors.text : colors.soft, BIG, chosen)
     }
     if (this.picked?.kind === 'sent') {
       const { position } = this.picked
@@ -914,36 +985,119 @@ export default class MapScreen {
         )
       }
     }
-    const named = new Set(this._bubbles.map(({ cell }) => this._townOf(cell)))
+    // A chat's own sign says it already.
+    const named = new Set(this._bubbles.map(({ called }) => called))
     // Moved but no closer: those named already come first, so none gives way
     // to one that only just came in.
     const before = this._namedAt === look.scale ? this._named : new Set<string>()
     this._named = new Set()
     this._namedAt = look.scale
-    let bold = 0
     for (const town of [
       ...towns.filter(({ cell }) => before.has(cell)),
       ...towns.filter(({ cell }) => !before.has(cell))
     ]) {
       if (named.has(town.name)) continue
       const at = toScreen(look, size, town.at)
-      // The biggest one or two say where it all is.
-      const here = at.x > 0 && at.x < size.width && at.y > 0 && at.y < size.height - BELOW
-      const big = here && bold++ < 2
-      const color = big ? colors.text : colors.soft
-      if (!seen(at) || !name(at.x, at.y + 3, town.name, color, big, false, SPREAD)) continue
+      // By how big it is, never by what else is on screen: a name looks the same
+      // wherever it's moved to.
+      const letters = town.population >= HUGE ? BIG : town.population >= LARGE ? MIDDLE : LITTLE
+      const color = letters === LITTLE ? colors.soft : colors.text
+      if (!seen(at) || !name(at.x, at.y + 3, town.name, color, letters, false, SPREAD)) continue
+      named.add(town.name)
       this._named.add(town.cell)
       this._ground.appendChild(disc(at, 1.5, { backgroundColor: colors.soft }))
+    }
+    // Villages and quarters, from close enough.
+    for (const { name: called, rank, ...point } of this._smaller) {
+      if (named.has(called) || (look.scale < HAMLETS && rank >= HAMLET)) continue
+      const at = toScreen(look, size, point)
+      if (!seen(at) || !name(at.x, at.y - 8, called, colors.soft, LITTLE, false, SPREAD)) continue
+      named.add(called)
+    }
+    if (look.scale >= STREETS) this._nameStreets(look, taken)
+  }
+
+  // Along each street, where a straight enough part of it is long enough.
+  _nameStreets(look: Look, taken: Rect[]): void {
+    const { width: right, height } = this._size
+    const best = new Map<string, Run>()
+    for (const { name, points } of streetNames(this._streets)) {
+      const on = points.map((point) => toScreen(look, this._size, point))
+      const run = straightest(on)
+      if (run.x < -right / 2 || run.x > right * 1.5) continue
+      if (run.y < -height / 2 || run.y > height * 1.5) continue
+      if (run.long > (best.get(name)?.long ?? 0)) best.set(name, run)
+    }
+    let left = LABELS
+    for (const [name, { x, y, long, angle }] of [...best].sort((a, b) => b[1].long - a[1].long)) {
+      const width = name.length * SMALLER + 4
+      if (long < width * 0.9) continue
+      const across = Math.abs(Math.cos(angle)) * width + 10
+      const down = Math.abs(Math.sin(angle)) * width + 12
+      const rect = { x: x - across / 2, y: y - down / 2, width: across, height: down }
+      if (taken.some((t) => overlaps(t, rect))) continue
+      if (left-- === 0) return
+      taken.push(rect)
+      this._ground.appendChild(
+        text(
+          name,
+          {
+            ...centred({ x: x - width / 2, y: y - 8, width, height: 16 }),
+            color: colors.soft,
+            fontSize: 12,
+            transform: [{ rotate: ((angle * 180) / Math.PI).toFixed(1) + 'deg' }]
+          },
+          1
+        )
+      )
     }
   }
 
   // What it's called, or null when only its code is known.
   _townOf(cell: string): string | null {
     const { messenger, setup } = this.ui
+    if (!setup.places.includes(cell) && cell.length >= CITY) {
+      // A town in it that's known, else the village there, or by it.
+      const town = messenger.towns?.name(cell) ?? null
+      if (town !== null && !town.startsWith('near ')) return town
+      const near = this._within(cell)
+      if (near !== null) return near.name
+    }
     const name = setup.places.includes(cell)
       ? messenger.placeName(cell)
       : (messenger.towns?.name(cell) ?? null)
     return name === '#' + cell ? null : name
+  }
+
+  // The village an area is in, or has in it; a quarter only for one that small.
+  _within(cell: string): Somewhere | null {
+    const from = center(cell)
+    let best: Somewhere | null = null
+    let least = INSIDE
+    for (const place of this._smaller) {
+      if (cell.length === CITY && place.rank >= HAMLET) continue
+      const inside = encode(place.lat, place.lon, cell.length) === cell
+      const away = inside ? 0 : apart(from, place)
+      if (away < least) [best, least] = [place, away]
+    }
+    return best
+  }
+
+  // The longest streets in an area, for knowing which it is.
+  _streetsIn(cell: string): string[] {
+    if (cell.length < CITY + 1) return []
+    const long = new Map<string, number>()
+    for (const { name, points } of streetNames(this._streets)) {
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = [points[i - 1], points[i]]
+        const middle = encode((a.lat + b.lat) / 2, (a.lon + b.lon) / 2, cell.length)
+        if (middle === cell) long.set(name, (long.get(name) ?? 0) + apart(a, b))
+      }
+    }
+    return [...long]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([name]) => name)
   }
 
   // The area picked, lit while it is.
@@ -964,24 +1118,25 @@ export default class MapScreen {
         borderWidth: 1.5,
         borderColor: colors.text
       },
-      [view({ flex: 1, backgroundColor: colors.text, opacity: 0.12 })]
+      [view({ flex: 1, backgroundColor: colors.text, opacity: 0.07 })]
     )
   }
 
-  // A public chat, in a bubble that points at the middle of its area: its name
-  // and how many are there. Where there's room, or all the same for one you're
-  // in or picked.
+  // A public chat, in a bubble that points at the middle of its area: its name,
+  // for one you're in or picked, else how many are there. The chat's sign is on
+  // each, so none is taken for a town's name.
   _bubble({ cell, town, followed, here, lively: talks }: Area, look: Look, taken: Rect[]): void {
     const { width: right, height } = this._size
     const { x, y } = toScreen(look, this._size, center(cell))
     if (x < -right / 2 || x > right * 1.5 || y < -height / 2 || y > height * 1.5) return
     const lit = this.picked?.kind === 'place' && this.picked.cell === cell
-    const words = (town ?? '#' + cell) + (here > 0 ? ' ' + here : '')
-    const width = words.length * LETTER + 22
+    const called = followed || lit ? [town ?? '#' + cell] : []
+    const words = [...called, ...(here > 0 ? [String(here)] : [])].join('  ')
+    const width = words.length * LETTER + 40
     const rect = { x: x - width / 2, y: y - BUBBLE - POINT, width, height: BUBBLE }
     if (!followed && !lit && taken.some((t) => overlaps(t, rect))) return
     taken.push(rect)
-    this._bubbles.push({ cell, rect: { ...rect, height: BUBBLE + POINT } })
+    this._bubbles.push({ cell, called: called.join(''), rect: { ...rect, height: BUBBLE + POINT } })
     const box = { borderWidth: 1.5, borderColor: colors.text }
     const backgroundColor = lit ? colors.text : colors.field
     this._ground.appendChild(
@@ -1004,12 +1159,15 @@ export default class MapScreen {
           top: rect.y,
           width,
           height: BUBBLE,
+          flexDirection: 'row',
+          gap: 5,
           alignItems: 'center',
           justifyContent: 'center',
           ...box,
           backgroundColor
         },
         [
+          drawn('messages', 15, lit ? colors.ground : colors.text, backgroundColor),
           text(
             words,
             {
@@ -1150,6 +1308,7 @@ export default class MapScreen {
     if (picked?.kind === 'sent') return sentPosition(this.ui, picked.position, picked.by)
     if (picked?.kind === 'radios') return this._aboutRadios(picked.ids)
     if (picked?.kind === 'place') return this._aboutPlace(picked.cell)
+    if (picked?.kind === 'credit') return this._aboutMap()
     if (picked?.kind === 'people' && !this.ui.setup.mapPeople) return this._askPeople()
     return this._aboutArea(look)
   }
@@ -1278,12 +1437,33 @@ export default class MapScreen {
     ])
   }
 
+  // Whose map it is, and who sees where you look.
+  _aboutMap(): any {
+    const { ui } = this
+    const { streets } = ui.setup
+    return panel([
+      list([
+        listed(spotted(), 'OpenStreetMap', style.say('made by people everywhere'), {
+          end: this._closes()
+        })
+      ]),
+      pathRow(
+        'streets',
+        "openfreemap.org's server sees your internet address and the area",
+        streets ? 'on' : 'off',
+        colors.accent,
+        () => ui.actions.setStreets(!streets)
+      )
+    ])
+  }
+
   _aboutPlace(cell: string): any {
     const { messenger, setup, actions } = this.ui
     const followed = setup.places.includes(cell)
     const town = this._townOf(cell)
     const busy = messenger.busy(cell)
     const said = busy === null ? '' : busyLine(busy, messenger.now())
+    const round = this._streetsIn(cell).join(', ')
     // Its own chat, or the channel it's linked into.
     const chat = () =>
       messenger.contacts.get('geo:' + cell) ??
@@ -1294,7 +1474,11 @@ export default class MapScreen {
       if (contact !== null) this.ui.goTo(contact)
     }
     const join = () => {
-      actions.followPlace(cell)
+      // By the name it has here, where that's more than the app knows by itself.
+      actions.followPlace(
+        cell,
+        town === messenger.towns?.name(cell) ? undefined : (town ?? undefined)
+      )
       // Linked, the phone does it, and it shows once it has.
       if (chat() === null) this.ui.schedule()
       else open()
@@ -1304,7 +1488,11 @@ export default class MapScreen {
         listed(
           avatar(roomSeed('geo:' + cell), FACE),
           town ?? '#' + cell,
-          style.say(said === '' ? 'public chat for this area' : said),
+          said !== ''
+            ? style.say(said)
+            : round !== ''
+              ? round
+              : style.say('public chat for this area'),
           {
             beside: town === null ? [] : [text('#' + cell, { color: colors.muted, fontSize: 14 })],
             end: this._closes()
@@ -1393,12 +1581,20 @@ export default class MapScreen {
     const towns = (messenger.towns?.find(typed) ?? []).slice(0, FOUND).map((town) => ({
       name: town.name,
       about: town.where.replace(' region,', ','),
-      face: view({ width: FACE, height: 58, alignItems: 'center', justifyContent: 'center' }, [
-        drawn('map', 22)
-      ]),
-      go: () => this._went(() => this.showTown(town.cell))
+      face: spotted(),
+      go: () => this._went(() => this.showTown(town.cell, town.spot))
     }))
-    return [...friends, ...towns]
+    const found = new Set(towns.map(({ name }) => name))
+    const villages = this._smaller
+      .filter(({ name }) => !found.has(name) && name.toLowerCase().startsWith(lower))
+      .slice(0, 2)
+      .map(({ name, lat, lon }) => ({
+        name,
+        about: '',
+        face: spotted(),
+        go: () => this._went(() => this.showTown(encode(lat, lon, CITY), encode(lat, lon, 7)))
+      }))
+    return [...friends, ...villages, ...towns].slice(0, FOUND)
   }
 
   _went(show: () => void): void {
@@ -1430,6 +1626,13 @@ export default class MapScreen {
       })
     )
   }
+}
+
+// In a face's place, for somewhere.
+function spotted(): any {
+  return view({ width: FACE, height: 44, alignItems: 'center', justifyContent: 'center' }, [
+    drawn('map', 22)
+  ])
 }
 
 // A place's square, big enough to see and tap however far out it's seen from.
@@ -1472,6 +1675,28 @@ function centred({ x, y, width }: Rect): object {
     width: width + SPARE * 2,
     textAlign: 'center'
   }
+}
+
+// The longest part of a line that hardly turns, sloped to be read from the
+// left.
+function straightest(on: { x: number; y: number }[]): Run {
+  let best: Run = { x: 0, y: 0, long: 0, angle: 0 }
+  let from = 0
+  let heading = 0
+  for (let i = 1; i < on.length; i++) {
+    const way = Math.atan2(on[i].y - on[i - 1].y, on[i].x - on[i - 1].x)
+    const turned = Math.abs(Math.atan2(Math.sin(way - heading), Math.cos(way - heading)))
+    if (i - from === 1 || turned > STRAIGHT) {
+      from = i - 1
+      heading = way
+    }
+    const [a, b] = [on[from], on[i]]
+    const long = Math.hypot(b.x - a.x, b.y - a.y)
+    if (long <= best.long) continue
+    const angle = Math.atan((b.y - a.y) / (b.x - a.x))
+    best = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, long, angle }
+  }
+  return best
 }
 
 function around(at: { x: number; y: number }, by: number): Rect {
