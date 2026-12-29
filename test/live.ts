@@ -233,6 +233,23 @@ test('what the phone did leaves the outbox on both ends', lots, async (t) => {
   t.ok(await until(async () => !(await some(mine))), 'none left on the Mac, still connected')
   t.notOk(await some(theirs), 'nor on the phone')
 
+  const { devices } = phone.linker
+  const { stored } = devices
+  let store = () => {}
+  devices.stored = async () => {
+    await new Promise<void>((resolve) => (store = resolve))
+    const synced = devices.store.storage.fsyncs.completed
+    await stored.call(devices)
+    t.ok(devices.store.storage.fsyncs.completed > synced, 'on the disk')
+  }
+  mac.messenger.send(ana, 'kept')
+  t.ok(await until(() => said('kept') === 1))
+  await wait(100)
+  t.ok((await some(mine)) && (await some(theirs)), 'neither goes before the phone has it on disk')
+  devices.stored = stored
+  store()
+  t.ok(await until(async () => !(await some(mine))))
+
   await apart(conn, mac)
   mac.messenger.send(ana, 'waits')
   await mac.linker.mirror!.flushed()
@@ -245,7 +262,7 @@ test('what the phone did leaves the outbox on both ends', lots, async (t) => {
   mac.messenger.send(mac.messenger.contacts.byNick('ana')!, 'after')
   t.ok(await until(() => said('after') === 1), 'and what comes after goes')
   t.deepStrictEqual(['done', 'waits', 'after'].map(said), [1, 1, 1])
-  t.ok(await until(() => lines(mac).length === 4))
+  t.ok(await until(() => lines(mac).length === 5))
 })
 
 test('what the phone cleared is not asked for again', lots, async (t) => {
