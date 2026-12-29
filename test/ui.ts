@@ -4695,7 +4695,11 @@ test('the message box: send lights once there is something to send, the cross cl
   const box = thread._input.measure()
   const send = composer._send.measure()
   t.ok(composer.root.measure().height < 65, 'one line')
-  t.ok(box.width > 200 && box.pageX + box.width <= send.pageX, 'the text has the room, then send')
+  t.ok(box.width > 200, 'the text has the room: ' + box.width)
+  t.ok(
+    box.pageX + box.width <= send.pageX,
+    'then send: ' + box.pageX + ' + ' + box.width + ', then ' + send.pageX
+  )
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
