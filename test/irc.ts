@@ -230,11 +230,14 @@ test('gives up on a silent server even when its socket never says it closed', as
   const said: string[] = []
   irc.on('error', (err: Error) => said.push('error: ' + err.message))
   irc.on('close', () => said.push('close'))
+  // Two timers, one started by the other: waited for, as a slow machine can
+  // be late with the first.
+  const closed = new Promise<void>((resolve) => irc.on('close', () => resolve()))
 
   irc.connect()
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
   t.equal(irc.ready, true)
-  await new Promise((resolve) => setTimeout(resolve, 80))
+  await closed
   t.equal(destroyed!.message, 'the server stopped answering')
   t.deepStrictEqual(said, ['error: the server stopped answering', 'close'])
   t.equal(irc.ready, false)
