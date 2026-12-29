@@ -59,8 +59,8 @@ if [ -z "$WORKER" ]; then
   [ -z "$failed" ] || exit 1
 
   # Each step of the first run, side by side.
-  if [ "$(ls "$PARTS" | grep -c png)" = 6 ]; then
-    montage "$PARTS"/*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
+  if [ "$(ls "$PARTS" | grep -c png)" = 4 ]; then
+    montage "$PARTS"/*.png -tile 4x1 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
   fi
   # The listing's own, each in a frame under a few words, where there's a browser.
   if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then
@@ -200,20 +200,19 @@ shot() {
 
 translations=--translations=$PWD/scripts/demo-translations.json
 
-# Every picture is in calm's blue but where it says otherwise.
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
-shot docs/screenshots/phone-settings.png 390x844 362,28 ''
+shot docs/screenshots/phone-settings.png 390x844 362,37 ''
 # Notes to yourself, written there and then.
-shot docs/screenshots/phone-notes.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
+shot docs/screenshots/phone-notes.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
 # One tapped, and who could read it in each chat it could go to.
-shot docs/screenshots/phone-notes-note.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
-shot docs/screenshots/phone-notes-share.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
+shot docs/screenshots/phone-notes-note.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
+shot docs/screenshots/phone-notes-share.png 390x844 "354,812 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
 # Where they're kept, with a relay picked to copy them to.
-shot docs/screenshots/phone-notes-info.png 390x844 '278,28 352,28 195,224' ''
-shot docs/screenshots/phone-map.png 390x844 '320,28' '--map'
-shot docs/screenshots/phone-map-areas.png 390x844 '320,28 356,145 200,250' '--map'
-shot docs/screenshots/phone-map-world.png 390x844 '320,28' '--no-places'
+shot docs/screenshots/phone-notes-info.png 390x844 '354,812 352,28 195,224' ''
+shot docs/screenshots/phone-map.png 390x844 '283,812' '--map'
+shot docs/screenshots/phone-map-areas.png 390x844 '283,812 200,300' '--map'
+shot docs/screenshots/phone-map-world.png 390x844 '283,812' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 # The same with the last message failed.
 shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
@@ -222,8 +221,8 @@ shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a
 # Who can read a message by radio, on tapping the lock.
 shot docs/screenshots/phone-radio-private.png 390x844 '306,30' '!a7c3e91f'
 # The radio, and its code for others to scan.
-shot docs/screenshots/phone-radio.png 390x844 '362,28 100,330' ''
-shot docs/screenshots/phone-radio-share.png 390x844 '362,28 100,330 45,293' ''
+shot docs/screenshots/phone-radio.png 390x844 '362,37 100,226' ''
+shot docs/screenshots/phone-radio-share.png 390x844 '362,37 100,226 45,329' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -236,7 +235,7 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,408' '--radio-link irc:j
 # A private radio channel sent in a chat, and one just made, to hand on.
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
-shot docs/screenshots/phone-channel-new.png 390x844 '362,28 100,330 100,670 150,140 type:rangers 45,237' ''
+shot docs/screenshots/phone-channel-new.png 390x844 '362,37 100,226 100,730 150,140 type:rangers 45,237' ''
 # A link a contact sent, as its preview.
 shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
@@ -253,22 +252,22 @@ shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
 shot docs/screenshots/phone-photo.png 390x844 '100,320' '--photos irc:jules'
 # All that was shared in a chat, from its info: photos, and links.
-shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
-shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
+shot docs/screenshots/phone-shared.png 390x844 '348,37 150,471' '--shared irc:jules'
+shot docs/screenshots/phone-shared-links.png 390x844 '348,37 150,471 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '362,28 200,805 70,253' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '362,37 200,752 95,287' '' --pick=none
 # What ekho takes on this device, and a chat's part of it.
-shot docs/screenshots/phone-storage.png 390x844 '362,28 scroll 150,620' '--shared --left'
+shot docs/screenshots/phone-storage.png 390x844 '362,37 200,808' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
-shot docs/screenshots/phone-message.png 390x844 '110,398' '#hiking' "$translations"
+shot docs/screenshots/phone-message.png 390x844 '110,331' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
-shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
+shot docs/screenshots/phone-room.png 390x844 '348,37' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
 shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,534 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '1203,28' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'
@@ -287,23 +286,22 @@ fi
 # By night, and where that's picked.
 shot docs/screenshots/phone-night-chats.png 390x844 '' '--theme=night'
 shot docs/screenshots/phone-night.png 390x844 '' '!a7c3e91f --theme=night'
-shot docs/screenshots/phone-look.png 390x844 '362,28 scroll 100,765' ''
+shot docs/screenshots/phone-look.png 390x844 '362,37 scroll 100,727' ''
 
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.
 shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
-# Each step and the taps that reach it: get started, the radio's and IRC's
-# set up from the ways page, next on it, and linking from the welcome.
+# Each step and the taps that reach it: get started, then the ways to reach
+# people from your card, and finding people once that's done.
 n=0
-for step in 'welcome:' 'look:77,415' 'ways:77,415 53,478' 'radio:77,415 53,478 329,335' \
-  'irc:77,415 53,478 329,414' 'you:77,415 53,478 53,501'; do
-  shot "$PARTS/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
+for step in 'welcome:' 'you:195,764' 'ways:195,764 195,506' 'find:195,764 195,816'; do
+  shot "$PARTS/$n-${step%%:*}.png" 390x844 "${step#*:}" "--first-run --empty"
   n=$((n + 1))
 done
 
 shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' "$anna"
-shot store/play/3-settings.png 405x810 377,28 ''
+shot store/play/3-settings.png 405x810 377,37 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
 shot store/play/5-position.png 405x810 '100,322' "--position --map $aiko"
-shot store/play/6-channel.png 405x810 '377,28 100,330 100,655 150,140 type:rangers 45,237' ''
+shot store/play/6-channel.png 405x810 '377,37 100,226 100,730 150,140 type:rangers 45,237' ''

@@ -301,7 +301,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.render()
   await addPicture(ui)
   t.ok(texts(ui.root).includes('Drag to choose what shows'))
-  t.ok(texts(ui.root).includes('everyone in Home who uses ekho will see it'))
+  t.ok(texts(ui.root).includes('Everyone in Home who uses ekho will see it'))
   // Back while choosing stays in its details.
   t.ok(ui.goBack())
   ui.render()
@@ -413,9 +413,9 @@ test('with paths off, it says who a picture still reaches', (t) => {
   Object.assign(ui.setup, { nostr: true, bluetooth: true })
   t.notOk(says('is off'))
   ui.setup.nostr = false
-  t.ok(says('people you saved, close by over bluetooth'))
+  t.ok(says('people you saved, close by over Bluetooth'))
   ui.setup.bluetooth = false
-  t.ok(says('turn on nostr or bluetooth'))
+  t.ok(says('Nostr and Bluetooth are off'))
 })
 
 test('everyone in a room sees your name and picture, and not your line', async (t) => {
@@ -560,7 +560,7 @@ test('people in a private room are listed in its details, a tap from a chat', as
   ui.select(home)
   ui.open('contact')
   ui.render()
-  t.ok(texts(ui.root).some((s) => s.includes('on ekho in this channel · nobody yet')))
+  t.ok(texts(ui.root).some((s) => s.includes('On ekho in this channel · nobody yet')))
   t.ok(texts(ui.root).includes('Add your name and picture'))
   profiling.profiles.set(WHO)
   for (const e of boyan.events('home')) sharing.rooms.take(e)
@@ -579,7 +579,7 @@ test('people in a private room are listed in its details, a tap from a chat', as
   t.ok(ui.picture(them) !== null, 'with their picture')
   ui.open('contact')
   ui.render()
-  t.ok(texts(ui.root).some((s) => s.includes('in Home with you')))
+  t.ok(texts(ui.root).some((s) => s.includes('In Home with you')))
 })
 
 test('someone in a private room with you writes as anyone you know does', (t) => {

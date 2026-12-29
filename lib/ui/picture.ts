@@ -12,7 +12,7 @@ const { Image } = native
 // The box the picture is shown in while choosing its square, and the zoom
 // slider's track, in points. Any bigger and the buttons are off the smallest
 // phone's screen.
-const STAGE = 240
+const STAGE = 216
 const TRACK = 240
 const KNOB = 22
 // A filter to tap, and its small picture: narrower on a small phone, so all
@@ -174,7 +174,7 @@ export default class PicturePick {
       if (file !== null) image.source = file
       fitOnApple(image)
       const box = view({ borderWidth: 2, padding: 1 }, [image])
-      const label = text(name, { fontSize: 13 }, 1)
+      const label = text(style.say(name), { fontSize: 13 }, 1)
       this._boxes.set(name, { box, label })
       return press(
         view({ flex: 1, maxWidth: CHOICE, alignItems: 'center', gap: 3, cursor: 'pointer' }, [

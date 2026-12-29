@@ -350,6 +350,11 @@ export default class ContactScreen {
       content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
     }
     const set = (profiling.given(contact)?.picture ?? null) !== null
+    // A topic has no card to show it on.
+    if (set && contact.channel) {
+      const picture = this.ui.picture(contact)
+      content.appendChild(avatar(seedOf(contact), SHOWN, { picture, height: SHOWN }))
+    }
     content.appendChild(
       this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
     )
@@ -782,6 +787,13 @@ export default class ContactScreen {
     } else {
       this._banner.bare()
       this._card(contact, name, network, width)
+      // Someone you never saved, but not out of nowhere.
+      if (!contact.saved && contact.room !== null) {
+        const known = 'in ' + contact.room + ' with you'
+        content.appendChild(
+          text(style.say(known, [contact.room]), { color: colors.soft, fontSize: 15 })
+        )
+      }
     }
     this._first(contact, name)
     this._shared(contact)

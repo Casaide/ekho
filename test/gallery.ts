@@ -123,7 +123,7 @@ test("someone's info leads to the links in their chat, and each to its message",
   t.ok(texts(ui.root).includes('2 links'))
   await press(ui, 'Photos, files and links')
   t.equal(ui.page, 'gallery')
-  t.ok(texts(ui.root).includes('Lena'))
+  t.ok(texts(ui.root).includes('lena'))
   t.ok(texts(ui.root).includes('example.test/hut'), 'its address until its page says more')
 
   known.set(HUT, { title: 'Ridge hut', image: null })
@@ -159,7 +159,7 @@ test('photos, files and links share the width between them, each a tap', async (
   const tabs = () => (ui._gallery as any)._tabs.children.map((tab: any) => tab.measure().width)
   t.deepStrictEqual(tabs(), [190, 190])
   t.ok(texts(ui._gallery._list).includes('trip.pdf'))
-  await press(ui, 'links · 1')
+  await press(ui, 'Links · 1')
   await wait(100)
   t.deepStrictEqual(tabs(), [190, 190])
   t.notOk(texts(ui._gallery._list).includes('trip.pdf'))
@@ -363,16 +363,16 @@ test('photos are under the day they came, each with its time and whose it was', 
   ui.showInfo(lena)
   ui.showGallery()
   t.deepStrictEqual(texts(ui._gallery._list), [
-    'today',
-    'you · 11:05',
+    'Today',
+    'You · 11:05',
     '08:05',
-    'yesterday',
+    'Yesterday',
     '10:05',
     'Wed 3 Jun',
     '09:05'
   ])
   ui.showPhoto(messenger.thread(lena)[2], { file: 'b', large: 'b', width: 1, height: 1 })
-  t.ok(texts(ui.root).includes('yesterday 10:05 · b.jpg'))
+  t.ok(texts(ui.root).includes('Yesterday 10:05 · b.jpg'))
 })
 
 test('deleting the chat leaves what was shared in it', (t) => {

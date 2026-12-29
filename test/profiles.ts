@@ -462,7 +462,7 @@ test('a saved contact shows the picture and words they sent; a stranger shows th
   ui.open('contact')
   ui.render()
   const page = texts(ui.root)
-  t.ok(page.includes('their name: Ana Petrova'), 'a key not met in person names nobody')
+  t.ok(page.includes('Their name: Ana Petrova'), 'a key not met in person names nobody')
   t.equal(ana.name, 'Ana')
   t.equal(stranger.name, 'Ivan', "nor does a stranger's")
   t.ok(page.includes('radios and hills'))
@@ -480,7 +480,7 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   const { ui, profiling, picked, cropped } = screens(t)
   ui.show('settings')
   ui.render()
-  t.ok(texts(ui.root).includes('add a picture and name'))
+  t.ok(texts(ui.root).includes('Add a photo and a few words'))
 
   ui.open('profile')
   ui.render()
@@ -524,7 +524,7 @@ test('a picked picture can be put in a colour, its square kept', async (t) => {
   picked.push(photo)
   await screen.pick.open()
   ui.render()
-  for (const name of ['none', 'green', 'blue', 'purple', 'pink', 'orange', 'gold']) {
+  for (const name of ['None', 'Green', 'Blue', 'Purple', 'Pink', 'Orange', 'Gold']) {
     t.ok(texts(ui.root).includes(name), name + ' to choose')
   }
   t.equal(pictures(ui.root).length, 8, 'each as the picture would look, under the picture')
@@ -570,7 +570,10 @@ test('on the smallest phone, every colour and the button under them still show',
   t.ok(row.measure().width <= 320, 'none past the edge')
   const layout = (node: any) => node._layout.layout
   const last = layout(pick.root.children[pick.root.children.length - 1])
-  t.ok(last.top + last.height <= layout(pick.root).height, 'the buttons are on the screen')
+  t.ok(
+    last.top + last.height <= layout(pick.root).height,
+    'the buttons are on the screen: ' + (last.top + last.height) + ' of ' + layout(pick.root).height
+  )
 })
 
 test('a picture the filters cannot read is still used, with none offered', async (t) => {
@@ -595,8 +598,8 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   await screen.pick.open()
   ui.render()
 
-  // A picture 640 wide shows 240 wide: dragging 30 points left moves the
-  // square 80 pixels, to the left edge.
+  // A picture 640 wide shows 216 wide: dragging 30 points left moves the
+  // square 89 pixels, past the left edge.
   const stage = screen.pick._frame.parent
   const touch = stage.children[stage.children.length - 1]
   touch.emit('pointerdown', { x: 100, y: 100 })
@@ -687,11 +690,11 @@ test('a linked device shows your profile as the phone has it, set there', (t) =>
   const page = texts(ui.root)
   t.ok(page.includes('Ana'))
   t.ok(page.includes('out walking'))
-  t.ok(page.includes('your profile is set on your phone.'))
+  t.ok(page.includes('Your profile is set on your phone.'))
   t.equal(pictures(ui.root).length, 1, 'your picture')
 })
 
-test('onboarding: you set your picture and name after the ways, or skip it', async (t) => {
+test('onboarding: you set your picture and name, or skip it', async (t) => {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
   const messenger = new Messenger({ now: c.now, nostr: nostr as never })
@@ -721,14 +724,12 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  t.deepStrictEqual(onboarding.steps().slice(0, 4), ['welcome', 'look', 'ways', 'you'])
-  onboarding.next()
-  onboarding.next()
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'you'])
   onboarding.next()
   t.equal(onboarding.step, 'you')
   ui.render()
   let shown = texts(ui.root)
-  t.ok(shown.includes('Add picture'))
+  t.ok(shown.includes('Add a photo'))
   t.notOk(shown.includes('A line about you'), 'just a picture and a name')
 
   // Nothing put in: next saves nothing.
@@ -873,7 +874,7 @@ test('a contact met in person goes by the name their profile gives, unless you n
   )
   messenger.rename(ana, 'Annie')
   ui.render()
-  t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
+  t.ok(texts(ui.root).includes('Their name: Ana Petrova'), 'beside the name you gave them')
 })
 
 const NAS = '7'.repeat(64)
