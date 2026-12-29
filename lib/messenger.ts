@@ -3971,7 +3971,7 @@ export default class Messenger extends EventEmitter {
       if (via === 'lora') {
         if (msg.rumor !== undefined || !this.fitsRadio(msg)) continue
         if (this.radioLock(contact) !== 'locked') continue
-        return this._airing(contact) ? null : via
+        return this.airing(contact) ? null : via
       }
       if (!SEALED.includes(via)) continue
       // Their log takes it by its name on Nostr, and it waits until they say
@@ -3988,7 +3988,8 @@ export default class Messenger extends EventEmitter {
     return b4a.byteLength(msg.text) <= RADIO_MOST
   }
 
-  _airing(contact: Contact): boolean {
+  // Whether one of theirs that waited is with our radio, and the next waits.
+  airing(contact: Contact): boolean {
     for (const [msg, at] of this._aired) {
       if (msg.contact === contact.id && this.now() - at < AIRED) return true
     }

@@ -42,17 +42,21 @@ export function waysOut(contact: Contact, msg: Message, reach: Reach, here: Here
   const { bluetooth, bitchat = null, radio = null, nostr = true } = here
   const ways: Way[] = []
   const free = isWaiting(msg) && msg.rumor === undefined
-  if (contact.conversations.length > 0) {
-    ways.push({ name: 'bluetooth', up: bluetooth === null, says: bluetooth ?? 'not close by' })
-  } else if (contact.bitchat.length > 0 && free) {
-    ways.push({ name: 'bluetooth', up: bitchat === null, says: bitchat ?? 'not close by' })
+  // Over Bluetooth there's their log, and Bitchat: either will do.
+  const near = [
+    ...(contact.conversations.length > 0 ? [bluetooth] : []),
+    ...(contact.bitchat.length > 0 && free ? [bitchat] : [])
+  ]
+  if (near.length > 0) {
+    const up = near.includes(null)
+    ways.push({ name: 'bluetooth', up, says: up ? 'not close by' : near[0]! })
   }
   if (contact.nodes.length > 0 && free && radio !== null) ways.push({ name: 'radio', ...radio })
   const direct = contact.direct?.on === true && contact.direct.theirs?.on === true
   const relays = isWaiting(msg) && (nostrKeys(contact).length > 0 || contact.machine !== null)
   if (!direct && !relays) return ways
-  const off = reach.offline() ? 'offline' : relays && !nostr ? 'nostr is off' : null
-  const says = off ?? (relays ? stuck(contact) : 'not connected to them')
+  const off = reach.offline() ? 'offline' : !nostr && !direct ? 'nostr is off' : null
+  const says = off ?? (relays && nostr ? stuck(contact) : 'not connected to them')
   ways.push({ name: 'internet', up: off === null, says })
   return ways
 }

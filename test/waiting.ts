@@ -452,3 +452,20 @@ test('waiting: the message says so in a word, and a tap stops it or sends it ope
   t.equal(msg.reason, 'CANCELLED')
   t.ok(says().some((said) => said.startsWith('not sent · tap to')))
 })
+
+test('waiting: for the radio, a tap says what keeps it', (t) => {
+  const { messenger, radio, lena } = radioed()
+  radio.emit('close')
+  messenger.send(lena, 'one')
+  const two = messenger.send(lena, 'two')
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setup.lora = false
+  ui.select(lena)
+  ui._thread._toggle(two)
+  const says = (words: string) => (ui.render(), texts(ui.root).includes(words))
+  t.ok(says('off in ekho'))
+  ui.setup.lora = true
+  t.ok(says('not connected'))
+  messenger.setRadio(new LockingRadio() as never)
+  t.ok(says('sending another first'))
+})
