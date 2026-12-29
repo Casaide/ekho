@@ -3910,7 +3910,7 @@ test('everyone is online or offline, whichever way they are reached', (t) => {
   )
 })
 
-test("in a channel a contact's name has theirs, everyone else a colour each, or none", (t) => {
+test("in a channel a contact's name has theirs, everyone else a colour each, or none", async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
   const window = new Window(380, 800)
@@ -3941,9 +3941,7 @@ test("in a channel a contact's name has theirs, everyone else a colour each, or 
   let saved = 0
   ui.on('nameColors', () => saved++)
   ui.open('look')
-  const row = pressable(ui.root, 'Colour every name')
-  row.emit('pointerdown', { x: 2, y: 2 })
-  row.emit('pointerup', { x: 2, y: 2 })
+  await tapped(pressable(ui.root, 'Colour every name'))
   t.equal(saved, 1)
   ui.back()
   ui.select(messenger.contacts.get('#hills')!)

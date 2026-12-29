@@ -3612,6 +3612,7 @@ export default class Thread {
       msg.state === 'sending' ? waitsFor(msg, this._toThem(contact)) : '',
       this._positionKey(contact, msg),
       this.ui.networkIcons,
+      this.ui.nameColors,
       msg.state === 'received' ? '' : [msg.read, this.ui.ticks].join(),
       Math.round(this._width)
     ].join('\u0000')
