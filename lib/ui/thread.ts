@@ -4333,7 +4333,7 @@ const NAMED = 2
 const ONTO = -12
 // How long after coming back to a chat its list may still be put at its top by
 // the platform, in milliseconds.
-const BACK = 400
+const BACK = 1_500
 const TRIES = 60
 // How many more come before those, 5 milliseconds apart, going to the end.
 const EARLY = 20

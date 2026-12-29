@@ -117,6 +117,7 @@ test('back from another screen, a chat is where it was left', async (t) => {
   const { ui, thread, laid, says, hills } = await reading(t)
   thread._list.contentOffset = { y: 900 }
   await wait(300)
+  const at = thread._reading(900)
   ui.toggleInfo()
   await wait(50)
   // As Android has a list taken off the screen and put back.
@@ -125,7 +126,11 @@ test('back from another screen, a chat is where it was left', async (t) => {
   ui.goBack()
   await laid()
   t.equal(ui.page, 'thread')
-  t.ok(Math.abs(thread._list.contentOffset.y - 900) < 2, 'where it was')
+  // By the message: what's above it may still be laid out.
+  const now = () => thread._reading(thread._list.contentOffset.y)
+  const there = () => now().id === at.id && Math.abs(now().from - at.from) < 2
+  for (let i = 0; i < 100 && !there(); i++) await wait(50)
+  t.ok(there(), 'where it was')
 
   ui.goBack()
   says('come up')
@@ -211,5 +216,6 @@ async function reading(t: any) {
     await wait(700)
   }
   await laid()
+  for (let i = 0; i < 100 && thread._views.size < 40; i++) await wait(50)
   return { ui, messenger, thread, says, laid, hills }
 }
