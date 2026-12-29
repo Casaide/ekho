@@ -20,10 +20,17 @@ export interface CardOptions {
   known?: Known | null
 }
 
-// Someone's card, `width` across: their name, landscape and a line or two, and
+// As wide as one gets, on a desktop.
+const WIDEST = 560
+// More letters than this fit on none.
+const NAMED = 80
+
+// Someone's card, `across` wide where there's room: their name, landscape and a line or two, and
 // for a person the boxes that fill in over time.
-export default function card(seed: string, width: number, opts: CardOptions): any {
-  const { name, picture = null, mast = false, known = null } = opts
+export default function card(seed: string, across: number, opts: CardOptions): any {
+  const { picture = null, mast = false, known = null } = opts
+  const width = Math.min(across, WIDEST)
+  const name = [...opts.name.slice(0, 2 * NAMED)].slice(0, NAMED).join('')
   const facts = (opts.facts ?? []).filter((line) => line !== '').slice(0, 2)
   const t = traits(seed, { mast })
   const [paper, ink] = t.paper

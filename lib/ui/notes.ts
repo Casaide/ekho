@@ -433,7 +433,7 @@ export default class NotesScreen {
     this._full.text = over ? style.say('too long for one note. split it in two.') : ''
     this._composer.setClear(value !== '')
     this._composer.setMeter(used, LONGEST, over ? colors.failed : colors.accent)
-    this._composer.setSend(used > 0 && !over, colors.accent)
+    this._composer.setSend(used > 0 && !over)
     this._grow()
   }
 

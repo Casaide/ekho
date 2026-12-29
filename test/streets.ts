@@ -10,7 +10,7 @@ import Towns from '../lib/towns.ts'
 const { test } = tap
 
 const SIZE = { width: 390, height: 700 }
-const LOOK = { lat: 41.836, lon: 23.488, scale: 30_000 }
+const LOOK = { lat: 41.9, lon: 12.5, scale: 30_000 }
 
 // A tile as a server writes one, from what's on it.
 type On = { layer: string; tags: Record<string, string>; type: number; lines: number[][] }
@@ -69,7 +69,7 @@ const TOWN = made([
   { layer: 'poi', tags: { class: 'bank' }, type: 1, lines: [[5, 5]] },
   {
     layer: 'place',
-    tags: { class: 'village', name: 'Баня', name_int: 'Banya' },
+    tags: { class: 'village', name: 'Μύλος', name_int: 'Mylos' },
     type: 1,
     lines: [[2048, 2048]]
   }
@@ -88,12 +88,14 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 test('streets: a tile is read for what the map draws, in the order it does', (t) => {
   const tile = readTile(TOWN)!
+  const odd = made([{ layer: 'constructor', tags: {}, type: 1, lines: [[5, 5]] }])
+  t.deepStrictEqual(readTile(odd)?.shapes, [], 'a layer by any other name is passed over')
   t.deepStrictEqual(
     tile.shapes.map(({ kind }) => kind),
     [BUILT, LAKE, STREET]
   )
   t.deepStrictEqual([...tile.shapes[2].parts[0]], [0, 0, 900, 40])
-  t.equal(tile.places[0].name, 'Banya', 'in the letters the towns are in')
+  t.equal(tile.places[0].name, 'Mylos', 'in the letters the towns are in')
   t.equal(readTile(TOWN.subarray(0, TOWN.length - 7)), null, 'one cut short is none')
 })
 
@@ -117,7 +119,7 @@ test('streets: none from far out, then those looked at, and kept for next time',
   t.ok(asked.length > 0 && asked.length < 12)
   t.ok(asked.every((tile) => tile.startsWith('14/')))
   t.equal(streets.within(LOOK, SIZE).length, asked.length)
-  t.ok(places(streets.within(LOOK, SIZE)).every(({ name }) => name === 'Banya'))
+  t.ok(places(streets.within(LOOK, SIZE)).every(({ name }) => name === 'Mylos'))
 
   const nowhere = async () => {
     throw new Error('no internet')
@@ -126,6 +128,8 @@ test('streets: none from far out, then those looked at, and kept for next time',
   later.look(LOOK, SIZE)
   await settled()
   t.equal(later.within(LOOK, SIZE).length, asked.length, 'with no internet')
+  later.rest()
+  t.equal(later.within(LOOK, SIZE).length, 0, 'nor kept in memory once nobody looks')
 })
 
 test('streets: turned off, nothing is fetched and what was kept still shows', async (t) => {
@@ -140,6 +144,10 @@ test('streets: turned off, nothing is fetched and what was kept still shows', as
   await settled()
   t.equal(asked, 0)
   t.equal(off.within(LOOK, SIZE).length, 0)
+
+  off.allow(true)
+  await settled()
+  t.ok(asked > 0 && off.within(LOOK, SIZE).length > 0, 'turned on, they come at once')
 })
 
 test("streets: closer, a tile that isn't here yet is stood in for by the wider one", async (t) => {
@@ -155,6 +163,7 @@ test("streets: closer, a tile that isn't here yet is stood in for by the wider o
   await settled()
   const drawn = streets.within(LOOK, SIZE)
   t.ok(drawn.length > 0 && drawn.every(({ z }) => z < 14))
+  streets.rest()
 })
 
 test('lands: a room is drawn as the land is where it is, and a country as neither', (t) => {

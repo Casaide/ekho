@@ -4,8 +4,8 @@ import { used } from './drawn-file.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
-// Pictures ekho draws itself and draws again when they're needed: a signal for
-// a notification, a code to show.
+// Pictures ekho draws itself and draws again when they're needed: cards, a
+// code to show, and signals from before there were cards.
 const DRAWN = /^(signal|code|card)-.*\.bmp(\.new)?$/
 
 // Copies put aside of what couldn't be read, with when (lib/store.ts,

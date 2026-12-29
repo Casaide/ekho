@@ -416,7 +416,9 @@ function title(value: string): any {
 function land(seed: string, width: number, height: number): any {
   const image = new Image()
   image.style = { width, height, resizeMode: 'cover' }
-  const file = drawings()?.land(seed, width, height) ?? null
+  // On a wide window, drawn no larger than this and shown larger.
+  const across = Math.min(width, 640)
+  const file = drawings()?.land(seed, across, Math.round((height * across) / width)) ?? null
   fitOnApple(image)
   if (file !== null) image.source = file
   return image

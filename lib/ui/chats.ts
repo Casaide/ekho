@@ -34,7 +34,8 @@ import {
 import Banner from './banner.ts'
 import Start from './start.ts'
 import { MESH } from '../radio-rooms.ts'
-import { glyph, icon, networkMark, radioComing } from './icons.ts'
+import { glyph, icon, networkMark, coming } from './icons.ts'
+import { low, said } from '../battery.ts'
 import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import { calledLeft, leftWords } from './left.ts'
@@ -53,6 +54,8 @@ const WAYS: { icon: Drawn; names: string[] }[] = [
 
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
+// How tall the bar at its foot is.
+export const FOOT = 66
 
 // The home screen: every conversation, the most recent first, each with who,
 // when and the last words. Over them your own landscape, with the ways that are
@@ -205,7 +208,7 @@ export default class Chats {
     this._foot = ruled(
       view(
         {
-          height: 66,
+          height: FOOT,
           flexDirection: 'row',
           alignItems: 'center',
           backgroundColor: colors.ground
@@ -274,19 +277,29 @@ export default class Chats {
   // internet alone is how every app is, so it says nothing by itself.
   _drawWays(): void {
     const { state } = this.ui.radio
-    const coming = state === 'connecting' || state === 'waiting'
+    const comes = state === 'connecting' || state === 'waiting'
+    // Linked, all of them are the phone's.
+    const alone = this.ui.phoneAway
+    // Worth charging before it's gone.
+    const flat = low(this.ui.battery) ? said(this.ui.battery!) : ''
     const up = WAYS.filter(
-      ({ icon, names }) => (icon === 'radio' && coming) || names.some((name) => this.ui.wayUp(name))
+      ({ icon, names }) => (icon === 'radio' && comes) || names.some((name) => this.ui.wayUp(name))
     )
     const ways = up.some(({ icon }) => icon !== 'internet') ? up : []
-    const key = ways.map(({ icon }) => icon).join() + coming
+    const key = [...ways.map(({ icon }) => icon), comes, alone, flat].join()
     if (key === this._waysKey) return
     this._waysKey = key
     clear(this._ways)
     const { sky } = stripColors(traits(this.ui.ownSeed()), theme.current.night)
     for (const { icon } of ways) {
       const mark = drawn(icon, 19, colors.text, sky)
-      this._ways.appendChild(icon === 'radio' && coming ? breathes(mark) : mark)
+      this._ways.appendChild(icon === 'radio' && comes ? breathes(mark) : mark)
+      if (icon === 'radio' && flat !== '') {
+        this._ways.appendChild(text(flat, { color: colors.text, fontSize: 14 }))
+      }
+    }
+    if (alone) {
+      this._ways.appendChild(text(style.say('phone offline'), { color: colors.text, fontSize: 14 }))
     }
   }
 
@@ -388,6 +401,8 @@ export default class Chats {
       wanted.push(this._empty)
     }
     this.starting = contacts.length === 0 && !this.requests
+    // Only a first day asks for what's near.
+    if (!this.starting && this.ui.page === 'chats') this.ui.watching?.stop()
     if (this.starting) {
       wanted.push(this._start.root)
       this._start.render()
@@ -468,7 +483,7 @@ export default class Chats {
       this.ui.selected?.id === contact.id,
       this.ui.isPinned(contact),
       allPrivate(messenger, contact),
-      this.ui.arriving(contact)
+      this.ui.waitsFor(contact)
     ].join('\u0000')
   }
 
@@ -495,13 +510,14 @@ export default class Chats {
     const failed = msg !== null && msg.state === 'failed'
     const kind = msg === null ? kindOf(messenger, contact) : ''
 
+    const waits = this.ui.waitsFor(contact)
     const look = style.row(unread > 0)
     const count = () => view(look.badge, [text(String(unread), look.count)])
 
     const row = view({ backgroundColor: selected ? colors.well : undefined, cursor: 'pointer' }, [
       view(look.box, [
-        this.ui.face(contact, 50),
-        view({ flex: 1, gap: 3 }, [
+        this.ui.face(contact, 40),
+        view({ flex: 1, gap: 1 }, [
           view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
             text(name, { ...look.name, flexShrink: 1 }, 1),
             ...(network === null ? [] : [networkMark(network)]),
@@ -509,7 +525,7 @@ export default class Chats {
             ...(allPrivate(messenger, contact)
               ? [view({ alignSelf: 'center' }, [lock(true, 13, colors.soft)])]
               : []),
-            ...(this.ui.arriving(contact) ? [radioComing()] : []),
+            ...(waits === null ? [] : [coming(waits)]),
             view({ flex: 1 }),
             this.ui.isPinned(contact)
               ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])

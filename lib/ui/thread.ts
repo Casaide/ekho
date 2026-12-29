@@ -86,8 +86,9 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, labelled, networkMark, radioComing, ticks } from './icons.ts'
-import type { Kind } from './icons.ts'
+import { icon, glyph, labelled, networkMark, coming as waited, ticks } from './icons.ts'
+import type { Kind, Waited } from './icons.ts'
+import { busyLine } from '../busy.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
 import {
@@ -196,7 +197,7 @@ const { Clipboard, Keyboard, TextFragment, WebView } = native
 
 // A way to send a message that failed again: what its button says, whether only
 // the two of you, or those in the channel, can read it, and what sends it.
-type Way = { word: string; locked: boolean; send: () => void }
+type Way = { word: string; send: () => void }
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
@@ -309,7 +310,7 @@ export default class Thread {
   // Beside it while it's pinned to the top of chats.
   _pin: any
   // That our radio is being connected, where nothing goes without it.
-  _radioing: any
+  _waited: any
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
@@ -693,7 +694,7 @@ export default class Thread {
     this._about = icon('info', () => this.ui.toggleInfo())
     this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this._pin = view({ display: 'none' }, [glyph('pin', colors.soft)])
-    this._radioing = view({ display: 'none' })
+    this._waited = view({ display: 'none' })
     this._banner = new Banner([
       this._back,
       // Their name, and the lock: a tap shows who can read it and how they're
@@ -704,13 +705,14 @@ export default class Thread {
             view({ flexShrink: 1 }, [this._title]),
             this._network,
             this._code,
-            this._radioing,
+            this._waited,
             this._pin,
             this._reads.root
           ]),
           this._sub
         ]),
-        () => this._explainRoute()
+        // A room to control has no way of its own to explain.
+        () => (this.ui.selected?.fleet ? this.ui.toggleInfo() : this._explainRoute())
       ),
       this._controls,
       this._about
@@ -984,7 +986,7 @@ export default class Thread {
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
     restyle(this._pin, { display: this.ui.isPinned(contact) ? 'flex' : 'none' })
-    this._renderRadioing(this.ui.arriving(contact))
+    this._renderComing(this.ui.waitsFor(contact))
     const mast = contact.machine !== null || contact.fleet !== null
     this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0, mast)
     // A machine's own words, when something in a room isn't right.
@@ -1021,11 +1023,11 @@ export default class Thread {
     this._renderLines(contact)
   }
 
-  _renderRadioing(coming: boolean): void {
-    if (coming === this._radioing.children.length > 0) return
-    clear(this._radioing)
-    if (coming) this._radioing.appendChild(radioComing(colors.text))
-    this._radioing.style = { display: coming ? 'flex' : 'none' }
+  _renderComing(what: Waited | null): void {
+    if (what === (this._waited.children[0]?.icon ?? null)) return
+    clear(this._waited)
+    if (what !== null) this._waited.appendChild(waited(what, colors.text))
+    this._waited.style = { display: what === null ? 'none' : 'flex' }
   }
 
   _renderEmpty(contact: Contact, empty: boolean): void {
@@ -1846,6 +1848,11 @@ export default class Thread {
       backgroundColor: colors.well
     }
     if (sheet.facts) content.appendChild(this._details(contact, msg))
+    // Theirs in a chat of two shows no time until it's tapped.
+    else if (msg.state === 'received' && !contact.channel) {
+      const at = dayLabel(msg.time, this.ui.messenger.now()) + ' ' + clock(msg.time)
+      content.appendChild(text(style.say(at), { color: colors.muted, fontSize: 13 }))
+    }
     for (const node of this._wrongs(contact, msg)) content.appendChild(node)
     const waits = this._waits(contact, msg)
     if (waits !== null) content.appendChild(waits)
@@ -2025,14 +2032,12 @@ export default class Thread {
           : isPlace(contact) || isNear(contact)
             ? 'retry'
             : 'retry by radio',
-        locked: privacyOf(messenger, contact, msg).locked,
         send: () => messenger.retry(msg)
       })
     }
     if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
       const way = {
         word: sealed ? 'send via irc · not private' : 'send via irc',
-        locked: false,
         send: () => messenger.sendViaIrc(msg)
       }
       if (msg.via === 'irc') ways.unshift({ ...way, word: 'retry via irc' })
@@ -2049,22 +2054,16 @@ export default class Thread {
     return ways[0].word.startsWith('send') ? ' · tap to send via irc' : ' · tap to retry'
   }
 
-  // Those side by side, the first filled in the colour the message box's own
-  // send has for it, the other in its outline: amber is one others can read.
+  // Those side by side, the first filled in as the message box's own send is.
   _again(contact: Contact, msg: Message): any[] {
-    return this._ways(contact, msg).map(({ word, locked, send }, i) => {
-      const color = lockColor(locked)
-      const look =
-        i === 0
-          ? { ...primary(), backgroundColor: color, borderColor: color }
-          : chip(locked ? colors.text : colors.irc)
-      return button(word, () => this._act(send), {
-        ...look,
+    return this._ways(contact, msg).map(({ word, send }, i) =>
+      button(word, () => this._act(send), {
+        ...(i === 0 ? primary() : chip(colors.text)),
         ...WIDE,
         paddingHorizontal: 6,
         fontSize: 15
       })
-    })
+    )
   }
 
   // For one that waits: not to send it, or to send it now where others can read
@@ -3810,6 +3809,9 @@ export default class Thread {
       const room = roomOf(messenger, contact)
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
+      else if (via === 'irc' && room.paths.some(({ network }) => network === 'lora')) {
+        why = 'no radios heard lately, so it goes over irc.'
+      }
       if (contact.places.length > 0 && via !== 'geo') {
         why = 'the gateway passes it on to ' + bridgedPlaces(messenger, contact) + '.'
       }
@@ -3830,12 +3832,28 @@ export default class Thread {
     const unknown = lock.word === UNKNOWN
     const shows = contact.fleet === null && !open && !unknown
     this._reads.show(shows ? lock.locked : null, colors.text)
-    this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
+    this._tell(
+      contact,
+      lock,
+      [lock.more, why, this._how(contact)],
+      across ? DIRECTLY : goes(via)
+    )
     restyle(this._told, {
       ...style.composer.told().box,
       paddingHorizontal: 18,
       display: this._explained === contact.id ? 'flex' : 'none'
     })
+  }
+
+  // Whether they're here, or how busy a place is.
+  _how(contact: Contact): string {
+    const { messenger } = this.ui
+    if (isPlace(contact)) {
+      const busy = messenger.busy(contact.id.slice(contact.id.indexOf(':') + 1))
+      return busy === null ? '' : busyLine(busy, messenger.now())
+    }
+    if (contact.channel || contact.machine !== null || contact.fleet !== null) return ''
+    return this.ui.reachLine(contact)
   }
 
   // How it goes, then who can read it and why. Plain facts, whatever the path:
@@ -3953,7 +3971,7 @@ export default class Thread {
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
     this._askedAt = messenger.now()
-    const { word } = style.composer.send(true, colors.accent)
+    const { word } = style.composer.send(true)
     this.say(
       'not private any more: ' +
         word +
@@ -4178,14 +4196,11 @@ export default class Thread {
     this._composer.setClear(this._input.value !== '')
   }
 
-  // Send: lit once there's something to send, green when it goes privately
-  // and amber when it doesn't.
+  // Send: lit once there's something to send.
   _styleSend(): void {
     const typed = this._input.value.trim() !== ''
     const ready = (typed || this._adding.length > 0) && this._outgoing() !== null
     const contact = this.ui.selected
-    // Files only ever go privately.
-    const locked = contact !== null && (this._locked(contact) || (ready && !typed))
     // A voice note waiting for its yes is what SEND sends.
     const bar = this._recording
     const waits = bar?.waits(contact) === true
@@ -4193,7 +4208,7 @@ export default class Thread {
     const mic = contact !== null && !waits && free && this.ui.canRecord(contact)
     // It goes as a file does.
     const open = contact?.channel === true
-    this._composer.setSend(ready || waits, lockColor(waits ? !open : locked))
+    this._composer.setSend(ready || waits)
     this._composer.setMic(mic, lockColor(!open))
     bar?.paint()
   }

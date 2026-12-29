@@ -33,8 +33,10 @@ const FURTHEST = 5
 const WIDE = 300
 // Asked for at a time.
 const AT_ONCE = 4
-// Kept read, ready to draw: what's on screen a few times over.
+// Kept read, ready to draw: what's on screen a few times over, or less where
+// there's a lot on each, as in a city.
 const HELD = 48
+const HELD_SHAPES = 120_000
 // One that couldn't be got isn't asked for again before this.
 const AGAIN = 20_000
 // Streets hardly change: how long one kept is as good as new.
@@ -53,6 +55,7 @@ export default class Streets extends EventEmitter {
   _wanted: string[]
   _busy: Set<string>
   _failed: Map<string, number>
+  _again: ReturnType<typeof setTimeout> | null
 
   constructor(get: Get, kept: Kept, opts: { allowed?: boolean; now?: () => number } = {}) {
     super()
@@ -64,6 +67,23 @@ export default class Streets extends EventEmitter {
     this._wanted = []
     this._busy = new Set()
     this._failed = new Map()
+    this._again = null
+  }
+
+  // Whether they may be fetched from now on.
+  allow(on: boolean): void {
+    this.allowed = on
+    this._failed.clear()
+    this._next()
+  }
+
+  // Nobody looks any more: what was read goes, and is read again from the
+  // phone when they do.
+  rest(): void {
+    this._wanted = []
+    this._held.clear()
+    if (this._again !== null) clearTimeout(this._again)
+    this._again = null
   }
 
   // Asks for what `look` shows, and nothing it showed before that hasn't come.
@@ -116,6 +136,10 @@ export default class Streets extends EventEmitter {
         })
         .catch(() => {
           this._failed.set(name, now)
+          this._again ??= setTimeout(() => {
+            this._again = null
+            this._next()
+          }, AGAIN + 1000)
         })
         .finally(() => {
           this._busy.delete(name)
@@ -145,9 +169,13 @@ export default class Streets extends EventEmitter {
 
   _hold(name: string, tile: Tile | null): void {
     this._held.set(name, tile)
-    for (const old of this._held.keys()) {
-      if (this._held.size <= HELD) return
-      if (!this._wanted.includes(old)) this._held.delete(old)
+    let shapes = 0
+    for (const held of this._held.values()) shapes += held?.shapes.length ?? 0
+    for (const [old, held] of this._held) {
+      if (this._held.size <= HELD && shapes <= HELD_SHAPES) return
+      if (this._wanted.includes(old)) continue
+      shapes -= held?.shapes.length ?? 0
+      this._held.delete(old)
     }
   }
 }

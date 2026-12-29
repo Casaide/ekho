@@ -130,14 +130,14 @@ const style = {
       box: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 14,
+        gap: 12,
         paddingLeft: 14,
         paddingRight: 16,
-        paddingVertical: 7
+        paddingVertical: 5
       },
       name: { color: colors.text, fontSize: 17, fontWeight: unread ? '600' : '500' },
-      preview: { color: colors.muted, fontSize: 15 },
-      time: { color: colors.muted, fontSize: 14 },
+      preview: { color: colors.muted, fontSize: 14 },
+      time: { color: colors.muted, fontSize: 13 },
       count: { color: colors.ground, fontSize: 13, fontWeight: '600' },
       badge: {
         minWidth: 22,
@@ -458,7 +458,7 @@ const style = {
       }
     },
     // Send fills the end of the line once there's something to send.
-    send(ready: boolean, _color: string, word = 'send') {
+    send(ready: boolean, word = 'send') {
       const [paper, ink] = theme.current.paper
       return {
         word: sentence(word),

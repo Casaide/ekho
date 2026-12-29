@@ -31,7 +31,6 @@ export default class Composer {
   _label: any
   _focused: boolean
   _ready: boolean
-  _color: string
   _meterColor: string
   _word: string
 
@@ -53,7 +52,7 @@ export default class Composer {
     this._rest = view({ flex: 1 })
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._word = word
-    const send = look.send(false, colors.accent, word)
+    const send = look.send(false, word)
     this._label = text(send.word, send.label)
     this._send = press(view({}, [this._label]), onsend)
     this._options = press(view({ display: 'none' }), onoptions)
@@ -61,7 +60,6 @@ export default class Composer {
     this._optionsColor = ''
     this._focused = false
     this._ready = false
-    this._color = colors.accent
     this._meterColor = colors.accent
 
     this.input.on('focus', () => this._focus(true))
@@ -126,10 +124,9 @@ export default class Composer {
     this._clear.style = style.composer.clear(on)
   }
 
-  // Send, lit in `color` while there's something to send.
-  setSend(ready: boolean, color: string): void {
+  // Send, lit while there's something to send.
+  setSend(ready: boolean): void {
     this._ready = ready
-    this._color = color
     this._paint()
   }
 
@@ -152,7 +149,7 @@ export default class Composer {
 
   _paint(): void {
     const look = style.composer
-    const send = look.send(this._ready, this._color, this._word)
+    const send = look.send(this._ready, this._word)
     this._rule.style = look.rule(this._focused)
     this._send.style = { ...send.box, display: this._send.style.display ?? 'flex' }
     this._label.style = send.label

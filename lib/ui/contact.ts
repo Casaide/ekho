@@ -71,7 +71,7 @@ import {
   listed,
   ruled,
   FACE,
-  MONTHS
+  date
 } from './kit.ts'
 import type { Content } from './kit.ts'
 import { nostrFix } from './parts.ts'
@@ -1718,10 +1718,9 @@ function bothPrivate(messenger: Messenger, contact: Contact): boolean {
     )
 }
 
-// `12 Aug`, as written on a card.
+// `12 Aug`, as written on a card, with the year once it's another.
 function shortDay(at: number): string {
-  const day = new Date(at)
-  return day.getDate() + ' ' + MONTHS[day.getMonth()]
+  return date(at, Date.now())
 }
 
 function shortKey(key: string): string {

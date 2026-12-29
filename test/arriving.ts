@@ -8,6 +8,7 @@ import townList from '../lib/towns.txt' with { type: 'binary' }
 import Ui from '../lib/ui/index.ts'
 import Watching from '../lib/watching.ts'
 import { fresh } from '../lib/setup.ts'
+import look, { apply, followSystem } from '../lib/theme.ts'
 import { center } from 'anypath/geohash'
 import { FakeGeo, texts } from './helpers.ts'
 
@@ -101,4 +102,24 @@ test('a page is made once it is asked for', (t) => {
   ui._wear('night')
   t.equal(ui.page, 'about')
   t.equal(ui._if('_storage'), null, 'nor by another look')
+})
+
+test('dark or light by itself: what is being written stays, and it changes once left', (t) => {
+  let night = false
+  followSystem(() => night)
+  t.teardown(() => {
+    followSystem(() => false)
+    apply('auto')
+  })
+  const { ui } = open(t, null)
+  ui.setTheme('auto')
+  ui.open('swap')
+  const page = ui._if('_swap')
+  night = true
+  ui.darkened()
+  t.equal(ui._if('_swap'), page, 'the page it was on')
+  t.equal(look.current.night, false)
+  ui.goBack()
+  ui.render()
+  t.equal(look.current.night, true)
 })

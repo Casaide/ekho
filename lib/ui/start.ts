@@ -174,6 +174,7 @@ export default class Start {
 
   // Only once a town is given: which areas are asked about says where you are.
   _look(): void {
+    if (this.ui.linking.role === 'linked') return
     if (this.town !== null) this.ui.watching?.look(this._cells())
   }
 
@@ -299,7 +300,7 @@ function row(own: object, children: any[]): any {
 // The people you know already: beside you, or on another path.
 export function others(ui: Ui): any {
   const [paper, ink] = PAPERS[11]
-  return view({}, [
+  const beside = () =>
     press(
       view(
         {
@@ -320,7 +321,9 @@ export function others(ui: Ui): any {
         ]
       ),
       () => ui.lookNearby()
-    ),
+    )
+  return view({}, [
+    ...(ui.nearby === null ? [] : [beside()]),
     press(
       row({}, [
         view({ flex: 1, gap: 2 }, [
