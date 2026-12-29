@@ -723,9 +723,18 @@ export default class ContactScreen {
       view({ alignItems: 'center', gap: 6, paddingTop: 6, paddingBottom: 4 }, [
         this.ui.face(contact, 88),
         view(
-          { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%', marginTop: 8 },
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            alignSelf: 'stretch',
+            marginTop: 8
+          },
           [
-            view({ flexShrink: 1 }, [
+            // All the width there is: as wide as its letters measure, a Mac cuts
+            // the last one off.
+            view(network === null ? { flex: 1 } : { flexShrink: 1 }, [
               text(name, {
                 color: colors.text,
                 fontSize: 22,
@@ -756,7 +765,13 @@ export default class ContactScreen {
                 : ''
             ]
           ),
-          { color: colors.soft, fontSize: 13, lineHeight: 18, textAlign: 'center' }
+          {
+            color: colors.soft,
+            fontSize: 13,
+            lineHeight: 18,
+            textAlign: 'center',
+            alignSelf: 'stretch'
+          }
         )
       ])
     )

@@ -851,11 +851,11 @@ test('on a desktop, info opens a pane beside the conversation, and × closes it'
   const ui = new Ui(messenger, actions())
   const window = new Window(900, 700)
   window.content(ui.root)
-  ui.setWidth(900)
+  ui.setWidth(1300)
 
   const ivan = messenger.addContact({ name: 'ivan', nick: 'ivanp' })
   ui.select(ivan)
-  t.equal(ui._right.style.display, 'none', 'narrow: no pane at first')
+  t.equal(ui._right.style.display, 'none', 'no pane until asked for')
 
   ui.toggleInfo()
   t.equal(ui.page, 'thread', 'the conversation stays')

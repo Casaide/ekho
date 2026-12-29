@@ -338,8 +338,6 @@ const ROOM = 100
 
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
-// Wide enough for the contact beside the conversation.
-const THREE_PANES = 1100
 
 // Events: select (contact | null), when the open conversation changes; whois
 // (nick, info), a linked device's answer from the phone; clear
@@ -423,10 +421,8 @@ export default class Ui extends EventEmitter {
   visible: boolean
   // When it last came back on screen.
   _returned: number
-  wide: boolean
-  // The info pane beside a conversation, as the user last set it; null
-  // until then, when it follows the window's width.
-  info: boolean | null
+  // The info pane beside a conversation: only once asked for, then until closed.
+  info: boolean
   page: Page
   // False until onboarding is finished, by its last step or by leaving it.
   onboarded: boolean
@@ -638,8 +634,7 @@ export default class Ui extends EventEmitter {
     this.compact = opts.compact ?? false
     this.visible = true
     this._returned = 0
-    this.wide = false
-    this.info = null
+    this.info = false
     this.onboarded = opts.onboarded !== false
     this.page = this.onboarded ? 'chats' : 'onboarding'
     this.tab = 'chats'
@@ -1704,10 +1699,10 @@ export default class Ui extends EventEmitter {
   }
 
   // A conversation's info: its own page on a phone; on a desktop, a pane
-  // beside the conversation, shown by default when the window is wide.
+  // beside the conversation, as it was left.
   toggleInfo(): void {
     if (!this.compact) {
-      this.info = !(this.info ?? this.wide)
+      this.info = !this.info
       return this.render()
     }
     if (this.page === 'contact') this.back()
@@ -1764,7 +1759,6 @@ export default class Ui extends EventEmitter {
   setWidth(width: number): void {
     this.width = width
     this.compact = width < COMPACT
-    this.wide = width >= THREE_PANES
     this.render()
   }
 
@@ -2522,8 +2516,7 @@ export default class Ui extends EventEmitter {
 
     // What goes where. Views move only when this changes: moving a view
     // cancels a touch on it.
-    const side =
-      split && (this.info ?? this.wide) && CHAT.includes(this.page) && this.selected !== null
+    const side = split && this.info && CHAT.includes(this.page) && this.selected !== null
     const detail = TABS.includes(this.page) ? null : this._screenFor(this.page)
     const layout: [any, any[]][] = split
       ? [
