@@ -251,6 +251,9 @@ export default class SecretsScreen {
       ]
     }
     const some = secrets!.list().length > 0
+    const { backed } = this.ui.notes!.vault ?? { backed: false }
+    // Some may be locked with a key from before, which a backup may have.
+    const maybe = some && (backed || secrets!.older)
     return [
       words(
         "the key to your secrets isn't on this " +
@@ -258,14 +261,16 @@ export default class SecretsScreen {
           ' any more. it goes when the screen lock is taken off.' +
           (!some
             ? ''
-            : this.ui.notes!.vault?.backed
+            : backed
               ? ' a backup you made before still has it.'
-              : ' no backup had it, so what they say is lost.')
+              : maybe
+                ? ' no backup had it, though one may still open the older ones.'
+                : ' no backup had it, so what they say is lost.')
       ),
       ...(!secrets!.lockable
         ? [words('set a screen lock again first.')]
         : [
-            ...(some && backups?.picks
+            ...(maybe && backups?.picks
               ? [button('get it from a backup', () => this._pick(), primary())]
               : []),
             link(

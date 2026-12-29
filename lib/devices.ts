@@ -151,6 +151,7 @@ const SEALED_MAX = REQUEST_MAX + 512
 
 // How long after connecting the cores asked for on it may take to be opened.
 const SETTLE = 5_000
+const CALMS = 12
 
 // How many histories started afresh from are told of: one that starts afresh
 // that often has a worse problem.
@@ -769,9 +770,11 @@ export default class Devices extends EventEmitter {
   // for the cores it knows, and one asked for while it's being deleted ends the
   // connection: what's to be sent over it would wait for the next.
   async _calm(): Promise<void> {
-    while (!this._closing) {
-      // No longer than that, even with the clock put back.
-      const left = Math.min(SETTLE, this._met + SETTLE - Date.now())
+    // Not for ever, for one that keeps coming back.
+    for (let i = 0; i < CALMS && !this._closing; i++) {
+      // The clock was put back.
+      if (this._met > Date.now()) this._met = Date.now()
+      const left = this._met + SETTLE - Date.now()
       if (left <= 0) return
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, left)

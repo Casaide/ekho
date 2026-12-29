@@ -39,6 +39,40 @@ test('scrolled up, a message in is counted on the arrow, not gone to', async (t)
   ui.render()
 })
 
+test('scrolled up in a busy channel, only so much is drawn, and the rest once gone to', async (t) => {
+  const { ui, thread, says, laid } = await reading(t)
+  thread._list.contentOffset = { y: 900 }
+  await wait(300)
+  const held = thread._reading(900).id
+  for (let i = 0; i < 400; i++) says('busy ' + i)
+  ui.render()
+  await laid()
+  t.ok(thread._views.size <= 200, thread._views.size + ' drawn')
+  t.equal(thread._arrow.count, 400, 'all counted')
+  t.ok(thread._views.has(held), 'what was being read is still there')
+  t.equal(thread._list.contentOffset.y, 900)
+
+  const drawn = [...thread._views.keys()].at(-1)
+  thread._list.contentOffset = { y: thread._reach() }
+  await wait(300)
+  await laid()
+  t.ok(
+    [...thread._views.keys()].indexOf(drawn) < thread._views.size - 1,
+    'at the end of those, the next ones'
+  )
+  t.ok(thread._views.has(drawn), 'below the one read')
+  t.ok(shows(thread), 'and still not the latest')
+
+  thread.toEnd()
+  await laid()
+  t.ok(atEnd(thread))
+  t.notOk(shows(thread))
+  t.ok(texts(thread._list.content).includes('busy 399'))
+  says('and one more')
+  await laid()
+  t.ok(thread._views.size <= 40, 'no more than a page at the end')
+})
+
 test('sending goes to the end, from wherever the reader was', async (t) => {
   const { thread, laid } = await reading(t)
   thread._list.contentOffset = { y: 900 }

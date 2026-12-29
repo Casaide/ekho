@@ -1175,7 +1175,10 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
       if (!current.ready && err.code === 'NICK_IN_USE' && linker.runsIrc()) {
         log.info('irc: ' + setup.nick + ' is in use, by a device linked to this one it seems')
         give(new Error(setup.nick + ' is held elsewhere'))
-        return ircTurn.refused()
+        return ircTurn.refused(
+          setup.nick +
+            ' is in use, most likely by another of your devices. trying again in a minute'
+        )
       }
       log.error('irc:', err)
       if (current.ready) return

@@ -341,7 +341,7 @@ export class IrcForm {
           ? 'logged in via ' + via + ' as ' + setup.nick + ' on ' + setup.server.host
           : irc.detail === 'paused'
             ? 'paused while ekho is in the background'
-            : 'not logged in',
+            : irc.detail || 'not logged in',
       connecting: irc.detail || 'connecting',
       on: 'logged in as ' + nick + ' on ' + this.ui.setup.server.host,
       waiting: irc.detail,
@@ -354,7 +354,9 @@ export class IrcForm {
       this._state.style = { ...this._state.style, color: colors.failed }
     }
 
-    const loggedOut = (irc.state === 'off' && via === null) || irc.state === 'failed'
+    // Held by another device, and tried again by itself.
+    const held = irc.state === 'off' && irc.detail !== '' && irc.detail !== 'paused'
+    const loggedOut = (irc.state === 'off' && via === null && !held) || irc.state === 'failed'
     this._fields.style = { gap: 8, display: loggedOut ? 'flex' : 'none' }
 
     clear(this._tls)

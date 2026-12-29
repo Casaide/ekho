@@ -1618,7 +1618,8 @@ export default class Messenger extends EventEmitter {
   // their chat is named as their lines in a channel are. Null for anyone with
   // a name of their own, from their card, their profile or IRC.
   _radioNamed(contact: Contact): string | null {
-    const own = contact.nostr.length > 0 || contact.conversations.length > 0
+    const own =
+      contact.nostr.length > 0 || contact.ble.length > 0 || contact.conversations.length > 0
     if (contact.channel || own || contact.nicks.includes(contact.name)) return null
     for (const node of contact.nodes) {
       const called = this._radioNames.get(node)

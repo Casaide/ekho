@@ -36,8 +36,10 @@ function link() {
       this.starts++
       this.state = 'connecting'
     },
-    stop() {
+    why: '',
+    stop(why = '') {
       this.stops++
+      this.why = why
       this.state = 'off'
     }
   }
@@ -110,8 +112,9 @@ test('refused as the nick is in use, ours waits for the device that has it', (t)
   turn.want(true)
   clock.run()
   t.equal(irc.state, 'connecting', 'nobody said they have it in time')
-  turn.refused()
+  turn.refused('ana is in use')
   t.equal(irc.state, 'off', 'no trying again at once')
+  t.equal(irc.why, 'ana is in use')
   t.ok(turn.waiting)
   world.elsewhere = true
   turn.update()
@@ -121,13 +124,13 @@ test('refused as the nick is in use, ours waits for the device that has it', (t)
   world.elsewhere = false
   turn.update()
   clock.run()
-  turn.refused()
+  turn.refused('in use')
   t.equal(clock.run(), 60_000)
   t.equal(irc.starts, 3, 'never found: once more')
 
   world.others = false
   const { stops } = irc
-  turn.refused()
+  turn.refused('in use')
   t.equal(irc.stops, stops, 'with no other device it is the link’s to say')
 })
 

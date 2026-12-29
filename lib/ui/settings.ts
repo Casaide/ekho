@@ -341,7 +341,7 @@ export default class Settings {
       return via + setup.server.host + ' · as ' + (messenger.irc?.nick ?? setup.nick)
     }
     if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
-    if (irc.state === 'off') return via + 'not logged in'
+    if (irc.state === 'off') return via + (irc.detail || 'not logged in')
     return via + (irc.detail || irc.state)
   }
 

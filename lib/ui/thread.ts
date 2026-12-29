@@ -344,6 +344,8 @@ export default class Thread {
   // Just opened, so to its end; and for a moment after coming back to it.
   _fresh: boolean
   _backAt: number
+  // The last message drawn while there are more below than are drawn at once.
+  _held: number | null
   _arrow: Down
   // The same, and how long the last one was, when translations were last asked for.
   _wanted: string
@@ -489,6 +491,7 @@ export default class Thread {
     this._fresh = true
     this._seen = null
     this._backAt = 0
+    this._held = null
     this._arrow = new Down(() => this.toEnd())
     this._wanted = ''
     this._settling = 0
@@ -552,7 +555,8 @@ export default class Thread {
       if (this._rest !== null) clearTimeout(this._rest)
       this._rest = setTimeout(() => this._rested(), REST)
       if (Date.now() < this._quiet && !up) return
-      this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
+      // The end of what's drawn is no end while more is held back (`_rested`).
+      this._stick = this._held === null && offset.y >= this._contentHeight - this._viewHeight - 40
       this._point()
       if (this._stick) return
       this._settling = 0
@@ -981,6 +985,8 @@ export default class Thread {
 
   // The messages alone.
   _renderLines(contact: Contact): void {
+    const whole = this._whole(contact)
+    this._holdBack(whole)
     const thread = this._lines(contact)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
@@ -1035,7 +1041,10 @@ export default class Thread {
     const kept = this._kept
     this._kept = false
     this._progress(contact)
-    if (shown === this._shown) return this._lockLines(contact)
+    if (shown === this._shown) {
+      if (this._held !== null) this._point(whole)
+      return this._lockLines(contact)
+    }
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
@@ -1046,11 +1055,6 @@ export default class Thread {
     this._tries = TRIES
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
-    // Scrolled up, what comes in below takes nothing off the top.
-    if (!this._stick && !this._fresh && this._page >= PAGE) {
-      const from = thread.findIndex((m) => m.id === this._last)
-      if (from !== -1) this._page += thread.length - 1 - from
-    }
     const recent = thread.slice(-this._page)
     this._showVideos(contact, recent)
     // Opening a conversation, or a message in: its latest of theirs are
@@ -1183,7 +1187,41 @@ export default class Thread {
       this.toEnd()
     }
     this._last = end?.id ?? null
-    this._point(thread)
+    this._point(whole)
+  }
+
+  // Scrolled up, what comes in below takes nothing off the top, so more is
+  // drawn; past MOST it's only counted on the arrow until the reader gets
+  // there, as a phone holds only so many views. At the end, a page is enough.
+  _holdBack(whole: Message[]): void {
+    const last = this._held ?? this._last
+    const from = whole.findIndex((m) => m.id === last)
+    this._held = null
+    const came = whole.slice(from + 1)
+    if (from === -1 || came.length === 0 || this._page < PAGE) return
+    if (this._stick || this._fresh) {
+      this._page = PAGE
+      return
+    }
+    // One of yours takes you down to it.
+    const end = came.at(-1)!
+    if (end.state !== 'received' && end.notice !== true) {
+      this._page = PAGE
+      return
+    }
+    if (this._page + came.length <= MOST) this._page += came.length
+    else this._held = last
+  }
+
+  // The reader got to the last one drawn: the next ones below it, and as many
+  // fewer above.
+  _further(whole: Message[]): void {
+    const next = whole.findIndex((m) => m.id === this._held) + PAGE
+    this._held = whole[next]?.id ?? null
+    this._last = this._held ?? whole.at(-1)!.id
+    this._page = Math.min(MOST, this._page + PAGE)
+    this._shown = ''
+    this.render()
   }
 
   // Just opened: the last few, whose screen shows at once, then as many as fill
@@ -1312,6 +1350,8 @@ export default class Thread {
     const put = this._anchor === null
     const more = put && !this._stick && top < this._viewHeight && thread.length > this._page
     if (more) return this.earlier()
+    const low = top >= this._contentHeight - this._viewHeight - 40
+    if (put && low && this._held !== null) return this._further(this._whole(contact))
     if (this._late) {
       this._late = false
       this._shown = ''
@@ -1380,6 +1420,12 @@ export default class Thread {
 
   // What the conversation shows as lines: all but the emoji shown on others.
   _lines(contact: Contact): Message[] {
+    const whole = this._whole(contact)
+    if (this._held === null) return whole
+    return whole.slice(0, whole.findIndex((m) => m.id === this._held) + 1)
+  }
+
+  _whole(contact: Contact): Message[] {
     return this.ui.messenger.thread(contact).filter((m) => !this._reacted.lines.has(m))
   }
 
@@ -1487,7 +1533,11 @@ export default class Thread {
     const line = this._lineOf(msg)
     // Gone since: only so many are kept.
     if (line === null) return
-    const thread = this._lines(this.ui.selected!)
+    const thread = this._whole(this.ui.selected!)
+    this._held = null
+    this._last = thread.at(-1)!.id
+    // In a chat just opened, what comes in from now on is new.
+    if (this._lastIn !== this.ui.selected!.id) this._seen = this._last
     // Drawn now, if a tap on the chat had yet to.
     this._opening = null
     this._drop()
@@ -1544,6 +1594,8 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
+    // The latest aren't drawn: they are now, and it's gone to.
+    if (this._held !== null) return this.render()
     this._point()
     this._toBottom()
   }
@@ -4280,6 +4332,8 @@ const FACE_ROOM = 42
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
+// How many are drawn at most by what comes in while the reader is scrolled up.
+const MOST = 5 * PAGE
 // Those drawn as a chat opens. The rest are laid above them: a screenful, then
 // this many at a time, once the chat has slid in and with a moment between.
 const FEW = 6

@@ -113,6 +113,9 @@ test('a chat with someone on the radio is named as their radio is now', (t) => {
   messenger.contacts.remove(old)
   const made = messenger.addContact({ name: 'LNA', nodes: [LENA] })
   t.equal(made.name, 'Lena on the hill')
+  messenger.contacts.remove(made)
+  const met = messenger.addContact({ name: 'Lena', nodes: [LENA], ble: 'ab'.repeat(32) })
+  t.equal(met.name, 'Lena', 'met in person: as on their card')
 })
 
 test('a muted sender is listed by their full name', (t) => {

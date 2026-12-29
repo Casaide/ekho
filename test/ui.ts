@@ -4693,13 +4693,11 @@ test('the message box: send lights once there is something to send, the cross cl
   const wait = () => new Promise((r) => setTimeout(r, 50))
   for (let i = 0; i < 100 && !(composer.root.measure().height > 0); i++) await wait()
   const box = thread._input.measure()
-  const send = composer._send.measure()
   t.ok(composer.root.measure().height < 65, 'one line')
   t.ok(box.width > 200, 'the text has the room: ' + box.width)
-  t.ok(
-    box.pageX + box.width <= send.pageX,
-    'then send: ' + box.pageX + ' + ' + box.width + ', then ' + send.pageX
-  )
+  // By the layout: a Mac's own idea of where they are comes later.
+  const left = (node: any): number => (node ? node.measure().x + left(node._parent) : 0)
+  t.ok(left(thread._input) + box.width <= left(composer._send), 'then send')
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')

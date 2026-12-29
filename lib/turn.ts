@@ -3,7 +3,7 @@ import type { LinkState, Timers } from './link.ts'
 export interface Turned {
   state: LinkState
   start(): void
-  stop(): void
+  stop(why?: string): void
 }
 
 // One connection per nick, among this device and the ones linked to it. Ours
@@ -81,14 +81,16 @@ export default class Turn {
     this.update()
   }
 
-  // The server refused ours, as the nick is in use.
-  refused(): void {
+  // The server refused ours, as the nick is in use: `why` says so while it
+  // waits.
+  refused(why: string): void {
     if (!this.wanted || !this.others()) return
     this._cancel()
-    this.link.stop()
     this._waited = false
-    if (this.elsewhere()) return
+    if (this.elsewhere()) return this.link.stop()
+    // Waiting before it stops, so it's never taken for off on the way.
     this._wait(this.held)
+    this.link.stop(why)
   }
 
   // Call when what's up may have changed.

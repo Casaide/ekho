@@ -119,14 +119,16 @@ export default class Find {
           ])
         )
       }
-      content.appendChild(label('close by now'))
-      // Phones in the room first, then radios heard.
+      // Phones in the room first, then radios heard. Only the phone knows how
+      // near those are, so a linked device says nothing of it.
       const near = this.ui.closeBy()
+      const known = !this.ui.messenger.mirrored || found.close.length + near.length > 0
+      if (known) content.appendChild(label('close by now'))
       for (const c of near) content.appendChild(this._saved(c))
       const radio = (p: Person) =>
         personRow(this.ui, p, contactOf(this.ui, p), howHeard(this.ui, p.nodes[0].id))
       for (const p of found.close) content.appendChild(radio(p))
-      if (found.close.length + near.length === 0) {
+      if (known && found.close.length + near.length === 0) {
         content.appendChild(note('nobody close by right now'))
       }
       const saved = found.saved.filter((c) => !near.includes(c))
