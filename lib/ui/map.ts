@@ -150,8 +150,8 @@ interface Lettering {
   letter: number
 }
 
-const BIG: Lettering = { fontSize: 15, fontWeight: '600', letter: LETTER }
-const MIDDLE: Lettering = { fontSize: 14, fontWeight: '500', letter: LETTER }
+const BIG: Lettering = { fontSize: 15, fontWeight: '600', letter: 8.3 }
+const MIDDLE: Lettering = { fontSize: 14, fontWeight: '500', letter: 7.8 }
 const LITTLE: Lettering = { fontSize: 13, fontWeight: 'normal', letter: LETTER }
 
 // Part of a street, straight enough: its middle, how long, and its slope.
