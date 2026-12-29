@@ -853,6 +853,11 @@ export default class Devices extends EventEmitter {
     return core
   }
 
+  // Resolves once what's in the store now is on the disk for good.
+  stored(): Promise<void> {
+    return this.store.storage.fsyncs.flush()
+  }
+
   forget(device: Device): void {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
     this._drop(device.swarm)

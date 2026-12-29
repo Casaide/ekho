@@ -79,10 +79,12 @@ export function typing(): () => number {
 // in memory, copied in and out as replication would.
 export class FakeLog<T> extends EventEmitter {
   values: (string | null)[]
+  key: Uint8Array
 
   constructor() {
     super()
     this.values = []
+    this.key = new Uint8Array(32)
   }
 
   get length(): number {

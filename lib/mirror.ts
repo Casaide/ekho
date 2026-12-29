@@ -1,8 +1,9 @@
 import EventEmitter from 'bare-events'
+import b4a from 'b4a'
 import type Messenger from './messenger.ts'
 import type { Adopting } from './messenger.ts'
 import { FORMAT } from './hub.ts'
-import { unlessClosed } from './closed.ts'
+import { unlessClosed, wasClosed } from './closed.ts'
 import { readEntry, writeCommand } from './older.ts'
 import type { Entry } from './hub.ts'
 import type { Command } from './types.ts'
@@ -19,6 +20,7 @@ export interface Log<T> {
 
 // An outbox: what the hub has done goes from it, on both ends.
 export interface Outbox extends Log<Command> {
+  readonly key: Uint8Array
   has(index: number): Promise<boolean>
   clear(start: number, end: number): Promise<unknown>
 }
@@ -141,6 +143,10 @@ export default class Mirror extends EventEmitter {
           this.emit('newer')
           continue
         }
+        if (entry.type === 'clear') {
+          await this._clear(entry)
+          continue
+        }
         if (entry.type !== 'state') {
           this._told(entry)
           continue
@@ -152,10 +158,7 @@ export default class Mirror extends EventEmitter {
           this._takeState(entry, unread)
         } catch (err) {
           console.error('linked device: the chats could not be applied', err)
-          continue
         }
-        // Chats of another phone are left as they are, and so is this.
-        if (connection === this._hearing) await this._clear(entry.clear ?? 0)
       }
     } finally {
       this._taking = false
@@ -214,14 +217,23 @@ export default class Mirror extends EventEmitter {
   }
 
   // What the hub has done, and won't ask for again.
-  async _clear(upTo: number): Promise<void> {
-    const start = await this.start()
-    if (upTo > start) await this.outbox.clear(start, Math.min(upTo, this.outbox.length))
+  async _clear({ outbox, upTo }: Extract<Entry, { type: 'clear' }>): Promise<void> {
+    // One from before this was linked again.
+    if (outbox !== b4a.toString(this.outbox.key, 'hex')) return
+    try {
+      await this.outbox.clear(0, Math.min(upTo, this.outbox.length))
+    } catch (err) {
+      // Left for the next time.
+      if (!wasClosed(err)) console.error('linked device: its outbox could not be cleared', err)
+    }
   }
 
   // Where what's still in the outbox starts.
   async start(): Promise<number> {
-    while (this._start < this.outbox.length && !(await this.outbox.has(this._start))) this._start++
+    // Its own count: two may be looking at once.
+    let at = this._start
+    while (at < this.outbox.length && !(await this.outbox.has(at))) at++
+    this._start = Math.max(this._start, at)
     return this._start
   }
 

@@ -405,7 +405,8 @@ export default class Linker extends EventEmitter {
     const hub = new Hub(this.messenger, null, {
       profiles: this.profiles,
       numbers: this.devices.saved,
-      save: (lasting) => this._save(lasting)
+      save: (lasting) => this._save(lasting),
+      stored: () => this.devices.stored()
     })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
@@ -704,6 +705,7 @@ export default class Linker extends EventEmitter {
         live.hello({
           outbox: this.devices.outbox.length,
           start,
+          key: b4a.toString(this.devices.outbox.key, 'hex'),
           ...this.devices.saved.told,
           profiles
         })

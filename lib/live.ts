@@ -18,11 +18,12 @@ const WAITING = 4 * 1024 * 1024
 
 // What a linked device says once it follows a connection: how far its outbox
 // goes, which the phone reads first, and where it starts, as what the phone did is
-// cleared from it; the version of each profile it has ('' for
+// cleared from it, and its key, hex; the version of each profile it has ('' for
 // yours), and which chats it has, by their id, up to which message.
 export interface Hello {
   outbox: number
   start?: number
+  key?: string
   chats?: string
   since?: number
   profiles: Record<string, number>
