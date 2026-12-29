@@ -238,6 +238,10 @@ public class Check {
     expect("a photo", Told.CONTACT == told.add(photo, me, names, ids, files, had, called, muted, now));
     expect("in their chat", told.talks.get(7).lines.peekLast().equals("📎 wants to send you a photo"));
     expect("said again", Told.NOTHING == told.add(photo, me, names, ids, files, had, called, muted, now));
+    JSONObject note = new JSONObject(offer(ana, "offer", "a7".repeat(16), "voice_1.m4a", now).content);
+    note.put("voice", new JSONObject().put("ms", 3000).put("shape", ""));
+    told.add(new Sealed(ana, Sealed.DATA, note.toString(), now, "ekho/file"), me, names, ids, files, had, called, muted, now);
+    expect("a voice note", told.talks.get(7).lines.peekLast().equals("🎤 sent you a voice note"));
     told.clear();
     expect("and after ekho was open", Told.NOTHING == told.add(photo, me, names, ids, files, had, called, muted, now));
     told.add(offer(ana, "offer", "a2".repeat(16), "/etc/\u202emap\n.pdf", now), me, names, ids, files, had, called, muted, now);

@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Reads, { hear } from '../lib/reads.ts'
+import { portable } from '../lib/restore.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeNostr, press, settle, texts } from './helpers.ts'
 
@@ -25,7 +26,7 @@ function person(key: string, other: string, name: string, { on = false } = {}) {
   })
   const contact = messenger.contacts.add({ nostr: other, name })
   messenger.save(contact, true)
-  const reads = new Reads(messenger)
+  const reads = new Reads(messenger, { gather: 0 })
   if (on) reads.set(true)
   return { key, nostr, messenger, contact, reads, said: [] as any[] }
 }
@@ -177,12 +178,27 @@ test('reads: saved, and as it was next run', (t) => {
   const nostr = new FakeNostr()
   const messenger = new Messenger({ nostr: nostr as never, state: state[0] })
   nostr.relay(true)
-  const again = new Reads(messenger, { state: state[1] })
+  const again = new Reads(messenger, { state: state[1], gather: 0 })
   t.equal(again.on, true)
   t.equal(nostr.sends.length, 0, 'said already')
   const linked = new Reads(messenger, { state: state[1], off: true })
   linked.set(false)
   t.equal(linked.on, true, 'the phone has the say')
+})
+
+test('reads: a restored phone says anew that it is on', (t) => {
+  const { ana, bo } = couple()
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  const saved = JSON.parse(
+    JSON.stringify({ messenger: bo.messenger.toJSON(), reads: bo.reads.toJSON() })
+  )
+  const later = saved.reads.at + 1000
+  const backup = portable(saved, later)
+  t.equal(backup.reads.at, later)
+  t.equal(backup.messenger.contacts[0].reads.said, 0)
 })
 
 test('ticks in place of words, for how far ours got', async (t) => {

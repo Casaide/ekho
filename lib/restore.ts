@@ -59,6 +59,11 @@ export function portable(saved: any, now = Date.now()): any {
   state.askedNotifications = false
   state.askedUnrestricted = false
   state.direct = (state.direct ?? 0) + 1
+  // Turned off since, perhaps, and heard to be: said anew, so it's as shown.
+  if (state.reads?.on) {
+    state.reads.at = Math.max(state.reads.at, now)
+    for (const { reads } of state.messenger.contacts) if (reads) reads.said = 0
+  }
   const { mine } = state.messenger
   if (mine?.seq > 0) mine.seq = Math.max(mine.seq, now)
   if (state.logs) state.logs = { ...state.logs, written: {}, answered: {}, sent: {} }

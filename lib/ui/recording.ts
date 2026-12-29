@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import type Recorder from '../recorder.ts'
+import type { Recorded } from '../recorder.ts'
 import type { Contact } from '../types.ts'
 import { lasts } from '../voice.ts'
 import { view, text, press, drag, colors, restyle } from './kit.ts'
@@ -21,8 +22,11 @@ export default class RecordingBar {
   root: any
   // Whose it is.
   to: string | null
+  // Whether what sending it takes was said: that it means connecting directly.
+  told: boolean
 
   _held: boolean
+  _sending: boolean
   _down: number
   // The finger that's down has done what it came for.
   _over: boolean
@@ -35,8 +39,10 @@ export default class RecordingBar {
     this.ui = ui
     this.recorder = recorder
     this.to = null
+    this.told = false
 
     this._held = false
+    this._sending = false
     this._down = 0
     this._over = false
     this.mic = view({ ...MIC, display: 'none' }, [glyph('mic', colors.ground)])
@@ -65,28 +71,43 @@ export default class RecordingBar {
       cancel: () => this._onend(true)
     })
     recorder.on('change', () => {
-      if (recorder.state === 'off') this.to = null
+      if (recorder.state === 'off' && !this._sending) this.to = null
       this.paint()
       ui.schedule()
     })
     recorder.on('level', (level: unknown) => this._onlevel(level as number))
+    // Whoever it's for joined into someone else, or gone.
+    ui.messenger.on('merged', (from: any, to: any) => {
+      if (this.to === from) this.to = to
+    })
+    ui.messenger.on('forgotten', (id: unknown) => {
+      if (this.to === id) recorder.cancel()
+    })
     recorder.on('full', () => ui.say("that's as long as a voice note can be"))
   }
 
   // Whether one is on its way, or waits for a yes, in this chat.
   on(contact: Contact | null): boolean {
-    return contact !== null && contact.id === this.to && this.recorder.state !== 'asking'
+    const { state } = this.recorder
+    return contact !== null && contact.id === this.to && (state === 'recording' || state === 'held')
   }
 
   // Whether SEND is what sends it.
   waits(contact: Contact | null): boolean {
+    if (this._sending && contact?.id === this.to) return true
     return this.on(contact) && !this._held
   }
 
-  // Without a finger on it, as from the options.
+  // What sending it takes was said, and they still want to.
+  agreed(): void {
+    this.told = true
+    void this.send()
+  }
+
+  // Without a finger on it, as from the options, where what it takes was said.
   begin(contact: Contact): void {
     this._held = false
-    this._start(contact)
+    this._start(contact, true)
   }
 
   // Left, with one being recorded: it stays for when its chat is open again.
@@ -98,16 +119,31 @@ export default class RecordingBar {
   }
 
   async send(): Promise<void> {
-    const { ui } = this
-    const contact = ui.messenger.contacts.get(this.to!)
+    const { ui, recorder } = this
+    if (this._sending) return
     this._held = false
+    const contact = ui.messenger.contacts.get(this.to!)!
+    // Asked now: they may have gone out of reach since it was begun.
+    const connects = !this.told && ui.attachments!.connects(contact)
+    if (ui.whyNoFile(contact) !== null || connects) {
+      recorder.hold()
+      this.paint()
+      return ui.askNote()
+    }
+    this._sending = true
+    let recorded: Recorded | null = null
     try {
-      const recorded = await this.recorder.finish()
-      if (recorded === null) return ui.say('hold it while you talk, or tap it to start')
-      if (contact === null) return void this.recorder.tape.drop(recorded.file)
-      await ui.attachments!.sendNote(contact, recorded)
+      recorded = await recorder.finish()
+      if (recorded === null) ui.say('hold it while you talk, or tap it to start')
+      else await ui.attachments!.sendNote(ui.messenger.contacts.get(this.to!) ?? contact, recorded)
     } catch (err) {
+      if (recorded !== null && !recorder.back(recorded)) await recorder.tape.drop(recorded.file)
       ui.unsent(err as Error)
+    } finally {
+      this._sending = false
+      if (recorder.state === 'off') this.to = null
+      this.paint()
+      ui.schedule()
     }
   }
 
@@ -125,8 +161,9 @@ export default class RecordingBar {
     this._hint.style = { ...this._hint.style, transform: [{ translateX: 0 }] }
   }
 
-  _start(contact: Contact): void {
+  _start(contact: Contact, told = false): void {
     const { ui, recorder } = this
+    if (this._sending) return
     const { state } = recorder
     if (state !== 'off') {
       const whose = this.to === null ? null : ui.messenger.contacts.get(this.to)
@@ -134,9 +171,10 @@ export default class RecordingBar {
       const { name } = ui.called(whose)
       return ui.say('your voice note to ' + name + " isn't sent yet. it's in that chat", [name])
     }
-    ui.voices?.player.stop()
+    ui.voices?.quiet()
     ui.say(null)
     this.to = contact.id
+    this.told = told
     recorder.start(ui.attachments!.longest(contact)).then(
       (began) => {
         if (!began) ui.say('hold the microphone while you talk, or tap it to start')

@@ -162,6 +162,14 @@ export default class Recorder extends EventEmitter {
     return { file, voice }
   }
 
+  // One finished that couldn't be sent: it waits for a yes again, as it's all
+  // there is of what was said. False once another was begun.
+  back({ file }: Recorded): boolean {
+    if (this.state !== 'off' || file !== this._file) return false
+    this._turnTo('held')
+    return true
+  }
+
   cancel(): void {
     if (this.state !== 'recording' && this.state !== 'held') return
     if (this.state === 'recording') this._stop()

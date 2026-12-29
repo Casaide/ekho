@@ -27,6 +27,10 @@ final class Offered {
   static final String WORDS = "bare.files.android.WORDS";
   static final String FILES = "bare.files.android.FILES";
 
+  // Android keeps one a notification used, and goes on offering it.
+  private static final int KEPT =
+      ShortcutManager.FLAG_MATCH_DYNAMIC | ShortcutManager.FLAG_MATCH_CACHED;
+
   // Pictures are read here, never where the app draws.
   private static final ExecutorService worker = Executors.newSingleThreadExecutor();
 
@@ -53,12 +57,12 @@ final class Offered {
     for (int i = 0; i < chats.length(); i++) wanted.add(chats.getJSONObject(i).getString("id"));
 
     List<String> gone = new ArrayList<>();
-    for (ShortcutInfo shortcut : shortcuts.getDynamicShortcuts()) {
+    for (ShortcutInfo shortcut : shortcuts.getShortcuts(KEPT)) {
       Set<String> categories = shortcut.getCategories();
       boolean ours = categories != null && categories.contains(WORDS);
       if (ours && !wanted.contains(shortcut.getId())) gone.add(shortcut.getId());
     }
-    if (!gone.isEmpty()) shortcuts.removeDynamicShortcuts(gone);
+    if (!gone.isEmpty()) shortcuts.removeLongLivedShortcuts(gone);
 
     // The one pushed last comes first.
     for (int i = chats.length() - 1; i >= 0; i--) {

@@ -312,19 +312,15 @@ export default class Attachments extends EventEmitter {
   }
 
   // A voice note just recorded, which is kept here to be played too. Rejects as
-  // `send` does, and it's gone then.
+  // `send` does, and it's still there then.
   async sendNote(contact: Contact, { file, voice }: Recorded): Promise<void> {
     const voices = this._voices!
-    try {
-      const to = this._messenger.contacts.get(contact.id)
-      if (to === null || this.why(to) !== null) throw new Error('NOBODY')
-      const name = noteName(this._messenger.now())
-      const record = await this.offer(to, { ...pickedAt(file), name, voice })
-      await voices.add(record, file)
-    } catch (err) {
-      await voices.drop(file).catch(noop)
-      throw err
-    }
+    const to = this._messenger.contacts.get(contact.id)
+    if (to === null || this.why(to) !== null) throw new Error('NOBODY')
+    const name = noteName(this._messenger.now())
+    const record = await this.offer(to, { ...pickedAt(file), name, voice })
+    // It went from a copy: without this one it just isn't played here.
+    await voices.add(record, file).catch(() => voices.drop(file).catch(noop))
     this.emit('update')
   }
 

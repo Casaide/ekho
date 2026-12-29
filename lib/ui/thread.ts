@@ -3532,7 +3532,9 @@ export default class Thread {
     const node = view({ flexDirection: 'row' })
     let shown: string | null = null
     node.say = (now: string, color: string) => {
-      if (msg.read === true) [now, color] = ['read', colors.accent]
+      // One that didn't arrive says so, seen or not.
+      const got = now === 'sent' || now === 'delivered'
+      if (msg.read === true && got) [now, color] = ['read', colors.accent]
       if (now === shown) return
       shown = now
       clear(node)

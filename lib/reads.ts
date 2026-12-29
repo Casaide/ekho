@@ -10,9 +10,12 @@ export const TYPE = 'ekho/read'
 const MAX = 4096
 // How far ahead of our clock an `at` may be (it's a time).
 const AHEAD = 24 * 60 * 60_000
-// The most messages named in one: the newest, each time, so one lost is made up
-// for by the next.
+// The most messages named in one: the newest.
 const NAMED = 20
+// Of those told already, how many are named again, in case one was lost.
+const AGAIN = 3
+// How long what's read has to come together: it's one message, not one for each.
+const GATHER = 1500
 // How long until one that couldn't be sent is tried again.
 const RETRY = 60_000
 
@@ -26,6 +29,7 @@ export interface ReadsOptions {
   state?: ReadsJSON | null
   // Off on a device linked to a phone: the phone tells and hears.
   off?: boolean
+  gather?: number
 }
 
 interface Said extends ReadsJSON {
@@ -65,6 +69,9 @@ export default class Reads {
   _messenger: Messenger
   // Said, and not taken yet, by how it went.
   _saying: Map<string, { contact: string; at: number; last: string | null }>
+  // Read a moment ago, by contact.
+  _gathering: Map<string, ReturnType<typeof setTimeout>>
+  _gather: number
   // Those it couldn't be said to, and when to try again.
   _owed: Map<string, number>
 
@@ -75,9 +82,11 @@ export default class Reads {
 
     this._messenger = messenger
     this._saying = new Map()
+    this._gathering = new Map()
+    this._gather = opts.gather ?? GATHER
     this._owed = new Map()
 
-    messenger.on('read', (contact: any) => this.settle(contact))
+    messenger.on('read', (contact: any) => this._onread(contact))
     messenger.on('data', (m: any, contact: any) => {
       if (m.data.type === TYPE) this._onsaid(m, contact)
     })
@@ -106,7 +115,18 @@ export default class Reads {
     const changed = said !== this.at && (this.on ? both || read.length > 0 : said > 0)
     if (!news && !changed) return
     if ([...this._saying.values()].some((s) => s.contact === contact.id)) return
-    this._say(contact, both ? read : [])
+    this._say(contact, both ? read.slice(Math.max(0, read.lastIndexOf(last!) - AGAIN)) : [])
+  }
+
+  _onread({ id }: Contact): void {
+    if (!this.on || this._gathering.has(id)) return
+    const settle = () => {
+      this._gathering.delete(id)
+      const contact = this._messenger.contacts.get(id)
+      if (contact !== null) this.settle(contact)
+    }
+    if (this._gather === 0) return settle()
+    this._gathering.set(id, setTimeout(settle, this._gather))
   }
 
   toJSON(): ReadsJSON {

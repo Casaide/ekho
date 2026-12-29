@@ -199,6 +199,8 @@ public class VoiceBridge {
   }
 
   private static void startPlaying(String file, int from) throws Exception {
+    // What says a call came is the recording's while there's one.
+    if (recorder != null) throw new IllegalStateException("recording");
     stopPlaying();
     if (!takeFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, PLAYING_INTERRUPTED)) {
       throw new IllegalStateException("something else has the sound");

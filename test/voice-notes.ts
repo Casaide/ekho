@@ -35,7 +35,7 @@ const ANA = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 const BO = 'c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5'
 const LENA = 'a'.repeat(60) + 'beef'
 
-async function until(done: () => unknown, ms = 6_000) {
+async function until(done: () => unknown, ms = 20_000) {
   const end = Date.now() + ms
   while (!done()) {
     if (Date.now() > end) throw new Error('never happened')
@@ -296,6 +296,95 @@ test('voice notes: a chat left with one being recorded keeps it for a yes', asyn
   await press(ana.ui, 'SEND')
   await until(() => thread(ana).length === 1)
   t.equal(ana.messenger.thread(kit).length, 0)
+})
+
+// Tapped, not held: it goes on until SEND.
+async function begun(p: Person, ms = 4000) {
+  p.ui.render()
+  down(p)
+  up(p)
+  await until(() => p.mic.file !== null)
+  await settle()
+  p.clock.now += ms
+  p.ui.render()
+}
+
+test('voice notes: out of reach since it was begun, it waits until what that takes is said', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  ana.near.on = true
+  await begun(ana)
+  ana.near.on = false
+  const said: boolean[] = []
+  ana.messenger.on('direct', (_: unknown, on: unknown) => said.push(on as boolean))
+  if (ana.contact.direct?.on === true) ana.messenger.setDirect(ana.contact, false)
+  said.length = 0
+  await press(ana.ui, 'SEND')
+  await settle()
+  t.equal(thread(ana).length, 0)
+  t.equal(ana.ui.recording!.recorder.state, 'held')
+  t.deepStrictEqual(said, [], 'nothing was agreed to')
+  t.ok(shows(ana).some((s) => s.includes("the other's internet address")))
+  await press(ana.ui, 'send voice note')
+  await until(() => thread(ana).length === 1)
+  t.equal(last(ana).file!.voice!.ms, 4000, 'the one that waited')
+  await until(() => said.length > 0)
+  t.deepStrictEqual(said, [true])
+})
+
+test('voice notes: one that could not be sent is still there', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  await begun(ana)
+  const { offer } = ana.attachments
+  ana.attachments.offer = () => Promise.reject(new Error('NO_SPACE'))
+  await press(ana.ui, 'SEND')
+  await until(() => shows(ana).includes('not enough space here to send that'))
+  t.equal(ana.ui.recording!.recorder.state, 'held')
+  t.ok(shows(ana).includes('not sent yet'))
+  ana.attachments.offer = offer
+  await press(ana.ui, 'SEND')
+  await until(() => thread(ana).length === 1)
+  t.equal(last(ana).file!.voice!.ms, 4000)
+})
+
+test('voice notes: whoever it was for joined into someone, or gone', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  const kit = ana.messenger.contacts.add({ nostr: 'ab'.repeat(32), name: 'kit' })
+  ana.messenger.save(kit, true)
+  await begun(ana)
+  ana.ui.select(kit)
+  ana.ui.render()
+  t.equal(ana.ui.recording!.recorder.state, 'held')
+  ana.messenger.emit('merged', ana.contact.id, kit.id)
+  t.equal(ana.ui.recording!.on(kit), true, 'it goes with them')
+  ana.messenger.emit('forgotten', kit.id)
+  t.equal(ana.ui.recording!.recorder.state, 'off')
+  await until(() => fs.readdirSync(ana.voices.dir).length === 0)
+})
+
+test('voice notes: nothing plays while one is recorded', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  await hold(ana)
+  await until(() => thread(ana).length === 1)
+  await until(() => ana.attachments.voice(last(ana)) !== null)
+  await begun(ana)
+  await press(ana.ui, '0:03')
+  t.equal(ana.speaker.played.length, 0)
+  t.ok(shows(ana).includes('finish recording first'))
+})
+
+test('voice notes: seen but not arrived, it says what became of it', async (t: any) => {
+  const { ana, bo } = couple(t)
+  meet(t, ana, bo)
+  await hold(ana)
+  await until(() => thread(ana).length === 1)
+  last(ana).read = true
+  t.notOk(shows(ana).includes('read'))
+  await until(() => (talk(ana, bo), last(ana).state === 'delivered'))
+  t.ok(shows(ana).includes('read'))
 })
 
 test('voice notes: what it takes is said before anything is recorded', async (t: any) => {

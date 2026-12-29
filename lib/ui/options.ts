@@ -205,9 +205,23 @@ export default class MessageOptions {
     const onpress = () => {
       // Out of reach since: what that means is said first.
       if (!connects && this.ui.attachments!.connects(contact)) this.render()
-      else this._send(contact, page)
+      else this._go(contact, page)
     }
-    return note(words, [name], { label: GOES[page], onpress })
+    return note(words, [name], { label: this._goes(contact, page), onpress })
+  }
+
+  // A voice note recorded already only has to go.
+  _goes(contact: Contact, page: Sent): string {
+    return this._recorded(contact, page) ? 'send voice note' : GOES[page]
+  }
+
+  _recorded(contact: Contact, page: Sent): boolean {
+    return page === 'voice' && this.ui.recording!.on(contact)
+  }
+
+  _go(contact: Contact, page: Sent): void {
+    if (this._recorded(contact, page)) this.ui.recording!.agreed()
+    else this._send(contact, page)
   }
 
   // Over Bitchat, where it goes at once. To everyone there, that's said first.
@@ -215,7 +229,10 @@ export default class MessageOptions {
     const words = contact.channel
       ? 'everyone close by with bitchat gets it.'
       : 'it goes over bluetooth, with bitchat.'
-    return note(words, [], { label: GOES[page], onpress: () => this._send(contact, page) })
+    return note(words, [], {
+      label: this._goes(contact, page),
+      onpress: () => this._go(contact, page)
+    })
   }
 
   _why({ words, names, action }: Unsendable): Note {

@@ -1369,6 +1369,7 @@ export default class Ui extends EventEmitter {
     for (const event of ['change', 'speed']) player.on(event, () => this._thread.played())
     if (recorder === null) return
     this.recording = new RecordingBar(this, recorder)
+    this.voices.recording = () => recorder.state === 'recording'
     this._thread.setRecording(this.recording)
   }
 

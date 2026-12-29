@@ -38,7 +38,7 @@ If a call comes in, or you leave the chat, the recording stops and waits by the 
 
 Your phone asks for the microphone the first time you record, never before. A voice note can be up to 10 minutes long. It goes the way a file does, close by or over a direct connection, so the same people can get one. If one can't go, tap the plus, then **Record a voice note**, to see why.
 
-To play one, tap it. Tap along it to go to another part, and **1×** to hear it faster. When it ends, the next new one plays. A dot marks one you haven't played yet.
+To play one, tap it. Tap again to stop, and it goes on from there next time. **1×** plays it faster. When it ends, the next new one plays. A dot marks one you haven't played yet.
 
 Voice notes from your contacts come by themselves, close by or once you're connected directly; the first one asks, as a file does. They stay in ekho, not in your downloads, for as long as the message is there. They aren't in a [[Backup]]. Someone with an older ekho gets yours as a sound file. A linked Mac plays them while your phone is on, and can't record.
 

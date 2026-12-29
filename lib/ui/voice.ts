@@ -15,11 +15,15 @@ const APART = 1.5
 // How long after a tap one that had to come first is still played: later, it
 // would start talking out of nowhere.
 const SOON = 20_000
+// How long a linked device waits for the phone before it says so.
+const PHONE = 5_000
 
 // Playing voice notes in chats: one at a time, and on to the next. `say` puts
 // a note over the message box.
 export default class VoiceNotes {
   player: Player
+  // Whether the microphone is on: nothing plays into it.
+  recording: () => boolean
 
   _messenger: Messenger
   _attachments: Attachments
@@ -35,6 +39,7 @@ export default class VoiceNotes {
     say: (words: string | null) => void
   ) {
     this.player = player
+    this.recording = () => false
 
     this._messenger = messenger
     this._attachments = attachments
@@ -51,8 +56,15 @@ export default class VoiceNotes {
     }
   }
 
+  // Nothing plays, now or once it's here.
+  quiet(): void {
+    this._soon = null
+    this.player.stop()
+  }
+
   // Plays it, or stops it where it is.
   toggle(msg: Message): void {
+    if (this.recording()) return this._say('finish recording first')
     this._soon = null
     if (this.player.key === keyOf(msg)) return this.player.stop()
     if (this._attachments.voice(msg) !== null) return this._play(msg)
@@ -62,7 +74,14 @@ export default class VoiceNotes {
         mirrored ? "it isn't on your phone yet" : "that voice note isn't here any more"
       )
     }
-    this._soon = { msg, at: Date.now() }
+    const soon = { msg, at: Date.now() }
+    this._soon = soon
+    if (this._messenger.mirrored) {
+      setTimeout(() => {
+        if (this._soon === soon) this._say('it comes from your phone, once ekho is open there')
+      }, PHONE)
+      return
+    }
     const record = this._attachments.of(msg)
     if (record !== null && !record.near && !this._attachments.files.runs(record)) {
       this._say('it comes once you both have ekho open')
@@ -86,12 +105,13 @@ export default class VoiceNotes {
     }
   }
 
-  // Right after it, with nothing else said in between.
+  // The next of theirs not heard yet, right after it, with nothing else said in between.
   _next(): void {
     const thread = this._threadOf(this._playing!)
     const next = thread[thread.indexOf(this._playing!) + 1]
     this._playing = null
-    if (next !== undefined && this._attachments.voice(next) !== null) this._play(next)
+    const fresh = next !== undefined && next.state === 'received' && next.heard !== true
+    if (fresh && this._attachments.voice(next) !== null) this._play(next)
   }
 
   _gone(): void {
