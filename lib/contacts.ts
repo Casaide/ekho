@@ -55,7 +55,9 @@ export default class Contacts {
     const ble = entry.ble ?? []
     const geo = entry.geo ?? []
     const bitchat = entry.bitchat ?? []
+    const far = Array.isArray(entry.far) ? entry.far.filter(isFar) : []
     const channel = entry.channel ?? false
+    const farKey = far[0]?.key ?? undefined
     const conversations = entry.conversations ?? []
     const machine = isMachine(entry.machine) ? entry.machine : null
     const fleet = isFleet(entry.fleet) ? entry.fleet : null
@@ -74,7 +76,7 @@ export default class Contacts {
               ? (nodes[0] ??
                 (bitchat.length > 0 && nicks.length + nostr.length + ble.length + geo.length === 0
                   ? 'mesh:' + bitchat[0]
-                  : idOf(nicks[0], nostr[0], ble[0], geo[0], channel)))
+                  : idOf(nicks[0], nostr[0] ?? farKey, ble[0], geo[0], channel)))
               : 'machine:' + machine.key
         ),
       name:
@@ -83,14 +85,14 @@ export default class Contacts {
         nodes[0] ??
         nicks[0] ??
         geo[0]?.name ??
-        npubish(nostr[0] ?? ble[0] ?? bitchat[0] ?? machine?.key ?? fleet),
+        npubish(nostr[0] ?? ble[0] ?? bitchat[0] ?? farKey ?? machine?.key ?? fleet),
       alias: renamed === null ? alias : null,
       nodes,
       nicks,
       nostr,
       geo,
       bitchat,
-      far: (entry.far ?? []).filter(isFar),
+      far,
       ble,
       conversations,
       channel,
@@ -139,14 +141,25 @@ export default class Contacts {
     return contact
   }
 
-  // What a phone of theirs on Bitchat's mesh and ours told each other.
-  setFar(contact: Contact, by: string, said: Partial<Omit<Far, 'by'>>): void {
-    let far = contact.far.find((f) => f.by === by)
-    if (far === undefined) contact.far.push((far = { by, key: null, told: null }))
-    const { key } = far
+  // What a phone of theirs with Bitchat and ours told each other: by its key on
+  // the mesh, or by the Nostr key alone (`by` null) where that's all we know.
+  setFar(contact: Contact, by: string | null, said: Partial<Omit<Far, 'by'>>): void {
+    const { key = null } = said
+    // Known by the key alone until now.
+    const alone = key === null ? undefined : contact.far.find((f) => f.key === key)
+    if (by === null && alone !== undefined) by = alone.by
+    let far = contact.far.find((f) => f.by === by && (by !== null || f.key === key))
+    if (far === undefined) {
+      contact.far.push((far = { by, key: null, signed: false, told: null, at: 0 }))
+    }
+    const was = far.key
     Object.assign(far, said)
-    if (key !== null && !contact.far.some((f) => f.key === key)) {
-      if (this._byFar.get(key) === contact) this._byFar.delete(key)
+    if (alone !== undefined && alone !== far && alone.by === null) {
+      far.told ??= alone.told
+      contact.far = contact.far.filter((f) => f !== alone)
+    }
+    if (was !== null && !contact.far.some((f) => f.key === was)) {
+      if (this._byFar.get(was) === contact) this._byFar.delete(was)
     }
     this._index(contact)
   }
@@ -370,9 +383,8 @@ export function otherNames(contact: Contact, but: string | null = null): string[
   }
   if (contact.nostr.length > 0) names.push('nostr')
   if (contact.conversations.length > 0) names.push('bluetooth')
-  if (contact.bitchat.length > 0) {
-    names.push(farKeys(contact).length > 0 ? 'bitchat' : 'bitchat, close by')
-  }
+  if (farKeys(contact).length > 0) names.push('bitchat')
+  else if (contact.bitchat.length > 0) names.push('bitchat, close by')
   return names
 }
 
@@ -387,7 +399,8 @@ export function knownFrom(contact: Contact): string | null {
 // Whether they have a private way to be written to, which a radio goes before
 // while ours hears others.
 export function hasPrivateWay(contact: Contact): boolean {
-  return contact.nostr.length > 0 || contact.conversations.length > 0 || contact.bitchat.length > 0
+  const { nostr, conversations, bitchat } = contact
+  return nostr.length + conversations.length + bitchat.length + farKeys(contact).length > 0
 }
 
 export function isPerson(contact: Contact): boolean {
@@ -503,8 +516,9 @@ export function isMachine(m: any): m is MachineAddress {
 // As saved, or from a phone's feed.
 function isFar(f: any): f is Far {
   const key = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
-  if (typeof f !== 'object' || f === null || !key(f.by)) return false
-  return [f.key, f.told].every((v) => v === null || key(v))
+  if (typeof f !== 'object' || f === null || typeof f.signed !== 'boolean') return false
+  if (!Number.isFinite(f.at) || (f.by === null && f.key === null)) return false
+  return [f.by, f.key, f.told].every((v) => v === null || key(v))
 }
 
 // The key of a room's Master Control, hex: any 32 bytes, as it's on another
@@ -543,6 +557,13 @@ export function onlyNear(contact: Contact): boolean {
   return ways.length === 1 && ways[0] === 'bitchat' && !contact.saved && contact.alias === null
 }
 
+// Someone who only ever wrote from Bitchat over Nostr, and whom you didn't save.
+export function onlyFar(contact: Contact): boolean {
+  if (contact.channel || contact.saved || contact.far.length === 0) return false
+  const { nodes, nicks, nostr, ble, geo, bitchat } = contact
+  return nodes.length + nicks.length + nostr.length + ble.length + geo.length + bitchat.length === 0
+}
+
 // Every way there is to a person, whether or not it can be used now.
 export function waysTo(contact: Contact): Via[] {
   return [
@@ -568,11 +589,14 @@ export function inboxOf(contact: Contact): string | null {
   return machine !== null && 'inbox' in machine ? machine.inbox : null
 }
 
-// The Nostr keys someone's Bitchat reads, once each of you made the other one
-// of yours: you by saving them, which tells them yours.
+// The Nostr keys someone's Bitchat reads, the last they said first, once each of
+// you made the other one of yours: you by saving them, which tells them yours.
+// Someone who wrote over Nostr has yours, so a request can be answered.
 export function farKeys(contact: Contact): string[] {
-  if (!contact.saved) return []
-  return contact.far.filter((f) => f.key !== null && f.told !== null).map((f) => f.key!)
+  return contact.far
+    .filter((f) => f.key !== null && f.told !== null && (contact.saved || f.by === null))
+    .sort((a, b) => b.at - a.at)
+    .map((f) => f.key!)
 }
 
 // The keys someone is written to by over Nostr: their ekho's, a machine's own

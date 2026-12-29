@@ -435,8 +435,8 @@ export class FakeBitchat extends EventEmitter {
   }
 
   // They made us a favourite, with the Nostr key they read, or no longer.
-  route(from: string, nostr: string | null): void {
-    this.emit('route', { from, nostr })
+  route(from: string, nostr: string | null, signed = nostr !== null): void {
+    this.emit('route', { from, nostr, signed })
   }
 
   peers() {

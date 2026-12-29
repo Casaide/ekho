@@ -1647,7 +1647,7 @@ export default class Ui extends EventEmitter {
     const nostr = opts.nostrProven === true ? card.nostr : null
     const known =
       (ble === null ? null : contacts.byBle(ble)) ??
-      (nostr === null ? null : contacts.byNostr(nostr))
+      (nostr === null ? null : (contacts.byNostr(nostr) ?? messenger.farHolder(nostr)))
     const free = <T>(value: T | null, holder: Contact | null): T | null =>
       value === null || (holder !== null && holder !== known) ? null : value
     const node = free(card.node, card.node === null ? null : contacts.byNode(card.node))

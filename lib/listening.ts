@@ -75,6 +75,10 @@ export function listenFor(opts: {
     if (!contact.saved) {
       // A machine you removed is no one new, and what it sends is dropped.
       if (machineRelays(contact).length > 0) removed.push(contact.machine!.key)
+      // Muted near you with Bitchat, by their key there.
+      for (const { by, key } of contact.far) {
+        if (key !== null && opts.muted.includes('bitchat:' + by)) removed.push(key)
+      }
       continue
     }
     for (const key of nostrKeys(contact)) {

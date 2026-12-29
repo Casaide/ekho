@@ -181,14 +181,19 @@ export interface Contact {
 
 // What a phone met on Bitchat's mesh and this one told each other.
 export interface Far {
-  // Their key on the mesh.
-  by: string
-  // The Nostr key they read there, which signed that it's theirs; null until
-  // they make you a favourite, or once they no longer do.
+  // Their key on the mesh; null for someone who only ever wrote over Nostr.
+  by: string | null
+  // The Nostr key they read there; null until they make you a favourite, or
+  // once they no longer do.
   key: string | null
+  // Whether that key signed that it's theirs. Bitchat on Android only says so:
+  // enough to write to them, never to take them for someone you know by it.
+  signed: boolean
   // The Nostr key of ours they have, or null: without it they'd drop what we
   // send.
   told: string | null
+  // When they said theirs: the last is the phone they use now.
+  at: number
 }
 
 // How long a private chat is kept on this phone.

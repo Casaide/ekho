@@ -203,8 +203,107 @@ test('apart: told while ekho is closed by name, in their chat', (t) => {
 
 test('apart: a saved entry that is not one is dropped', (t) => {
   const { messenger } = setup()
-  const far = [null, { by: 'x', key: null, told: null }, { by: LENA, key: READS, told: OURS }]
+  const good = { by: LENA, key: READS, signed: true, told: OURS, at: 0 }
+  const far = [null, { ...good, by: 'x' }, { ...good, by: null, key: null }, good]
   const lena = messenger.contacts.add({ bitchat: [LENA], name: 'Lena', far } as never)
   t.equal(lena.far.length, 1)
   t.equal(messenger.contacts.byFar(READS), lena)
+  const ivan = messenger.contacts.add({ bitchat: [IVAN], name: 'Ivan', far: {} } as never)
+  t.deepStrictEqual(ivan.far, [])
+})
+
+// What someone writes from Bitchat over Nostr.
+function letter(nostr: FakeNostr, from: string, text: string, id: string) {
+  const proof = { kind: 'key', key: from }
+  nostr.emit('message', { via: 'nostr', from, to: OURS, text, id, proof, bitchat: true })
+}
+
+test('apart: someone you no longer have saved still writes in their chat', (t) => {
+  const { nostr, messenger, lena } = apart()
+  messenger.save(lena, false)
+  letter(nostr, READS, 'hello?', 'm5')
+  t.equal(messenger.thread(lena).at(-1)!.text, 'hello?')
+  t.equal(messenger.contacts.all().filter((c) => !c.channel).length, 1)
+})
+
+test('apart: someone new from bitchat is a request to answer, never taken for ekho', (t) => {
+  const { nostr, messenger } = setup()
+  letter(nostr, READS, 'found you', 'm5')
+  const [who] = messenger.requests()
+  t.deepStrictEqual(who.nostr, [])
+  t.equal(messenger.routeFor(who), 'nostr')
+  t.equal(messenger.send(who, 'hi').state, 'sent')
+  t.equal(nostr.bitchat(READS), true)
+  t.deepStrictEqual(otherNames(who), ['bitchat'])
+  letter(nostr, READS, 'again', 'm6')
+  t.equal(messenger.thread(who).length, 3)
+})
+
+test('apart: who that was is known once near, and it is one chat', (t) => {
+  const { near, nostr, messenger, lena } = apart()
+  near.route(LENA, null)
+  letter(nostr, READS, 'found you', 'm5')
+  t.equal(messenger.requests().length, 1)
+  near.route(LENA, READS, false)
+  t.equal(messenger.requests().length, 1, 'not by their word alone')
+  near.route(LENA, READS)
+  t.equal(messenger.requests().length, 0)
+  t.equal(messenger.thread(lena).at(-1)!.text, 'found you')
+  t.deepStrictEqual(nostrKeys(lena), [READS])
+  t.equal(lena.far.length, 1)
+})
+
+test('apart: from android, only their word: written to, but it gives way', (t) => {
+  const { near, messenger, lena } = apart()
+  near.route(LENA, null)
+  near.route(LENA, READS, false)
+  t.equal(messenger.routeFor(lena), 'nostr')
+  near.route(LENA, READS)
+  near.route(LENA, READS, false)
+  t.equal(lena.far[0].signed, true, 'said both ways, the better stays')
+
+  near.route(LENA, null)
+  near.route(LENA, READS, false)
+  // Someone met in person with that key: hers, and nobody else's.
+  const ana = messenger.addContact({ nodes: ['!0a0a0a0a'], name: 'Ana' })
+  messenger.link(ana, { nostr: READS })
+  t.ok(messenger.contacts.get(lena.id), 'not joined with her')
+  t.deepStrictEqual(nostrKeys(lena), [])
+  t.deepStrictEqual(nostrKeys(ana), [READS])
+})
+
+test('apart: signed takes a key from whoever only said it was theirs', (t) => {
+  const { near, messenger, lena } = apart()
+  near.route(LENA, null)
+  const ivan = messenger.addContact({ bitchat: [IVAN], name: 'Ivan' })
+  near.route(IVAN, READS, false)
+  near.route(LENA, READS)
+  t.equal(messenger.contacts.byFar(READS), lena)
+  t.equal(ivan.far[0].key, null)
+})
+
+test('apart: with a new phone, it goes to that one', (t) => {
+  const { near, messenger, lena, now } = apart()
+  const newer = '02'.repeat(32)
+  now.tick(60_000)
+  near.near.add(IVAN)
+  near.tell(IVAN, 'new phone', { name: 'lena' })
+  const other = messenger.contacts.byBitchat(IVAN)!
+  messenger.join(lena, other)
+  t.deepStrictEqual(messenger.peerOf(lena).addresses.bitchat, [IVAN, LENA], 'the one near')
+  near.arrived(near.sends.length)
+  near.route(IVAN, newer)
+  t.deepStrictEqual(nostrKeys(lena), [newer, READS])
+})
+
+test('apart: our own key changed, they are told again before we use it', (t) => {
+  const { near, messenger, lena } = apart()
+  const secretKey = new Uint8Array(32).fill(8)
+  const phone = { publicKey: new Uint8Array(32).fill(11), secretKey }
+  messenger.setKeys({ nostr: { publicKey: '0a'.repeat(32), secretKey }, ble: phone, irc: null })
+  t.deepStrictEqual(nostrKeys(lena), [])
+  const before = near.shares.length
+  near.near.add(LENA)
+  near.emit('update')
+  t.equal(near.shares.length, before + 1)
 })

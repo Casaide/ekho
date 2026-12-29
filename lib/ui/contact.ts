@@ -977,7 +977,14 @@ export default class ContactScreen {
         rows.push(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
       if (farKeys(contact).length > 0) {
-        rows.push(row('nostr', style.say('to their bitchat, when apart'), 'private', colors.nostr))
+        rows.push(
+          row(
+            'nostr',
+            style.say('to their bitchat' + (contact.bitchat.length > 0 ? ', when apart' : '')),
+            'private',
+            colors.nostr
+          )
+        )
       }
       if (contact.fleet !== null) {
         rows.push(
