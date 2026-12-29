@@ -67,6 +67,7 @@ else
 fi
 adb logcat -d | grep -i "Displayed casa.cassidy" || true
 
-sleep 45
+start "$now"
+sleep 75
 adb shell cat "/data/data/$now/files/errors.log" | grep BENCH || true
 adb logcat -d -v epoch | grep -E "START u0.*cassidy|BENCH mark" | tail -12
