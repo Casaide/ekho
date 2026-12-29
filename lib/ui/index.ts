@@ -2954,22 +2954,23 @@ export default class Ui extends EventEmitter {
     const seed = about ? seedOf(selected) : this._worn
     const mast = about && (selected.machine !== null || selected.fleet !== null)
     const { night } = theme.current
-    const under = ground(traits(seed).paper, night)
+    const under = ground(traits(seed).paper, night, !about)
     theme.current.page = under
     const finding = this.page === 'chats' && this._chats.searching
     const landscape = !split && (about ? banner : BANNERED.includes(this.page) && !finding)
-    const sky = skyOf(seed, this.page === 'chats' ? FAINT : 1)
+    const sky = skyOf(seed, this.page === 'chats' ? FAINT : 1, !about)
     this.root.style = { ...this.root.style, backgroundColor: landscape ? sky : under }
     this._pages.style = { flex: 1, backgroundColor: under, paddingBottom: this._below }
 
     this._stand(split)
     const width = Math.min(this.width, 480)
-    const key = [seed, mast, width, night].join()
+    const key = [seed, mast, width, night, about].join()
     if (key === this._sceneKey) return
     this._sceneKey = key
     // One not drawn before takes a moment: the page first, then that.
-    const ready = drawings()?.sceneReady(seed, night, false, width, mast) ?? true
-    const show = () => this._setScene(drawings()?.scene(seed, night, false, width, mast), width)
+    const ready = drawings()?.sceneReady(seed, night, false, width, mast, !about) ?? true
+    const show = () =>
+      this._setScene(drawings()?.scene(seed, night, false, width, mast, !about), width)
     if (ready) return show()
     this._setScene(null, width)
     setTimeout(() => {

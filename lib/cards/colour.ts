@@ -80,14 +80,17 @@ function seen(lightness: number, chroma: number, turn: number): string {
 const MIDNIGHT = 0.735
 const STRAY = 0.16
 
-export function dusk(paper: Paper, lightness: number, chroma: number): string {
+// Null: nobody's, midnight as it is.
+export function dusk(paper: Paper | null, lightness: number, chroma: number): string {
+  if (paper === null) return seen(lightness, chroma, MIDNIGHT)
   const [pale] = ends(paper)
   const off = ((hue(pale) - MIDNIGHT + 1.5) % 1) - 0.5
   return seen(lightness, chroma, MIDNIGHT + off * STRAY)
 }
 
 // A page's ground: almost white by day and midnight by night, with a breath of
-// the colours of whoever it's about.
-export function ground(paper: Paper, night: boolean): string {
-  return night ? dusk(paper, 0.2, 0.04) : gently(ends(paper)[0], '#FDFDFC', 0.13, 38)
+// the colours of whoever it's about. `yours`: chats, settings and the like,
+// which by night are plain midnight, so what's tinted is someone's.
+export function ground(paper: Paper, night: boolean, yours = false): string {
+  return night ? dusk(yours ? null : paper, 0.2, 0.04) : gently(ends(paper)[0], '#FDFDFC', 0.13, 38)
 }

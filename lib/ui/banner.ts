@@ -12,8 +12,8 @@ const { Image } = native
 // Chats has many cards of its own under its landscape, so less of that.
 export const FAINT = 0.4
 
-export function skyOf(seed: string, much = 1): string {
-  const { sky } = stripColors(traits(seed), theme.current.night)
+export function skyOf(seed: string, much = 1, yours = false): string {
+  const { sky } = stripColors(traits(seed), theme.current.night, yours)
   return much === 1 ? sky : mix(sky, theme.colors.ground, much)
 }
 
@@ -43,8 +43,9 @@ export default class Banner {
   }
 
   // `width`: the page's, in points.
-  // `much`: how much of it shows, over the page.
-  wear(seed: string, width: number, mast = false, much = 1): void {
+  // `much`: how much of it shows, over the page. `yours`: a page of the app's
+  // own, in midnight by night.
+  wear(seed: string, width: number, mast = false, much = 1, yours = false): void {
     const { night } = theme.current
     const shown = [seed, width, mast, night].join()
     if (shown === this._shown) return
@@ -52,12 +53,12 @@ export default class Banner {
     // As wide as a phone's page at most: beside a wider one's words is sky.
     const across = Math.min(width, 480)
     const height = Math.round((STRIP.height * across) / STRIP.width)
-    this.root.style = { backgroundColor: skyOf(seed, much) }
+    this.root.style = { backgroundColor: skyOf(seed, much, yours) }
     const place = { position: 'absolute', right: 0, bottom: 0, width: across, height }
     this._page.style =
       much === 1 ? { display: 'none' } : { ...place, backgroundColor: colors.ground }
     this._picture.style = { ...place, opacity: much }
-    const file = drawings()?.strip(seed, night, mast) ?? null
+    const file = drawings()?.strip(seed, night, mast, yours) ?? null
     if (file !== null) this._picture.source = file
   }
 }

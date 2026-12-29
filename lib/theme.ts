@@ -106,7 +106,7 @@ export function solid(paper: Paper, night: boolean): [string, string] {
 }
 
 function shades(paper: Paper, night: boolean): Colors {
-  const under = ground(paper, night)
+  const under = ground(paper, night, true)
   const ink = night ? CHALK : INK
   const at = (much: number) => mix(ink, under, much)
   const [pale, deep] = ends(paper)

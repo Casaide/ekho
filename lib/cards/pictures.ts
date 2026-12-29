@@ -50,21 +50,36 @@ export default class Pictures {
     })
   }
 
-  strip(seed: string, night: boolean, mast = false): string | null {
-    return this._file(['strip', seed, night, mast], () =>
-      drawStrip(traits(seed, { mast }), night, SHARP)
+  // `yours`: on a page of the app's own, as `ground` has it.
+  strip(seed: string, night: boolean, mast = false, yours = false): string | null {
+    return this._file(['strip', seed, night, mast, yours], () =>
+      drawStrip(traits(seed, { mast }), night, SHARP, yours)
     )
   }
 
   // Whether that's drawn already, so showing it takes no time.
-  sceneReady(seed: string, night: boolean, fresh: boolean, width: number, mast = false): boolean {
-    const name = this._name(['scene', seed, night, fresh, width, mast])
+  sceneReady(
+    seed: string,
+    night: boolean,
+    fresh: boolean,
+    width: number,
+    mast = false,
+    yours = false
+  ): boolean {
+    const name = this._name(['scene', seed, night, fresh, width, mast, yours])
     return fs.existsSync(path.join(this.dir, name))
   }
 
-  scene(seed: string, night: boolean, fresh: boolean, width: number, mast = false): string | null {
-    return this._file(['scene', seed, night, fresh, width, mast], () =>
-      drawScene(traits(seed, { mast }), night, fresh, width, SCENE_SHARP)
+  scene(
+    seed: string,
+    night: boolean,
+    fresh: boolean,
+    width: number,
+    mast = false,
+    yours = false
+  ): string | null {
+    return this._file(['scene', seed, night, fresh, width, mast, yours], () =>
+      drawScene(traits(seed, { mast }), night, fresh, width, SCENE_SHARP, yours)
     )
   }
 

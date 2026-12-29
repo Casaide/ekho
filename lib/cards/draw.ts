@@ -314,13 +314,14 @@ export interface Strip {
 }
 
 // The colours of the landscape over a page, and of the words on its sky.
-export function stripColors({ paper }: Traits, night: boolean): Strip {
+export function stripColors({ paper }: Traits, night: boolean, yours = false): Strip {
   const [pale, deep] = ends(paper)
+  const dark = yours ? null : paper
   const air = gently(pale, '#FBFAF5', 0.45, 135)
   return night
     ? {
-        sky: dusk(paper, 0.24, 0.052),
-        land: dusk(paper, 0.21, 0.048),
+        sky: dusk(dark, 0.24, 0.052),
+        land: dusk(dark, 0.21, 0.048),
         ink: mix(pale, '#EDF1F9', 0.2)
       }
     : {
@@ -343,12 +344,14 @@ export const STRIP = { width: 390, height: 112 }
 
 // The landscape over a page: open sky at the left for the words, the land and
 // what stands on it at the right.
-export function drawStrip(t: Traits, night: boolean, sharp: number): Uint8Array {
+export function drawStrip(t: Traits, night: boolean, sharp: number, yours = false): Uint8Array {
   const { width: W, height: H } = STRIP
-  const { sky, land } = stripColors(t, night)
+  const { sky, land } = stripColors(t, night, yours)
   const [pale, deep] = ends(t.paper)
   const second = mix(t.paper[2], sky, 0.5)
-  const far = night ? mix(deep, dusk(t.paper, 0.22, 0.05), 0.16) : mix(deep, sky, 0.18)
+  const far = night
+    ? mix(deep, dusk(yours ? null : t.paper, 0.22, 0.05), 0.16)
+    : mix(deep, sky, 0.18)
   const q = (i: number) => t.lie[i] * 6
   const canvas = new Canvas(W, H, sharp, sky)
   if (night) {
@@ -392,9 +395,10 @@ export function drawScene(
   night: boolean,
   fresh: boolean,
   width: number,
-  sharp: number
+  sharp: number,
+  yours = false
 ): Uint8Array {
-  const under = ground(t.paper, night)
+  const under = ground(t.paper, night, yours)
   const height = sceneHeight(fresh)
   const deep = ends(t.paper)[1]
   const base = night ? mix(deep, '#8FA9DC', 0.3) : deep

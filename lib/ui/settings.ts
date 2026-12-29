@@ -143,7 +143,7 @@ export default class Settings {
     const content = this._body.content
     clear(content)
 
-    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320)
+    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, 1, true)
 
     // What your contacts see of you.
     const profiling = this.ui.profiling

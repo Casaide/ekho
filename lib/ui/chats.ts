@@ -220,7 +220,7 @@ export default class Chats {
   }
 
   _title(): any {
-    const sky = skyOf(this.ui.ownSeed(), FAINT)
+    const sky = skyOf(this.ui.ownSeed(), FAINT, true)
     return lettered('ekho', 25, sky)
   }
 
@@ -242,7 +242,7 @@ export default class Chats {
     if (key === this._waysKey) return
     this._waysKey = key
     clear(this._ways)
-    const sky = skyOf(this.ui.ownSeed(), FAINT)
+    const sky = skyOf(this.ui.ownSeed(), FAINT, true)
     for (const { icon } of ways) {
       const mark = drawn(icon, 15, colors.muted, sky)
       this._ways.appendChild(icon === 'radio' && comes ? breathes(mark) : mark)
@@ -257,7 +257,7 @@ export default class Chats {
 
   render(): void {
     this._notes.style = { ...this._notes.style, display: this.ui.keepsNotes ? 'flex' : 'none' }
-    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, FAINT)
+    this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, FAINT, true)
     this._drawWays()
     this._renderNews()
     this._banner.root.style = {
