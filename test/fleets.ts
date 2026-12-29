@@ -679,13 +679,11 @@ test('what was last known stays as it is while it connects again', async (t) => 
   say('subsystem', describe())
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')
-  ui.setLook('calm')
   ui.showInfo(contact)
   t.ok(
     texts(ui.root).some((line) => line.startsWith('attic computer is off · in your contacts')),
     'the name it gave itself, as it is'
   )
-  ui.setLook('signal')
   await same(() => fleets.things(key)[0].old === null)
   at.adopted = false
   say('subsystem', describe())
@@ -776,11 +774,11 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   await until(() => fleets.things(key)[0].state.photos === 'stopped')
   t.equal(ui.reachLine(contact), 'photos: stopped')
   await until(() => shown().includes('photos: stopped'))
-  await press(ui, 'restart')
+  await press(ui, 'Restart')
   t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
   fleets.onScreen(false)
   await press(ui, 'restart photos')
-  t.ok(shown().includes("not sent: can't reach it."))
+  t.ok(shown().includes("Not sent: can't reach it."))
   at.state = state
   at.caps = JSON.stringify(ATTIC)
   fleets.onScreen(true)
@@ -801,7 +799,7 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   t.notOk(shown().includes('tried'))
   await press(ui, 'photos ›')
   t.ok(shown().includes('tried') && shown().includes('3 times'))
-  await press(ui, 'photos')
+  await press(ui, 'Photos')
   t.notOk(shown().includes('tried'))
 
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
@@ -855,7 +853,7 @@ test('a press shows at once, and only what changed is drawn anew', async (t) => 
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
 
-  await tap('restart')
+  await tap('Restart')
   await tap('restart photos')
   t.ok(holding('restart …'), 'running, asked first')
   await tap('lights')
@@ -919,7 +917,7 @@ test('the same machine in two rooms is run in the one looked at, and its log dra
   }
   t.deepStrictEqual(ran, ['a'.repeat(64), 'b'.repeat(64)])
 
-  await press(ui, 'everything it reported ›')
+  await press(ui, 'Everything it reported ›')
   log.unshift({ text: 'solved', detail: '', failed: false, at: noon })
   ui.render()
   const shown = texts(ui._controls.root)
@@ -1002,8 +1000,8 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   await until(() => fleets.role(key) === 'user' && fleets.things(key).length === 1)
   ui.select(contact)
   const shown = () => texts(ui._screenFor(ui.page).root)
-  await press(ui, 'everything it reported ›')
-  t.ok(shown().includes('nothing yet.'))
+  await press(ui, 'Everything it reported ›')
+  t.ok(shown().includes('Nothing yet.'))
   const event = (n: number) =>
     say('event', { key: puzzle, name: 'moved', payload: JSON.stringify({ n }), ts: 0 })
   event(1)
@@ -1016,17 +1014,17 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   for (let n = 2; n <= 40; n++) event(n)
   await until(() => shown().includes('n 40'))
   t.notOk(shown().includes('n 1'))
-  await press(ui, 'older')
+  await press(ui, 'Older')
   t.ok(shown().includes('n 1'))
   t.notOk(shown().includes('n 40'), 'a page at a time')
-  await press(ui, 'newer')
+  await press(ui, 'Newer')
   t.ok(shown().includes('n 40'))
-  await press(ui, 'older')
+  await press(ui, 'Older')
   fleets._fleets.get(key)!.log.clear()
   event(41)
   await until(() => shown().includes('n 41'))
-  t.notOk(shown().includes('newer'), 'begun anew, it shows from its start')
-  await press(ui, 'hide reports')
+  t.notOk(shown().includes('Newer'), 'begun anew, it shows from its start')
+  await press(ui, 'Hide reports')
   t.notOk(shown().includes('n 41'))
 })
 
@@ -1047,7 +1045,7 @@ test('back from a room goes where it was opened from, whatever was over it', asy
   ui.openLog()
   ui.toggleInfo()
   t.equal(ui.page, 'contact')
-  await press(ui, 'open')
+  await press(ui, 'Open')
   t.equal(ui.page, 'controls')
   ui.goBack()
   t.equal(ui.page, 'chats', 'no room under itself')
@@ -1064,7 +1062,7 @@ test('back from a room goes where it was opened from, whatever was over it', asy
 
   ui.select(lena)
   ui.showInfo(lab)
-  await press(ui, 'open')
+  await press(ui, 'Open')
   t.equal(ui.page, 'controls')
   ui.goBack()
   t.ok(ui.page === 'thread' && ui.selected!.id === lena.id, 'back to who it was opened over')
@@ -1094,13 +1092,13 @@ test('beside the chats on a desktop, a room and its log swap places', async (t) 
   window.show()
   t.teardown(() => window.hide())
   ui.pick(lab)
-  await press(ui, 'log')
+  await press(ui, 'Log')
   t.equal(ui.page, 'thread')
-  await press(ui, 'controls')
+  await press(ui, 'Controls')
   t.equal(ui.page, 'controls')
   ui.info = true
   ui.render()
-  t.ok(texts(ui._side.root).includes('remove this room'), 'its details beside it')
+  t.ok(texts(ui._side.root).includes('Remove this room'), 'its details beside it')
 })
 
 test('nothing an event carries costs it its line, or fills the memory', async (t) => {
@@ -1163,7 +1161,7 @@ test('many buttons for one part all fit on a phone', async (t) => {
   const look = (node: any) => {
     const children = [...(node.children ?? [])]
     if (node.style?.flexDirection === 'row') {
-      rows.push(children.flatMap(texts).filter((s) => s === 'photos' || names.includes(s)))
+      rows.push(children.flatMap(texts).filter((s) => s === 'Photos' || names.includes(s)))
     }
     children.forEach(look)
   }
@@ -1237,21 +1235,21 @@ test('a room added by its key: its controls, what asks first, and the line on re
   ui._machines._paste()
   t.ok(shown().includes('// control this room?'))
   ui._machines._name.value = 'the lab'
-  await press(ui, 'add')
+  await press(ui, 'Add')
   t.equal(ui.page, 'controls', 'a room opens on what it can do')
   const contact = messenger.contacts.get('fleet:' + key)!
   fleets.on('happened', ((_k: string, { text, change }: Happened) =>
     messenger.happened(contact, text, { change })) as never)
   await until(() => fleets.things(key).length === 1)
-  await press(ui, 'log')
+  await press(ui, 'Log')
   t.equal(ui.page, 'thread')
   t.equal(ui._thread._composer.root.style.display, 'none', 'nobody there to write to')
 
-  await press(ui, 'controls')
+  await press(ui, 'Controls')
   await until(() => shown().includes('playing · 86 moves'))
   t.equal(ui.reachLine(contact), 'connected', 'it never says what is well')
   t.ok(shown().includes('play video ›'))
-  await press(ui, 'show hints')
+  await press(ui, 'Show hints')
   await until(() => asked.length === 1)
   t.deepStrictEqual(asked[0], ['showHints', { on: true }], 'no asking')
 
@@ -1274,7 +1272,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
     messenger.thread(contact).map((m) => m.text),
     ['you: show hints', 'you: play video', 'reset for the next team']
   )
-  await press(ui, 'log')
+  await press(ui, 'Log')
   t.ok(shown().some((s) => s.startsWith('reset for the next team · ')))
   ui.goBack()
   t.equal(ui.page, 'controls', 'its log is over them')
@@ -1299,8 +1297,8 @@ test('a room added by its key: its controls, what asks first, and the line on re
   t.equal(messenger.thread(contact).at(-1)!.text, 'reset for the next team · you')
 
   ui.showInfo(contact)
-  t.notOk(shown().includes('save to contacts'))
-  await press(ui, 'remove this room')
+  t.notOk(shown().includes('Save to contacts'))
+  await press(ui, 'Remove this room')
   t.equal(messenger.contacts.get(contact.id), null)
   t.equal(messenger.requests().length, 0)
   t.equal(fleets.role(key), null)

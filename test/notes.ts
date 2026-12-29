@@ -229,10 +229,11 @@ function screen(t: any, relays: string[] = []) {
   const opened: string[] = []
   const actions = {
     openUrl: (url: string) => opened.push(url),
-    copyNotes: (url: string | null) => notes.setRelay(url)
+    copyNotes: (url: string | null) => notes.setRelay(url),
+    wore() {}
   }
   const setup = { ...fresh(), relays }
-  const ui = new Ui(messenger, actions as never, { compact: true, setup, look: 'calm' })
+  const ui = new Ui(messenger, actions as never, { compact: true, setup })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -306,8 +307,8 @@ test('notes: back closes what is open on them first, and what is typed stays', (
   t.equal(ui.page, 'chats')
   ui.showNotes()
   t.equal(ui._notes._input.value, 'half a')
-  ui.setLook('signal')
-  t.equal(ui._notes._input.value, 'half a', 'and through another look')
+  ui.setTheme('night')
+  t.equal(ui._notes._input.value, 'half a', 'and by night')
   t.ok(shown(ui).includes('SAVE'))
 })
 
@@ -436,7 +437,7 @@ test('notes: a new one half written waits while another is changed', (t) => {
   t.equal(ui._notes._input.value, 'old')
   ui._notes.addWords('from a page')
   t.equal(ui._notes._input.value, 'old', 'shared words are not put in the old one')
-  ui.setLook('signal')
+  ui.setTheme('night')
   type(ui, 'old, changed')
   ui._notes.save()
   t.deepStrictEqual(said(notes), ['old, changed'])

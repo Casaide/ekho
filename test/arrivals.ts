@@ -169,8 +169,8 @@ test('arrivals: turned off in settings', async (t) => {
   ui.arrivals = bo.arrivals
   ui.open('messages')
   ui.render()
-  await press(ui, 'delivery reports')
+  await press(ui, 'Delivery reports')
   t.equal(bo.arrivals.on, false)
-  await press(ui, 'delivery reports')
+  await press(ui, 'Delivery reports')
   t.equal(bo.arrivals.on, true)
 })

@@ -354,7 +354,7 @@ test('voice notes: out of reach since it was begun, it waits until what that tak
   t.equal(ana.ui.recording!.recorder.state, 'held')
   t.deepStrictEqual(said, [], 'nothing was agreed to')
   t.ok(shows(ana).some((s) => s.includes("each other's internet address")))
-  await press(ana.ui, 'send voice note')
+  await press(ana.ui, 'Send voice note')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000, 'the one that waited')
   await until(() => said.length > 0)
@@ -448,7 +448,7 @@ test('voice notes: what it takes is said before anything is recorded', async (t:
     shows(ana).some((s) => s.includes("you'll see each other's internet address")),
     'it takes connecting directly'
   )
-  await press(ana.ui, 'start recording')
+  await press(ana.ui, 'Start recording')
   await until(() => ana.mic.file !== null)
 
   const one = couple(t).ana
@@ -456,7 +456,7 @@ test('voice notes: what it takes is said before anything is recorded', async (t:
   one.ui.render()
   t.equal(mic(one).style.display, 'none', 'no microphone where a note cannot go')
   one.ui._thread._toggleMenu()
-  await press(one.ui, 'record a voice note')
+  await press(one.ui, 'Record a voice note')
   t.equal(one.mic.files.length, 0, 'and its line says why')
 })
 
@@ -472,7 +472,7 @@ test('voice notes: the microphone is asked for the first time, and not before', 
   ana.mic.allows = true
   down(ana)
   up(ana)
-  await until(() => shows(ana).some((s) => s.startsWith('hold to talk')))
+  await until(() => shows(ana).some((s) => s.startsWith('Hold to talk')))
   t.equal(ana.mic.files.length, 0)
   t.equal(ana.mic.asked, 2)
 })

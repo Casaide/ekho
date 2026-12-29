@@ -266,10 +266,10 @@ test('ticks in place of words, for how far ours got', async (t) => {
   ui.open('messages')
   ui.render()
   await settle()
-  t.ok(texts(ui.root).includes('see what was read, once you both have this on') === false)
-  await press(ui, 'ticks')
+  t.ok(texts(ui.root).includes('See what was read, once you both have this on') === false)
+  await press(ui, 'Ticks')
   t.equal(ui.ticks, true)
-  await press(ui, 'read marks')
+  await press(ui, 'Read marks')
   t.equal(ana.reads.on, false)
   ui.select(ana.contact)
   t.notOk(says('read'))
@@ -277,7 +277,7 @@ test('ticks in place of words, for how far ours got', async (t) => {
   ana.messenger.send(ana.contact, 'later')
   t.ok(
     texts((ui.render(), ui.root)).some(
-      (s) => s.startsWith('waiting') || s === 'sending' || s.startsWith('failed')
+      (s) => s.startsWith('Waiting') || s === 'Sending' || s.startsWith('Failed')
     ),
     'what waits is still in words'
   )
