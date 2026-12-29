@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import { pieces } from './pieces.ts'
+import { readable } from './radio-link.ts'
 import b4a from 'b4a'
 import type { Duplex } from 'bare-stream'
 
@@ -544,6 +545,11 @@ export default class Irc extends EventEmitter {
       case '401':
       case '318':
         return this._onwhois(msg)
+
+      // What else a server says of someone asked about, a bridge how their
+      // radio is heard: a numeric of its own, to us, then their nick.
+      default:
+        if (/^\d{3}$/.test(msg.command)) this._onwhois(msg)
     }
   }
 
@@ -577,8 +583,20 @@ export default class Irc extends EventEmitter {
     else if (msg.command === '330') info.account = p[2]
     else if (msg.command === '301') info.away = p[2] ?? null
     else if (msg.command === '401') this._whois.set(key, null)
+    else {
+      const line = readable(p.slice(2).join(' ').replace(COLOUR, ''))
+      const more = (info.more ??= [])
+      if (line !== null && more.length < MORE) more.push([...line].slice(0, LONG).join(''))
+    }
   }
 }
+
+// How many lines of a whois we don't know are kept, and how much of each: a
+// server can send anything.
+const MORE = 20
+const LONG = 250
+// A colour in IRC text: its mark goes with the control characters, not its number.
+const COLOUR = /\x03(\d{1,2}(,\d{1,2})?)?/g
 
 export interface Whois {
   nick: string
@@ -592,6 +610,8 @@ export interface Whois {
   // Seconds since they last said anything.
   idle: number | null
   away: string | null
+  // What else the server said, in its words. Older ekhos don't say it.
+  more?: string[]
 }
 
 // Whether an answer from another device is one.
@@ -603,7 +623,11 @@ export function isWhois(value: any): value is Whois {
     [value.server, value.account, value.away].every(said) &&
     Array.isArray(value.channels) &&
     value.channels.every((c: unknown) => typeof c === 'string') &&
-    (value.idle === null || typeof value.idle === 'number')
+    (value.idle === null || typeof value.idle === 'number') &&
+    (value.more === undefined ||
+      (Array.isArray(value.more) &&
+        value.more.length <= MORE &&
+        value.more.every((line: unknown) => line !== null && said(line))))
   )
 }
 

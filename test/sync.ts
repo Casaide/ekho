@@ -447,3 +447,20 @@ function link(contact: Uint8Array): string {
     b4a.toString(contact, 'base64').replace(/\+/g, '-').replace(/\//g, '_')
   )
 }
+
+test('sync: a message comes under its sender’s full name, their short one beside it', async (t) => {
+  const { radio, client } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.node(0x0badcafe, 'Ana Pocket'))
+  await settle()
+  const said: unknown[] = []
+  client.on('message', (m: any) => said.push([m.name, m.short]))
+  radio.push(fromRadio.text(0x0badcafe, 'hi'))
+  radio.push(fromRadio.text(0x0b0b0b0b, 'hi'))
+  await settle()
+  t.deepStrictEqual(said, [
+    ['Ana Pocket', 'Ana'],
+    ['!0b0b0b0b', undefined]
+  ])
+})
