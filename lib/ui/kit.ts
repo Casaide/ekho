@@ -1075,9 +1075,9 @@ export function listed(
       {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 14,
+        gap: 12,
         paddingHorizontal: PAGE_PAD,
-        paddingVertical: 8,
+        paddingVertical: 6,
         cursor: 'pointer'
       },
       [
@@ -1108,7 +1108,7 @@ export function faces(rows: any[]): any {
 
 // Between a page's words and its edges, and how wide a card in a list is.
 const PAGE_PAD = 18
-export const FACE = 52
+export const FACE = 44
 
 // `node` with a line along one of its edges, which bare-native has no border
 // for. Anything that clears the node takes the line with it.
@@ -1457,7 +1457,9 @@ const BREATH = 1400
 const BREATHS = 8
 // What's being connected can take longer than what's being fetched.
 const CONNECTS = 40
-const awaited = new Map<any, number>()
+// How a way is left when it never came: not as lit as one that's up.
+const RESTS = 0.4
+const awaited = new Map<any, { until: number; rests: number }>()
 let breathing = false
 
 export function placeholder(shape: object): any {
@@ -1469,7 +1471,8 @@ export function placeholder(shape: object): any {
 // take.
 export function breathes(node: any, breaths = CONNECTS): any {
   node.coming = true
-  awaited.set(node, Date.now() + BREATH * breaths)
+  const rests = breaths === CONNECTS ? RESTS : 1
+  awaited.set(node, { until: Date.now() + BREATH * breaths, rests })
   if (!breathing) {
     breathing = true
     setTimeout(breathe, 80)
@@ -1480,7 +1483,7 @@ export function breathes(node: any, breaths = CONNECTS): any {
 function breathe(): void {
   const now = Date.now()
   const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
-  for (const [node, until] of awaited) {
+  for (const [node, { until, rests }] of awaited) {
     if (node.destroyed) {
       awaited.delete(node)
       continue
@@ -1489,7 +1492,7 @@ function breathe(): void {
     if (done) awaited.delete(node)
     // Painted alone: through its style, everything on the screen is laid out
     // anew each time, and a phone has no time left for a tap.
-    node._paint({ opacity: done ? 1 : opacity })
+    node._paint({ opacity: done ? rests : opacity })
   }
   breathing = awaited.size > 0
   if (breathing) setTimeout(breathe, 80)

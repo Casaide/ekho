@@ -1,4 +1,4 @@
-import { breathes, colors, view, text, press } from './kit.ts'
+import { breathes, colors, drawn, view, text, press } from './kit.ts'
 import style from './style.ts'
 import type { Marked } from '../networks.ts'
 
@@ -40,9 +40,16 @@ export type Kind =
   | 'delete'
   | 'down'
 
-// A small radio, breathing, by a chat that can't do a thing until yours is
-// connected: said by nothing else.
-export function radioComing(color: string = colors.soft): any {
+// What a room can wait for before anything comes or goes in it.
+export type Waited = 'radio' | 'irc' | 'internet'
+
+// It, small and breathing, by the room's name: said by nothing else.
+export function coming(what: Waited, color: string = colors.soft): any {
+  if (what !== 'radio') {
+    const mark = view({ alignSelf: 'center' }, [drawn(what, 15, color)])
+    mark.icon = what
+    return breathes(mark)
+  }
   const mark = view({ width: 9, height: 16, alignSelf: 'center' }, [
     view({ position: 'absolute', left: 6, top: 0, width: 1.5, height: 7, backgroundColor: color }),
     view({

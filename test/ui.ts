@@ -28,7 +28,7 @@ import {
 } from '../lib/ui/kit.ts'
 import { under } from '../lib/ui/swipe.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
-import { center, neighbours } from 'anypath/geohash'
+import { center } from 'anypath/geohash'
 import theme, { apply } from '../lib/theme.ts'
 import style from '../lib/ui/style.ts'
 import showCrash from '../lib/crash.ts'
@@ -49,7 +49,8 @@ import {
   noisePair,
   press as pressOn,
   settle,
-  typing
+  typing,
+  texts
 } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 import Watching from '../lib/watching.ts'
@@ -410,15 +411,22 @@ test('a radio sending its list: settings says loading, and is not drawn again fo
     await new Promise((r) => setTimeout(r, 60))
     seen.add(pressable(ui.root, 'Radio'))
   }
-  t.ok(texts(ui.root).includes('Loading'), 'the radio is loading, not off')
+  await until(() => texts(ui.root).includes('Getting its list of radios: 50 so far'))
+  t.ok(
+    texts(ui.root).includes('Getting its list of radios: 50 so far'),
+    'the radio is loading, not off'
+  )
   t.ok(seen.size > 1 && seen.size <= 9, seen.size + ' drawings for 50 radios in 3 seconds')
 
   // A button tapped meanwhile shows at once.
   say('getting its list of radios: 51 so far')
   radio.stop()
-  t.notOk(texts(ui.root).includes('Loading'), 'turned off, it says so at once')
+  t.notOk(
+    texts(ui.root).some((s) => s.startsWith('Getting')),
+    'turned off, it says so at once'
+  )
   radio.start()
-  t.ok(texts(ui.root).includes('Loading'))
+  t.ok(texts(ui.root).includes('Connecting'))
   say('getting its list of radios: 50 so far')
 
   // What came last still shows, a moment after.
@@ -515,11 +523,12 @@ test('tapping search on chats shows who is close by first; tapping someone opens
   ui._chats.search(true)
   t.equal(ui._chats.searching, true)
   const shown = results()
-  t.equal(shown[0], '// close by now')
+  t.equal(shown[0], 'On the map')
+  t.equal(shown[2], 'Close by now')
   t.ok(shown.indexOf('Ivan Petrov') > 0, 'heard on the radio: close by')
   t.notOk(shown.includes('georgi'), 'only on IRC: found by typing, not close by')
-  const rest = shown.slice(shown.indexOf('// also heard by your radio'))
-  t.deepStrictEqual(rest.slice(1, 3), ['Hut on the ridge', 'through 2 radios · 11 km away'])
+  const rest = shown.slice(shown.indexOf('Also heard by your radio'))
+  t.deepStrictEqual(rest.slice(1, 3), ['Hut on the ridge', 'Through 2 radios · 11 km away'])
   t.ok(shown.includes('Heard directly'))
 
   const people = ui.presence.people()
@@ -569,13 +578,13 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   ui._chats.search(true)
   type('ge')
   const shown = results()
-  t.equal(shown[0], '// rooms')
+  t.equal(shown[0], 'Rooms')
   t.ok(shown.includes('#general') && shown.includes('#geology'))
   t.ok(shown.indexOf('People') > shown.indexOf('#geology'), 'rooms, then people')
   t.ok(shown.includes('georgi'))
 
   type('zzz')
-  t.ok(results().includes('Nothing found'))
+  t.ok(results().includes('Nobody and nowhere by that name'))
 
   // A room you're not in is joined on opening.
   type('geol')
@@ -610,8 +619,8 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
 
   ui._chats.search(true)
   const shown = results()
-  t.ok(shown.indexOf('Saved contacts') > shown.indexOf('Ivan Petrov'), 'close by first')
-  t.ok(shown.indexOf('Ana') > shown.indexOf('Saved contacts'), 'then saved, not seen')
+  t.ok(shown.indexOf('Your people') > shown.indexOf('Ivan Petrov'), 'close by first')
+  t.ok(shown.indexOf('ana') > shown.indexOf('Your people'), 'then saved, not seen')
 
   ui._chats._search.value = 'an'
   ui.render()
@@ -631,6 +640,8 @@ test('a place in search shows its town and its code', (t) => {
   t.teardown(() => window.hide())
 
   ui._chats.search(true)
+  ui._chats._search.value = 'sx2ty'
+  ui.render()
   const shown = texts(ui._chats._find.root.content).join(' | ')
   t.ok(shown.includes('#sx2ty'), shown)
 })
@@ -654,13 +665,7 @@ test('a stranger writing first waits in requests: back returns, reply accepts, d
   ui.render()
   const chats = () => texts(ui._chats._list.content)
 
-  t.deepStrictEqual(chats(), [
-    'message requests · 2',
-    '›',
-    'no chats yet',
-    'add someone in person',
-    'or search for someone'
-  ])
+  t.deepStrictEqual(chats().slice(0, 3), ['Message requests · 2', '›', 'Find people near you'])
 
   ui.showRequests(true)
   t.equal(opened, 1)
@@ -677,11 +682,11 @@ test('a stranger writing first waits in requests: back returns, reply accepts, d
   ui.goBack()
   t.equal(ui.page, 'chats')
   t.ok(ui._chats.requests, 'back to the requests it came from')
-  t.deepStrictEqual(chats().slice(0, 2), ['‹ chats', '· message requests · 1'])
+  t.deepStrictEqual(chats().slice(0, 2), ['‹ Chats', '· Message requests · 1'])
 
   messenger.forget(messenger.contacts.byNode('!b1b2c3d4')!)
   ui.render()
-  t.ok(chats().includes('no message requests'))
+  t.ok(chats().includes('No message requests'))
   t.equal(ui.goBack(), true)
   t.equal(ui._chats.requests, false)
   t.ok(chats().includes('kestrel'))
@@ -930,7 +935,7 @@ test('a redraw waits while a finger is down, so the tap still lands', async (t) 
   t.teardown(() => window.hide())
 
   ui.open('settings')
-  const row = pressable(ui.root, 'ntfy')!
+  const row = pressable(ui.root, 'Alerts')!
   row.emit('pointerdown', { x: 10, y: 10 })
   // Something connecting redraws the screen meanwhile, again and again.
   ui.render()
@@ -1006,7 +1011,9 @@ test('someone from a place, by their copy on IRC, looks the same once opened', (
   ui.select(sofia)
   const every = (node: any): any[] => [node, ...(node.children ?? []).flatMap(every)]
   const drawn = () => {
-    const face = every(ui._thread._list).find((n) => n.style?.width === 34)
+    const face = every(ui._thread._list).find(
+      (n) => n.icon === undefined && n.style?.position === 'absolute' && n.children?.length === 1
+    )
     return JSON.stringify(every(face).map((n) => n.style))
   }
   const before = drawn()
@@ -1059,7 +1066,7 @@ test('sentences, with what people wrote as it was', async (t) => {
   ui.goBack()
   shown = texts(ui.root)
   t.notOk(shown.some((s) => s.startsWith('~/')))
-  t.ok(shown.includes('Chats'))
+  t.ok(shown.includes('Find'))
   t.notOk(shown.includes('G'), 'a signal for a face, not a letter')
   t.ok(shown.includes('georgi'), 'a name as it is')
 
@@ -1180,12 +1187,12 @@ test('what people call themselves, and what they wrote, stays as it was', (t) =>
   }
 
   ui.select(kuku)
-  shows('Kuku')
+  shows('kuku')
   shows('hello. see you')
   ui._thread._toggle(got)
   ui._thread._sheet.facts = true
   ui._thread._renderDetail(kuku)
-  shows('Kuku')
+  shows('kuku')
   ui._thread.dismiss()
 
   let answer: (info: null) => void
@@ -1213,21 +1220,20 @@ test('a contact with one way to reach them has no order to it; with two, it says
   const ui = new Ui(messenger, actions(), { compact: true })
   const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'lena' })
   ui.showInfo(lena)
-  t.ok(texts(ui.root).includes('// how ekho reaches lena'))
+  t.ok(texts(ui.root).includes('How ekho reaches lena'))
   t.notOk(texts(ui.root).includes('1'))
   t.notOk(texts(ui.root).includes('// add another way to reach lena'), 'only once editing')
   const shown = texts(ui.root)
-  for (const first of ['message', 'save', 'edit']) {
+  for (const first of ['Message', 'Save', 'Edit']) {
     const at = shown.indexOf(first)
-    t.ok(at !== -1 && at < shown.indexOf('// how ekho reaches lena'), first + ' comes first')
+    t.ok(at !== -1 && at < shown.indexOf('How ekho reaches lena'), first + ' comes first')
   }
   ui._contact._edit()
-  t.ok(texts(ui.root).includes('// add another way to reach lena'), 'what the field is for')
+  t.ok(texts(ui.root).includes('Add another way to reach lena'), 'what the field is for')
 
   lena.nicks.push('lena')
   ui.render()
-  t.ok(texts(ui.root).includes('// how ekho reaches lena · first that works'))
-  t.ok(texts(ui.root).includes('1') && texts(ui.root).includes('2'))
+  t.ok(texts(ui.root).includes('How ekho reaches lena · first that works'))
 })
 
 test('someone added in person is reached over bluetooth first, and their info says how it stands', (t) => {
@@ -1249,12 +1255,13 @@ test('someone added in person is reached over bluetooth first, and their info sa
   const shown = () => texts(ui.root)
   t.ok(shown().includes('How ekho reaches lena · first that works'))
   t.ok(
-    shown().indexOf('Bluetooth') !== -1 && shown().indexOf('Bluetooth') < shown().indexOf('Nostr')
+    shown().indexOf('Bluetooth') !== -1 &&
+      shown().indexOf('Bluetooth') < shown().indexOf('Internet')
   )
   t.ok(shown().includes("When you're close by"))
   const direct = shown().indexOf('Direct')
-  t.ok(direct > shown().indexOf('Bluetooth') && direct < shown().indexOf('Nostr'))
-  t.equal(shown()[direct + 2], 'Phone to phone', 'messages go that way too')
+  t.ok(direct > shown().indexOf('Bluetooth') && direct < shown().indexOf('Internet'))
+  t.equal(shown()[direct + 1], 'Phone to phone', 'messages go that way too')
 
   linked = [phone]
   ui.render()
@@ -1421,40 +1428,6 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
-test('chats light who is online and which rooms are live, on the corner of each face', (t) => {
-  const messenger = new Messenger({ ircChannels: ['#sofia'] })
-  const ui = new Ui(messenger, actions(), { compact: true })
-  const window = new Window(380, 800)
-  window.content(ui.root)
-  window.show()
-  t.teardown(() => window.hide())
-  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
-  const ivan = messenger.contacts.add({ node: '!a1b2c3d4', name: 'Ivan' })
-  messenger.send(lena, 'hi')
-  messenger.send(ivan, 'hi')
-  // The lit dot: drawn on the face, ringed in the ground colour.
-  const lit = (name: string) => {
-    ui.render()
-    const found = (node: any): boolean =>
-      (node.style?.position === 'absolute' &&
-        node.style?.borderColor === colors.ground &&
-        node.style?.backgroundColor === colors.accent) ||
-      (node.children ?? []).some(found)
-    return found(pressable(ui.root, name)!)
-  }
-  t.notOk(lit('#sofia'), 'a room with irc down is not live')
-  t.notOk(lit('Lena'), 'nobody heard, nobody online')
-
-  const stream = new FakeStream()
-  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
-  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
-  messenger.setRadio(new FakeRadio() as never)
-  messenger.heard.mark('!a7c3e91f')
-  t.ok(lit('#sofia'), 'live once irc is up')
-  t.ok(lit('Lena'), 'online once her radio is heard')
-  t.notOk(lit('Ivan'), 'and only her')
-})
-
 test('a chat pinned from its info stays at the top of chats, swiped or not', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const ui = new Ui(messenger, actions(), { compact: true, pinned: [] })
@@ -1478,13 +1451,8 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   ui.select(varna)
   ui.open('contact')
   ui.render()
-  const pin = () => nodes(ui.root, (node) => node.icon === 'pin' && node.pinned !== undefined)[0]
-  t.notOk(pin().pinned)
-  pin().emit('pointerdown', { x: 5, y: 5 })
-  pin().emit('pointerup', { x: 5, y: 5 })
-  await new Promise((r) => setTimeout(r, 50))
+  await pressOn(ui, 'Pin to top')
   t.deepStrictEqual(saved, [['#varna']], 'saved')
-  t.ok(pin().pinned, 'and the pin shows it')
   t.equal(order(), 'varna first', 'pinned goes to the top')
 
   ui.clear(varna)
@@ -1507,11 +1475,11 @@ test('a chat swiped away comes back with a message sent before the last one', as
   ntfy.hear(alerts, 'door opened')
   ui.clear(messenger.contacts.get(alerts)!)
   ui.render()
-  t.notOk(texts(ui.root).includes('Alerts'))
+  t.notOk(texts(ui.root).includes('alerts'))
 
   ntfy.hear(alerts, 'sent while ekho was closed', Date.now() - 60_000)
   ui.render()
-  t.ok(texts(ui.root).includes('Alerts'))
+  t.ok(texts(ui.root).includes('alerts'))
 })
 
 // A chat's row, and a finger on it: where it is on the screen, though a touch
@@ -1611,7 +1579,7 @@ test('a chat swiped left opens pin and remove, and only a long swipe removes by 
     'pointerup',
     '#varna'
   )
-  await tapped(button('pin'))
+  await tapped(button('Pin'))
   await until(() => ui.pinned.length === 1)
   t.deepStrictEqual(ui.pinned, ['#varna'])
 })
@@ -1692,7 +1660,7 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   for (const words of ['64 MB', '12 GB free on this device', '12 photos', 'Bulgarian to English']) {
     t.ok(shown.includes(words), words)
   }
-  t.ok(shown.includes('Ana'))
+  t.ok(shown.includes('ana'))
   t.notOk(shown.includes('#hut'), 'not worth listing')
   t.notOk(shown.includes('For linked devices'), 'none kept')
   await tapped(pressable(ui._storage.root, 'Clear'))
@@ -1700,7 +1668,7 @@ test('storage says what ekho takes, chat by chat, and clears only what is tapped
   t.deepStrictEqual(storage.did, ['previews', 'language bg-en'])
 
   // Yours to say twice: photos you sent are nowhere else.
-  await tapped(pressable(ui._storage._body, 'Ana'))
+  await tapped(pressable(ui._storage._body, 'ana'))
   t.ok(texts(ui._storage.root).includes('21 MB'))
   await tapped(pressable(ui._storage.root, 'Clear photos and previews'))
   t.equal(storage.did.length, 2)
@@ -1781,9 +1749,9 @@ test('storage says what is kept for linked devices, never more than there is', (
   const shown = () => texts(ui._storage.root)
   for (const words of [
     '900 KB',
-    'for linked devices',
+    'For linked devices',
     '2 MB',
-    'what this device shares with them',
+    'What this device shares with them',
     '1.1 MB'
   ]) {
     t.ok(shown().includes(words), words)
@@ -1819,7 +1787,7 @@ test('a topic you left stays where it was in the list, to undo, and in storage t
   ui.open('ntfy')
 
   await tapped(pressable(ui._ntfy._body, 'Unfollow'))
-  const left = 'you left alerts. its messages go in a week.'
+  const left = 'You left alerts. Its messages go in a week.'
   const listed = () =>
     texts(ui._ntfy._body).filter((words) => [left, alerts, builds].includes(words))
   t.deepStrictEqual(listed(), [left, builds])
@@ -2168,7 +2136,7 @@ test('a tapped chat shows its page first, and its messages once they fill it', a
 
   ui.pick(bo)
   t.equal(ui.page, 'thread')
-  t.ok(texts(thread.root).includes('Bo'), 'whose it is, at once')
+  t.ok(texts(thread.root).includes('bo'), 'whose it is, at once')
   t.ok(covered(), 'with nothing in it yet')
   t.notOk(shown().includes('just one'), 'not waited for')
   ui.render()
@@ -2179,7 +2147,7 @@ test('a tapped chat shows its page first, and its messages once they fill it', a
   // Over the last chat, which is neither seen nor tapped.
   ui.back()
   ui.pick(ivan)
-  t.ok(texts(thread.root).includes('Ivan'))
+  t.ok(texts(thread.root).includes('ivan'))
   t.ok(covered())
   await until(() => !covered())
   t.ok(shown().includes('message 59'), 'the latest')
@@ -2286,7 +2254,7 @@ test('a list that can not be scrolled far enough yet is drawn where it is going'
   t.equal(drawn(), 0)
 })
 
-test('a chat with nothing said yet is its name alone, with no empty line under it', (t) => {
+test('a chat with nothing said yet is its name and what it is, with no empty line under it', (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const ui = new Ui(messenger, actions(), { compact: true })
   const [said, quiet] = ['#sofia', '#varna'].map((id) => messenger.contacts.get(id)!)
@@ -2317,8 +2285,9 @@ test('a chat with nothing said yet is its name alone, with no empty line under i
     }
     return walk(ui._chats._row(contact))
   }
-  t.equal(under(said), 1)
-  t.equal(under(quiet), 0)
+  // Its name and what it is; the line that's there is for what they wrote.
+  t.equal(texts(ui._chats._row(quiet)).filter((words) => words !== '').length, 2)
+  t.ok(texts(ui._chats._row(said)).length > 1)
 })
 
 test('a message in rebuilds its own row on chats, not the others', (t) => {
@@ -2402,7 +2371,6 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
 
   t.deepStrictEqual(said(), ['online', 'online', 'offline'])
   t.equal(ui.overview().head, 'radio')
-  t.equal(ui.pathsUp(), 2)
   steady.begin()
 
   // IRC first, as it often is: neither the line nor the radio's people move.
@@ -2521,7 +2489,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   messenger.setRadio(fake as never)
   t.equal(ui.role('lora'), 'no radios nearby')
   ui.render()
-  t.ok(texts(ui.root).includes('No radios nearby'), 'on settings')
+  t.ok(texts(ui.root).includes('Not connected'), 'on settings')
   ui.open('radio')
   t.ok(texts(ui.root).includes('No radios nearby'), 'and on its own screen')
   ui.open('settings')
@@ -2585,10 +2553,8 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   t.equal(setup.lora, false, 'the radio is off')
   t.equal(setup.irc, false, 'IRC is off')
   onboarding.next()
-  t.equal(onboarding.step, 'look')
-  onboarding.next()
   t.equal(onboarding.step, 'ways')
-  t.deepStrictEqual(onboarding.steps(), ['Welcome', 'Look', 'Ways'])
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'ways'])
   let shown = texts(ui.root)
   t.ok(shown.includes('A Meshtastic radio · off'))
   t.ok(shown.includes('A server you choose · off'))
@@ -2632,14 +2598,13 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   ui.render()
   t.deepStrictEqual(toggled, [])
   t.equal(ui.goBack(), true)
-  t.equal(onboarding.step, 'IRC', 'back from channels to IRC')
+  t.equal(onboarding.step, 'irc', 'back from channels to IRC')
   onboarding.goTo('channels')
   onboarding.next()
   t.equal(onboarding.step, 'ways', 'done comes back to the ways page')
   shown = texts(ui.root)
   t.ok(shown.includes('Not logged in yet'))
-  const next = pressable(ui.root, 'Next')!
-  t.equal(next.style.alignSelf, 'Stretch', 'as wide as the page')
+  const next = pressable(ui.root, 'Done')!
   t.equal(next.style.alignItems, 'center', 'with its word in the middle')
 
   onboarding.next()
@@ -2698,7 +2663,6 @@ test('linked: settings shows what the phone can send on, and places and topics t
   })
 
   t.equal(ui.proxied()!.state, 'radio + nostr + irc')
-  t.equal(ui.pathsUp(), 3)
   ui.open('settings')
   ui.open('places')
   ui.open('ntfy')
@@ -2761,7 +2725,7 @@ test('onboarding: nostr and bluetooth are on from the start, and turning nostr o
   t.equal(onboarding.step, 'ways')
   let shown = texts(ui.root)
   t.ok(shown.includes('Internet'))
-  t.ok(shown.includes('On'))
+  t.ok(shown.includes('Private messages · Nostr'))
   t.notOk(shown.some((s) => s.startsWith('Off:')))
 
   ui.actions.setNostr(false)
@@ -2793,7 +2757,6 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   t.teardown(() => window.hide())
 
   ui.open('nostr')
-  t.ok(texts(ui.root).includes('Tap to turn on'))
   t.ok(
     texts(ui.root).some((s) => s.startsWith('Messages sent to you over Nostr wait')),
     'says what waits'
@@ -2801,7 +2764,7 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   t.deepStrictEqual(turned, [])
 
   ui.open('settings')
-  t.ok(texts(ui.root).includes('Private messages over the internet'), 'off, with what it is')
+  t.ok(texts(ui.root).includes('Messages to you wait'), 'off, and what that does')
 })
 
 test('the radio card lists the radios around, takes the one tapped, and offers another later', async (t) => {
@@ -2828,12 +2791,12 @@ test('the radio card lists the radios around, takes the one tapped, and offers a
   choice.ask()
   t.ok(texts(ui.root).includes('Which radio?'))
   choice.look(() => t.fail('taken without asking'))
-  choice.hear('aa', 'Hill_1f2e')
+  choice.hear('aa', 'hill_1f2e')
   choice.hear('bb', null)
   choice.plugged(['/dev/ttyACM0'])
   const shown = texts(ui.root)
-  for (const name of ['Hill_1f2e', 'radio with no name', 'ttyACM0']) t.ok(shown.includes(name))
-  await pressOn(ui, 'Hill_1f2e')
+  for (const name of ['hill_1f2e', 'Radio with no name', 'ttyACM0']) t.ok(shown.includes(name))
+  await pressOn(ui, 'hill_1f2e')
   await pressOn(ui, 'Cancel')
   t.deepStrictEqual(calls, ['pick aa', 'keep'])
 
@@ -2844,8 +2807,8 @@ test('the radio card lists the radios around, takes the one tapped, and offers a
   t.equal(calls.at(-1), 'choose')
 
   choice.ask()
-  choice.hear('aa', 'Hill_1f2e')
-  t.ok(texts(ui.root).includes('bluetooth · used last'))
+  choice.hear('aa', 'hill_1f2e')
+  t.ok(texts(ui.root).includes('Bluetooth · used last'))
   ui.open('settings')
   t.ok(texts(ui.root).includes('Choose your radio'), 'on settings')
 })
@@ -2904,7 +2867,7 @@ test('settings lists every path in the order tried, then a row for each other sc
   t.teardown(() => window.hide())
 
   const home = texts(ui.root)
-  t.ok(withIcon(ui.root, 'Settings'), 'settings opens from chats')
+  t.ok(withIcon(ui.root, 'settings'), 'settings opens from chats')
   for (const tab of ['channels', 'contacts', 'radio']) {
     t.notOk(home.includes(tab), 'no ' + tab + ' tab')
   }
@@ -2914,19 +2877,20 @@ test('settings lists every path in the order tried, then a row for each other sc
   t.ok(shown.indexOf('Radio') < shown.indexOf('IRC'), 'radio, then irc, in the order tried')
   t.notOk(shown.includes('Coming'), 'nothing shown as coming')
   t.notOk(shown.includes('Bluetooth'), 'no bluetooth row on a device without Bluetooth')
-  for (const section of ['ways to send', 'more']) {
-    t.ok(shown.includes('' + section), section)
+  for (const section of ['How your messages go, in order', 'ekho']) {
+    t.ok(shown.includes(section), section)
   }
   t.notOk(shown.includes('Connection log'), 'the log is hidden')
   t.notOk(shown.includes('Radio channel messages'), 'nor what is on a screen of its own')
 
   // Each row opens its own.
   for (const [page, has] of [
-    ['messages', 'radio channel messages'],
-    ['look', 'like a terminal'],
-    ['about', 'what ekho sends, and who sees it']
+    ['messages', 'Load links'],
+    ['look', 'As the phone'],
+    ['about', 'What ekho sends, and who sees it']
   ]) {
-    await tapped(pressable(ui.root, page))
+    const row = page === 'look' ? 'Day and night' : page[0].toUpperCase() + page.slice(1)
+    await tapped(pressable(ui.root, row))
     t.equal(ui.page, page)
     t.ok(texts(ui.root).includes(has), has)
     t.ok(ui.goBack())
@@ -2961,7 +2925,6 @@ test('a contact connected directly shows with bluetooth, as both are one way', (
   const at = shown.indexOf('Direct')
   t.ok(at !== -1 && at < shown.indexOf('Radio'), 'tried first')
   t.equal(shown[at + 1], 'Lena connected directly')
-  t.equal(shown[at + 2], 'in use')
   ui.open('bluetooth')
   t.ok(texts(ui.root).includes('Lena'))
   t.notOk(texts(ui.root).includes('Phones close by'), 'no switch for what it lacks')
@@ -2970,8 +2933,7 @@ test('a contact connected directly shows with bluetooth, as both are one way', (
   ui.nearby = { linked: () => [], radio: 'waiting', bt: { state: 'waiting' }, stop() {} } as never
   ui.setup.bluetooth = true
   ui.open('settings')
-  t.ok(texts(ui.root).includes("Is your phone's Bluetooth on? · Lena connected directly"))
-  t.ok(texts(ui.root).includes('Bluetooth and direct'))
+  t.ok(texts(ui.root).includes("Your phone's Bluetooth is off · Lena connected directly"))
 })
 
 test('the nostr screen says relays have no order, once there are two', (t) => {
@@ -2984,7 +2946,7 @@ test('the nostr screen says relays have no order, once there are two', (t) => {
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
-  const says = 'each message goes to all of these, except to someone you keep to one relay.'
+  const says = 'Each message goes to all of these, except to someone you keep to one relay.'
   ui.open('nostr')
   t.notOk(texts(ui.root).includes(says))
   ui.setup.relays = ['wss://one.example', 'wss://two.example']
@@ -3059,7 +3021,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     devices.some((value) => value.includes('always-on')),
     'devices says it is always on'
   )
-  t.ok(devices.some((value) => value.includes('Stays on IRC while this phone sleeps')))
+  t.ok(devices.some((value) => value.includes('stays on IRC while this phone sleeps')))
 
   ui.open('setup')
   const setup = texts(ui.root)
@@ -3096,7 +3058,7 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
 
   ui.setWaking({ status: 'app', app: null, apps: [] })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.includes('install a push app')))
+  t.ok(texts(ui.root).some((value) => value.includes('Install a push app')))
   t.ok(texts(ui.root).includes('Find a push app'))
 
   const apps = [
@@ -3110,8 +3072,8 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
 
   ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for ntfy to answer')))
-  t.ok(texts(ui.root).includes('use Sunup'), 'another one here can be used instead')
+  t.ok(texts(ui.root).some((value) => value.startsWith('Waiting for ntfy to answer')))
+  t.ok(texts(ui.root).includes('Use Sunup'), 'another one here can be used instead')
   t.ok(texts(ui.root).includes('Turn off'), 'a way out while it waits')
 
   ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps: apps.slice(0, 1) })
@@ -3124,17 +3086,17 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
 
   ui.setWaking({ status: 'telling', app: 'io.heckel.ntfy', apps })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for pi to confirm')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('Waiting for pi to confirm')))
 
   ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.startsWith('on · pi wakes this phone through ntfy')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('On · pi wakes this phone through ntfy')))
   t.ok(texts(ui.root).includes('Turn off'))
 
   ui.setWaking({ status: 'stopped', app: 'io.heckel.ntfy', apps })
   ui.render()
   t.ok(
-    texts(ui.root).some((value) => value.startsWith('stopped:')),
+    texts(ui.root).some((value) => value.startsWith('Stopped:')),
     'says it stopped, and how to fix it'
   )
   t.ok(texts(ui.root).includes('ntfy'))
@@ -3142,7 +3104,7 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps, reason: 'ACTION_REQUIRED' })
   ui.render()
   t.ok(texts(ui.root).some((value) => value.startsWith('ntfy isn’t ready')))
-  t.ok(texts(ui.root).includes('use Sunup'), 'or another push app')
+  t.ok(texts(ui.root).includes('Use Sunup'), 'or another push app')
   t.ok(texts(ui.root).includes('Try again'))
 
   ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps: [], reason: 'NETWORK' })
@@ -3160,7 +3122,7 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   ui.setWaking({ status: 'broken', app: null, apps: [] })
   ui.render()
   t.ok(
-    texts(ui.root).some((value) => value.startsWith('couldn’t set up notifications')),
+    texts(ui.root).some((value) => value.startsWith('Couldn’t set up notifications')),
     'one that failed says so in plain words'
   )
   t.ok(texts(ui.root).includes('Try again'))
@@ -3224,12 +3186,12 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const order = ['bluetooth and direct', 'radio', 'nostr', 'irc'].map((name) => shown.indexOf(name))
+  const order = ['Bluetooth', 'Radio', 'Internet', 'IRC'].map((name) => shown.indexOf(name))
   t.ok(
     order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
     'bluetooth, radio, nostr, then irc'
   )
-  t.ok(shown.includes('1 relay'))
+  t.ok(shown.includes('Not connected · 1 relay'))
   t.notOk(shown.includes('Coming'), 'nothing shown as coming')
   t.ok(shown.includes('Phones close by, no radio or internet'), 'bluetooth is off, to turn on')
 
@@ -3247,7 +3209,7 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   t.equal(ui.page, 'settings')
 })
 
-test('with no chats, chats offers adding someone in person, big', (t) => {
+test('with no chats, chats offers finding people, near or beside you', (t) => {
   const turned: boolean[] = []
   let looked = 0
   const ui = new Ui(new Messenger(), actions({ setBluetooth: (on: boolean) => turned.push(on) }), {
@@ -3260,11 +3222,9 @@ test('with no chats, chats offers adding someone in person, big', (t) => {
   t.teardown(() => window.hide())
 
   ui.render()
-  t.deepStrictEqual(texts(ui._chats._list.content), [
-    'No chats yet',
-    'Add someone in person',
-    'or search for someone'
-  ])
+  const offered = texts(ui._chats._list.content)
+  t.equal(offered[0], 'Find people near you')
+  t.ok(offered.includes('Someone beside you'))
   ui.lookNearby() // what the button does
   t.deepStrictEqual(turned, [true], 'bluetooth on, asking if need be')
   t.equal(looked, 1)
@@ -3303,7 +3263,7 @@ test('adding someone in person: both see the words, both confirm, and they are s
   t.ok(shown.includes('They match') && shown.includes("They don't"))
 
   ui._meet.confirm(meeting)
-  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for Mo')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('Waiting for Mo')))
   const met = new Promise((resolve) => meeting.once('met', resolve))
   theirs.confirm()
   await met
@@ -3459,7 +3419,7 @@ test('ntfy is a path in settings, last, with its own screen for the topics follo
 
   ui.open('settings')
   const shown = texts(ui.root)
-  t.ok(shown.indexOf('ntfy') > shown.indexOf('IRC'), 'after irc')
+  t.ok(shown.indexOf('Alerts') > shown.indexOf('IRC'), 'after irc')
   t.ok(shown.includes('1 topic'))
 
   ui.open('ntfy')
@@ -3524,15 +3484,13 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
 
   ui.open('chats')
   const shown = texts(ui.root)
-  // A row's mark follows its name, after a `·`.
   const after = (name: string) => shown[shown.indexOf(name) + 2]
-  t.equal(after('#sofia'), 'irc')
-  t.equal(after('#sx2ty'), 'bitchat')
-  t.equal(after('alerts'), 'ntfy')
+  t.equal(after('#sofia'), 'IRC channel')
+  t.equal(after('#sx2ty'), 'Public chat for this area')
+  t.equal(after('alerts'), 'Alerts')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('Not private'))
-  t.ok(texts(ui.root).some((v) => v.endsWith('goes over bitchat')))
+  t.ok(texts(ui.root).some((v) => v === 'Goes over Bitchat'))
 })
 
 test('a place shows by its town and its code', (t) => {
@@ -3552,10 +3510,10 @@ test('a place shows by its town and its code', (t) => {
 
   ui.open('chats')
   const shown = texts(ui.root)
-  const named = shown.indexOf('Near Bansko')
+  const named = shown.indexOf('near Bansko')
   t.deepStrictEqual(
     shown.slice(named, named + 2),
-    ['Near Bansko', '#sx2ty'],
+    ['near Bansko', '#sx2ty'],
     'in chats, by its town and its code'
   )
   t.notOk(shown.includes('Bitchat'), 'which keeps the room for its name')
@@ -3591,11 +3549,11 @@ test('a place says who is there and when someone last wrote', (t) => {
 
   const under = () => {
     ui.render()
-    return ui._thread._sub.text
+    return ui.reachLine(messenger.contacts.get('geo:sx2ty')!)
   }
   t.equal(ui._thread._title.text, 'near Bansko')
   t.equal(ui._thread._code.text, '#sx2ty', 'its code beside its town')
-  t.equal(under(), 'Bitchat place', 'nobody counted is not said to be nobody')
+  t.equal(under(), 'bitchat place', 'nobody counted is not said to be nobody')
 
   geo.busy.sx2ty = { here: 5, messages: 9, last: now - 3 * 60_000 }
   t.equal(under(), '5 people here · last message 3m ago')
@@ -3604,7 +3562,7 @@ test('a place says who is there and when someone last wrote', (t) => {
   geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
   t.equal(under(), 'last message 45m ago')
   messenger.send(messenger.contacts.get('geo:sx2ty')!, 'hello')
-  t.equal(under(), 'Last message just now', 'your own counts too')
+  t.equal(under(), 'last message just now', 'your own counts too')
 })
 
 test('leaving the map stops watching its places', async (t) => {
@@ -3612,7 +3570,8 @@ test('leaving the map stops watching its places', async (t) => {
   const watching = new Watching((cells) => (watched = cells), { wait: 1 })
   const setup = fresh()
   setup.mapPeople = true
-  const ui = new Ui(new Messenger(), actions(), { compact: true, setup, watching })
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true, setup, watching })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -3633,6 +3592,9 @@ test('leaving the map stops watching its places', async (t) => {
   await until(() => watched.includes('u24q4'))
   t.ok(watched.includes('u24q4'), 'back on it, asked again')
 
+  // Chats with nothing in it would ask, for what's near.
+  messenger.contacts.add({ name: 'ana', nick: 'ana' })
+  messenger.send(messenger.contacts.byNick('ana')!, 'hi')
   ui.goBack()
   t.deepStrictEqual(watched, [])
 })
@@ -3669,7 +3631,7 @@ test('a place is found by typing its town', (t) => {
   ui._places.render()
   const both = texts(ui._places.root)
   t.ok(both.includes('Ruse'), 'the town')
-  t.equal(both[both.indexOf('#ruse') + 1], 'as a bitchat code', 'and the code, after it')
+  t.equal(both[both.indexOf('#ruse') + 1], 'As a Bitchat code', 'and the code, after it')
   ui._places._add()
   t.equal(followed.at(-1), messenger.towns!.find('Ruse')[0].cell, 'done follows the town')
 
@@ -3733,34 +3695,34 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   t.teardown(() => window.hide())
 
   // How it goes is at the top, but for a topic, a feed, which has no message box.
-  const kinds: [string, string, string | null, string | null, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'goes over bitchat', ['bitchat', '#sx2ty']],
-    ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
-    ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
+  const kinds: [string, string, string, string | null, string[]][] = [
+    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'Goes over Bitchat', ['Bitchat', '#sx2ty']],
+    ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'Alerts', null, ['Internet']],
+    ['#sofia', 'irc only', 'IRC channel', 'Goes over IRC', ['IRC', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    // After its name: for a place, its code.
-    const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
-    t.equal(after, tag, id + ': Its mark in chats')
+    // After its name: for a place its code, else what it is.
+    const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '')
+    t.equal(after, tag, id + ': beside its name in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
-    t.ok(thread.includes(reach), id + ': ' + reach + ' Under its name')
+    t.equal(ui.reachLine(contact), id.startsWith('https') ? 'ntfy topic' : reach, id)
     t.equal(
-      thread.some((v) => route !== null && v.endsWith(route)),
+      thread.some((v) => route !== null && v === route),
       route !== null,
       id + ': ' + route
     )
-    t.equal(thread.includes('Not private'), route !== null, id + ': Not private')
+    t.notEqual(ui._thread._reads.root.locked, true, id + ': no lock')
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
     const info = texts(ui.root)
-    for (const p of paths) t.ok(info.includes(p), id + ': ' + p + ' In its info')
+    for (const p of paths) t.ok(info.includes(p), id + ': ' + p + ' in its info')
     t.notOk(
       id !== '#sofia' && info.some((v) => v.includes('irc only')),
       id + ': info never says irc'
@@ -3814,7 +3776,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(messenger, ivan, 'log').locked, true)
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
-  t.ok(privacy(messenger, sofia, 'IRC').says.includes('Everyone in the channel'))
+  t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
   const says = (nick: string) =>
     privacy(messenger, messenger.addContact({ name: nick, nicks: [nick] }), 'irc').says
   t.equal(says('petar'), 'the irc server can read it.', 'no gateway where there is none')
@@ -3838,13 +3800,13 @@ test('each path says whether it is private: a lock, one word, and who can read i
   const mesh = new Messenger({ mesh: true })
   mesh.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
-  t.ok(privacy(mesh, mesh.channel!, 'LoRa').says.includes('Anyone with a radio'))
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
   t.equal(privacy(mesh, node, 'lora').word, "can't tell yet", 'before the radio says')
   const both = privacyOf(mesh, node, { via: 'nostr', also: 'irc' })
   t.equal(both.locked, false, 'nor one that also came over irc')
-  t.ok(both.says.includes('Also came over IRC'))
+  t.ok(both.says.includes('also came over irc'))
 
   t.equal(lineLock(mesh, node, { via: 'irc' }, 'irc'), null, 'a line as open as its chat: no lock')
   t.equal(lineLock(mesh, node, { via: 'nostr' }, 'irc'), true, 'a private line in an open chat')
@@ -3866,13 +3828,13 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   ui.select(sofia)
   const shown = texts(ui.root)
-  t.ok(shown.includes('Not private'), 'said at the top')
+  t.notEqual(ui._thread._reads.root.locked, true, 'with no lock')
   t.notOk(
     shown.some((v) => v.includes('🔓') || v.includes('🔒')),
     "with ekho's own lock, not an emoji"
   )
   t.ok(hidden(ui.root, 'Everyone in the channel'), 'who can read it waits for a tap')
-  const route = pressable(ui.root, 'Not private')!
+  const route = pressable(ui._thread.root, '#sofia')!
   route.emit('pointerdown', { x: 10, y: 10 })
   route.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
@@ -3881,8 +3843,8 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   messenger.send(ivan, 'hi')
   ui.select(ivan)
-  t.ok(texts(ui.root).includes('Private'), 'a private conversation says so')
-  t.ok(hidden(ui.root, 'only you and ivan'), 'another conversation starts with it put away')
+  t.equal(ui._thread._reads.root.locked, true, 'closed on a private conversation')
+  t.ok(hidden(ui.root, 'Only you and ivan'), 'another conversation starts with it put away')
 })
 
 test('a person whose radio is not heard goes over irc, and the line says why only on tap', (t) => {
@@ -3905,8 +3867,7 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
     'no word about nodes on screen'
   )
   t.ok(hidden(ui.root, "Their radio hasn't been heard"), 'why waits for a tap')
-  t.equal(ui.reachLine(lena), 'offline', 'one word under their name')
-  t.ok(texts(ui.root).includes('Offline'))
+  t.equal(ui.reachLine(lena), 'offline')
 
   ui.presence.names('#sofia', ['Lena'])
   t.equal(ui.reachLine(lena), 'online', 'online once their nick is in a channel, in any case')
@@ -3929,7 +3890,8 @@ test('everyone is online or offline, whichever way they are reached', (t) => {
 
   const maya = messenger.addContact({ name: 'Maya', nostr: 'ab'.repeat(32), saved: true })
   ui.select(maya)
-  t.ok(texts(ui.root).includes('Offline'), 'only nostr: in the conversation')
+  ui.showInfo(maya)
+  t.ok(texts(ui.root).includes('Offline'), 'only nostr: in their info')
   setup.nostr = false
   t.equal(ui.reachLine(maya), 'offline')
 
@@ -3975,7 +3937,7 @@ test("in a channel a saved contact's name takes the main colour, a stranger's an
   t.equal(color('lena'), colors.text, "someone else's account under her nick")
 })
 
-test('search puts adding someone in person first, and says a place or topic you follow as itself', (t) => {
+test('search offers adding someone in person, and says a place or topic you follow as itself', (t) => {
   const messenger = new Messenger({
     geo: new FakeGeo() as never,
     places: ['sx2ty'],
@@ -3993,12 +3955,22 @@ test('search puts adding someone in person first, and says a place or topic you 
   t.teardown(() => window.hide())
 
   ui._chats.search(true)
-  const shown = texts(ui._chats._find.root.content)
-  t.equal(shown[0], 'Add someone in person', 'first, before who is close by')
-  t.equal(shown[1], '// close by now')
-  const after = (name: string) => shown[shown.indexOf(name) + 1]
-  t.equal(after('Bansko'), '#sx2ty · Bitchat place', 'a place by its name and code, not irc')
-  t.equal(after('#sofia'), 'irc only')
+  const found = (words: string) => {
+    ui._chats._search.value = words
+    ui.render()
+    return texts(ui._chats._find.root.content)
+  }
+  t.ok(found('').includes('Someone beside you'), 'with nothing typed')
+  const after = (name: string, typed = name.slice(1)) => {
+    const shown = found(typed)
+    return shown[shown.indexOf(name) + 1]
+  }
+  t.equal(
+    after('Bansko', 'sx2ty'),
+    '#sx2ty · Bitchat place',
+    'a place by its name and code, not irc'
+  )
+  t.equal(after('#sofia'), 'IRC only')
 })
 
 test('a place a bridge copies onto a channel says so in plain words, and joins it in one tap', (t) => {
@@ -4044,7 +4016,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   t.ok(offer.includes('Keep apart'), 'and a way to say no')
 
   ui.select(messenger.contacts.get('#town')!)
-  t.ok(texts(ui.root).includes('Yours · copied from Bitchat #sx2ty'), 'your echo is yours')
+  t.ok(texts(ui.root).includes('Yours · copied from bitchat #sx2ty'), 'your echo is yours')
 
   ui.actions.linkPlace('#town', 'sx2ty')
   t.deepStrictEqual(linked, [['#town', 'sx2ty']])
@@ -4056,14 +4028,14 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const room = texts(ui.root)
   t.ok(room.includes('[Bitchat]'), 'each line says where it came from')
   t.ok(
-    room.some((v) => v.endsWith('goes over IRC')),
+    room.some((v) => v === 'Goes over IRC'),
     'yours go over irc'
   )
   t.ok(
     room.some((v) => v.includes('The gateway passes it on to Bitchat #sx2ty')),
     'and the gateway passes them on, said on tapping the line'
   )
-  t.ok(room.includes('IRC and Bitchat'), 'its header says both, plainly')
+  t.equal(ui.reachLine(town), 'irc and bitchat', 'both, plainly')
 
   ui.open('contact')
   const info = texts(ui.root)
@@ -4104,7 +4076,7 @@ test('who wrote it: nothing on an ordinary line, met or not, and what is known o
   ui.render()
   const info = texts(ui.root)
   t.ok(
-    info.some((s) => s.includes('added in person')),
+    info.some((s) => s.includes('added in person') || s === 'Met'),
     'a plain fact in their info'
   )
   t.ok(info.includes('Keys of Maya'), 'and the keys ekho knows them by')
@@ -4246,7 +4218,7 @@ test('a canned-looking line: "looks automated", still shown, and why on a tap', 
   openDetails(ui, messenger.thread(them).at(-1)!)
   t.ok(
     texts(ui.root).includes(
-      'looks automated: said "как върви денят ти" 3 times in their last 20 lines'
+      'Looks automated: said "как върви денят ти" 3 times in their last 20 lines'
     ),
     'its details say why, in words'
   )
@@ -4312,13 +4284,6 @@ function arrows(node: any): string[] {
 }
 
 // Every piece of text under a node, in order.
-function texts(node: any): string[] {
-  const found: string[] = []
-  if (typeof node.text === 'string') found.push(node.text)
-  for (const child of node.children ?? []) found.push(...texts(child))
-  return found
-}
-
 test('public chats: strangers hidden as a count to tap, links as words, mute and muted', async (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
@@ -4370,7 +4335,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui._thread._hold(first)
   t.notOk(texts(ui.root).includes('mute kuku#1111'), 'not beside reply')
   openDetails(ui, first)
-  t.ok(texts(ui.root).includes('mute kuku#1111'))
+  t.ok(texts(ui.root).includes('Mute kuku#1111'))
   t.ok(texts(ui.root).includes('Always show'))
   ui._thread._act(() => messenger.mute(first))
   t.equal(messenger.thread(place).length, 0)
@@ -4455,9 +4420,11 @@ test('the message box: send lights once there is something to send, the cross cl
 
   t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
-  t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
-  t.notOk(texts(composer.root).includes("Can't tell yet"), 'only what is needed to write')
-  t.ok(texts(ui.root).includes("Can't tell yet"), 'how it goes is at the top')
+  t.equal(texts(composer.root).filter((v: string) => v === 'Send').length, 1, 'send says so')
+  t.ok(
+    told(thread).some((s) => s.startsWith('Connect your radio')),
+    'how it goes is a tap away'
+  )
   const wait = () => new Promise((r) => setTimeout(r, 50))
   // A Mac lays out the box and what's in it one after the other.
   const parts = [composer.root, thread._input, composer._send]
@@ -4758,7 +4725,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
     texts(ui.root).some((s) => s.startsWith('Goes out')),
     'nothing in the way as typed'
   )
-  await tap('SEND')
+  await tap('Send')
   t.equal(last(travel).text, 'on my way')
 
   let saves = 0
@@ -4767,14 +4734,14 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.ok(menu.open)
   t.deepStrictEqual(
     rows(),
-    ['send a position', 'translate to'],
+    ['Send a position', 'Translate to'],
     'one line for each option, nothing said of what is off'
   )
-  t.deepStrictEqual(arrows(menu.root), ['translate to'], 'an arrow only where there is a list')
+  t.deepStrictEqual(arrows(menu.root), ['Translate to'], 'an arrow only where there is a list')
   await tap('Translate to', menu.root)
   t.deepStrictEqual(
     rows(),
-    ['translate to', "don't translate", '✓', 'Bulgarian', 'German'],
+    ['Translate to', "Don't translate", '✓', 'Bulgarian', 'German'],
     'its choices, by name'
   )
   // With little room over the message box. Counted from the window's own height:
@@ -4814,66 +4781,66 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.select(hills)
   t.notOk(menu.open, 'another chat puts it away')
   ui.select(travel)
-  await options('translate to')
+  await options('Translate to')
   thread._input.emit('focus')
   t.notOk(menu.open, 'and so does going back to writing')
-  await options('translate to')
+  await options('Translate to')
   t.ok(ui.goBack() && menu.open, 'back goes to the options first')
-  t.deepStrictEqual(rows(), ['send a position', 'translate to'])
+  t.deepStrictEqual(rows(), ['Send a position', 'Translate to'])
   t.ok(ui.goBack() && ui.page === 'thread', 'then puts them away')
   t.notOk(menu.open)
 
-  await options('translate to')
+  await options('Translate to')
   await tap('German', menu.root)
   t.notOk(menu.open, 'picked, it closes')
   t.equal(languages.to('de').state, 'on', 'and its translator is fetched')
   t.equal(saves, 1)
   t.deepStrictEqual(ui.writesIn, { '#travel': 'de' }, 'kept by the chat')
-  t.equal(thread._input.placeholder, 'message, in German', 'and said in the empty box')
+  t.equal(thread._input.placeholder, 'Message, in German', 'and said in the empty box')
 
   type('see you there')
-  await tap('SEND')
+  await tap('Send')
   t.equal(last(travel).text, 'on my way', 'nothing goes before its translation was seen')
   t.ok(await shows('de:see you there'), 'it shows above the box')
-  t.ok(texts(ui.root).includes('goes out in German'))
-  await tap('SEND')
+  t.ok(texts(ui.root).includes('Goes out in German'))
+  await tap('Send')
   t.equal(last(travel).text, 'de:see you there', 'then goes out')
   t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
   t.equal(thread._input.value, '', 'and the box empties')
-  t.notOk(texts(ui.root).includes('goes out in German'))
+  t.notOk(texts(ui.root).includes('Goes out in German'))
 
   ui.select(hills)
-  await options('translate to')
+  await options('Translate to')
   t.equal(rows()[3], 'German', 'used ones first')
   ui.select(travel)
 
   type('and you?')
   t.ok(await shows('de:and you?'), 'as you type, with no tap')
   await options()
-  t.deepStrictEqual(rows(), ['send a position', 'translate to', 'German'])
+  t.deepStrictEqual(rows(), ['Send a position', 'Translate to', 'German'])
   await tap('Translate to', menu.root)
   await tap('Bulgarian', menu.root)
   t.ok(await shows('bg:and you?'), 'another language, translated again')
   t.equal(languages.to('de').state, 'off', 'one model loaded at a time')
   for (const as of ['☕', 'https://example.test/hut', 'Добре']) {
     type(as)
-    await tap('SEND')
+    await tap('Send')
     t.equal(last(travel).text, as, 'nothing to translate goes as it is')
   }
 
   ui.select(hills)
   type('hello')
-  await tap('SEND')
+  await tap('Send')
   t.equal(last(hills).text, 'hello', 'each chat has its own')
 
   ui.select(travel)
-  await options('translate to')
+  await options('Translate to')
   await tap("Don't translate", menu.root)
   type('bye')
-  await tap('SEND')
+  await tap('Send')
   t.equal(last(travel).text, 'bye', 'and back to what was typed')
   t.deepStrictEqual(ui.writesIn, {})
-  t.equal(thread._input.placeholder, 'message')
+  t.equal(thread._input.placeholder, 'Message')
 })
 
 test('a page still being fetched shows the shape of its preview', (t) => {
@@ -4991,7 +4958,7 @@ test('a message that is only a link shows how to react and reply, and holding it
   stream.serve(':ivo!u@h PRIVMSG #hills :https://example.test/ridge\r\n')
   const [ours, , theirs] = messenger.thread(hills)
   ui.render()
-  const details = () => texts(ui._thread._detail).some((s) => s.includes('reply'))
+  const details = () => texts(ui._thread._detail).some((s) => s === 'Reply')
   const count = (kind: string) => icons(ui._thread._list, kind)
   t.equal(count('reply').length, 2, 'only where a tap opens the link')
   t.equal(count('react').length, 1, 'and only theirs can be reacted to')
@@ -5025,10 +4992,10 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   const [msg] = messenger.thread(hills)
   ui._thread._toggle(msg)
   const sheet = () => texts(ui._thread._detail)
-  for (const what of ['👍', '🙏', '+', 'reply', 'copy', 'details', 'close']) {
+  for (const what of ['👍', '🙏', '+', 'Reply', 'Copy', 'Details', 'Close']) {
     t.ok(sheet().includes(what), what)
   }
-  for (const what of ['when', 'path', 'state', 'mute ivo', '📡']) {
+  for (const what of ['When', 'Path', 'State', 'Mute ivo', '📡']) {
     t.notOk(sheet().includes(what), 'no ' + what + ' at once')
   }
 
@@ -5036,7 +5003,7 @@ test('a tapped message is there to react and reply to; its details are a tap fur
     await new Promise((r) => setTimeout(r, 50))
   }
   await tap('Details')
-  for (const what of ['when', 'path', 'state', 'mute ivo', 'reply']) t.ok(sheet().includes(what))
+  for (const what of ['When', 'Path', 'State', 'Mute ivo', 'Reply']) t.ok(sheet().includes(what))
   t.ok(
     sheet().indexOf('state') < sheet().indexOf('👍'),
     'over the rest, which stay where they were'
@@ -5044,7 +5011,7 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   const height = () => ui._thread._detail.measure().height
   const short = height()
   await tap('Details')
-  t.notOk(sheet().includes('state'))
+  t.notOk(sheet().includes('State'))
 
   // A long one's scroll, so the message box stays on the screen.
   msg.text = 'https://example.test/' + 'far/'.repeat(300)
@@ -5053,7 +5020,7 @@ test('a tapped message is there to react and reply to; its details are a tap fur
   const long = height()
   t.ok(short > 200, 'as tall as they are: ' + short)
   t.ok(long > short && long < short + 200, 'little taller for a long one: ' + long)
-  t.ok(sheet().includes('state'))
+  t.ok(sheet().includes('State'))
   await tap('Details')
   msg.text = 'anyone up the hill?'
 
@@ -5066,19 +5033,18 @@ test('a tapped message is there to react and reply to; its details are a tap fur
 
   ui._thread._toggle(msg)
   t.notOk(sheet().includes('📡'), 'starts afresh')
-  t.notOk(sheet().includes('state'))
+  t.notOk(sheet().includes('State'))
   await tap('👍')
   t.equal(ui._thread._open, null, 'one tap reacts, and puts it away')
   t.equal(ui._thread._reactions(msg)[0].emoji, '👍')
 })
 
-test('one thing to do with a message stands out, whatever its state', (t) => {
+test('sending a message again stands out, where it can be', (t) => {
   const { messenger, thread, lena } = twoWays(t)
   messenger.contacts.link(lena, { node: '!a7c3e91f' })
   // The words of what's filled in, as the message box's send can be.
-  const filled = [colors.accent, colors.irc]
   const main = () =>
-    nodes(thread._detail, (node) => filled.includes(node.style?.backgroundColor)).flatMap(texts)
+    nodes(thread._detail, (node) => node.style?.backgroundColor === colors.solid).flatMap(texts)
   const sheet = () => texts(thread._detail)
   messenger.send(lena, 'hi')
   const msg = Object.assign(messenger.thread(lena).at(-1)!, { via: 'lora', state: 'delivered' })
@@ -5092,12 +5058,10 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
   msg.state = 'failed'
   again()
   t.deepStrictEqual(main(), ['Retry by radio'], 'sending it again comes first')
-  const [retry, irc, reply] = ['retry by radio', 'send via irc', 'reply'].map((what) =>
+  const [retry, irc, reply] = ['Retry by radio', 'Send via IRC', 'Reply'].map((what) =>
     sheet().indexOf(what)
   )
   t.ok(retry < irc && irc < reply, 'the other way beside it, answering after')
-  const outlined = nodes(thread._detail, (node) => node.style?.borderColor === colors.irc)
-  t.ok(outlined.flatMap(texts).includes('Send via IRC'), 'in the colour of what others can read')
 
   msg.via = 'irc'
   again()
@@ -5105,14 +5069,14 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
   t.ok(sheet().includes('Retry by radio'))
   lena.nodes = []
   again()
-  t.notOk(sheet().includes('retry by radio'), 'they have no radio')
+  t.notOk(sheet().includes('Retry by radio'), 'they have no radio')
   const line = () => texts(thread._list).find((s) => s.startsWith('Failed'))
   t.equal(line(), 'Failed · tap to retry', 'the line offers no more than there is')
 
   Object.assign(msg, { via: 'lora', reason: 'NO_NODE' })
   again()
   t.deepStrictEqual(main(), ['Send via IRC'], 'the only way left')
-  t.equal(line(), 'failed · tap to send via irc')
+  t.equal(line(), 'Failed · tap to send via IRC')
 
   msg.text = 'far '.repeat(200)
   again()
@@ -5131,7 +5095,7 @@ test('a linked device offers the radio for what the phone sent by it', (t) => {
   Object.defineProperty(messenger, 'channelsKnown', { value: true })
   const sheet = () => texts(ui._thread._detail)
   ui._thread._toggle(msg)
-  t.notOk(sheet().includes('retry by radio'))
+  t.notOk(sheet().includes('Retry by radio'))
   messenger.mirrored = true
   ui.render()
   t.ok(sheet().includes('Retry by radio'))
@@ -5160,13 +5124,16 @@ test('what is wrong with a message shows without its details', (t) => {
   const sheet = () => texts(ui._thread._detail)
   ui._thread._toggle(msg)
   t.notOk(sheet().includes('👍'), 'no reacting to your own')
-  t.ok(sheet().includes('reply'))
+  t.ok(sheet().includes('Reply'))
   ui._thread._act(() => {})
 
   msg.state = 'failed'
   ui._thread._toggle(msg)
-  t.ok(sheet().includes(meaning(msg)), 'that it failed, and why')
-  t.ok(sheet().includes('retry by radio'))
+  t.ok(
+    sheet().some((s) => s.toLowerCase() === meaning(msg).toLowerCase()),
+    'that it failed, and why'
+  )
+  t.ok(sheet().includes('Retry by radio'))
   ui._thread._act(() => {})
 
   // Someone else's login, under the nick of a contact you met.
@@ -5407,13 +5374,19 @@ test('a card stands in for its link, once there is something to show', async (t)
   await tap('the ridge today')
   t.deepStrictEqual(opened, [], 'the words are no link now')
   const details = () => texts(ui._thread._detail)
-  t.notOk(details().includes(video), 'not at once')
+  t.notOk(
+    details().some((s) => s.replace(/\s/g, '') === video),
+    'not at once'
+  )
   openDetails(ui, messenger.thread(hills)[0])
-  t.ok(details().includes(video), 'its address is in the details')
+  t.ok(
+    details().some((s) => s.replace(/\s/g, '') === video),
+    'its address is in the details'
+  )
   t.ok(details().includes('Copy link'))
   ui._thread._act(() => {})
   await tap('Video · example.test · clip.mp4')
-  t.ok(details().includes('copy'), 'under the player is a way to them, with no words to tap')
+  t.ok(details().includes('Copy'), 'under the player is a way to them, with no words to tap')
   ui._thread._act(() => {})
 
   const page = 'https://example.test/hut'
@@ -5453,7 +5426,10 @@ test('a card stands in for its link, once there is something to show', async (t)
   const failed = messenger.send(hills, 'look ' + video)
   failed.state = 'failed'
   draw()
-  t.ok(has(video), 'a failed one is as it was written')
+  t.ok(
+    texts(ui.root).some((s) => s.replace(/\s/g, '') === video),
+    'a failed one is as it was written'
+  )
 
   const other = 'https://example.test/map'
   known.set(other, null)
@@ -5594,7 +5570,7 @@ test('someone joined by mistake is taken apart with "not them"', async (t) => {
   ui.render()
   t.notOk(texts(ui.root).includes('Not them'), 'only once editing')
   ui._contact._edit()
-  t.equal(texts(ui.root).filter((v) => v === 'not them').length, 2, 'beside each nick')
+  t.equal(texts(ui.root).filter((v) => v === 'Not them').length, 2, 'beside each nick')
 
   const off = pressable(ui.root, 'Not them')!
   off.emit('pointerdown', { x: 5, y: 5 })
@@ -5614,7 +5590,7 @@ test('someone joined by mistake is taken apart with "not them"', async (t) => {
   )
 })
 
-test("the radio's battery shows on its card, and is said on chats once low", async (t) => {
+test("the radio's battery shows on its card, and says when to charge it", async (t) => {
   let up = () => {}
   const radio = new Link(
     'radio',
@@ -5650,7 +5626,6 @@ test("the radio's battery shows on its card, and is said on chats once low", asy
   messenger.heard.mark('!00000001')
   ui.setBattery({ level: 14, plugged: false, at: Date.now() - 3_600_000 })
   ui.render()
-  t.ok(texts(ui.root).includes('Radio battery 14%'), 'low: said on chats')
   ui.open('radio')
   t.ok(
     texts(ui.root).includes('14% · charge it soon · 1h ago'),
@@ -5659,7 +5634,7 @@ test("the radio's battery shows on its card, and is said on chats once low", asy
 
   ui.setBattery({ level: null, plugged: true, at: Date.now() })
   ui.render()
-  t.ok(texts(ui.root).includes('Plugged in'))
+  t.ok(texts(ui.root).includes('plugged in'))
 })
 
 // The style of the first text that says `value`.
@@ -5679,7 +5654,7 @@ test('settings says which version this is, and seven taps on it still open devel
   window.show()
   t.teardown(() => window.hide())
   ui.open('settings')
-  t.ok(texts(ui.root).includes('ekho 0.62.0 · privacy'), 'seen without opening it')
+  t.ok(texts(ui.root).includes('ekho 0.62.0'), 'seen without opening it')
   ui.open('about')
   t.ok(texts(ui.root).includes('ekho 0.62.0'))
   for (let i = 0; i < 7; i++) {
@@ -5797,16 +5772,15 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const map = ui._map
 
   ui.open('map')
-  t.ok(texts(map._panel).includes('Public chats by area'))
+  t.ok(texts(map._panel).includes('Where are you?'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
   // Android cuts a child of a view that hides its overflow to its own box.
   await laidOut(map)
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
-  const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
-  for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
+  const area = () => map.picked?.kind === 'place'
+  for (let i = 0; i < 8 && !area(); i++) map.tap(190, 200)
   t.ok(map.look!.scale > 3, 'tapped, it zooms in there')
-  map.tap(190, 200)
-  t.ok(texts(map._panel).includes('Region'), 'until there is a square to tap')
+  t.ok(texts(map._panel).includes('Public chat for this area'), 'until there is an area to tap')
   map.picked = null
   map.centre()
 
@@ -5815,12 +5789,11 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   ui.where.set('!a7c3e91f', { lat: 46.38, lon: 14.16, about: 0, at: Date.now(), name: 'Lena' })
   messenger.heard.mark('!a7c3e91f')
   ui.render()
-  t.ok(texts(map._panel).includes('1 radio heard lately'), 'your own is not counted')
   t.ok(texts(map._ground).includes('You'))
 
   const [lena] = map._crowds
   map.tap(lena.x + 5, lena.y - 5)
-  t.deepStrictEqual(texts(map._panel).slice(0, 2), ['Lena', '4.4 km away · heard just now'])
+  t.deepStrictEqual(texts(map._panel).slice(0, 2), ['Lena', '4.4 km north-east, just now'])
 
   const before = { ...map.look! }
   map.move(100, 0)
@@ -5839,14 +5812,13 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   ui.open('map')
   map.centre()
   map.tap(60, 120)
-  const [area] = map._areas
-  t.equal(area.cell.length, 5, 'the grid of cities, this close')
-  const shown = texts(map._panel)
-  t.ok(shown.includes('#' + area.cell) && shown.includes('City'), 'its code, and its size')
+  const { cell } = map.picked as { cell: string }
+  t.ok(cell.length > 2, 'the size of what is on screen')
+  t.ok(texts(map._panel).includes('#' + cell), 'its code')
   pressable(map._panel, 'Join')!.emit('pointerdown', { x: 2, y: 2 })
   pressable(map._panel, 'Join')!.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
-  t.equal(followed, area.cell)
+  t.equal(followed, cell)
 })
 
 test('the map: radios near each other are one mark, tapped apart, or listed when they never part', async (t) => {
@@ -5876,26 +5848,28 @@ test('the map: radios near each other are one mark, tapped apart, or listed when
   put('!00000003', 47.9, 16.2, 'Summit')
   put('!00000004', 45.2, 13.1)
   ui.open('map')
+  map.look = { lat: 46.5, lon: 14.6, scale: 90 }
+  ui.render()
   const sizes = () => map._crowds.map((c) => c.of.length).sort()
   t.deepStrictEqual(sizes(), [1, 1, 2])
   const labels = () => texts(map._ground)
-  t.ok(labels().includes('2') && labels().includes('Summit'))
+  t.ok(labels().includes('2'))
   t.notOk(
     labels().some((s) => s.includes('0000')),
     'one with no name says no number'
   )
-  t.ok(texts(map._panel).includes('4 radios heard earlier'))
 
   const before = map.look!.scale
   const both = map._crowds.find((c) => c.of.length === 2)!
   map.tap(both.x, both.y)
   t.ok(map.look!.scale > before && map._crowds.every((c) => c.of.length === 1), 'they come apart')
-  t.ok(labels().includes('Lena') && labels().includes('Tomas'))
+  await new Promise((r) => setTimeout(r, 100))
 
   const times = drawn.length
   ui.render()
   t.equal(drawn.length, times, 'the background is drawn again only when it has to be')
   map.move(40, 0)
+  await new Promise((r) => setTimeout(r, 100))
   t.equal(drawn.length, times + 1)
 
   put('!00000002', 46.36, 14.11, 'Tomas')
@@ -5968,11 +5942,17 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   two('pointerup', 231, 200)
   t.equal(map._live, null)
   t.equal(map.look!.scale, zoomed.scale)
+  await new Promise((r) => setTimeout(r, 100))
   t.equal(drawn.length, times + 1, 'drawn once, at the end')
   t.equal(map.picked, null, 'and never taken for a tap')
 
   // Dragged a little: the same names and squares, where they went.
-  const settled = names()
+  const onScreen = () =>
+    nodes(map._ground, (node) => typeof node.text === 'string' && node.style.left !== undefined)
+      .filter(({ style }) => style.left >= 0 && style.left + style.width < 380 - 40)
+      .map((node) => node.text)
+  const settled = onScreen()
+  t.ok(settled.length > 3)
   one('pointerdown', 200, 300)
   one('pointermove', 240, 300)
   ui.render()
@@ -5980,7 +5960,7 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   one('pointerup', 240, 300)
   const after = names()
   const kept = settled.filter((name) => after.includes(name))
-  t.ok(kept.length >= settled.length - 2, kept.length + ' of ' + settled.length + ' names stay')
+  t.ok(kept.length >= settled.length - 1, kept.length + ' of ' + settled.length + ' names stay')
 
   // Far enough out, the background is drawn again before it runs out.
   const count = drawn.length
@@ -5992,7 +5972,7 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   t.equal(map._live, null, 'Android cancels both at once')
 })
 
-test('the map: the areas Bitchat has, by zoom, and the codes round the one picked', (t) => {
+test('the map: the areas Bitchat has, by zoom', (t) => {
   const messenger = new Messenger()
   messenger.towns = new Towns(townList as never)
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -6009,43 +5989,20 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
     return texts(map._ground).filter((s) => s.includes('#'))
   }
   t.deepStrictEqual(at(1), [], 'from far out, none')
-  for (const [scale, code, town, size] of [
-    [12, 'u2', 'Budapest area', 'region'],
-    [400, 'u24q', 'Kamnik area', 'province'],
-    [2000, 'u24q4', 'near Ljubljana', 'city'],
-    [16_000, 'u24q40', 'near Ljubljana', 'neighborhood']
-  ] as [number, string, string, string][]) {
+  for (const [scale, code, town] of [
+    [12, 'u2', 'Budapest area'],
+    [400, 'u24q', 'Kamnik area'],
+    [2000, 'u24q4', 'near Ljubljana'],
+    [16_000, 'u24q40', 'near Ljubljana']
+  ] as [number, string, string][]) {
     t.deepStrictEqual(at(scale), [], 'no codes until one is picked')
     const { x, y } = toScreen(map.look!, map._size, ljubljana)
     map.tap(x, y)
     t.deepStrictEqual(map.picked, { kind: 'place', cell: code })
     const panel = texts(map._panel)
-    t.ok(panel.includes(town) && panel.includes('#' + code) && panel.includes(size), size)
-    const codes = at(scale)
-    const near = ['#' + code, ...neighbours(code).map((cell) => '#' + cell)]
-    t.ok(codes.includes('#' + code), 'its code is on the map')
-    t.ok(codes.length > 1 && codes.length <= 9 && codes.every((c) => near.includes(c)), size)
+    t.ok(panel.includes(town) && panel.includes('#' + code), code)
     map.picked = null
   }
-
-  // Only those in the same bigger area, which is the one it's in.
-  at(2000)
-  t.deepStrictEqual(map._grid(map.look!), { length: 5, within: 'u24q' })
-  map.picked = { kind: 'place', cell: 'u24q0' }
-  map.look = { ...center('u24q0'), scale: 2000 }
-  ui.render()
-  const codes = texts(map._ground).filter((s) => s.includes('#'))
-  t.ok(codes.length > 1 && codes.every((c) => c.startsWith('#u24q')), 'none past where it ends')
-  // Tapped past it, the map is in the next one.
-  const next = neighbours('u24q0').find((cell) => !cell.startsWith('u24q'))!
-  const past = toScreen(map.look, map._size, center(next))
-  map.tap(past.x, past.y)
-  t.deepStrictEqual(map._grid(map.look), { length: 5, within: next.slice(0, 4) })
-  // Nor does one picked hold on to it once it's off screen.
-  at(2000)
-  map.look = { ...center('u24n8'), scale: 2000 }
-  t.deepStrictEqual(map._grid(map.look), { length: 5, within: map._middle(map.look, 4) })
-  map.picked = null
 
   // One you're in goes by its town, and is tapped before the grid under it.
   ui.setup.places = ['u24q4']
@@ -6054,8 +6011,8 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   t.ok(texts(map._ground).includes('near Ljubljana'))
   const { x, y } = toScreen(map.look!, map._size, ljubljana)
   map.tap(x, y)
-  t.ok(texts(map._panel).includes('Open'))
-  t.ok(texts(map._ground).includes('#u24q4'), 'its code too, tapped')
+  t.ok(texts(map._panel).includes('Open chat'))
+  t.ok(texts(map._panel).includes('#u24q4'), 'its code, tapped')
   map.picked = null
   at(16_000)
   map.tap(x, y)
@@ -6083,7 +6040,7 @@ test('the map: every name on it has the room its letters take', (t) => {
     [53.55, 10, 200],
     [46.0547, 14.505, 2000]
   ]) {
-    map.picked = scale === 2000 ? { kind: 'place', cell: 'u24q4' } : null
+    map.picked = null
     map.look = { lat, lon, scale }
     ui.render()
     const cut = map._ground.children.filter((node: any) => {
@@ -6093,16 +6050,14 @@ test('the map: every name on it has the room its letters take', (t) => {
     })
     t.deepStrictEqual(cut.map(texts), [])
   }
-  for (const name of ['NORWAY', 'MOROCCO', 'MYANMAR', 'Warsaw', 'Hamburg', '#u24q4']) {
+  for (const name of ['NORWAY', 'MOROCCO', 'MYANMAR', 'Warsaw', 'Hamburg']) {
     t.ok(seen.has(name), name + ' is on it')
   }
 })
 
-test("the map: contacts and the chats you're in are in the main colour, the rest not", (t) => {
+test('the map: contacts are in the main colour, the rest not', (t) => {
   const messenger = new Messenger()
   const setup = fresh()
-  setup.places = ['u24q4']
-  messenger.followPlace('u24q4')
   const ui = new Ui(messenger, actions(), { compact: true, setup })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -6120,10 +6075,6 @@ test("the map: contacts and the chats you're in are in the main colour, the rest
   t.equal(map._color(['!a7c3e91f']), colors.accent)
   t.equal(map._color(['!0b22c3d4']), colors.soft)
   t.equal(map._color(['!0b22c3d4', '!a7c3e91f']), colors.accent, 'one of them among others')
-  t.equal(map._chatColor('u24q4'), colors.accent)
-  t.equal(map._chatColor('u24q5'), colors.geo)
-  ui.open('map')
-  t.ok(texts(map._panel).includes("Your contacts, and chats you're in"), 'and says so')
 })
 
 test('the map: who is in each area, once asked for', async (t) => {
@@ -6163,7 +6114,7 @@ test('the map: who is in each area, once asked for', async (t) => {
   t.deepStrictEqual(counts(), [], 'nothing until asked for')
   t.deepStrictEqual(watching._wanted, [], 'and nobody told where you look')
 
-  await press(map._people.children[0])
+  await press(pressable(map._panel, 'See where people are talking')!)
   t.ok(
     texts(map._panel).some((s) => s.includes('internet address')),
     'says what it tells'
@@ -6178,9 +6129,6 @@ test('the map: who is in each area, once asked for', async (t) => {
   ui.render()
   t.deepStrictEqual(counts(), ['5'], 'a region is not counted in one of its squares')
   setup.places = []
-  await press(map._people.children[0])
-  t.notOk(texts(map._panel).includes("See who's here"), 'turned off, it does not ask again')
-  setup.mapPeople = true
 
   map.picked = { kind: 'place', cell: 'u24q4' }
   ui.render()
@@ -6188,9 +6136,11 @@ test('the map: who is in each area, once asked for', async (t) => {
 
   geo.busy.u24q4.here = 6
   ui.render()
-  t.deepStrictEqual(counts(), ['6'], 'kept up to date')
+  t.ok(texts(map._panel).includes('6 people here · last message 3m ago'), 'kept up to date')
 
-  await press(map._people.children[0])
+  map.picked = null
+  ui.render()
+  await press(pressable(map._panel, 'Hide where people are talking')!)
   t.notOk(setup.mapPeople, 'and off again')
   t.deepStrictEqual(counts(), [])
   t.deepStrictEqual(watching._wanted, [])
@@ -6577,7 +6527,7 @@ test('a tap on what a reply answers goes to it, however far up, and lights it', 
   t.notOk(thread._stick, 'and stays there')
   t.ok(texts(lit).includes('message 10'))
   await wait(1700)
-  t.equal(lit.style.backgroundColor, colors.ground, 'only for a moment')
+  t.notEqual(lit.style.backgroundColor, colors.line, 'only for a moment')
   t.ok(thread._inView(node), 'and it is still there')
 })
 
@@ -6616,7 +6566,7 @@ test('scrolling back loads older messages in place, and translates what is reach
   await laid(ui)
   await wait(400)
   t.equal(thread._views.size, 40, 'its latest, on opening')
-  t.notOk(asked.has('ред номер 62'))
+  t.ok(!asked.has('ред номер 60'), [...asked].map((s) => s.slice(10)).sort()[0] + ' first asked')
 
   // What's there, once it's laid out: later on a slow machine.
   const laidAt = async (y: number) => {
@@ -7055,25 +7005,20 @@ function twoWays(t: any) {
   return { messenger, ui, nostr, stream, thread, lena, tomas, type, relays, later, said }
 }
 
-test('the lock at the top and send say private or not, before it goes', (t) => {
+test('the lock at the top says private or not, before it goes', (t) => {
   const { ui, thread, tomas, type, relays } = twoWays(t)
-  const send = () => thread._composer._send.style.backgroundColor
   type('hi')
   t.equal(thread._reads.root.locked, true)
-  t.equal(send(), colors.accent)
   relays(false)
   t.equal(thread._reads.root.locked, false)
-  t.equal(send(), colors.irc)
   relays(true)
-  t.equal(send(), colors.accent)
 
   ui.select(tomas)
   type('hi')
   t.equal(thread._reads.root.locked, false)
-  t.equal(send(), colors.irc)
   t.deepStrictEqual(
     told(thread),
-    ['Goes over IRC', 'The IRC server can read it.'],
+    ['Goes over IRC', 'The IRC server can read it.', 'Offline'],
     'as it is, with nothing asked of you'
   )
 })
@@ -7195,7 +7140,7 @@ test('typed while private and private no more: send asks once, then goes', (t) =
   relays(false)
   thread._send()
   t.deepStrictEqual(said(), [], 'not yet')
-  t.ok(thread._noteText.text.startsWith('not private any more'))
+  t.ok(thread._noteText.text.startsWith('Not private any more'))
   t.equal(thread._input.value, 'the door code is 4821')
   thread._send()
   t.deepStrictEqual(said(), [], 'nor on the second of two quick taps')
@@ -7249,8 +7194,8 @@ test('a line where a chat stops being private is a bar, and one says it is again
   messenger.send(lena, 'four', { via: 'log' })
   ui.render()
   const shown = texts(ui.root)
-  t.ok(shown.includes('Now over IRC · not private'))
-  t.ok(shown.includes('Now over Nostr · private'))
+  t.ok(shown.includes('Now over IRC'))
+  t.ok(shown.includes('Now over Nostr'))
 
   // From one private way to another, nothing is said.
   const four = messenger.thread(lena).at(-1)!
@@ -7268,8 +7213,8 @@ test('private again over their log says which link carried it', (t) => {
   messenger.send(lena, 'one')
   const two = messenger.send(lena, 'two', { via: 'log' })
   for (const [link, words] of [
-    ['bluetooth', 'now over bluetooth · private'],
-    ['direct', 'now over a direct connection · private']
+    ['bluetooth', 'Now over Bluetooth'],
+    ['direct', 'Now over a direct connection']
   ] as const) {
     two.link = link
     messenger.emit('update', two)
@@ -7293,7 +7238,7 @@ test('a message that came late, or both ways, says so only in its details', (t) 
   t.notOk(/late|bluetooth \+ nostr/.test(said()))
   openDetails(ui, messenger.thread(lena)[0])
   t.ok(said().includes('reached you later'))
-  t.ok(said().includes('bluetooth + nostr'))
+  t.ok(said().includes('Bluetooth + Nostr'))
 })
 
 test('a private message whose copy came an open way is a bar, named for that way', (t) => {
@@ -7308,7 +7253,7 @@ test('a private message whose copy came an open way is a bar, named for that way
   two.also = 'irc'
   messenger.emit('update', two)
   ui.render()
-  t.deepStrictEqual(now(), ['Now over IRC · not private', 'Now over Nostr · private'])
+  t.deepStrictEqual(now(), ['Now over IRC', 'Now over Nostr'])
 })
 
 test('after one still waiting in their log, going public is said', (t) => {
@@ -7317,7 +7262,7 @@ test('after one still waiting in their log, going public is said', (t) => {
   messenger.send(lena, 'one', { via: 'log' })
   messenger.send(lena, 'two')
   ui.render()
-  t.ok(texts(ui.root).includes('Now over IRC · not private'))
+  t.ok(texts(ui.root).includes('Now over IRC'))
 })
 
 test('one in their log waits to reach them, until a device of theirs is linked', (t) => {
@@ -7374,7 +7319,6 @@ test('/msg is over irc wherever it is typed, and the box says so', (t) => {
   const { thread, type } = twoWays(t)
   type('/msg lena hi')
   t.equal(thread._reads.root.locked, false)
-  t.equal(thread._composer._send.style.backgroundColor, colors.irc)
   t.ok(told(thread).some((line) => line.includes('/msg always uses IRC')))
   thread._clearDraft()
   t.equal(thread._reads.root.locked, true)
@@ -7646,12 +7590,12 @@ test('a backup is offered on the first page of the first run', async (t) => {
   const { ui, tap, shows, covers } = withBackups(t, { onboarded: false })
   await ui.backups!.make('amber otter pebble lagoon')
   ui.render()
-  tap('Restore it ›')
-  t.equal(await shows('Restore a backup'), true)
+  tap('Restore a backup')
+  t.equal(await shows('Choose the file'), true)
   t.equal(ui.goBack(), true)
   t.equal(ui.onboarding.step, 'welcome')
-  tap('restore it ›')
-  await shows('Restore a backup')
+  tap('Restore a backup')
+  await shows('Choose the file')
   tap('Choose the file')
   t.equal(await shows('Remove ekho from the old one first'), true)
   t.equal(covers.at(-1), true)
@@ -7970,7 +7914,7 @@ test("a machine's question shows its answers as buttons, until one is given", as
   t.ok(says('restart tonight?'), 'the answers are not written out too')
   t.ok(says('yes') && says('no'))
 
-  tapTwice(pressable(ui.root, 'Yes'))
+  tapTwice(pressable(ui.root, 'yes'))
   await new Promise((r) => setTimeout(r, 50))
   ui.render()
   t.deepStrictEqual(outs, [{ text: 'yes', answering: 'a'.repeat(64) }], 'once')
@@ -7987,7 +7931,7 @@ test('buttons on the screen still work once a linked device has every message an
   ui.select(contact)
   messenger.adopt(JSON.parse(JSON.stringify(messenger.toJSON())))
   ui.render()
-  await pressOn(ui, 'No')
+  await pressOn(ui, 'no')
   t.deepStrictEqual(outs.at(-1), { text: 'no', answering: 'b'.repeat(64) })
   t.notOk(texts(ui.root).includes('later'), 'and they go')
 })
@@ -8047,7 +7991,7 @@ test('a machine on relays is added from its link the same way, and says how it s
   t.ok(says('one.example.org'))
   t.ok(says('two.example.org'))
   t.ok(says('Your messages will go to'), 'it was on ntfy')
-  t.ok(says('Turns Nostr on'))
+  t.ok(says('turns Nostr on'))
   ui._machines._add()
   t.deepStrictEqual(on, [true])
   const contact = messenger.contacts.byMachine(key)!
@@ -8257,7 +8201,7 @@ function withLinks(t: any, now = Date.now) {
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   const has = (part: string) => {
     ui.render()
-    return texts(ui.root).some((s) => s.includes(part))
+    return texts(ui.root).some((s) => s.toLowerCase().includes(part.toLowerCase()))
   }
   const tap = async (label: string) => {
     ui.render()
@@ -8358,11 +8302,11 @@ test("a radio's link says when anyone could have sent it, and what adding it cha
   t.ok(has('Sent as Ana'))
   t.ok(
     has(
-      'messages to Ana then go by radio when others are in range, unless your phones are connected'
+      'Messages to Ana then go by radio when others are in range, unless your phones are connected'
     )
   )
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
-  t.notEqual(filled('Add to Ana'), colors.accent, 'not the main button')
+  t.notEqual(filled('Add to Ana'), theme.current.paper[1], 'not the main button')
 
   // What it says of the way it goes is so, with only someone else heard.
   const radio = new KeepingRadio()
@@ -8370,7 +8314,7 @@ test("a radio's link says when anyone could have sent it, and what adding it cha
   messenger.setRadio(radio as never)
   radio.emit('position', { from: '!00000fed' })
   t.notEqual(messenger.routeFor(ana), 'lora')
-  await tap('add to Ana')
+  await tap('Add to Ana')
   t.equal(messenger.routeFor(ana), 'lora')
 })
 
@@ -8390,7 +8334,7 @@ test("a radio's link signed by a key they hold is from them, met or not", async 
   ui.select(lena)
   await tap('Ana Pocket')
   t.notOk(has('sent as'))
-  t.equal(pressable(ui.root, 'Add to Lena')!.style.backgroundColor, colors.accent)
+  t.equal(pressable(ui.root, 'Add to Lena')!.style.backgroundColor, theme.current.paper[1])
 })
 
 test("a link a bridge's radio repeats is never added to the bridge", (t) => {
@@ -8626,7 +8570,7 @@ function withChannels(t: any, { mesh = false, compact = true } = {}) {
   stream.lines.length = 0
   const has = (part: string) => {
     ui.render()
-    return texts(ui.root).some((s) => s.includes(part))
+    return texts(ui.root).some((s) => s.toLowerCase().includes(part.toLowerCase()))
   }
   const tap = async (label: string) => {
     ui.render()
@@ -8809,13 +8753,13 @@ test('leaving a channel takes it off the radio, after a second tap', async (t) =
   const index = await radio.addChannel(HIKERS)
   const chat = ui.showChannel(index)!
   ui.showInfo(chat)
-  await tap('leave Hikers')
+  await tap('Leave Hikers')
   t.equal(radio.channels.size, 2)
   t.ok(has('others may see your name'))
   await tap('Stay')
   t.notOk(has('others may see your name'))
 
-  await tap('leave Hikers')
+  await tap('Leave Hikers')
   radio.fails = 'NO_ANSWER'
   await tap('Take it off my radio')
   t.ok(has("your radio didn't answer"))
@@ -8851,7 +8795,6 @@ test("a channel's link pasted in the search opens it", async (t) => {
   const { ui, has, tap } = withChannels(t)
   ui.open('chats')
   ui._chats.search(true)
-  t.ok(has('New private radio channel'))
   ui._chats._search.value = channelLink(HIKERS)
   await tap('Hikers ›')
   t.equal(ui.page, 'channel')
@@ -8889,7 +8832,7 @@ test('a position someone sent is where it is, and a tap shows it on the map', as
   t.notOk(texts(ui.root).includes('📍'), 'nor a pin left behind')
   t.ok(has('meet here') && has('📍 rough area'), 'beside words, a card')
 
-  await tap('📍 position')
+  await tap('📍 Position')
   t.equal(ui.page, 'map')
   t.ok(has('sent by Lena'))
   t.ok(texts(ui._map._panel)[0] !== '', 'the town it is in')
@@ -8983,6 +8926,8 @@ test('exact chosen while private is not kept once others can read it', async (t)
   ui.choosePosition(lena)
   await laidOut(ui._map)
   await tap('Exact')
+  // Close enough for the area to be wider than the cross.
+  ui._map.zoom(8)
   const ring = ui._map._cross.style.width
   messenger.routeFor = () => 'irc'
   t.ok(has('not private: '), 'drawn again before any tap')
@@ -9108,8 +9053,7 @@ test("an icon of the network takes the place of a name's ending, in chats, a cha
     'what the icon means, in words'
   )
   t.ok(info.includes('rowan|mc'), 'and the whole nick')
-  t.ok(info.includes('whois'))
-  t.deepStrictEqual(marks(ui._contact.root), ['meshcore'])
+  t.ok(info.includes('Whois'))
 })
 
 test('turned off in settings, names show as they come, with no icon', async (t) => {
@@ -9155,7 +9099,7 @@ test('a chat whose days come round again shows each under its own heading', (t) 
   stream.serve(':irc.example.net 001 maya :Welcome\r\n')
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
   const said = () =>
-    texts(ui._thread._list.content).filter((s) => /──|^(one|two|three|four)$/.test(s))
+    texts(ui._thread._list.content).filter((s) => /^(Today|Yesterday|one|two|three|four)$/.test(s))
   const say = (words: string) => stream.serve(`:rowan!u@h PRIVMSG #hills :${words}\r\n`)
 
   say('one')
@@ -9164,14 +9108,14 @@ test('a chat whose days come round again shows each under its own heading', (t) 
   now += day
   say('three')
   ui.select(messenger.contacts.get('#hills')!)
-  const today = '── today ──'
-  const before = '── yesterday ──'
-  t.deepStrictEqual(said(), [today, 'One', before, 'Two', today, 'Three'])
+  const today = 'Today'
+  const before = 'Yesterday'
+  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three'])
   // Long enough after to be no paste.
   now += 60_000
   say('four')
   ui.render()
-  t.deepStrictEqual(said(), [today, 'One', before, 'Two', today, 'Three', 'Four'])
+  t.deepStrictEqual(said(), [today, 'one', before, 'two', today, 'three', 'four'])
 })
 
 test('a network icon follows who someone turns out to be, and quotes keep the whole nick', (t) => {

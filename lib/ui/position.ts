@@ -62,7 +62,7 @@ export function sentPosition(ui: Ui, position: Position, by: string | null): any
 }
 
 // Choosing a position to send in a conversation: your radio's, or wherever
-// the map is moved to, which is only ever rough as the map has no streets.
+// the map is moved to, only ever rough: it's where the map is, not a pin.
 export default class Choosing {
   ui: Ui
   // The conversation, by id.

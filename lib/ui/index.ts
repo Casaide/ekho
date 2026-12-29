@@ -11,6 +11,7 @@ import Steady from '../steady.ts'
 import { LOADING, NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import type { Battery } from '../battery.ts'
+import type { Waited } from './icons.ts'
 import type Watching from '../watching.ts'
 import Where from '../where.ts'
 import type { Overview } from '../overview.ts'
@@ -40,7 +41,8 @@ import {
   detach,
   whenUntouched,
   enter,
-  drawings
+  drawings,
+  restyle
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
@@ -56,7 +58,7 @@ import traits from '../cards/traits.ts'
 import { ground } from '../cards/colour.ts'
 import { sceneHeight } from '../cards/draw.ts'
 import { skyOf } from './banner.ts'
-import Chats from './chats.ts'
+import Chats, { FOOT } from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
 import { unsendable } from './unsendable.ts'
@@ -346,8 +348,30 @@ export interface RadioInfo {
 // The version in package.json, which only a release's build changes.
 const UNRELEASED = '0.1.0'
 
+// Pages with a bar at the foot, besides chats.
+const FOOTED: Page[] = [...CHAT, 'notes']
 // Pages under your own landscape.
 const BANNERED: Page[] = ['chats', 'settings']
+// Pages with something being written or chosen on them, which a page built anew
+// would lose.
+const MAKING: Page[] = [
+  'profile',
+  'channel',
+  'contact',
+  'swap',
+  'secrets',
+  'map',
+  'nostr',
+  'ntfy',
+  'machines',
+  'places',
+  'share',
+  'node',
+  'meet',
+  'radio',
+  'kept',
+  'chat-kept'
+]
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
 // And until it's asked again who somebody on IRC is.
@@ -588,6 +612,8 @@ export default class Ui extends EventEmitter {
   _taps: number
   _banner: any
   _typing: boolean
+  // The phone went dark or light while something was being written.
+  _late: boolean
   _error: { message: string; action?: { label: string; fn: () => void } } | null
   _stage: any
   _pages: any
@@ -800,6 +826,7 @@ export default class Ui extends EventEmitter {
     wear(opts.theme, traits(this._worn).paper)
     this.theme = theme.current.theme.name
     this._typing = false
+    this._late = false
     this._error = null
     this.developer = opts.developer ?? false
     this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
@@ -1017,6 +1044,7 @@ export default class Ui extends EventEmitter {
 
     // The landscape every page stands on, behind all of it.
     this._scene = new Image()
+    this._scene.style = { position: 'absolute', right: 0, display: 'none' }
     this._sceneKey = ''
     this._pages = view({ flex: 1, backgroundColor: colors.ground, paddingBottom: this._below }, [
       this._scene,
@@ -1057,7 +1085,14 @@ export default class Ui extends EventEmitter {
   // The phone went dark or light.
   darkened(): void {
     if (this.theme !== 'auto' || !turned() || whenUntouched(this._darken)) return
+    // Something being written or chosen would be gone: once it's left, then.
+    if (this._making()) return void (this._late = true)
+    this._late = false
     this._wear(this.theme)
+  }
+
+  _making(): boolean {
+    return this._typing || MAKING.includes(this.page)
   }
 
   // Put it on, and build every screen again in it: each reads the colours as
@@ -1082,6 +1117,7 @@ export default class Ui extends EventEmitter {
     this._if('_feed')?.close()
     this._if('_notes')?.close()
     this._if('_secrets')?.close()
+    this._if('_map')?.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
@@ -1984,7 +2020,7 @@ export default class Ui extends EventEmitter {
     this.visible = visible
     // Nobody looks at the map now; back on it, it's asked for again.
     if (!visible) this.watching?.stop()
-    else if (this.page === 'map') this.schedule()
+    else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting)) this.schedule()
     if (this.selected !== null && this._reading(this.selected)) {
       this.messenger.markRead(this.selected)
     }
@@ -2058,12 +2094,17 @@ export default class Ui extends EventEmitter {
     })
   }
 
+  // Linked, with the phone everything goes through out of reach.
+  get phoneAway(): boolean {
+    return this.linking.role === 'linked' && !this._phoneShows()
+  }
+
   // The ways shown as up, in the order tried, IRC once whoever holds it: as
   // they were until it's sure (lib/steady.ts).
   wayUp(name: string): boolean {
     // A linked device's are its phone's.
     if (this.linking.role === 'linked') {
-      return this._phoneStatus()?.live?.includes(name as Via) ?? false
+      return this._phoneShows() && (this._phoneStatus()?.live?.includes(name as Via) ?? false)
     }
     return this._waysUp().includes(name)
   }
@@ -2169,17 +2210,6 @@ export default class Ui extends EventEmitter {
       return { name: radio, from: 'radio' }
     }
     return this.setup.nick === '' ? null : { name: this.setup.nick, from: 'irc' }
-  }
-
-  // How many paths can send now, for the mark beside the title. A linked
-  // device has one, its phone, while that's reachable and has a path.
-  pathsUp(): number {
-    if (this.linking.role === 'linked') {
-      const tone = this.overview().tone
-      if (tone === 'off' || tone === 'busy') return 0
-      return this._phoneStatus()?.live?.length ?? 1
-    }
-    return this._waysUp().length
   }
 
   // The linked device whose IRC is up for us (`pi`), or null.
@@ -2363,6 +2393,15 @@ export default class Ui extends EventEmitter {
     if (messenger.relay !== null || !isRadioRoom(contact)) return false
     if (radio.state === 'connecting' || radio.state === 'waiting') return true
     return radio.state === 'on' && !messenger.channelsKnown
+  }
+
+  // What a room waits for before anything can come or go there, or null.
+  waitsFor(contact: Contact): Waited | null {
+    if (this.arriving(contact)) return 'radio'
+    if (!contact.channel || contact.machine !== null || contact.fleet !== null) return null
+    if (this.linking.role === 'linked' || isRadioRoom(contact) || isNear(contact)) return null
+    if (this.isLive(contact)) return null
+    return !isPlace(contact) && !isTopic(contact) ? 'irc' : 'internet'
   }
 
   // A link in a message, or typed: a radio's shows here whose it is, and any
@@ -2760,9 +2799,13 @@ export default class Ui extends EventEmitter {
 
   render(): void {
     // Your keys came, or changed, and your card with them.
-    if (this.ownSeed() !== this._worn) {
+    if (this.ownSeed() !== this._worn && !this._making()) {
       if (whenUntouched(this._redraw)) return
       return this._wear(this.theme)
+    }
+    if (this._late && !this._making()) {
+      this._late = false
+      if (this.theme === 'auto' && turned()) return this._wear(this.theme)
     }
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
@@ -2880,6 +2923,7 @@ export default class Ui extends EventEmitter {
     this.root.style = { ...this.root.style, backgroundColor: landscape ? skyOf(seed) : under }
     this._pages.style = { flex: 1, backgroundColor: under, paddingBottom: this._below }
 
+    this._stand(split)
     const width = Math.min(this.width, 480)
     const key = [seed, mast, width, night].join()
     if (key === this._sceneKey) return
@@ -2894,12 +2938,21 @@ export default class Ui extends EventEmitter {
     }, 60)
   }
 
+  // The landscape stands on the bar at a page's foot, where there is one, and
+  // the bar's colour goes on down to the edge of the phone.
+  _stand(split: boolean): void {
+    const barred = !split && (FOOTED.includes(this.page) || this.page === 'chats')
+    const on = this.page === 'chats' && !split && !this._chats.searching ? FOOT : 0
+    restyle(this._scene, {
+      bottom: barred ? 'env(safe-area-inset-bottom)' : 0,
+      marginBottom: on
+    })
+  }
+
   _setScene(file: string | null | undefined, width: number): void {
     const none = file === null || file === undefined
     this._scene.style = {
-      position: 'absolute',
-      right: 0,
-      bottom: 0,
+      ...this._scene.style,
       width,
       height: sceneHeight(false),
       display: none ? 'none' : 'flex'

@@ -506,6 +506,9 @@ const ground = starts.run(
 // Streets for a close look at it, from OpenStreetMap's, kept as they're seen.
 const OPENFREEMAP = 'https://tiles.openfreemap.org/planet/latest'
 
+// The middle of the biggest city is a tenth of this.
+const MOST_STREETS = 4 * 1024 * 1024
+
 async function getStreets(tile: string): Promise<Uint8Array | null> {
   const url = OPENFREEMAP + '/' + tile + '.pbf'
   const headers = { 'user-agent': 'ekho/' + pkg.version + ' (+https://github.com/Casaide/ekho)' }
@@ -513,16 +516,17 @@ async function getStreets(tile: string): Promise<Uint8Array | null> {
   // The middle of the sea has none.
   if (res.status === 204 || res.status === 404) return null
   if (!res.ok) throw new Error('streets: ' + res.status)
+  if (Number(res.headers.get('content-length') ?? 0) > MOST_STREETS) {
+    throw new Error('streets: too large')
+  }
   return new Uint8Array(await inTime(res.arrayBuffer(), 15_000))
 }
 
+const keptStreets = new Pictures(path.join(DATA, 'streets'), { max: 100 * 1024 * 1024 })
+
 const streets = starts.run(
   'streets',
-  () => {
-    const kept = new Pictures(path.join(DATA, 'streets'), { max: 100 * 1024 * 1024 })
-    kept.trim().catch((err: Error) => log.warn('streets: ' + err.message))
-    return new Streets(getStreets, kept, { allowed: setup.streets })
-  },
+  () => new Streets(getStreets, keptStreets, { allowed: setup.streets }),
   null
 )
 
@@ -589,7 +593,7 @@ if (lands !== null) setLies((seed) => lands.of(seed))
 const FACE = 54
 function facePicture(contact: Contact): string | null {
   const mast = contact.machine !== null || contact.fleet !== null
-  return shownUi?.picture(contact) ?? cards.small(seedOf(contact), FACE, FACE, mast)
+  return shownUi?.picture(contact) ?? cards.small(seedOf(contact), FACE, FACE, mast, true)
 }
 async function loadSenders(): Promise<SenderPush> {
   const addon: any = await import('bare-unifiedpush-android')
@@ -632,7 +636,7 @@ const where = part(
 // By day, by night or as the phone is (lib/theme.ts): a device's own choice,
 // never sent to linked devices.
 let theme: string | undefined = saved?.theme
-// The first window asks before it has anything in it, when there's no telling.
+// Before the first window, there's no telling.
 let windowed = false
 followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
 // Developer options (the log): hidden until the app's name in settings is
@@ -1748,6 +1752,13 @@ function startsIn(): Contact | null {
   return saved?.open ? messenger.contacts.get(saved.open) : null
 }
 
+// `--size=390x844` opens the window at that size, for screenshots at phone
+// size on a desktop.
+const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
+const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
+// Only now can the phone be asked whether it's dark.
+windowed = true
+
 // The icons in the phone's own bars, once there's what changes them.
 let bars: (night: boolean) => void = () => {}
 const ui = new Ui(
@@ -1844,7 +1855,13 @@ const ui = new Ui(
 
     phoneSettings:
       Bare.platform === 'android' && openUrl !== null
-        ? (page: string) => this.openUrl('settings:' + page)
+        ? (page: string) => {
+            try {
+              openUrl('settings:' + page)
+            } catch (err) {
+              log.warn('app: could not open settings: ' + (err as Error).message)
+            }
+          }
         : null,
 
     openMaps(position: Position) {
@@ -2024,7 +2041,7 @@ const ui = new Ui(
 
     setStreets(on) {
       setup.streets = on
-      if (streets !== null) streets.allowed = on
+      streets?.allow(on)
       save()
       ui.render()
     },
@@ -2104,16 +2121,8 @@ const ui = new Ui(
 )
 ui.onNetwork = onNetwork
 
-// `--size=390x844` opens the window at that size, for screenshots at phone
-// size on a desktop.
-const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
-const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
-
 starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
-// Only now can the phone be asked whether it's dark.
-windowed = true
-ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
@@ -3307,6 +3316,7 @@ const cleaner = new Cleaner({
     const { words } = await needed
     for (const kept of translations) await kept.prune((text) => words.has(text))
   },
+  'map streets': () => keptStreets.trim(),
   'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),
   'copies put aside': async () => {
     await dropAside(DATA)

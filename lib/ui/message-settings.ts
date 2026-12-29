@@ -108,13 +108,18 @@ export default class MessageSettings {
                 () => this.ui.setOffered(!offered.on)
               )
             ]),
-        pathRow(
-          'mesh',
-          'radio channel messages',
-          this.ui.setup.mesh ? 'shown' : 'hidden',
-          colors.text,
-          () => this.ui.open('radio')
-        ),
+        // On the radio's page, once it has said its channels.
+        ...(this.ui.messenger.radioRooms().length === 0
+          ? []
+          : [
+              pathRow(
+                'mesh',
+                'radio channel messages',
+                this.ui.setup.mesh ? 'shown' : 'hidden',
+                colors.text,
+                () => this.ui.open('radio')
+              )
+            ]),
         pathRow(
           'muted',
           "people you don't hear from",

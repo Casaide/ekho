@@ -211,6 +211,7 @@ export default class MapScreen {
   look: Look | null
   // Picking a position to send, with what's in the middle.
   choosing: Choosing | null
+  _streeted: () => void
 
   // Where it's been moved to while fingers are on it: what's drawn for `look`
   // is carried there whole, and drawn again once they lift.
@@ -294,9 +295,8 @@ export default class MapScreen {
     this._landLook = null
     this._found = view({ position: 'absolute', left: 0, right: 0, top: 0 })
     // Streets as they come, a few at a time.
-    this.ui.streets?.on('change', () => {
-      if (this._shown && !this.root.destroyed) this._drawLater(this.look)
-    })
+    this._streeted = () => this._shown && this._drawLater(this.look)
+    this.ui.streets?.on('change', this._streeted)
     this._field = input('find a town or a friend')
     this._field.returnKeyType = 'search'
     this._field.style = { flex: 1, color: colors.text, fontSize: 17, padding: 0 }
@@ -425,14 +425,15 @@ export default class MapScreen {
 
   // Where a radio is, from a chat.
   showRadio(id: string): void {
-    this.choosing = null
+    if (this.choosing !== null) return this._lookAt(this.ui.where.spots.get(id) ?? null)
     this.picked = { kind: 'radio', id }
     this._lookAt(this.ui.where.spots.get(id) ?? null)
   }
 
   // Round a town, with its public chat to join.
+  // Choosing where to send, the map only moves there.
   showTown(cell: string, spot = cell): void {
-    this.choosing = null
+    if (this.choosing !== null) return this._lookAt(center(spot))
     this.picked = { kind: 'place', cell }
     this.ui.town ??= cell
     this._lookAt(center(spot))
@@ -446,7 +447,13 @@ export default class MapScreen {
   }
 
   // Off screen: what a chat opened it for is done with.
+  // Built anew, by day or by night.
+  close(): void {
+    this.ui.streets?.removeListener('change', this._streeted)
+  }
+
   left(): void {
+    if (this._shown) this.ui.streets?.rest()
     this._shown = false
     if (this._drawing !== null) clearTimeout(this._drawing)
     this._drawing = null
@@ -1396,10 +1403,8 @@ export default class MapScreen {
   // `7 km north-east, 3m ago`; only roughly where they share it so.
   _whereabouts(id: string, spot: Spot): string {
     const { me } = this
-    const since = Math.min(
-      this.ui.messenger.heard.since(id),
-      spot.at === 0 ? Infinity : Date.now() - spot.at
-    )
+    // As old as what it says of where: heard since, it may have moved.
+    const since = spot.at === 0 ? this.ui.messenger.heard.since(id) : Date.now() - spot.at
     const away = me === null ? '' : far(apart(me, spot)) + ' ' + bearing(me, spot)
     const rough = spot.about > 0 ? 'within ' + far(spot.about) : ''
     return style.say([away, rough, ago(since)].filter((words) => words !== '').join(', '))
@@ -1420,8 +1425,9 @@ export default class MapScreen {
     })
   }
 
-  // Counting is asked for first: it's the one thing here that tells anyone
-  // where you look.
+  // Counting is asked for first: it asks servers of all kinds which areas you
+  // look at. The streets come from one, said in settings and by its name on the
+  // map, with a switch.
   _askPeople(): any {
     return panel([
       text(style.say("see who's here"), { color: colors.text, fontSize: 17, fontWeight: '600' }),

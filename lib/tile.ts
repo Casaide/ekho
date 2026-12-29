@@ -69,7 +69,9 @@ const LIVED = [
   'college',
   'hospital'
 ]
-const LINES: Record<string, number> = {
+const LINES: Record<string, number | undefined> = {
+  // Names come from the tile: only those here are found.
+  __proto__: null as never,
   motorway: ROAD,
   trunk: ROAD,
   primary: ROAD,
@@ -115,10 +117,10 @@ function readLayer(from: Reader, tile: Tile): void {
     else if (field === 5) tile.side = from.varint()
     else from.skip()
   }
-  const add = ADD[name]
+  const add = Object.hasOwn(ADD, name) ? ADD[name] : undefined
   if (add === undefined) return
   for (const feature of features) {
-    const tags: Tags = {}
+    const tags: Tags = Object.create(null)
     let geometry: Reader | null = null
     while (feature.more()) {
       const field = feature.next()

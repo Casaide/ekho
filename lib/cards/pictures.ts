@@ -36,10 +36,10 @@ export default class Pictures {
     this._warned = false
   }
 
-  small(seed: string, width: number, height: number, mast = false): string | null {
-    return this._file(['small', seed, width, height, mast], () =>
-      drawSmall(traits(seed, { mast }), width, height, SHARP)
-    )
+  // `given`: its path goes to a notification, so it's not to go meanwhile.
+  small(seed: string, width: number, height: number, mast = false, given = false): string | null {
+    const draw = () => drawSmall(traits(seed, { mast }), width, height, SHARP)
+    return this._file(['small', seed, width, height, mast], draw, given)
   }
 
   strip(seed: string, night: boolean, mast = false): string | null {
@@ -114,10 +114,9 @@ export default class Pictures {
     return 'card-' + hash.slice(0, 32) + '.bmp'
   }
 
-  // Only the small ones are given out, to notifications.
-  _file(what: unknown[], draw: () => Uint8Array): string | null {
+  _file(what: unknown[], draw: () => Uint8Array, given = false): string | null {
     try {
-      return drawnFile(this.dir, this._name(what), draw, what[0] === 'small')
+      return drawnFile(this.dir, this._name(what), draw, given)
     } catch (err) {
       if (!this._warned) console.warn('cards: not drawn', err)
       this._warned = true

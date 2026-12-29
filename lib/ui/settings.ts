@@ -1,7 +1,7 @@
 import { displayName } from '../contacts.ts'
 import { LOADING } from './role.ts'
 import type { Role } from './role.ts'
-import { said } from '../battery.ts'
+import { low, said } from '../battery.ts'
 import { find } from '../theme.ts'
 import type Ui from './index.ts'
 import type { Page } from './index.ts'
@@ -85,7 +85,7 @@ function row({ name, icon, paper, detail, page, on = null, flip, names = [] }: R
         text(style.say(name), { color: colors.text, fontSize: 17 }, 1),
         ...(detail === ''
           ? []
-          : [text(style.say(detail, names), { color: colors.muted, fontSize: 14 }, 1)])
+          : [text(style.say(detail, names), { color: colors.muted, fontSize: 14 }, 2)])
       ])
     ]
   )
@@ -291,7 +291,10 @@ export default class Settings {
           name: 'phone',
           icon: 'devices',
           paper: PAPER.devices,
-          detail: 'through your phone · ' + proxied.state,
+          detail:
+            'through your phone · ' +
+            proxied.state +
+            (low(this.ui.battery) ? ' · radio battery ' + said(this.ui.battery!) : ''),
           page: () => this.ui.open('devices')
         },
         this._places(places.length === 0 ? '' : count(places.length, 'place', 'places')),
@@ -378,7 +381,9 @@ export default class Settings {
           ? 'messages to you wait'
           : relays === 0
             ? 'no relay yet'
-            : relays + (relays === 1 ? ' relay' : ' relays'),
+            : (ui.role('nostr') === 'off' ? 'not connected · ' : '') +
+              relays +
+              (relays === 1 ? ' relay' : ' relays'),
         page: () => ui.open('nostr'),
         on: setup.nostr,
         flip: () => actions.setNostr(!setup.nostr)
@@ -440,9 +445,9 @@ export default class Settings {
     return (
       name +
       ' · ' +
+      (battery === null ? '' : 'battery ' + said(battery) + ' · ') +
       messenger.heard.count() +
-      ' heard' +
-      (battery === null ? '' : ' · battery ' + said(battery))
+      ' heard'
     )
   }
 
