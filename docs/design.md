@@ -67,8 +67,9 @@ That's the whole rule. A failed LoRa message is never moved to IRC automatically
 - **Once.** One way at a time. One that may have got there goes only by Nostr or their log, where both ends know it by one id and show it once.
 - **In order.** What's written later waits behind it. By radio they go one at a time, each once the radio is done with the last, as it holds few. One the radio can't take, too long or with an id already on Nostr, lets those after it past.
 - **As long as it takes.** It doesn't run out: ekho can't know when someone is back, and a message that gives up by itself is one you find out about too late. A relay that keeps refusing it for a day does fail it, with its reason.
-- **Kept through a restart,** and off a backup: a restored phone can't know if it went since, so it asks.
+- **Kept through a restart,** and off a backup: a restored phone can't know if it went since, so it asks. Any way but Nostr has it saved as cut off before it goes, so ekho ending at that moment asks too, rather than sending it twice.
 - **Held out of the log until they're reached,** as what's in a log can't be taken back.
+- **Not** to a radio before ekho has seen whether ours can lock it to theirs: it could wait for something that can't be. It fails, as before.
 - **Not** files, which wait in their own way, nor machines on ntfy: a command arriving hours late could be taken for a new one.
 - On a linked device the phone does the waiting. It stops one there only if the phone knows how to (`cancels`).
 

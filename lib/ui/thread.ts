@@ -258,6 +258,7 @@ export function meaning(msg: Message): string {
       ? 'waiting to hear another radio repeat it'
       : 'waiting for their radio to confirm'
   }
+  if (msg.reason === 'CANCELLED') return REASONS.CANCELLED
   if (msg.state === 'failed') return 'not delivered: ' + (REASONS[msg.reason ?? ''] ?? msg.reason)
   if (msg.via === 'irc') {
     return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
@@ -2174,7 +2175,9 @@ export default class Thread {
     const stands =
       waits !== null
         ? waits + ' · ' + waitsWhy(contact, msg, reach, far)
-        : msg.state + ' · ' + (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
+        : (msg.reason === 'CANCELLED' ? 'not sent' : msg.state) +
+          ' · ' +
+          (far && msg.state === 'sending' ? 'through your phone' : meaning(msg))
     rows.push(row('state', style.say(stands), msg.state === 'failed' ? colors.failed : colors.text))
     // A fact, for whoever wonders what would have gone.
     const radioless = isPerson(contact) && contact.nodes.length === 0

@@ -470,6 +470,8 @@ export default class Messenger extends EventEmitter {
   relaysTo: (contact: Contact | null) => string[] | null
   // Those that get a copy besides, which says nothing of it reaching them.
   relaysToo: (contact: Contact | null) => string[]
+  // Has all this kept on the disk for good, before what waited goes.
+  saving: () => void
   // Copies over the log of messages sent over Nostr, by the log's id, and
   // the messages they copy: this run's, so after a restart each goes again
   // once and the other side keeps one.
@@ -617,6 +619,7 @@ export default class Messenger extends EventEmitter {
     this._refused = new WeakMap()
     this._copiedTo = new WeakMap()
     this.relaysToo = () => []
+    this.saving = () => {}
     // Your keys, told them where they may never look: told again.
     this.on('left', (contact: any) => {
       contact.told = 0
@@ -751,7 +754,10 @@ export default class Messenger extends EventEmitter {
   _mark(node: string): void {
     const news = !this.heard.recent(node)
     this.heard.mark(node)
-    if (news) this.emit('status')
+    if (!news) return
+    // The radio may reach whoever something waits for.
+    this.sendWaiting()
+    this.emit('status')
   }
 
   // Called every few seconds while the app runs: one not heard for a while
@@ -3413,6 +3419,11 @@ export default class Messenger extends EventEmitter {
       // Only the radio says what it answers apart from the text.
       if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
     }
+    // Sent again by hand another way than Nostr, it's a new message to them.
+    if (this.relay === null && msg.via !== 'nostr') {
+      delete msg.rumor
+      delete msg.copies
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! }, null)
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -3432,11 +3443,11 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
-  // Send a failed LoRa message over IRC instead. Never done automatically,
-  // and never with a private channel's key in it.
+  // Send one that failed, or waits, over IRC instead. Never done automatically,
+  // and never with a private channel's key in it, nor once it went by itself.
   sendViaIrc(msg: Message): void {
-    if (holdsKey(msg.text)) {
-      // A linked device that asked for it anyway hears it still failed.
+    if (holdsKey(msg.text) || (msg.state !== 'failed' && !isWaiting(msg))) {
+      // A linked device that asked for it anyway hears how it stands.
       this.emit('update', msg)
       return
     }
@@ -3817,7 +3828,7 @@ export default class Messenger extends EventEmitter {
     if (sent.id !== 0) {
       // On LoRa the packet ID; in a log its own, which it keeps
       // across a restart.
-      if (sent.via === 'lora' || sent.via === 'log') msg.id = sent.id
+      if (sent.via === 'lora' || sent.via === 'log') this._renumber(contact, msg, sent.id)
       this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
@@ -3830,6 +3841,12 @@ export default class Messenger extends EventEmitter {
     this._await(contact, msg, false)
 
     this.emit('update', msg)
+  }
+
+  // How far you've read is kept by a message's id.
+  _renumber(contact: Contact, msg: Message, id: number): void {
+    if (this._read.get(contact.id) === msg.id) this._read.set(contact.id, id)
+    msg.id = id
   }
 
   // When it says it was written, told to the second: the first second no
@@ -3860,7 +3877,11 @@ export default class Messenger extends EventEmitter {
   _await(contact: Contact, msg: Message, took: boolean): void {
     if (msg.state !== 'failed' || !this._keepsWaiting(contact, msg)) return
     const reason = msg.reason ?? ''
-    if (!took && UNSENT.includes(reason)) return this._wait(msg)
+    if (!took && UNSENT.includes(reason)) {
+      // Nothing had it, so there's no name they could know it by.
+      if (msg.via !== 'nostr') delete msg.rumor
+      return this._wait(msg)
+    }
     if (msg.via !== 'nostr') return
     // Up, but asking for less: not again at once.
     const busy = /^(rate-limited|error|auth-required):/.test(reason)
@@ -3912,6 +3933,13 @@ export default class Messenger extends EventEmitter {
         if (way === 'log') this._sendAgainTo(contact!)
         this._waiting.delete(msg)
         this._goBy(msg, way)
+        // Cut off from here on, it may have gone, and any way but Nostr would
+        // send it as a second message: the next run asks instead.
+        if (way !== 'nostr') {
+          msg.state = 'failed'
+          msg.reason = 'INTERRUPTED'
+          this.saving()
+        }
         this._carry(contact!, msg)
         if (msg.via === 'lora' && msg.state === 'sending' && !isWaiting(msg)) {
           this._aired.set(msg, this.now())
@@ -4426,8 +4454,10 @@ export default class Messenger extends EventEmitter {
         // Not without a name, which Nostr gives it.
         if (this.nostr !== null) msg.rumor ??= this._refOf(contact, msg)
       } else if (msg.time < since || msg.state !== 'sent') continue
-      // Not one that waits: keeping to one relay, their ekho answers.
-      else if ((msg.copies ?? 0) >= AGAIN_TRIES) continue
+      // But for one that waits for the only relay you two keep to: their ekho
+      // answers.
+      const kept = this._waiting.has(msg) && onlyRelay(contact) !== null
+      if (!kept && (msg.copies ?? 0) >= AGAIN_TRIES) continue
       if (msg.rumor === undefined) continue
       const body = JSON.stringify({
         id: msg.rumor,

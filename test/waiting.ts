@@ -294,6 +294,93 @@ test('waiting: a radio reply that goes another way says in its text what it answ
   t.equal(nostr.sends.at(-1)!.out.text, reply.text)
 })
 
+test('waiting: one tried again behind another goes too, though its first try had a name', (t) => {
+  const near = new FakeBitchat()
+  const messenger = new Messenger()
+  messenger.setBitchat(near as never)
+  const lena = messenger.addContact({ name: 'Lena' })
+  lena.bitchat = [NEAR]
+  messenger.save(lena, true)
+  near.near.add(NEAR)
+  const one = messenger.send(lena, 'one', { via: 'bitchat' })
+  near.settle(1, 'failed', 'NO_ANSWER')
+  t.equal(one.state, 'failed', 'it may have arrived')
+  near.near.clear()
+  const two = messenger.send(lena, 'two', { via: 'bitchat' })
+  messenger.retry(one)
+  t.ok(isWaiting(one) && isWaiting(two))
+  near.near.add(NEAR)
+  near.emit('update')
+  t.deepStrictEqual(
+    near.sends.slice(-2).map((s) => s.out.text),
+    ['one', 'two']
+  )
+})
+
+test('waiting: one that went by itself is not sent over IRC by a late tap', (t) => {
+  const { nostr, messenger, lena, said } = setup({ irc: true })
+  const msg = messenger.send(lena, 'only for you', { via: 'nostr' })
+  nostr.relay(true)
+  t.equal(msg.state, 'sent')
+  messenger.sendViaIrc(msg)
+  t.equal(said().length, 0)
+  t.equal(msg.via, 'nostr')
+})
+
+test('waiting: a radio back in a quiet mesh sends it once anyone is heard', (t) => {
+  const { messenger, radio, lena, now } = radioed()
+  radio.emit('close')
+  const msg = messenger.send(lena, 'home yet?')
+  t.ok(isWaiting(msg))
+  now.tick(16 * 60_000)
+  const back = new LockingRadio()
+  messenger.setRadio(back as never)
+  t.equal(back.sent.length, 0)
+  back.emit('telemetry', { from: LENA })
+  t.equal(back.sent.length, 1)
+})
+
+test('waiting: what was read stays read as it goes', (t) => {
+  const { messenger, radio, lena } = radioed()
+  radio.emit('close')
+  messenger.send(lena, 'one')
+  messenger.markRead(lena)
+  t.equal(messenger.unread(lena), 0)
+  messenger.setRadio(new LockingRadio() as never)
+  t.equal(messenger.unread(lena), 0)
+})
+
+test('waiting: cut off as it goes by radio, it asks in the next run', (t) => {
+  const { messenger, radio, lena } = radioed()
+  radio.emit('close')
+  messenger.send(lena, 'one')
+  let state: any = null
+  messenger.saving = () => (state = saved(messenger))
+  messenger.setRadio(new LockingRadio() as never)
+  const next = new Messenger({ state })
+  const msg = next.thread(next.contacts.byNode(LENA)!).at(-1)!
+  t.equal(msg.state, 'failed')
+  t.equal(msg.reason, 'INTERRUPTED')
+})
+
+test('waiting: copies into a log whose reader never answers have an end', (t) => {
+  let runs = 0
+  let state: any = null
+  let copies = 0
+  while (runs++ < 6) {
+    const { messenger, lena } = setup({ state })
+    lena.conversations = [{ id: 'x', logs: [] }] as never
+    if (state === null) messenger.send(lena, 'hi', { via: 'nostr' })
+    messenger.logs = {
+      reaches: () => 'now',
+      send: () => ({ id: ++copies, via: 'log', state: 'sending' })
+    } as never
+    messenger._sendAgain()
+    state = saved(messenger)
+  }
+  t.equal(copies, 3)
+})
+
 test('waiting: what others can read never waits', (t) => {
   const messenger = new Messenger()
   const ivan = messenger.addContact({ name: 'Ivan', nodes: [LENA], nick: 'ivan' })

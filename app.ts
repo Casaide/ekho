@@ -1073,8 +1073,6 @@ if (translates && (translate || demo !== null)) translator.start()
 
 // Save a second after the last change, not on every message.
 let timer: ReturnType<typeof setTimeout> | null = null
-// Whether the last one couldn't be.
-let saveFailed = false
 function save() {
   if (timer !== null) return
   timer = setTimeout(saveNow, 1000)
@@ -1146,20 +1144,20 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
   setupChanged()
   try {
     store.save(state(), opts)
-    saveFailed = false
+    return true
   } catch (err) {
     console.error('save:', (err as Error).message)
-    saveFailed = true
+    return false
   }
-  return !saveFailed
 }
 
-// Everything that changed is on the disk, or is now.
+// What came is on the disk for good, even if the battery goes: someone is told.
 function allSaved(): boolean {
-  return (timer === null && !saveFailed) || saveNow()
+  return saveNow({ sync: true })
 }
 
 messenger.on('message', save)
+messenger.saving = () => void saveNow({ sync: true })
 // What was just written is kept before it's sent, which may take longer than
 // ekho has left.
 function saveAndSend(): void {
@@ -2754,6 +2752,8 @@ setInterval(() => {
   if (ui.page === 'controls') ui.schedule()
 }, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
+// A relay that asked for less is tried again, and the radio takes the next.
+setInterval(() => guard('messages', () => messenger.sendWaiting()), 30_000)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
