@@ -1,18 +1,7 @@
 import type Ui from './index.ts'
 import { parse } from '../code.ts'
-import {
-  colors,
-  view,
-  text,
-  input,
-  button,
-  chip,
-  primary,
-  clear,
-  detach,
-  label,
-  box
-} from './kit.ts'
+import { colors, view, text, input, button, chip, primary, label, box, redraw } from './kit.ts'
+import type { Content } from './kit.ts'
 import style from './style.ts'
 
 // Where linking stands, as the app tells the UI.
@@ -53,20 +42,22 @@ export class LinkCard {
   }
 
   render(): void {
+    redraw(this.root, [this._code], (content) => this._draw(content))
+  }
+
+  _draw(content: Content): void {
     const { linking } = this.ui
-    detach(this._code)
-    clear(this.root)
 
     if (linking.role === 'linked') {
-      this.root.appendChild(
+      content.appendChild(
         note('linked to your phone: messages come and go through its radio and irc.')
       )
-      this.root.appendChild(button('unlink', () => this.ui.actions.unlink(), chip(colors.muted)))
+      content.appendChild(button('unlink', () => this.ui.actions.unlink(), chip(colors.muted)))
       return
     }
 
     if (linking.code !== null) {
-      this.root.appendChild(
+      content.appendChild(
         view({ ...box(), alignItems: 'center', gap: 6 }, [
           text(linking.code, {
             color: colors.accent,
@@ -87,20 +78,20 @@ export class LinkCard {
           )
         ])
       )
-      this.root.appendChild(button('cancel', () => this.ui.actions.closeLink(), chip(colors.muted)))
+      content.appendChild(button('cancel', () => this.ui.actions.closeLink(), chip(colors.muted)))
     } else {
-      this.root.appendChild(
+      content.appendChild(
         note(
           'all your messages on another device, such as a mac. link only your own. they find each other over a public network, where others can see your internet address.'
         )
       )
-      this.root.appendChild(
+      content.appendChild(
         button('link a device ›', () => this.ui.actions.openLink(), chip(colors.accent))
       )
     }
 
     for (const name of linking.devices) {
-      this.root.appendChild(
+      content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           text(name, { color: colors.text, fontSize: 13, flex: 1 }),
           button('forget', () => this.ui.actions.forgetDevice(name), chip(colors.muted))
@@ -109,10 +100,10 @@ export class LinkCard {
     }
 
     if (linking.devices.length > 0) {
-      this.root.appendChild(note('a device you forget gets nothing new, but keeps what it has.'))
+      content.appendChild(note('a device you forget gets nothing new, but keeps what it has.'))
     }
     if (linking.keeper !== null) {
-      this.root.appendChild(
+      content.appendChild(
         note('an always-on device also has your irc login: change that password if you lose it.')
       )
     }
@@ -121,15 +112,15 @@ export class LinkCard {
     // one to link to another.
     if (linking.devices.length > 0 || linking.code !== null) return
 
-    this.root.appendChild(label('or link this device to your phone'))
-    this.root.appendChild(this._code)
-    this.root.appendChild(
+    content.appendChild(label('or link this device to your phone'))
+    content.appendChild(this._code)
+    content.appendChild(
       linking.joining
         ? note('linking… keep ekho open on your phone')
         : button('link', () => this._join(), primary())
     )
     if (linking.error !== null) {
-      this.root.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
     }
   }
 

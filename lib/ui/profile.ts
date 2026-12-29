@@ -9,8 +9,6 @@ import {
   scroll,
   input,
   lines,
-  clear,
-  detach,
   rule,
   label,
   back,
@@ -18,8 +16,10 @@ import {
   avatar,
   button,
   primary,
-  bytes
+  bytes,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import { switchRow, titleBar } from './radio.ts'
 import style from './style.ts'
 
@@ -69,12 +69,11 @@ export class ProfileForm {
   }
 
   render(): void {
-    const profiling = this.ui.profiling!
-    // Built once, so typing survives a redraw.
-    detach(this._name)
-    detach(this._about)
-    clear(this.root)
+    redraw(this.root, [this._name, this._about], (content) => this._draw(content))
+  }
 
+  _draw(content: Content): void {
+    const profiling = this.ui.profiling!
     const mine = profiling.profiles.mine
     if (!this._loaded) {
       this._loaded = true
@@ -101,7 +100,7 @@ export class ProfileForm {
 
     const shown = this._picture === undefined ? profiling.mine() : null
     const picked = this._picture !== undefined && this._picture !== null
-    this.root.appendChild(
+    content.appendChild(
       view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
         avatar(this.ui.ownSeed(), 120, {
           picture: picked ? this._preview : shown
@@ -113,7 +112,7 @@ export class ProfileForm {
       ])
     )
     if (picked) {
-      this.root.appendChild(
+      content.appendChild(
         text(style.say('new picture picked · save to share it'), {
           color: colors.accent,
           fontSize: 11
@@ -122,19 +121,19 @@ export class ProfileForm {
     }
     const error = this._error ?? this.pick.error
     if (error !== null) {
-      this.root.appendChild(text(style.say(error), { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(error), { color: colors.failed, fontSize: 11 }))
     }
 
     if (this._short) {
-      this.root.appendChild(this._name)
-      this.root.appendChild(filled)
+      content.appendChild(this._name)
+      content.appendChild(filled)
       return
     }
-    this.root.appendChild(label('name'))
-    this.root.appendChild(this._name)
-    this.root.appendChild(filled)
-    this.root.appendChild(label('about you · ' + ABOUT + ' letters'))
-    this.root.appendChild(this._about)
+    content.appendChild(label('name'))
+    content.appendChild(this._name)
+    content.appendChild(filled)
+    content.appendChild(label('about you · ' + ABOUT + ' letters'))
+    content.appendChild(this._about)
   }
 
   // What's been put in and not saved, to build it again in another look.
@@ -227,10 +226,11 @@ export default class ProfileScreen {
   }
 
   render(): void {
-    const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
-    detach(this.form.root)
-    clear(content)
+    redraw(this._body.content, [this.form.root], (content) => this._draw(content))
+  }
+
+  _draw(content: Content): void {
     if (this.ui.profiling !== null && this.form.pick.show(this._body)) return
 
     const profiling = this.ui.profiling
