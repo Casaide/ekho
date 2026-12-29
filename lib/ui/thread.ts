@@ -3465,7 +3465,9 @@ export default class Thread {
     const ids = new Set(open.map((msg) => msg.id))
     for (const [url, { id }] of [...this._playing]) if (!ids.has(id)) this._silence(url)
 
-    if (this.ui.previews === null) return
+    // On Android a web view made as a chat opens can turn the whole window
+    // black for a moment: there a video waits for a tap.
+    if (this.ui.previews === null || Bare.platform === 'android') return
     const videos = open
       .filter((msg) => msg.state !== 'failed')
       .flatMap((msg) =>
