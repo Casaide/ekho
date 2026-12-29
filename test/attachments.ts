@@ -733,7 +733,7 @@ test('a file that only says it is a photo stays a file', async (t: any) => {
   ana.picks.push(crypto.randomBytes(5000))
   await ana.attachments.send(ana.contact)
   await until(() => warned.length > 0)
-  t.ok(shows(ana).includes('trip.jpg'))
+  t.ok(shows(ana).some((words: string) => words.startsWith('trip.jpg')))
   talk(ana, bo)
   const record = bo.files.records[0]
   const saved = path.join(bo.files.root, 'gone.jpg')
@@ -960,6 +960,27 @@ test('words shared from another app wait in the message box of the chat picked',
   t.equal(ana.ui._thread._input.value, '')
   t.equal(ana.ui.goBack(), true)
   t.equal(ana.ui.page, 'chats', 'not back to a share that was dealt with')
+})
+
+test('a chat picked in the share menu itself opens with it in the message box', (t: any) => {
+  const { ana } = couple(t)
+  const { given } = share('Trail map')
+  ana.ui.receive({ ...given, to: ana.contact.id })
+  t.equal(ana.ui.page, 'thread')
+  t.equal(ana.ui.selected, ana.contact)
+  t.equal(ana.ui._thread._input.value, 'Trail map')
+  t.equal(ana.messenger.thread(ana.contact).length, 0, 'SEND still decides')
+})
+
+test('picked there but gone, or not taking files: ekho asks, as for any other', (t: any) => {
+  const { ana } = couple(t)
+  const hiking = ana.messenger.addChannel('#hiking')
+  ana.ui.receive({ ...share('Trail map').given, to: 'no such chat' })
+  t.equal(ana.ui.page, 'share')
+  const { given } = share('', [{ name: 'trip.jpg', size: 1000 }])
+  ana.ui.receive({ ...given, to: hiking.id })
+  t.equal(ana.ui.page, 'share')
+  t.ok(shows(ana).some((words: string) => words.startsWith('trip.jpg')))
 })
 
 test('words another app shares are never a command', (t: any) => {

@@ -22,6 +22,8 @@ To be in the share menu of other apps, it declares this too. It opens what was s
 </activity>
 ```
 
+To offer chats there by name (`files.offer`), its launcher activity names a list of share targets, `<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`, with the categories `bare.files.android.WORDS` for words and `bare.files.android.FILES` for anything (ekho's is `android/res/xml/shortcuts.xml`). Each opens its chat, from the menu under the app's icon, through `bare-open-url-android`.
+
 To take a photo, it declares the activity that opens the camera app, and where that puts the photo: a folder of the app's own, lent to it for that one photo and emptied once the photo is handed over. Only the picture is: not where or when it was taken, nor anything else the camera added. The app must not declare `android.permission.CAMERA`, or it would need the user's yes to it too.
 
 ```xml
@@ -70,7 +72,11 @@ files.release(folder)
 // something was (`files.onshared(fn)`).
 // Its files are open for reading; close each `fd` when done. `left` is how
 // many couldn't be opened.
-const shared = files.shared() // { text, files: [{ fd, name, size }], left }
+const shared = files.shared() // { text, files: [{ fd, name, size }], left, to }
+
+// Chats offered by name in the share menu, in place of those before. One
+// picked there is `to` in what was shared.
+files.offer([{ id: 'ana', name: 'Ana', picture: null, person: true, files: true, link: 'app://chat/ana' }])
 ```
 
 ## License

@@ -72,7 +72,7 @@ export default class ShareScreen {
     const pinned = (c: Contact) => Number(this.ui.isPinned(c))
     const rows = messenger.contacts
       .all()
-      .filter((c) => !messenger.isRequest(c) && !onlyInPlaces(c) && c.fleet === null)
+      .filter((c) => this._listed(c))
       .filter((c) => displayName(c).toLowerCase().includes(typed))
       .sort((a, b) => pinned(b) - pinned(a) || last(b) - last(a))
       .map((contact) => ({ contact, why: this._why(contact) }))
@@ -98,6 +98,16 @@ export default class ShareScreen {
       const words = typed === '' ? 'no chats yet' : 'nothing found'
       add(text(style.say(words), { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
     }
+  }
+
+  // Whether what's shared can go to them, for one picked before this opened.
+  takes(contact: Contact): boolean {
+    return this._listed(contact) && this._why(contact) === null
+  }
+
+  _listed(contact: Contact): boolean {
+    const { messenger } = this.ui
+    return !messenger.isRequest(contact) && !onlyInPlaces(contact) && contact.fleet === null
   }
 
   // Kept, not sent to anyone.

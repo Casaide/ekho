@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats offered in the share menu (packages/bare-files-android, Offered.java):
+     every one for words, and for anything else those that take files. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <share-target android:targetClass="bare.files.android.ShareActivity">
+    <data android:mimeType="text/plain" />
+    <category android:name="bare.files.android.WORDS" />
+  </share-target>
+  <share-target android:targetClass="bare.files.android.ShareActivity">
+    <data android:mimeType="*/*" />
+    <category android:name="bare.files.android.FILES" />
+  </share-target>
+</shortcuts>

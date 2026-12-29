@@ -473,6 +473,12 @@ bare_files_android_open(js_env_t *env, js_callback_info_t *info) {
   return with_uri(env, info, "open");
 }
 
+// offer(chats): the chats in the share menu, as JSON.
+static js_value_t *
+bare_files_android_offer(js_env_t *env, js_callback_info_t *info) {
+  return with_uri(env, info, "offer");
+}
+
 static js_value_t *
 bare_files_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -525,6 +531,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
   V("release", bare_files_android_release)
   V("shared", bare_files_android_shared)
   V("onshared", bare_files_android_onshared)
+  V("offer", bare_files_android_offer)
   V("create", bare_files_android_create)
   V("write", bare_files_android_write)
   V("commit", bare_files_android_commit)

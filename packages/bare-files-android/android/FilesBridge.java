@@ -246,6 +246,11 @@ public class FilesBridge {
     return taken.toJson();
   }
 
+  // The chats the share menu offers by name from now on (Offered).
+  public static void offer(String chats) throws JSONException {
+    Offered.set(app, chats);
+  }
+
   // A new file in Downloads that nobody else sees until `commit`: its address.
   public static String create(String name) {
     ContentValues values = new ContentValues();

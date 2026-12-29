@@ -14,6 +14,8 @@ export interface Shared {
   files: Picked[]
   // How many files were left out: they couldn't be opened, or were too many.
   left: number
+  // The chat picked in Android's own share menu, by its id.
+  to?: string
   // One of your own notes, not from another app.
   note?: boolean
 }
@@ -21,7 +23,7 @@ export interface Shared {
 // As the other app gave it, `open` making a file of what stands for one. A
 // message is one line, and in the box a new line sends: so is this.
 export function shared<T extends { name: string }>(
-  given: { text: string; files: T[]; left: number },
+  given: { text: string; files: T[]; left: number; to?: string | null },
   open: (file: T) => Picked
 ): Shared {
   const [start = '', ...rest] = pieces(given.text.replace(/\s+/g, ' ').trim(), LONGEST)
@@ -29,7 +31,8 @@ export function shared<T extends { name: string }>(
     text: start,
     cut: rest.length > 0,
     files: given.files.map((file) => ({ ...open(file), name: clean(file.name) })),
-    left: given.left
+    left: given.left,
+    ...(given.to ? { to: given.to } : {})
   }
 }
 

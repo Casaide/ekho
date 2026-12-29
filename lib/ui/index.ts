@@ -97,6 +97,7 @@ import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Offered from '../offered.ts'
 import type Reads from '../reads.ts'
 import type Player from '../player.ts'
 import type Recorder from '../recorder.ts'
@@ -409,6 +410,8 @@ export default class Ui extends EventEmitter {
   ticks: boolean
   // Telling each other what was read (lib/reads.ts), on a device that sends.
   reads: Reads | null
+  // Chats in Android's share menu (lib/offered.ts), where there is one.
+  offered: Offered | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   // Bitchat's Bluetooth chat, where this device can join it.
@@ -657,6 +660,7 @@ export default class Ui extends EventEmitter {
     this.networkIcons = opts.networkIcons ?? true
     this.ticks = opts.ticks ?? false
     this.reads = null
+    this.offered = null
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
@@ -1423,6 +1427,10 @@ export default class Ui extends EventEmitter {
     }
     this.incoming = shared
     if (!this.onboarded) return
+    // Picked in Android's share menu already, unless it can't go there: then
+    // it's asked, with why by its name.
+    const to = shared.to === undefined ? null : this.messenger.contacts.get(shared.to)
+    if (to !== null && this._share.takes(to)) return this.shareWith(to)
     if (this.page === 'share') this.render()
     else this.open('share')
   }
@@ -1818,6 +1826,12 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  setOffered(on: boolean): void {
+    this.offered!.set(on)
+    this.emit('offered')
+    this.render()
+  }
+
   setReads(on: boolean): void {
     this.reads!.set(on)
     this.emit('reads')
@@ -1846,6 +1860,12 @@ export default class Ui extends EventEmitter {
         ? msg.via === 'irc'
         : sender !== null && sender.alias === null && sender.nicks.includes(name)
     return calledIn(msg, name, { nick, bridged: channel.places.length > 0 })
+  }
+
+  // Swiped off the list: gone until a newer message comes in.
+  isAway(contact: Contact): boolean {
+    const last = this.messenger.thread(contact).at(-1)?.time ?? 0
+    return (this.cleared[contact.id] ?? -1) >= last
   }
 
   isPinned(contact: Contact): boolean {

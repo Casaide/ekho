@@ -42,6 +42,7 @@ const parts: Record<string, Check> = {
   loadLinks: boolean,
   networkIcons: boolean,
   ticks: boolean,
+  offered: boolean,
   reads: (v) => object(v) && boolean(v.on) && Number.isSafeInteger(v.at),
   where: object,
   // What the screen showed as on, and the phone's status on a linked device.

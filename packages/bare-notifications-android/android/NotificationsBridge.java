@@ -251,6 +251,13 @@ public class NotificationsBridge {
   // ranks it by how recent it is.
   private static void conversation(String key, String name, Person person, Icon face, Intent launch) {
     ShortcutManager shortcuts = app.getSystemService(ShortcutManager.class);
+    // Offered in the share menu (bare-files-android): kept as it is there.
+    for (ShortcutInfo shortcut : shortcuts.getDynamicShortcuts()) {
+      if (!shortcut.getId().equals(key) || shortcut.getCategories() == null) continue;
+      if (shortcut.getCategories().isEmpty()) continue;
+      shortcuts.reportShortcutUsed(key);
+      return;
+    }
     Intent intent = new Intent(launch).setAction(Intent.ACTION_VIEW);
     ShortcutInfo.Builder builder =
         new ShortcutInfo.Builder(app, key)

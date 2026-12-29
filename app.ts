@@ -21,6 +21,8 @@ import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
 import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
+import Offered from './lib/offered.ts'
+import type { Offer } from './lib/offered.ts'
 import Reads from './lib/reads.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
@@ -1092,6 +1094,7 @@ function state() {
     loadLinks: ui.loadLinks,
     networkIcons: ui.networkIcons,
     ticks: ui.ticks,
+    offered: ui.offered?.on ?? saved?.offered ?? true,
     reads: reads ?? saved?.reads ?? null,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
@@ -1663,7 +1666,14 @@ function tappedNote(): number | null {
 function chatOf(url: string): Contact | null {
   const key = url.slice(CHAT_LINK.length)
   const { contacts } = messenger
-  return contacts.byMachine(key) ?? contacts.byNostr(key) ?? contacts.byFar(key)
+  return (
+    contacts.byMachine(key) ??
+    contacts.byNostr(key) ??
+    contacts.byFar(key) ??
+    // One in the menu under ekho's icon, by its id.
+    contacts.all().find((c) => encodeURIComponent(c.id) === key) ??
+    null
+  )
 }
 // The chat ekho starts in: the one tapped, or the one last open.
 function startsIn(): Contact | null {
@@ -2056,6 +2066,7 @@ ui.on('loadLinks', save)
 ui.on('networkIcons', save)
 ui.on('ticks', save)
 ui.on('reads', save)
+ui.on('offered', save)
 ui.reads = reads
 ui.on('theme', (name) => {
   theme = name as string
@@ -3434,6 +3445,29 @@ if (Bare.platform === 'android') {
     }
     linked.then(listen, listen)
     Bare.on('resume', look)
+
+    // The chats offered by name there.
+    starts.run(
+      'chats in the share menu',
+      () => {
+        const give = (offers: Offer[]) =>
+          guard('chats in the share menu', () =>
+            android.offer(offers.map((o) => ({ ...o, link: CHAT_LINK + encodeURIComponent(o.id) })))
+          )
+        const offered = new Offered(messenger, give, {
+          on: saved?.offered ?? true,
+          pinned: (c) => ui.isPinned(c),
+          away: (c) => ui.isAway(c),
+          files: (c) => ui.whyNoFile(c) === null,
+          picture: facePicture
+        })
+        ui.on('pin', () => offered.check())
+        ui.on('clear', () => offered.check())
+        ui.offered = offered
+        offered.check()
+      },
+      undefined
+    )
   }
 }
 

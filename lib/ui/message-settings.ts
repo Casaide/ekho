@@ -42,7 +42,7 @@ export default class MessageSettings {
 
     const kept = this.ui.trimmer?.kept ?? null
     const loads = this.ui.loadLinks
-    const { reads } = this.ui
+    const { reads, offered } = this.ui
     const muted = this.ui.messenger.muted().length
     content.appendChild(
       group([
@@ -84,6 +84,19 @@ export default class MessageSettings {
                 reads.on ? 'on' : 'off',
                 colors.text,
                 () => this.ui.setReads(!reads.on)
+              )
+            ]),
+        ...(offered === null
+          ? []
+          : [
+              pathRow(
+                'share menu',
+                offered.on
+                  ? "chats you write in are offered in your phone's share menu"
+                  : 'ekho asks which chat',
+                offered.on ? 'on' : 'off',
+                colors.text,
+                () => this.ui.setOffered(!offered.on)
               )
             ]),
         pathRow(

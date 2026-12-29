@@ -332,6 +332,14 @@ final class Senders {
   private static void shortcut(
       Context context, String key, String name, Person person, Icon face) {
     try {
+      ShortcutManager shortcuts = context.getSystemService(ShortcutManager.class);
+      // Offered in the share menu (bare-files-android): kept as it is there.
+      for (ShortcutInfo shortcut : shortcuts.getDynamicShortcuts()) {
+        if (!shortcut.getId().equals(key) || shortcut.getCategories() == null) continue;
+        if (shortcut.getCategories().isEmpty()) continue;
+        shortcuts.reportShortcutUsed(key);
+        return;
+      }
       Intent launch =
           context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
       ShortcutInfo.Builder builder =
@@ -341,7 +349,7 @@ final class Senders {
               .setPerson(person)
               .setIntent(launch.setAction(Intent.ACTION_VIEW));
       if (face != null) builder.setIcon(face);
-      context.getSystemService(ShortcutManager.class).pushDynamicShortcut(builder.build());
+      shortcuts.pushDynamicShortcut(builder.build());
     } catch (RuntimeException e) {
       Log.w(TAG, "push: " + e);
     }
