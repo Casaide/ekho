@@ -12,7 +12,7 @@
 set -e
 
 apk=$1
-app=casa.cassidy.ekho
+app=casa.cassidy.ekho.look
 files=/data/data/$app/files
 port=7777
 relay=http://127.0.0.1:$port

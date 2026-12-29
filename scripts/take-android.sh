@@ -14,7 +14,7 @@
 set -e
 
 apk=$1
-app=casa.cassidy.ekho
+app=casa.cassidy.ekho.look
 files=/data/data/$app/files
 taken=/data/data/$app/cache/taken
 work=$(mktemp -d)

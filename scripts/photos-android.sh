@@ -11,7 +11,7 @@
 set -e
 
 apk=$1
-app=casa.cassidy.ekho
+app=casa.cassidy.ekho.look
 files=/data/data/$app/files
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

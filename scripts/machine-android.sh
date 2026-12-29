@@ -20,7 +20,7 @@
 set -e
 
 apk=$1
-app=casa.cassidy.ekho
+app=casa.cassidy.ekho.look
 pusher=casa.cassidy.ekho.testpush
 files=/data/data/$app/files
 port=7788

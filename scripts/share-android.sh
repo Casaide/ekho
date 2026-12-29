@@ -20,7 +20,7 @@
 set -e
 
 apk=$1
-app=casa.cassidy.ekho
+app=casa.cassidy.ekho.look
 sharer=casa.cassidy.ekho.testshare
 files=/data/data/$app/files
 work=$(mktemp -d)
