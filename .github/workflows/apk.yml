@@ -74,7 +74,7 @@ jobs:
         with:
           name: ekho-apk
       - run: |
-          mv ./*.apk ekho-look.apk
+          ls -la
           gh release create test-new-look-$GITHUB_RUN_NUMBER ekho-look.apk --draft --prerelease --title "Test: new look" --notes "Not for the stores."
         env:
           GH_TOKEN: ${{ github.token }}
