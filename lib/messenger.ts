@@ -2117,6 +2117,12 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // A relay of yours is gone: no machine's pictures come through it, even once
+  // it's back.
+  dropPictures(url: string): void {
+    for (const c of this.contacts.all()) if (c.pictures === url) this.setPictures(c, null)
+  }
+
   // The name they go by changed, as their profile says: shown unless the
   // user gave them one (`alias`).
   named(contact: Contact, name: string): void {
@@ -4961,7 +4967,11 @@ export default class Messenger extends EventEmitter {
   // whole, a line in its chat like a photo that came close by, kept until
   // it's wanted. Any other data from one says nothing here.
   _machinePicture(machine: Contact, m: Incoming): void {
-    if (m.data!.type !== PICTURE || machine.pictures === null) return
+    if (m.data!.type !== PICTURE) return
+    if (machine.pictures === null) {
+      this.emit('machine-pictures-off', machine)
+      return
+    }
     const part = readPart(m.data!.body)
     if (part === null) return
     // One here already, or deleted: a relay may give its parts again.

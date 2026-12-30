@@ -40,6 +40,8 @@ const RETRY_MOST = 30 * 60_000
 const ANSWER = 60_000
 // Told again this often until it writes, as a relay may drop what it holds.
 const TELL = 24 * 60 * 60_000
+// One that sends pictures though they're off is told again, this often at most.
+const OFF = 5 * 60_000
 
 // Machines reached over Nostr relays: the ones each named in its link, which
 // it reads and we do too. Messages go and come as anyone's do (Messenger and
@@ -88,6 +90,12 @@ export default class RelayMachines extends EventEmitter {
     // Added, or added again: it's to hear where we read.
     messenger.on('machine', ((contact: Contact) => this._forget(contact.machine!.key)) as never)
     messenger.on('machine-pictures', ((contact: Contact) => this._again(contact)) as never)
+    messenger.on('machine-pictures-off', ((contact: Contact) => {
+      const at = this._dated.get(contact.machine!.key) ?? -Infinity
+      if (this._opts.now() - at < OFF) return
+      this._again(contact)
+      this.sync()
+    }) as never)
   }
 
   all(): Contact[] {
@@ -131,7 +139,9 @@ export default class RelayMachines extends EventEmitter {
       const way = { relays: machineRelays(contact) }
       const data = hello({ name: this._opts.name(), way, pictures })
       // Dated by the second, and the newest counts: never two in the same one.
-      const written = Math.max(now, (this._dated.get(key) ?? 0) + 1000)
+      // Nor before the last run's, should our clock have been put back.
+      const last = Math.max(this._dated.get(key) ?? 0, told?.at ?? 0)
+      const written = Math.max(now, last + 1000)
       this._dated.set(key, written)
       const sent = nostr.send(peer, { text: '', data, written })
       if (sent.state === 'failed') this._later(key)
@@ -164,7 +174,7 @@ export default class RelayMachines extends EventEmitter {
     const before = this.told[key]
     this._forget(key)
     if (before?.heard || before?.knows) {
-      this.told[key] = { address: '', at: 0, heard: false, knows: true }
+      this.told[key] = { address: '', at: before.at, heard: false, knows: true }
     }
     this.emit('change')
   }

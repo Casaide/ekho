@@ -2012,6 +2012,7 @@ const ui = new Ui(
       // their page says so meanwhile.
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
+      messenger.dropPictures(url)
       // One a machine is on is connected to again, for that alone.
       relayLinks.get(url)?.stop()
       relayLinks.delete(url)

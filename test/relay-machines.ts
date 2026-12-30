@@ -281,6 +281,22 @@ test('its pictures are off until you pick the relay they come through, and it is
   s.messenger.setPictures(contact, 'wss://gone.example.org')
   await settle()
   t.equal(s.told(), null, 'nor one of neither yours nor its own')
+
+  s.messenger.setPictures(contact, PUBLIC)
+  await settle()
+  t.equal(s.told(), PUBLIC)
+  s.messenger.dropPictures(PUBLIC)
+  await settle()
+  t.equal(contact.pictures, null, 'off with its relay gone')
+  t.equal(s.told(), null)
+
+  // It sends them all the same: told once more, not each time.
+  const before = s.hellos()
+  await send(4)
+  t.equal(s.hellos(), before)
+  s.time.tick(6 * 60_000)
+  t.equal(await send(5), 1)
+  t.equal(s.hellos(), before + 1)
   s.machines.close()
 })
 
