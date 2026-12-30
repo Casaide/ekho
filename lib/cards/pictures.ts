@@ -19,7 +19,7 @@ const SHARP = 3
 const SCENE_SHARP = 2
 
 // Raised when any of them is drawn another way, so none from before is shown.
-const DRAWN = 7
+const DRAWN = 8
 
 // Whether a file of this name is one of them.
 export function isDrawn(name: string): boolean {
