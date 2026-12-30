@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
 import os from 'bare-os'
 import path from 'bare-path'
 import b4a from 'b4a'
@@ -6,9 +7,10 @@ import Corestore from 'corestore'
 import crypto from 'hypercore-crypto'
 import createTestnet from 'hyperdht/testnet'
 import LogCarrier from 'anypath/log'
-import Direct, { FAILING } from '../lib/direct.ts'
+import Direct, { FAILING, SURE } from '../lib/direct.ts'
 import Profiles from '../lib/profiles.ts'
 import ProfileLinks from '../lib/profile-link.ts'
+import { relayed } from '../lib/relay.ts'
 import { linkKeyPair } from '../lib/agreements.ts'
 import type { Person } from '../lib/agreements.ts'
 
@@ -90,6 +92,8 @@ test(
     )
     await until(() => failed || eve.direct.links().length > 0, 40_000)
     t.ok(eve.direct.failing('ana'), 'after ' + FAILING + ' tries')
+    t.equal(eve.direct.reach('ana'), 'away', 'nobody answers her')
+    t.equal(bo.direct.reach('ana'), 'linked')
     t.deepStrictEqual(ana.direct.linked(), ['bo'])
   }
 )
@@ -109,6 +113,72 @@ test('a connection dropped over what it sent is said', { timeout: 60_000 }, asyn
   ;(conn as any).destroy(fault)
   await until(() => warnings.length > 0)
   t.equal(warnings[0], fault)
+})
+
+test('why someone cannot be reached is said once it is sure, and tried anew when woken', async (t: any) => {
+  // A DHT where each try ends as told.
+  let code = 'HOLEPUNCH_ABORTED'
+  const dials: any[] = []
+  const through: boolean[] = []
+  const dht: any = Object.assign(new EventEmitter(), {
+    suspended: false,
+    createServer: () => ({ listen: async () => {}, close: async () => {} }),
+    connect: (_key: unknown, { relayThrough }: any) => {
+      through.push(relayThrough !== null)
+      const conn: any = new EventEmitter()
+      conn.destroy = () => {}
+      dials.push(conn)
+      return conn
+    }
+  })
+  let now = 1000
+  const relay = relayed('ab'.repeat(32))
+  const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
+  const people: Person[] = []
+  const direct = new Direct(
+    { dht, need() {}, done() {} },
+    {
+      people: () => ({ people, pair }),
+      wanted: () => ['bo'],
+      relays: () => [relay],
+      now: () => now,
+      every: 1e6
+    }
+  )
+  t.teardown(() => direct.close())
+  const stuck: unknown[] = []
+  direct.on('stuck', (id, why) => stuck.push([id, why]))
+  const fail = () => {
+    now += 60_000
+    direct.check()
+    const conn = dials.pop()
+    conn.emit('error', Object.assign(new Error(code), { code }))
+    conn.emit('close')
+  }
+
+  t.equal(direct.reach('bo'), 'away', 'no key of theirs yet')
+  people.push({ contact: 'bo', by: 'bo', key: 'b0'.repeat(32), pair })
+  t.equal(direct.reach('bo'), 'connecting')
+  for (let n = 1; n < SURE; n++) fail()
+  t.equal(direct.reach('bo'), 'connecting', 'a first try can fail with nothing wrong')
+  fail()
+  t.equal(direct.reach('bo'), 'blocked', 'their phone answered')
+  code = 'PEER_NOT_FOUND'
+  fail()
+  t.equal(direct.reach('bo'), 'away')
+  t.deepStrictEqual(stuck, [['bo', 'HOLEPUNCH_ABORTED']], 'said once')
+
+  t.deepStrictEqual(
+    through,
+    [false, true, true, true],
+    'carried once their phone answered and it came to nothing'
+  )
+
+  direct.wake()
+  t.equal(direct.reach('bo'), 'connecting')
+  t.equal(dials.length, 1, 'and dialled at once')
+  dials[0].emit('open')
+  t.equal(direct.reach('bo'), 'linked')
 })
 
 test('nobody agreed, so nothing is answered', { timeout: 30_000 }, async (t) => {

@@ -1,5 +1,6 @@
 import { over, room } from '../files.ts'
 import type { Photo } from '../photos.ts'
+import type { Reach } from '../direct.ts'
 import type { FileRecord } from '../files.ts'
 import type { Message, State } from '../types.ts'
 import { size } from '../sizes.ts'
@@ -21,14 +22,18 @@ export interface Now {
   connects: boolean
   // We did, and they haven't.
   asked: boolean
-  // Connecting keeps failing.
-  failing: boolean
+  // How connecting to them goes, null where nothing here connects.
+  reach: Reach | null
+  // This device is on no network, and they aren't close by.
+  offline: boolean
 }
 
 export interface Doing {
   get(): void
   stop(): void
   connect(): void
+  // Try connecting again now.
+  retry(): void
   open(): void
   // At a photo, large.
   look(): void
@@ -66,8 +71,7 @@ export function standing(r: FileRecord, now: Now): string {
       if (now.moving) return 'starting'
       if (now.connects) return EACH
       if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
-      if (now.failing) return "can't connect yet"
-      return (r.have > 0 ? share + ' · ' : '') + 'paused until you both open ekho'
+      return (r.have > 0 ? share + ' · ' : '') + held(now)
     case 'done':
       if (r.unsure) return 'sent'
       return r.way === 'in' ? 'in your downloads' : name + ' has it'
@@ -88,6 +92,32 @@ export function standing(r: FileRecord, now: Now): string {
   }
 }
 
+// What keeps one both want from going, where it takes no yes.
+function held({ name, reach, offline }: Now): string {
+  if (offline) return 'waiting for internet'
+  if (reach === 'connecting') return 'connecting'
+  if (reach === 'away') return name + ' needs to open ekho'
+  if (reach === 'blocked') return "your networks can't connect. try wi-fi on either phone"
+  return 'waiting'
+}
+
+// Whether that's worth a line of its own: not while it connects, nor where the
+// word by its time says all of it.
+function isHeld(r: FileRecord, now: Now): boolean {
+  if (!waits(r, now) || now.connects) return false
+  return now.asked || now.offline || now.reach === 'away' || now.reach === 'blocked'
+}
+
+// Whether trying again now may help.
+function retries(r: FileRecord, now: Now): boolean {
+  return isHeld(r, now) && !now.asked && !now.offline
+}
+
+// Both want it, and it isn't moving.
+function waits(r: FileRecord, now: Now): boolean {
+  return r.state === 'wanted' && r.problem === null && !now.moving && !now.saving
+}
+
 // How one of ours stands, by its time, where a message's own word is. `state`
 // is what its message says, all there is on a linked device and once the file
 // is long over. Short, and with no name in it, so the line it's on never breaks.
@@ -100,7 +130,10 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
     case 'offered':
       return r!.voice === undefined ? 'not downloaded yet' : 'waiting'
     case 'wanted':
-      return now.moving ? 'sending' : 'waiting'
+      if (now.moving) return 'sending'
+      return waits(r!, now) && !now.connects && !now.asked && held(now) === 'connecting'
+        ? 'connecting'
+        : 'waiting'
     case 'done':
       return r!.unsure ? 'sent' : 'delivered'
     case 'refused':
@@ -135,16 +168,19 @@ export function attachmentKey(
 ): string {
   if (note) {
     const speaks = r !== null && voiceSpeaks(r, now)
-    return speaks ? ['voice', r.state, r.problem, connects(r, now)].join() : 'voice'
+    return speaks ? ['voice', r.state, r.problem, stand(r, now)].join() : 'voice'
   }
   const shown = photo?.file ?? ''
   // One of ours changes in place, so it doesn't blink once it has arrived.
   if (r?.way === 'out' && photo !== null) {
-    return ['ours', r.state === 'failed', connects(r, now), shown].join()
+    return ['ours', r.state === 'failed', stand(r, now), shown].join()
   }
-  return r === null
-    ? 'none' + shown
-    : [r.state, r.problem, now.saving, connects(r, now), shown].join()
+  return r === null ? 'none' + shown : [r.state, r.problem, now.saving, stand(r, now), shown].join()
+}
+
+// What's drawn for it to be going on with: a yes to give, a line, a button.
+function stand(r: FileRecord, now: Now): string {
+  return [connects(r, now), isHeld(r, now), retries(r, now)].join()
 }
 
 // How far it got, on one already drawn.
@@ -277,9 +313,11 @@ function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, 
   stop.icon = 'stop'
   stage.appendChild(stop)
   const words = line(says(ours, now), ours)
+  if (connects(ours, now) || isHeld(ours, now)) root.appendChild(under(words))
   if (connects(ours, now)) {
-    root.appendChild(words)
     root.appendChild(row([button('connect', doing.connect, chip(colors.accent))]))
+  } else if (retries(ours, now)) {
+    root.appendChild(row([button('try again', doing.retry, chip(colors.accent))]))
   }
   const over = { bar: bar.node, stop }
   show(over.bar, moves(ours))
@@ -291,6 +329,11 @@ function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, 
     have: ours.have,
     over
   })
+}
+
+// Under a photo: no wider than it, and off the card's edge.
+function under(words: any): any {
+  return view({ maxWidth: WIDE, paddingHorizontal: 8 }, [words])
 }
 
 function panel(): object {
@@ -348,16 +391,15 @@ function picture({ file, width, height }: Photo): any {
 // Whether a voice note has something to say besides itself.
 function voiceSpeaks(r: FileRecord, now: Now): boolean {
   if (over(r)) return r.state !== 'done'
-  return r.problem !== null || connects(r, now)
+  return r.problem !== null || connects(r, now) || isHeld(r, now)
 }
 
 // Whether agreeing to connect is what it waits for.
 function connects(r: FileRecord, now: Now): boolean {
-  const waits = r.state === 'wanted' && r.problem === null && !now.moving && !now.saving
-  return now.connects && (waits || (r.state === 'offered' && r.way === 'in'))
+  return now.connects && (waits(r, now) || (r.state === 'offered' && r.way === 'in'))
 }
 
-function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): any[] {
+function choices(r: FileRecord, now: Now, { get, stop, connect, retry, open }: Doing): any[] {
   if (r.state === 'offered' && r.way === 'in') {
     return [
       button('download', get, chip(colors.accent)),
@@ -371,6 +413,7 @@ function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): 
       ...(r.state === 'wanted' && connects(r, now)
         ? [button('connect', connect, chip(colors.accent))]
         : []),
+      ...(retries(r, now) ? [button('try again', retry, chip(colors.accent))] : []),
       button('stop', stop, chip(colors.muted))
     ]
   }

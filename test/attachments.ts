@@ -7,6 +7,7 @@ import EventEmitter from 'bare-events'
 import crypto from 'hypercore-crypto'
 import Attachments from '../lib/attachments.ts'
 import type { Chosen } from '../lib/attachments.ts'
+import type { Reach } from '../lib/direct.ts'
 import Agreements, { standing } from '../lib/agreements.ts'
 import Files, { TYPE } from '../lib/files.ts'
 import { Folder } from '../lib/downloads.ts'
@@ -123,6 +124,8 @@ function talk(a: Person, b: Person) {
   }
 }
 
+const isOffer = (body: string | undefined) => body?.includes('"offer"') === true
+
 const shows = (p: Person) => {
   p.ui.render()
   return texts(p.ui.root)
@@ -165,7 +168,9 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   t.equal(ana.files.records[0].state, 'wanted')
   t.deepStrictEqual(ana.files.waiting(), [ana.contact.id], 'worth connecting for')
   t.equal(ana.agreements.people().length, 1)
-  t.ok(shows(bo).includes('Paused until you both open ekho'))
+  bo.ui.direct = { reach: () => 'away' } as never
+  t.ok(shows(bo).includes('ana needs to open ekho'))
+  t.ok(shows(bo).includes('Try again'))
 
   await press(bo.ui, 'Stop')
   talk(ana, bo)
@@ -589,6 +594,59 @@ test('a photo of ours has how it goes on it, and nothing once it arrived', async
   ana.ui._thread._sheet.facts = true
   ana.ui._thread._renderDetail(ana.contact)
   t.ok(sheet().includes('bo has it'))
+})
+
+test('a photo that waits says for what, and can be tried again', async (t: any) => {
+  const { ana, bo } = couple(t)
+  let reach: Reach = 'connecting'
+  let online = true
+  ana.ui.direct = { reach: () => reach } as never
+  ana.ui.onNetwork = () => online
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const record = ana.files.records[0]
+  await until(() => ana.photos.get('out', record.id) !== null)
+  bo.files.hear(bo.contact.id, ana.nostr.sends.map(({ out }: any) => out.data?.body).find(isOffer))
+  ana.messenger.setDirect(ana.contact, true)
+  ana.files.hear(ana.contact.id, JSON.stringify({ v: 1, id: record.id, is: 'want' }))
+  t.equal(record.state, 'wanted')
+  const card = () => texts(ana.ui._thread._files.get(ana.messenger.thread(ana.contact)[0]))
+  shows(ana)
+  t.deepStrictEqual(card(), ['Waiting for bo to allow connecting directly'], 'their yes first')
+
+  talk(ana, bo)
+  bo.messenger.setDirect(bo.contact, true)
+  talk(ana, bo)
+  t.ok(shows(ana).includes('Connecting'))
+  t.deepStrictEqual(card(), [], 'nothing under it while it connects')
+
+  reach = 'away'
+  t.ok(shows(ana).includes('Waiting'))
+  t.deepStrictEqual(card(), ['bo needs to open ekho', 'Try again'])
+
+  reach = 'blocked'
+  shows(ana)
+  const blocked = "Your networks can't connect. Try Wi-Fi on either phone"
+  t.deepStrictEqual(card(), [blocked, 'Try again'])
+  const woken: unknown[] = []
+  ana.attachments.on('wake', (id: unknown) => woken.push(id))
+  ana.nostr.sends.splice(0)
+  await press(ana.ui, 'Try again')
+  t.deepStrictEqual(woken, [ana.contact.id], 'connects from here')
+  t.ok(
+    ana.nostr.sends.some(({ out }: any) => isOffer(out.data?.body)),
+    'and has theirs connect'
+  )
+
+  online = false
+  shows(ana)
+  t.deepStrictEqual(card(), ['Waiting for internet'], 'nothing to try again')
+  online = true
+
+  // On its way.
+  ana.files.runs = () => true
+  t.ok(shows(ana).includes('Sending'))
+  t.deepStrictEqual(card(), [])
 })
 
 test('a photo of ours is stopped from its corner', async (t: any) => {

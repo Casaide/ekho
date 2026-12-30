@@ -29,7 +29,7 @@ export interface KeepSetup {
 // is up.
 //
 // Events: setup (KeepSetup), when it's new or changed; push (PushSetup or
-// null) and irc (on), likewise; applied (index), once read that far.
+// null), relay (secret or null) and irc (on), likewise; applied (index), once read that far.
 export default class Keeping extends EventEmitter {
   log: Log<KeepEntry>
   keyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
@@ -37,6 +37,8 @@ export default class Keeping extends EventEmitter {
   applied: number
   setup: KeepSetup | null
   push: PushSetup | null
+  // What it carries the phone's connections by (lib/relay.ts).
+  relay: string | null
   // Whether the phone's own IRC is up, as it last said.
   irc: boolean
 
@@ -49,6 +51,7 @@ export default class Keeping extends EventEmitter {
       applied?: number
       setup?: KeepSetup | null
       push?: PushSetup | null
+      relay?: string | null
       irc?: boolean
     } = {}
   ) {
@@ -59,6 +62,7 @@ export default class Keeping extends EventEmitter {
     this.applied = opts.applied ?? 0
     this.setup = opts.setup ?? null
     this.push = opts.push ?? null
+    this.relay = opts.relay ?? null
     this.irc = opts.irc ?? false
 
     this._reading = false
@@ -87,6 +91,15 @@ export default class Keeping extends EventEmitter {
     if (value.type === 'push' && (value.setup === null || validPush(value.setup))) {
       this._push(value.setup)
     }
+    if (value.type === 'relay' && (value.secret === null || isSecret(value.secret))) {
+      this._relay(value.secret)
+    }
+  }
+
+  _relay(secret: string | null): void {
+    if (secret === this.relay) return
+    this.relay = secret
+    this.emit('relay', secret)
   }
 
   _irc(on: boolean): void {
@@ -106,4 +119,8 @@ export default class Keeping extends EventEmitter {
     this.setup = setup
     this.emit('setup', setup)
   }
+}
+
+function isSecret(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

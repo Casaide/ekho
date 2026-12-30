@@ -18,7 +18,7 @@ If **Send photos** and **Send a file** are dimmed, they can't go to that person 
 
 On Android, tap the plus, then **Send photos**. Your phone's own photo picker opens: choose up to 20, and they're sent in one go. ekho sees only the ones you choose, and never asks for access to your photos.
 
-Each photo is a message of its own, and they choose **Download** for each. On a Mac, use **Send a file**.
+Each photo is a message of its own, and they choose **Download** for each. If one can't go yet, what it waits for is under it: **Connecting**, them opening ekho, or your networks, with **Try again**. It goes by itself once it can. On a Mac, use **Send a file**.
 
 ## Take a photo and send it
 

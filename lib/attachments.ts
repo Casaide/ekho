@@ -446,6 +446,12 @@ export default class Attachments extends EventEmitter {
     this.files.want(record)
   }
 
+  // Connect for one again now, on both sides, rather than at the next try.
+  retry(record: FileRecord): void {
+    this.files.nudge(record)
+    this.emit('wake', record.contact)
+  }
+
   open(record: FileRecord): void {
     this._open(record.saved!)
   }
