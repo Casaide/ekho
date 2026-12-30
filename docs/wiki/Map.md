@@ -43,7 +43,7 @@ It's off until you ask, because the servers Bitchat uses then see your internet 
 
 A radio shows only if its owner shares its position, and only once your radio has heard it. Many people don't share theirs, and that's fine: you can still message them.
 
-Your radio shares your position by itself, if you set it to. Change that in the Meshtastic app.
+Your radio shares your position by itself, if you set it to: **Settings** › **Radio** › **Position**. Not at all, within about 3 km, or exact.
 
 ## Sending a position
 

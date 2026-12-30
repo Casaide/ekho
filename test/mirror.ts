@@ -1002,3 +1002,37 @@ test('someone from a Bitchat place is opened and joined on the linked device', a
   hub.run({ type: 'contact', id: 'late', name: 'kuku', nodes: [], nicks: [], geo: [who] })
   t.equal(messenger.contacts.all().length, before, 'nobody new, with no way to them')
 })
+
+test('written to a channel that has moved since, a message never goes to the one in its place', async (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: true, print: 'aa' }])
+  const feed = new FakeLog<Entry>()
+  const hub = new Hub(messenger, feed)
+  await hub.ready()
+  const mac = new Messenger({ mesh: true })
+  const outbox = new FakeLog<Command>()
+  const mirror = new Mirror(mac, feed, outbox)
+  await mirror.update()
+
+  mac.send(mac.contacts.get('mesh')!, 'dinner at eight')
+  await settle()
+  messenger.setRadioChannels([
+    { index: 0, name: '', role: 1, private: false },
+    { index: 1, name: '', role: 2, private: true, print: 'aa' }
+  ])
+  hub.follow(outbox, 'mac')
+  await settle()
+  t.equal(outbox.length, 1)
+  t.deepStrictEqual(
+    radio.sent.map((m) => [m.text, m.opts.channel]),
+    [['dinner at eight', 1]]
+  )
+
+  // And taken off since, to nobody.
+  mac.send(mac.contacts.get('mesh')!, 'or nine')
+  messenger.setRadioChannels([{ index: 0, name: 'Hill', role: 1, private: false }])
+  await settle()
+  t.equal(radio.sent.filter((m) => m.opts.channel === 0).length, 0)
+})

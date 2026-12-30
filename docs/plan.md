@@ -47,6 +47,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Their radio's public key on the card; forgetting that someone was met
 - [ ] Retiring a key (a lost phone) and un-verifying someone: retired keys kept as such, so they stop proving
 - [x] Radio direct messages: locked to their radio whenever both can, said per person before sending, and known to be from their radio when they came locked; untested on real radios
+- [x] Setting up a radio: by country (Bulgaria's own settings first), speed, names, position, from a link and to share; tried on simulated firmware, not on a real radio. Later: more countries' own settings, the rest of what Meshtastic can set
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
 - [ ] A typed code as a fallback for adding in person

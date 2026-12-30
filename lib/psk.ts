@@ -1,4 +1,5 @@
 import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
 import type { RadioChannel } from './types.ts'
 
 // A channel's key, as the radio reports it, and what ekho keeps of it.
@@ -13,6 +14,12 @@ export function isPrivate(psk: Uint8Array | null): boolean {
   return psk.byteLength !== 16 || !b4a.equals(psk.subarray(0, 15), DEFAULT)
 }
 
+// Eight bytes of a hash of it, under a name of ekho's own.
+function printOf(psk: Uint8Array): string {
+  const print = crypto.hash([b4a.from('ekho/channel/print'), psk])
+  return b4a.toString(print.subarray(0, 8), 'hex')
+}
+
 // All but the last byte of Meshtastic's published key.
 const DEFAULT = b4a.from('d4f1bb3a20290759f0bcffabcf4e69', 'hex')
 
@@ -23,5 +30,7 @@ export function radioChannel(c: {
   role: number
   psk: Uint8Array | null
 }): RadioChannel {
-  return { index: c.index, name: c.name, role: c.role, private: isPrivate(c.psk) }
+  const { index, name, role, psk } = c
+  if (!isPrivate(psk)) return { index, name, role, private: false }
+  return { index, name, role, private: true, print: printOf(psk!) }
 }

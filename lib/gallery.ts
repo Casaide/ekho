@@ -1,6 +1,7 @@
 import { read } from 'anypath/replies'
 import { parseChannels } from './channel-link.ts'
 import { links } from './links.ts'
+import { parseSettings } from './radio-plan.ts'
 import { parsePosition } from './position.ts'
 import { parseLink } from './radio-link.ts'
 import type { Message } from './types.ts'
@@ -36,7 +37,7 @@ export function gallery(thread: Message[]): Gallery {
   return { files, links: [...found.values()] }
 }
 
-// A radio's link, a radio channel's, or a position: ekho shows it itself.
+// A radio's link, a radio channel's, a radio's settings, or a position: ekho shows it itself.
 export function opensHere(url: string): boolean {
-  return parseLink(url) !== null || parseChannels(url) !== null || parsePosition(url) !== null
+  return [parseLink, parseChannels, parseSettings, parsePosition].some((read) => read(url) !== null)
 }

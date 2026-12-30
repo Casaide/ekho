@@ -4,6 +4,7 @@ import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type { NodeUser } from './radio-link.ts'
 import type { ChannelKey } from './channel-link.ts'
+import type { RadioChange, RadioSettings } from './radio-settings.ts'
 import type EventEmitter from 'bare-events'
 import type { Alert } from 'anypath'
 import type { Remote } from './devices.ts'
@@ -27,6 +28,19 @@ export interface Radio extends EventEmitter {
   readonly channels?: RadioState['channels']
   addChannel?(channel: ChannelKey): Promise<number>
   dropChannel?(index: number): Promise<void>
+  // How it's set up, null until it says; and changing that, true when the
+  // radio restarts for it (lib/radio-settings.ts). It emits `settings` once
+  // any of it did without.
+  readonly settings?: RadioSettings | null
+  // How exactly each channel is told where it is, by index.
+  readonly precisions?: Map<number, number>
+  change?(change: RadioChange): Promise<boolean>
+  // Whether it surely heard to keep the last change; telling it again if not;
+  // and asking it anything, to know it's still there.
+  readonly kept?: boolean
+  finish?(): Promise<void>
+  asks?(): Promise<void>
+  destroy?(): void
   send(
     text: string,
     opts?: {
@@ -356,6 +370,8 @@ export interface RadioChannel {
   // 0 disabled, 1 primary, 2 secondary.
   role: number
   private: boolean
+  // Tells two with a key of their own apart, and says nothing of the key.
+  print?: string
 }
 
 // `log` is a contact's log, over whichever link there is (`LinkKind`);
@@ -565,6 +581,8 @@ export type Command =
       answers?: string
       // Shown as private when it was sent: by a private way, or not at all.
       sealed?: true
+      // What the radio's first channel was called when it was written there.
+      called?: string
     }
   // An emoji on a message.
   | { type: 'react'; ref: number; emoji: string; sealed?: true }

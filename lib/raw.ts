@@ -44,8 +44,25 @@ function find(data: Uint8Array, wanted: number, kind: number): Uint8Array | numb
   return null
 }
 
-// Each field: its number, its kind and its value.
-function* walk(data: Uint8Array): Generator<[number, number, Uint8Array | number]> {
+// A message with some of its fields given other values, or none for null, and
+// everything else in it kept as it was, known here or not. False and 0 are
+// left out, as protobuf has them.
+export function changed(
+  data: Uint8Array,
+  values: Record<number, number | boolean | Uint8Array | null | undefined>
+): Uint8Array {
+  const kept = []
+  for (const [num, , , all] of walk(data)) if (!(num in values)) kept.push(all)
+  for (const [num, value] of Object.entries(values)) {
+    if (!value) continue
+    if (typeof value === 'object') kept.push(bytes(Number(num), value))
+    else kept.push(varint(Number(num), Number(value)))
+  }
+  return b4a.concat(kept)
+}
+
+// Each field: its number, its kind, its value, and the whole of it as it came.
+function* walk(data: Uint8Array): Generator<[number, number, Uint8Array | number, Uint8Array]> {
   let at = 0
   const varint = () => {
     let value = 0
@@ -59,13 +76,17 @@ function* walk(data: Uint8Array): Generator<[number, number, Uint8Array | number
     return value
   }
   while (at < data.length) {
+    const from = at
     const tag = varint()
     const wire = tag & 7
-    if (wire === 0) yield [Math.floor(tag / 8), wire, varint()]
-    else {
+    if (wire === 0) {
+      const value = varint()
+      yield [Math.floor(tag / 8), wire, value, data.subarray(from, at)]
+    } else {
       const length = wire === 2 ? varint() : wire === 1 ? 8 : 4
-      yield [Math.floor(tag / 8), wire, data.subarray(at, at + length)]
+      const start = at
       at += length
+      yield [Math.floor(tag / 8), wire, data.subarray(start, at), data.subarray(from, at)]
     }
   }
 }

@@ -23,6 +23,8 @@ class FakePeripheral extends EventEmitter {
   queue: Uint8Array[]
   asked: number
   deaf: boolean
+  // Writes are never said to have got there.
+  mute: boolean
   reads: number
 
   constructor() {
@@ -30,6 +32,7 @@ class FakePeripheral extends EventEmitter {
     this.queue = []
     this.asked = 0
     this.deaf = false
+    this.mute = false
     this.reads = 0
   }
 
@@ -40,6 +43,7 @@ class FakePeripheral extends EventEmitter {
   }
 
   write(characteristic: { uuid: string }, message: Uint8Array) {
+    if (this.mute) return
     this.asked = wanted(message)
     this.emit('write', characteristic)
   }
@@ -70,7 +74,8 @@ function setup() {
     onstall: (err) => stalls.push(err.message),
     first: { ms: 90_000, reason: 'no answer' },
     ask: () => radio.read(fromRadioChar),
-    timers
+    timers,
+    acks: true
   })
   let ready = false
   client.on('ready', () => (ready = true))
@@ -500,4 +505,23 @@ test('sync: a message comes under its sender’s full name, their short one besi
     ['Ana Pocket', 'Ana'],
     ['!0b0b0b0b', undefined]
   ])
+})
+
+test('sync: a radio that goes silent as it is told to keep a change still lets go', async (t) => {
+  const { radio, timers, client, ready } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.complete(radio.asked))
+  await settle()
+  t.ok(ready())
+  let closed = false
+  client.on('close', () => (closed = true))
+  radio.mute = true
+  const done = client.finish()
+  await settle()
+  timers.tick(10_000)
+  await done
+  await settle()
+  t.ok(closed, 'the link hears that it is over, and connects again')
+  t.equal(client.kept, false)
 })

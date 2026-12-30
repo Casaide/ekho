@@ -22,7 +22,7 @@ import { parseLink, whoisRadio } from '../radio-link.ts'
 import { parsePosition } from '../position.ts'
 import type { Position } from '../position.ts'
 import type { NodeUser } from '../radio-link.ts'
-import { parseChannels } from '../channel-link.ts'
+import { parseChannels, same } from '../channel-link.ts'
 import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
@@ -80,6 +80,12 @@ import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
 import SwapScreen from './swap.ts'
 import ChannelScreen from './channel.ts'
+import RadioSetupScreen from './radio-setup.ts'
+import type { Setup as RadioWhat } from './radio-setup.ts'
+import RadioSetup from '../radio-setup.ts'
+import { parseSettings } from '../radio-plan.ts'
+import type { RadioChange } from '../radio-settings.ts'
+import type { ChannelKey } from '../channel-link.ts'
 import type { Channels } from './channel.ts'
 import type Machines from '../machines.ts'
 import type { Invite } from 'anypath/ways'
@@ -283,6 +289,7 @@ const PAGES = [
   'node',
   'swap',
   'channel',
+  'radio-setup',
   'photo',
   'gallery',
   'kept',
@@ -335,6 +342,8 @@ interface Below {
   link?: Ui['link']
   // What the radio channel screen was for.
   channel?: Channels
+  // Which of the radio's settings.
+  radioWhat?: RadioWhat
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -361,6 +370,7 @@ const MAKING: Page[] = [
   'devices',
   'profile',
   'channel',
+  'radio-setup',
   'contact',
   'swap',
   'secrets',
@@ -430,6 +440,7 @@ const SCREENS = {
   'notes-info': '_notesInfo',
   secrets: '_secrets',
   channel: '_channel',
+  'radio-setup': '_radioSetup',
   places: '_places',
   map: '_map',
   bluetooth: '_bluetooth',
@@ -531,6 +542,9 @@ export default class Ui extends EventEmitter {
   // Those behind the screen lock; null where there's none to keep them.
   secrets: Secrets | null
   radioInfo: RadioInfo
+  // A change to its settings, and which of them its screen is for.
+  radioSetup: RadioSetup
+  radioWhat: RadioWhat
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
   battery: Battery | null
@@ -682,6 +696,7 @@ export default class Ui extends EventEmitter {
   _secrets!: SecretsScreen
   _covered: boolean
   _channel!: ChannelScreen
+  _radioSetup!: RadioSetupScreen
   _places!: PlacesScreen
   _map!: MapScreen
   _meet!: MeetScreen
@@ -787,6 +802,9 @@ export default class Ui extends EventEmitter {
     this.notes = null
     this.secrets = null
     this._covered = false
+    this.radioSetup = new RadioSetup()
+    this.radioSetup.on('change', () => this.schedule())
+    this.radioWhat = 'country'
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -1031,6 +1049,7 @@ export default class Ui extends EventEmitter {
     this._later('_notesInfo', () => new NotesInfo(this))
     this._later('_secrets', () => new SecretsScreen(this))
     this._later('_channel', () => new ChannelScreen(this))
+    this._later('_radioSetup', () => new RadioSetupScreen(this))
     this._later('_places', () => new PlacesScreen(this))
     this._later('_map', () => new MapScreen(this))
     this._later('_meet', () => new MeetScreen(this))
@@ -1175,12 +1194,14 @@ export default class Ui extends EventEmitter {
     } else if (page !== this.page) {
       this._history.push(this._here())
     }
-    // The log and adding someone in person sit over onboarding, and go back
-    // to it. Anything else (a conversation, from meeting someone) leaves it,
-    // so it's finished: saved, it never shows again after a restart.
-    if ((page === 'log' || page === 'meet') && this.page === 'onboarding') {
+    // The log, setting up the radio and adding someone in person sit over
+    // onboarding, and go back to it. Anything else (a conversation, from
+    // meeting someone) leaves it, so it's finished: saved, it never shows
+    // again after a restart.
+    const over = page === 'log' || page === 'meet' || page === 'radio-setup'
+    if (over && this.page === 'onboarding') {
       this._history = [{ page: 'onboarding', contact: null }]
-    } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
+    } else if (!this.onboarded && page !== 'onboarding' && !over) {
       this.onboarded = true
       this.actions.finishOnboarding()
       this.page = page
@@ -1300,6 +1321,7 @@ export default class Ui extends EventEmitter {
     this.page = below?.page ?? this.tab
     if (below?.link !== undefined) this.link = below.link
     if (below?.channel !== undefined) this.channel = below.channel
+    if (below?.radioWhat !== undefined) this.radioWhat = below.radioWhat
     return below
   }
 
@@ -1322,7 +1344,8 @@ export default class Ui extends EventEmitter {
       page: this.page,
       contact,
       ...(this.page === 'node' ? { link: this.link } : {}),
-      ...(this.page === 'channel' ? { channel: this.channel } : {})
+      ...(this.page === 'channel' ? { channel: this.channel } : {}),
+      ...(this.page === 'radio-setup' ? { radioWhat: this.radioWhat } : {})
     }
   }
 
@@ -2471,7 +2494,12 @@ export default class Ui extends EventEmitter {
   // other opens in the browser. `from`: who sent it.
   openLink(url: string, from: Contact | null = null, proven = true): void {
     const channels = parseChannels(url)
-    if (channels !== null) return this.openChannels({ channels, from: from?.id ?? null, proven })
+    if (channels !== null) {
+      const settings = parseSettings(url)
+      return this.openChannels({ channels, from: from?.id ?? null, proven, settings })
+    }
+    const change = parseSettings(url)
+    if (change !== null) return this.setUpRadio({ change, from: from?.id ?? null, proven })
     const position = parsePosition(url)
     if (position !== null) return this.showPosition(position)
     const user = parseLink(url)
@@ -2542,6 +2570,26 @@ export default class Ui extends EventEmitter {
     this._channel.opened()
     if (this.page === 'channel') this.render()
     else this.open('channel')
+  }
+
+  // One of the radio's settings, or all of them for a country or from a link.
+  setUpRadio(what: RadioWhat): void {
+    this.radioWhat = what
+    if (this.page === 'radio-setup') this.render()
+    else this.open('radio-setup')
+    this._radioSetup.opened()
+  }
+
+  // Channels it adds have their chats, as one added by hand.
+  async changeRadio(change: RadioChange): Promise<void> {
+    const { radio } = this.messenger
+    // It can go between the screen and the tap.
+    if (radio?.change === undefined) return this.render()
+    const slotOf = (wanted: ChannelKey) =>
+      [...radio.channels!.values()].find((slot) => slot.role !== 0 && same(slot, wanted))
+    const added = (change.channels ?? []).filter((channel) => slotOf(channel) === undefined)
+    await this.radioSetup.start(radio, change)
+    for (const slot of added.map(slotOf)) if (slot !== undefined) this.showChannel(slot.index)
   }
 
   // A channel just put on the radio has its chat, and only it: turning the

@@ -6,7 +6,7 @@ import Messenger from '../lib/messenger.ts'
 import Profiling from '../lib/profiling.ts'
 import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
-import { FakeNostr, FakeRadio, settle } from './helpers.ts'
+import { FakeNostr, FakeRadio, SettableRadio, settle } from './helpers.ts'
 
 const { test } = tap
 const { Window, TextInput } = native
@@ -61,6 +61,14 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
     await keeps(name, fields)
   }
   await page('channel', [ui._channel._name])
+  const settable = new SettableRadio(messenger)
+  const { radio } = messenger
+  messenger.setRadio(settable as never)
+  ui.setUpRadio('country')
+  await keeps('countries', [ui._radioSetup._search])
+  ui.setUpRadio('name')
+  await keeps("the radio's name", [ui._radioSetup._long, ui._radioSetup._short])
+  messenger.setRadio(radio!)
   await page('nostr', [ui._nostr._relay])
   await page('swap', [ui._swap._key, ui._swap._name])
   await page('ntfy', [ui._ntfy._topic])

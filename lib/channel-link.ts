@@ -73,6 +73,12 @@ export function parseChannels(link: string): ChannelKey[] | null {
   return found.length === 0 ? null : found
 }
 
+// A channel in such a link as it is, whatever its name or key.
+export function readChannel(setting: Uint8Array): ChannelKey {
+  const name = field(setting, NAME) ?? NONE
+  return { name: b4a.toString(name), psk: field(setting, PSK) ?? NONE }
+}
+
 // The line that hands a channel to someone, which reads sensibly without
 // ekho.
 export function invite(channel: ChannelKey): string {
@@ -107,6 +113,14 @@ export function settings({ name, psk }: ChannelKey): Uint8Array {
   return b4a.concat([bytes(PSK, psk), bytes(NAME, b4a.from(name))])
 }
 
+// The public channel every radio starts with. It has no name: apps call it by
+// the preset's.
+export const STANDARD: ChannelKey = { name: '', psk: b4a.from([1]) }
+
+export function isStandard({ name, psk }: { name: string | null; psk: Uint8Array | null }) {
+  return !name && psk !== null && (b4a.equals(psk, STANDARD.psk) || b4a.equals(psk, WHOLE))
+}
+
 export function same(
   a: { name: string | null; psk: Uint8Array | null },
   b: { name: string | null; psk: Uint8Array | null }
@@ -115,3 +129,5 @@ export function same(
 }
 
 const NONE = new Uint8Array(0)
+// Its key written out in full.
+const WHOLE = b4a.from('d4f1bb3a20290759f0bcffabcf4e6901', 'hex')

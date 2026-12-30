@@ -37,6 +37,8 @@ import type { Position } from '../position.ts'
 import { parseReport, reportLine, reportSignal } from '../signal-report.ts'
 import type { Spot } from '../where.ts'
 import { withoutTags } from '../bridge-tags.ts'
+import { parseSettings } from '../radio-plan.ts'
+import { presetName, regionName } from '../radio-words.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
@@ -2841,6 +2843,11 @@ export default class Thread {
           const at = parsePosition(url)
           if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold, reply)
           const channels = parseChannels(url)
+          const settings = channels === null ? parseSettings(url) : null
+          if (settings !== null) {
+            const what = regionName(settings.region!) + ', ' + presetName(settings.preset!)
+            return this._card('radio settings', what, mine, open, hold, reply)
+          }
           if (channels === null) return this._link(url, msg.id, mine, hold, reply)
           const kind = channels.every((c) => isPrivate(c.psk))
             ? 'private radio channel'

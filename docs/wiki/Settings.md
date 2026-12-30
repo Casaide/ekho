@@ -18,6 +18,16 @@ Every way ekho can send a message, in the order it tries them: the first that re
 
 If an always-on device keeps IRC for you, the IRC row says **via** it (for example `Via pi`). It isn't a path of its own: your messages still go over IRC.
 
+## Your radio's settings
+
+In **Radio**, with it connected. Nothing changes before you've seen what will, and tapped **Change my radio**.
+
+- **Country**: sets everything the radios around you use. In Bulgaria, ekho also asks how you use it: carried, at home, or a solar relay. Your country isn't there? Pick the frequency it allows.
+- **Speed**: radios only hear others on the same one, so change it only if people near you did.
+- **Name**: what everyone nearby sees, and a short one of up to 4 letters.
+- **Position**: not shared, within about 3 km, or exact. It says who sees it.
+- **Share settings**: a link and a code with your settings and public channels. Private ones are left out. Tap such a link to see what it would change on your radio.
+
 ## Show radio channel messages
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio.png" width="260" align="right" alt="The radio's screen: its battery, how many radios it hears, and its channels">

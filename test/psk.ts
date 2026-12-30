@@ -18,7 +18,13 @@ test('only a key of the owner’s own makes a channel private', (t) => {
 
 test('the key itself is never kept', (t) => {
   const kept = radioChannel({ index: 0, name: 'Home', role: 1, psk: b4a.alloc(32, 7) })
-  t.deepStrictEqual(kept, { index: 0, name: 'Home', role: 1, private: true })
+  const { print, ...rest } = kept
+  t.deepStrictEqual(rest, { index: 0, name: 'Home', role: 1, private: true })
+  // Eight bytes of a hash: enough to tell two apart, and no way back to it.
+  t.equal(print!.length, 16)
+  t.notOk(b4a.toString(b4a.alloc(32, 7), 'hex').includes(print!))
+  const other = radioChannel({ index: 0, name: 'Home', role: 1, psk: b4a.alloc(32, 8) })
+  t.notEqual(other.print, print)
 })
 
 test('the radio page says a private channel stays on the radio, and leaves out disabled slots', async (t) => {

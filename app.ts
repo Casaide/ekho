@@ -135,6 +135,7 @@ import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
 import type { Command, Contact, LinkKind, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
+import { presetName, regionCode } from './lib/radio-words.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
@@ -1616,20 +1617,28 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     })
 
     const self = state.nodes.get(state.nodeNum)?.user ?? null
-    radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
     choice.connected({
       node: client.id,
       name: self?.longName ?? null,
       ble: connection.ble,
       via: connection.via
     })
-    ui.setRadioInfo({
-      longName: self?.longName ?? null,
-      shortName: self?.shortName ?? null,
-      region: state.config?.region ?? null,
-      preset: state.config?.preset ?? null,
-      channels: radioChannels
-    })
+    const readSettings = () => {
+      const { settings } = client
+      const longName = settings?.longName || self?.longName || null
+      const shortName = settings?.shortName || self?.shortName || null
+      radioNames = [longName, shortName].filter((n): n is string => n !== null)
+      ui.setRadioInfo({
+        longName,
+        shortName,
+        region: settings?.region ? regionCode(settings.region) : null,
+        preset: settings ? presetName(settings.preset) : null,
+        channels: radioChannels
+      })
+    }
+    readSettings()
+    client.on('settings', () => guard('radio settings', readSettings))
+    guard('radio setup', () => ui.radioSetup.connected(client))
     // The name for Bitchat too, with no other given.
     guard('bitchat', callBitchat)
     log.info(

@@ -1136,3 +1136,66 @@ test('someone gone from the phone’s list for a moment keeps their messages', (
 function copyOf<T>(value: T): T {
   return JSON.parse(JSON.stringify(value))
 }
+
+test('a private first channel that moves takes its chat along: the public one starts empty', (t) => {
+  const radio = new FakeRadio()
+  const messenger = new Messenger({ mesh: true })
+  messenger.setRadio(radio as never)
+  const family = { name: 'Family', private: true }
+  messenger.setRadioChannels([{ index: 0, role: 1, ...family }])
+  const first = messenger.channel!
+  first.notify = 'all'
+  messenger.send(first, 'dinner at eight')
+
+  const open = { index: 0, name: '', role: 1, private: false }
+  messenger.setRadioChannels([open, { index: 2, role: 2, ...family }])
+  const moved = messenger.contacts.get(messenger.roomId(2)!)!
+  t.deepStrictEqual(
+    messenger.thread(moved).map((m) => m.text),
+    ['dinner at eight']
+  )
+  t.equal(moved.notify, 'all')
+  t.equal(messenger.channel, first)
+  t.equal(first.notify, null)
+  t.equal(messenger.thread(first).length, 0)
+  messenger.send(moved, 'or nine')
+  t.equal(radio.sent.at(-1)!.opts.channel, 2)
+
+  // Taken off instead, its chat has nowhere to go.
+  messenger.send(first, 'hello all')
+  messenger.setRadioChannels([open])
+  t.equal(messenger.thread(first).length, 1)
+})
+
+test('one moved while ekho was closed takes its chat along too', (t) => {
+  const family = { name: '', private: true, print: 'aa' }
+  const earlier = new Messenger({ mesh: true })
+  earlier.setRadio(new FakeRadio() as never)
+  earlier.setRadioChannels([{ index: 0, role: 1, ...family }])
+  earlier.send(earlier.channel!, 'dinner at eight')
+
+  const state = JSON.parse(JSON.stringify(earlier))
+  const messenger = new Messenger({ mesh: true, state })
+  messenger.setRadioChannels([
+    { index: 0, name: '', role: 1, private: false },
+    { index: 1, role: 2, ...family, print: 'bb' },
+    { index: 2, role: 2, ...family }
+  ])
+  t.equal(messenger.thread(messenger.contacts.get(messenger.roomId(2)!)!).length, 1)
+  t.equal(messenger.thread(messenger.channel!).length, 0)
+})
+
+test('a public first channel keeps its chat, whatever a private one is called', (t) => {
+  const channels = [
+    { index: 0, name: '', role: 1, private: false },
+    { index: 1, name: 'mesh', role: 2, private: true, print: 'aa' }
+  ]
+  const earlier = new Messenger({ mesh: true })
+  earlier.setRadio(new FakeRadio() as never)
+  earlier.setRadioChannels(channels)
+  earlier.send(earlier.channel!, 'hello all')
+  const state = JSON.parse(JSON.stringify(earlier))
+  const messenger = new Messenger({ mesh: true, state })
+  messenger.setRadioChannels(channels)
+  t.equal(messenger.thread(messenger.channel!).length, 1)
+})

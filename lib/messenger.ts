@@ -180,6 +180,16 @@ export interface SavedState {
   still?: Record<string, number[]>
   // Lately removed messages by name, and when: copies of them stay gone.
   gone?: Record<string, number>
+  // The radio's first channel, whose chat goes by its place, when it's a
+  // private one. Missing in older state.
+  first?: First | null
+  // What the first channel's chat was last called, and where it went.
+  moved?: { called: string; id: string } | null
+}
+
+interface First {
+  name: string
+  print?: string
 }
 
 // How a linked device takes a whole state (`adopt`).
@@ -369,6 +379,8 @@ export default class Messenger extends EventEmitter {
   _radioChannels: Map<string, number>
   // What the radio last said its channels are.
   _channels: RadioChannel[]
+  _first: First | null
+  _moved: { called: string; id: string } | null
   // Whether they show, but for those hidden on their own; and the
   // conversation each has, by its index.
   mesh: boolean
@@ -537,6 +549,8 @@ export default class Messenger extends EventEmitter {
     this._read = new Map()
     this._radioChannels = new Map()
     this._channels = []
+    this._first = null
+    this._moved = null
     this.mesh = false
     this.hiddenRooms = new Set(opts.hiddenRooms ?? [])
     this._rooms = new Map()
@@ -2580,7 +2594,9 @@ export default class Messenger extends EventEmitter {
       cut,
       trimmed: Object.fromEntries(this._trimmed),
       still: this._still(),
-      gone: Object.fromEntries(this._gone)
+      gone: Object.fromEntries(this._gone),
+      first: this._first,
+      moved: this._moved
     }
   }
 
@@ -2818,9 +2834,48 @@ export default class Messenger extends EventEmitter {
   // Until the radio has said, nothing is paired: its primary channel may be
   // private.
   setRadioChannels(channels: RadioChannel[]): void {
+    const moved = this._movedFrom(channels)
+    const called = this.contacts.get(MESH)?.name
+    const first = firstOf(channels)
+    if (first !== undefined) this._first = first.private === false ? null : idOf(first)
     this._channels = channels
     this._pair()
+    // Its chat goes with it: left behind, what's written there next would go
+    // to everyone on the channel now in its place.
+    if (moved !== null) {
+      const id = this.roomId(moved)!
+      if (called !== undefined) this._moved = { called, id }
+      this._moveFirst(id)
+    }
     this.emit('contacts')
+  }
+
+  // Where a private channel that was the radio's first is now, if another took
+  // its place there, or null. The first one's chat goes by its place.
+  _movedFrom(channels: RadioChannel[]): number | null {
+    const was = this._first
+    const now = firstOf(channels)
+    if (was === null || now === undefined || this._meshIrc !== null) return null
+    const same = (c: RadioChannel) => {
+      const { name, print } = idOf(c)
+      return c.private !== false && name === was.name && print === was.print
+    }
+    if (same(now)) return null
+    return channels.find((c) => c.role !== 0 && same(c))?.index ?? null
+  }
+
+  _moveFirst(id: string): void {
+    const first = this.contacts.get(MESH)
+    const own = this.contacts.get(id)
+    if (first !== null && own !== null) {
+      own.notify ??= first.notify
+      own.alias ??= first.alias
+      first.notify = null
+      first.alias = null
+    }
+    if (!this._threads.has(MESH)) return
+    this._join(MESH, id)
+    this.emit('linked')
   }
 
   _pair(): void {
@@ -2940,6 +2995,14 @@ export default class Messenger extends EventEmitter {
   // one the radio doesn't use.
   roomId(index: number): string | null {
     return this._rooms.get(index) ?? null
+  }
+
+  // Where the first channel's chat went when it was called this, for what was
+  // written there meanwhile; null when it isn't here any more.
+  movedTo(called: string): Contact | null {
+    if (this._moved?.called !== called) return null
+    const { id } = this._moved
+    return this.radioChannelOf(id) === null ? null : this.contacts.get(id)
   }
 
   // Whether a radio channel has its own key, so only those with it can read
@@ -3300,7 +3363,8 @@ export default class Messenger extends EventEmitter {
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
         ...(answers === undefined ? {} : { answers }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
-        ...(sealed ? { sealed: true as const } : {})
+        ...(sealed ? { sealed: true as const } : {}),
+        ...calledOf(contact)
       })
     } else if (SLOW.includes(msg.via)) {
       this._unsent.push({ contact, msg })
@@ -3837,7 +3901,8 @@ export default class Messenger extends EventEmitter {
       ...(answered?.ref === undefined ? {} : { reply: answered.ref }),
       ...(msg.answers === undefined ? {} : { answers: msg.answers }),
       ...(msg.wrote === undefined ? {} : { wrote: msg.wrote }),
-      ...(this.sealed(msg) ? { sealed: true as const } : {})
+      ...(this.sealed(msg) ? { sealed: true as const } : {}),
+      ...calledOf(contact)
     }
     this.relay!(msg.ref === undefined ? again : command)
     this.emit('update', msg)
@@ -5382,6 +5447,8 @@ export default class Messenger extends EventEmitter {
     this.heard.load(state.heard ?? {})
     if (state.mine !== undefined) this._mine = state.mine
     this._parted = readParted(state.parted)
+    this._first = state.first ?? null
+    this._moved = state.moved ?? null
     this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
     this._gone = new Map(Object.entries(state.gone ?? {}))
 
@@ -6179,4 +6246,18 @@ function readParted(saved: unknown): Map<string, Parted> {
 // The earlier of two times, either of them unknown.
 function first(a: number | null, b: number | null): number | null {
   return a === null || b === null ? (a ?? b) : Math.min(a, b)
+}
+
+function firstOf(channels: RadioChannel[]): RadioChannel | undefined {
+  return channels.find((c) => c.index === 0 && c.role !== 0)
+}
+
+function idOf({ name, print }: RadioChannel): First {
+  return { name: name ?? '', ...(print === undefined ? {} : { print }) }
+}
+
+// The first channel's chat goes by its place, and another can be there by the
+// time the phone reads this.
+function calledOf({ id, name }: Contact): { called?: string } {
+  return id === MESH ? { called: name } : {}
 }
