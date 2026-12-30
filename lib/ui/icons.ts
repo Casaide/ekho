@@ -726,3 +726,29 @@ export function ticks(two: boolean, color: string): any {
     })
   return view({ width: two ? 16 : 11, height: 11 }, [...tick(0), ...(two ? tick(5) : [])])
 }
+
+// The pencil on a picture that a tap changes.
+const PENCIL = 32
+
+// `node`, a picture that a tap changes, with a pencil on it to say so.
+export function changes(node: any, onpress: () => void): any {
+  node.appendChild(
+    view(
+      {
+        position: 'absolute',
+        right: 6,
+        bottom: 6,
+        width: PENCIL,
+        height: PENCIL,
+        borderRadius: PENCIL / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.panel
+      },
+      [glyph('edit', colors.text)]
+    )
+  )
+  node.style = { ...node.style, cursor: 'pointer' }
+  node.changes = true
+  return press(node, onpress)
+}

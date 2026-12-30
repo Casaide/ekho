@@ -25,7 +25,7 @@ import type Messenger from '../messenger.ts'
 import type { Person } from '../presence.ts'
 import { NETWORKS } from '../networks.ts'
 import type { Marked } from '../networks.ts'
-import { glyph, pushpin } from './icons.ts'
+import { changes, glyph, pushpin } from './icons.ts'
 import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
 import { sharedWith } from './gallery.ts'
@@ -264,43 +264,77 @@ export default class ContactScreen {
     return null
   }
 
-  // A channel's picture, for everyone in it: who set it, and, while editing,
-  // setting it. Only where its key keeps others out; a linked device leaves
-  // that to the phone.
+  // Picking a picture for it, or null where that isn't yours to do here: a
+  // channel's only where its key keeps others out, and a linked device leaves
+  // both to the phone.
+  _changes(contact: Contact, name: string): (() => void) | null {
+    const { profiling, sharing, linking } = this.ui
+    const given = givenKey(contact) !== null
+    if (given ? !profiling?.has(contact) || linking.role === 'linked' : !sharing?.has(contact.id)) {
+      return null
+    }
+    return () => {
+      this._picking = contact
+      this.pick.seed = seedOf(contact)
+      this.pick.note = given
+        ? 'only you will see it'
+        : 'everyone in ' + name + ' who uses ekho will see it'
+      this.pick.open()
+    }
+  }
+
+  // A topic's or a channel's picture: a tap on it changes it. Beside a
+  // channel's, who set it, as anyone in it can.
   _picture(contact: Contact, name: string): void {
     const content = this._page
-    const { sharing, messenger } = this.ui
-    const set = this.ui.profiling?.roomSetBy(contact) ?? null
-    if (set !== null) {
-      const by = messenger.contacts.byNostr(set.by)
-      const who =
-        set.by === (messenger.phone ?? messenger.mine.nostr) || set.by === sharing?.rooms.publicKey
-          ? 'you'
-          : by?.saved
-            ? displayName(by)
-            : 'someone in this channel'
-      const words = 'picture set by ' + who
-      content.appendChild(
-        view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-          avatar(seedOf(contact), SHOWN, { picture: this.ui.picture(contact), height: SHOWN }),
-          view({ flex: 1, gap: 4 }, [
-            text(style.say(words, [who]), { color: colors.text, fontSize: 15 }),
-            text(dayLabel(set.at, messenger.now()), { color: colors.muted, fontSize: 14 })
+    const { sharing, messenger, profiling } = this.ui
+    const topic = isTopic(contact)
+    const by = topic ? null : (profiling?.roomSetBy(contact) ?? null)
+    const set = topic ? (profiling?.given(contact)?.picture ?? null) !== null : by !== null
+    const change = this._changes(contact, name)
+    this._pickError()
+    if (!set && change === null) return
+
+    const face = avatar(seedOf(contact), SHOWN, {
+      picture: this.ui.picture(contact),
+      height: SHOWN
+    })
+    const words = [
+      ...(change === null
+        ? []
+        : [
+            text(style.say(set ? 'change picture' : 'add picture'), {
+              color: colors.text,
+              fontSize: 17
+            })
           ])
-        ])
+    ]
+    if (by !== null) {
+      const person = messenger.contacts.byNostr(by.by)
+      const who =
+        by.by === (messenger.phone ?? messenger.mine.nostr) || by.by === sharing?.rooms.publicKey
+          ? 'you'
+          : person?.saved
+            ? displayName(person)
+            : 'someone in this channel'
+      words.push(
+        text(style.say('picture set by ' + who, [who]), { color: colors.text, fontSize: 15 }),
+        text(dayLabel(by.at, messenger.now()), { color: colors.muted, fontSize: 14 })
       )
     }
-    if (!this._editing) return
-    if (this.pick.error !== null) {
-      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
+    const beside = view({ flex: 1, gap: 4 }, words)
+    if (change !== null) {
+      changes(face, change)
+      press(beside, change)
     }
-    if (!sharing?.has(contact.id)) return
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [face, beside])
+    )
+    if (!this._editing || change === null) return
+    if (set) this._removes(contact)
+    if (topic) return
 
     const { nostr, bluetooth } = this.ui.setup
-    const note = 'everyone in ' + name + ' who uses ekho will see it'
-    content.appendChild(
-      this._pictureLinks(contact, set !== null, note, () => this._share(contact, null))
-    )
     content.appendChild(
       text(style.say('everyone here on ekho sees it, and can change it.' + this._limits()), {
         color: colors.muted,
@@ -311,16 +345,15 @@ export default class ContactScreen {
     if (!nostr && !bluetooth) content.appendChild(nostrFix(this.ui))
   }
 
-  _pictureLinks(contact: Contact, set: boolean, note: string, remove: () => void): any {
-    const open = () => {
-      this._picking = contact
-      this.pick.note = note
-      this.pick.open()
-    }
-    return view({ flexDirection: 'row', gap: 16 }, [
-      link(set ? 'change picture' : 'add picture', open),
-      ...(set ? [link('remove', remove)] : [])
-    ])
+  _pickError(): void {
+    if (this.pick.error === null) return
+    this._page.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
+  }
+
+  _removes(contact: Contact): void {
+    const remove = () =>
+      givenKey(contact) === null ? this._share(contact, null) : this._give(contact, null)
+    this._page.appendChild(view({ flexDirection: 'row' }, [link('remove picture', remove)]))
   }
 
   // A machine's picture, a topic's or a room's to control is yours to give, and stays on your
@@ -338,26 +371,6 @@ export default class ContactScreen {
     if (this.ui.linking.role === 'linked') return 'set it on your phone'
     profiling.profiles.give(givenKey(contact)!, picture)
     return null
-  }
-
-  // Giving a machine, a topic or a room to control a picture; a linked device leaves that to the
-  // phone.
-  _givePicture(contact: Contact): void {
-    const { profiling, linking } = this.ui
-    if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
-    const content = this._page
-    if (this.pick.error !== null) {
-      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 13 }))
-    }
-    const set = (profiling.given(contact)?.picture ?? null) !== null
-    // A topic has no card to show it on.
-    if (set && contact.channel) {
-      const picture = this.ui.picture(contact)
-      content.appendChild(avatar(seedOf(contact), SHOWN, { picture, height: SHOWN }))
-    }
-    content.appendChild(
-      this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
-    )
   }
 
   // Who else in a private channel uses ekho, as their cards say, each a tap
@@ -795,14 +808,14 @@ export default class ContactScreen {
         )
       }
     }
+    if (!contact.channel) this._pickError()
     this._first(contact, name)
     this._shared(contact)
     this._reads(contact)
     this._older(contact)
 
-    if (contact.channel && givenKey(contact) === null) this._picture(contact, name)
-    else if (this._editing && givenKey(contact) !== null) this._givePicture(contact)
     if (contact.channel) {
+      this._picture(contact, name)
       this._members(contact)
       this._notify(contact)
     }
@@ -842,6 +855,9 @@ export default class ContactScreen {
     } else this._public(contact, name)
 
     if (this._editing) {
+      if (!contact.channel && (this.ui.profiling?.given(contact)?.picture ?? null) !== null) {
+        if (this._changes(contact, name) !== null) this._removes(contact)
+      }
       // A machine has one name, yours to change; a person's own stays theirs.
       const machine = contact.machine !== null
       this._alias.placeholder = style.say(machine ? 'name' : 'alias, optional')
@@ -1138,6 +1154,7 @@ export default class ContactScreen {
           name,
           facts: [told?.about ?? '', style.say(line, names)],
           picture: ui.picture(contact),
+          change: givenKey(contact) === null ? null : this._changes(contact, name),
           mast: contact.machine !== null || contact.fleet !== null,
           known: person ? this._known(contact) : null
         })

@@ -545,26 +545,26 @@ test('a picked picture can be put in a colour, its square kept', async (t) => {
   picked.push(photo)
   await screen.pick.open()
   ui.render()
-  for (const name of ['None', 'Green', 'Blue', 'Purple', 'Pink', 'Orange', 'Gold']) {
+  for (const name of ['None', 'Yours', 'Yellow', 'Red', 'Blue', 'Rose', 'Cream']) {
     t.ok(texts(ui.root).includes(name), name + ' to choose')
   }
   t.equal(pictures(ui.root).length, 8, 'each as the picture would look, under the picture')
 
   screen.pick._picked.crop.move(-100, 0)
   const before = pictures(ui.root)[0]
-  t.ok(touch(ui.root, 'Purple'))
+  t.ok(touch(ui.root, 'Blue'))
   await new Promise((resolve) => setTimeout(resolve, 10))
   t.ok(pictures(ui.root)[0] !== before, 'shown in it at once')
   await screen.pick.use()
   t.deepStrictEqual(cropped, [{ x: 0, y: 0, side: 48 }], 'the square as it was')
   const { data } = jpeg.decode(given[0])
-  t.ok(data[2] > data[1], 'cut from the purple one')
+  t.ok(data[2] > data[1], 'cut from the blue one')
 
   // Back to how it was picked.
   picked.push(photo)
   await screen.pick.open()
   ui.render()
-  screen.pick.choose('green')
+  screen.pick.choose('blue')
   screen.pick.choose('none')
   await screen.pick.use()
   t.deepStrictEqual(given[1], photo, 'untouched')
@@ -581,7 +581,7 @@ test('on the smallest phone, every colour and the button under them still show',
   await pick.open()
   pick.error = "couldn't make that picture small enough"
   ui.render()
-  const row = pick._boxes.get('gold').box.parent.parent
+  const row = pick._boxes.get('cream').box.parent.parent
   // Laid out when the window next draws.
   await until(() => row.measure().width > 0)
   t.ok(
@@ -605,7 +605,7 @@ test('a picture the filters cannot read is still used, with none offered', async
   picked.push(jpegOf(640, 480))
   await screen.pick.open()
   ui.render()
-  t.notOk(low(texts(ui.root)).includes('green'))
+  t.notOk(low(texts(ui.root)).includes('yellow'))
   await screen.pick.use()
   t.equal(cropped.length, 1)
 })
@@ -900,6 +900,22 @@ test('a contact met in person goes by the name their profile gives, unless you n
 
 const NAS = '7'.repeat(64)
 
+// The picture on the screen that a tap changes, if one can be.
+function changing(node: any): any {
+  if (node.changes === true) return node
+  for (const child of node.children ?? []) {
+    const found = changing(child)
+    if (found !== null) return found
+  }
+  return null
+}
+
+function tapPicture(root: any): void {
+  const node = changing(root)
+  node.emit('pointerdown', { x: 2, y: 2 })
+  node.emit('pointerup', { x: 2, y: 2 })
+}
+
 test("a machine's picture is kept with it, for you and your linked devices", (t) => {
   const { c, nostr, messenger, ui, profiling } = screens(t)
   const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
@@ -935,13 +951,12 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   const { messenger, ui, profiling, picked } = screens(t)
   const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
   ui.showInfo(nas)
-  ;(ui as any)._contact._edit()
-  t.ok(texts(ui.root).includes('Add picture'))
-  t.notOk(low(texts(ui.root)).includes('remove'))
+  t.notOk(low(texts(ui.root)).includes('remove picture'), 'none to remove')
 
   picked.push(jpegOf(640, 480))
   const { pick } = (ui as any)._contact
-  touch(ui.root, 'Add picture')
+  // On its card, with nothing opened first.
+  tapPicture(ui.root)
   await until(() => pick.cropping)
   ui.render()
   t.ok(texts(pick.root).includes('Only you will see it'))
@@ -949,13 +964,14 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   ui.render()
   t.deepStrictEqual(profiling.profiles.get(machineKey(NAS))!.picture, picture())
   t.ok(pictures((ui as any)._contact.root).includes(ui.picture(nas)!), 'on its info')
-  t.ok(texts(ui.root).includes('Change picture'))
 
-  touch(ui.root, 'Remove')
+  ;(ui as any)._contact._edit()
+  ui.render()
+  touch(ui.root, 'Remove picture')
   await tick()
   ui.render()
   t.equal(ui.picture(nas), null)
-  t.ok(texts(ui.root).includes('Add picture'))
+  t.notOk(low(texts(ui.root)).includes('remove picture'))
 
   // Removed on a linked device while the square was being chosen.
   picked.push(jpegOf(640, 480))
@@ -969,15 +985,14 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   // Linked, it's the phone's to set.
   ui.linking = { role: 'linked' } as never
   ui.render()
-  t.notOk(low(texts(ui.root)).includes('add picture'))
+  t.equal(changing(ui.root), null)
 })
 
 test('a room you control has a picture of its own, yours alone', (t) => {
   const { nostr, messenger, ui, profiling } = screens(t)
   const room = messenger.addFleet(NAS, 'the workshop')
   ui.showInfo(room)
-  ;(ui as any)._contact._edit()
-  t.ok(texts(ui.root).includes('Add picture'))
+  t.ok(changing(ui.root) !== null)
   profiling.profiles.give(fleetKey(NAS), picture())
   t.ok(fs.existsSync(ui.picture(room)!))
   t.equal(nostr.sends.length, 0, 'sent to nobody')
@@ -1035,13 +1050,13 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   const { messenger, ui, profiling, picked } = screens(t)
   const alerts = messenger.followTopic(ALERTS)
   ui.showInfo(alerts)
-  ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('Add picture'))
-  t.notOk(low(texts(ui.root)).includes('remove'))
+  t.notOk(low(texts(ui.root)).includes('remove picture'))
+  t.ok(texts(ui.root).includes('ntfy topic'), 'its server is further down')
 
   const { pick } = (ui as any)._contact
   picked.push(jpegOf(640, 480))
-  touch(ui.root, 'Add picture')
+  tapPicture(ui.root)
   await until(() => pick.cropping)
   ui.render()
   t.ok(texts(pick.root).includes('Only you will see it'))
@@ -1050,7 +1065,9 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   t.ok(pictures((ui as any)._contact.root).includes(ui.picture(alerts)!), 'on its info')
   t.ok(texts(ui.root).includes('Change picture'))
 
-  touch(ui.root, 'Remove')
+  ;(ui as any)._contact._edit()
+  ui.render()
+  touch(ui.root, 'Remove picture')
   await tick()
   ui.render()
   t.equal(ui.picture(alerts), null)
