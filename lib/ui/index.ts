@@ -122,6 +122,7 @@ import type Backups from '../backups.ts'
 import type Trimmer from '../trimmer.ts'
 import type BackupFolder from '../backup-folder.ts'
 import type Storage from '../storage.ts'
+import { biggest } from '../files.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
@@ -1424,10 +1425,11 @@ export default class Ui extends EventEmitter {
   // Have them choose photos they have: each is offered as it's copied.
   async sendPhotos(contact: Contact): Promise<void> {
     this.say(null)
+    const told = this.attachments!.connects(contact)
     try {
       const { to, files, left } = await this.attachments!.choose(contact)
       if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
-      if (to !== null) await this.sendFiles(to, files)
+      if (to !== null) await this.sendFiles(to, files, told)
     } catch (err) {
       this.unsent(err as Error)
     }
@@ -1440,8 +1442,13 @@ export default class Ui extends EventEmitter {
   }
 
   // Files the user chose in another app, one after another: each is copied
-  // first, and needs the room.
-  async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
+  // first, and needs the room. `told`: that it means connecting directly was on
+  // screen, as it is over the message box.
+  async sendFiles(
+    contact: Contact,
+    files: Picked[],
+    told = this.attachments!.connects(contact, null, biggest(files))
+  ): Promise<void> {
     const { messenger } = this
     let id = contact.id
     // Joined with someone while one is copied: the rest are theirs.
@@ -1459,7 +1466,7 @@ export default class Ui extends EventEmitter {
         continue
       }
       try {
-        await this.attachments!.offer(now, file)
+        await this.attachments!.offer(now, file, told)
       } catch (err) {
         this.unsent(err as Error)
       }

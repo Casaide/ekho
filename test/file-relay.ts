@@ -311,7 +311,8 @@ test('lost by the relay, it is left there anew, but not for ever', async (t: any
   const second = await ana.offer(data)
   await until(() => bo.files.records.length === 2 && bo.files.records[1].held === true)
   bo.files.want(bo.files.records[1])
-  await until(() => ana.files.relayFor('bo', 1) === null)
+  await until(() => ana.files.relayed(second) === null)
+  t.equal(ana.files.relayFor('bo', 1), URL, 'others may still')
   await until(() => bo.files.records[1].held === undefined)
   t.equal(second.state, 'wanted')
   t.deepStrictEqual(ana.files.waiting(), ['bo'], 'straight, then')
@@ -384,4 +385,78 @@ test('how a file is sealed and signed for a relay stays the same', async (t: any
   t.equal(event.content, '4Vr3rnJUuZVQi25Ln8TEkcsrsjaQ')
   t.deepStrictEqual(await files.get(URL, 'ab'.repeat(32), 3, 1), [b4a.from('hello')])
   t.deepStrictEqual(await files.get(URL, 'ab'.repeat(32), 2, 2), [], 'up to the first missing')
+})
+
+test('offers heard in another order than said leave it as it was said last', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  await bo.close()
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => stored(sent))
+  await ana.close()
+  t.equal(bo.waits.length, 2)
+  bo.waits.reverse()
+  bo.start()
+  bo.online(relay)
+  t.equal(bo.files.records[0].held, true)
+  bo.files.want(bo.files.records[0])
+  await until(() => bo.files.records[0].state === 'done')
+})
+
+test('once it takes no files, all of them are heard to come straight', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  relay.no = 'blocked: no such kind'
+  for (let i = 0; i < 3; i++) await ana.offer(crypto.randomBytes(100 + i))
+  await until(() => bo.files.records.length === 3)
+  t.ok(bo.files.records.every((r) => r.held === false))
+  ana.online(relay)
+  await until(() => bo.files.records.every((r) => r.held === undefined))
+  t.pass()
+})
+
+test('kept to it, not, and again: they hear it each time', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(PIECE))
+  await until(() => bo.files.records[0]?.held === true)
+  ana.url = null
+  ana.files.go()
+  await until(() => bo.files.records[0].held === undefined)
+  ana.url = URL
+  ana.files.go()
+  await until(() => bo.files.records[0].held === true)
+  t.equal(sent.up, 1)
+  const said = ana.said.length
+  ana.files.go()
+  t.equal(ana.said.length, said, 'nothing new, nothing said')
+})
+
+test('one that hangs up on every piece is given up on for that file', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  relay.takes = 0
+  const sent = await ana.offer(crypto.randomBytes(PIECE))
+  let tries = 0
+  while (ana.files.relayed(sent) !== null && tries++ < 20) {
+    ana.online(relay)
+    await until(() => relay.sockets.length === 0 && ana.files._runs.size === 0)
+  }
+  t.equal(tries, 6)
+  await until(() => bo.files.records[0].held === undefined)
+  t.equal(ana.files.relayFor('bo', 1), URL)
+})
+
+test('stopped while the relay is away, it is taken down once it is back', async (t: any) => {
+  const { ana, relay } = pair(t)
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(2 * PIECE))
+  await until(() => stored(sent))
+  relay.hangUp()
+  ana.files.stop(sent)
+  t.equal(relay.events.size, 2)
+  await ana.close()
+  ana.start()
+  ana.online(relay)
+  await until(() => relay.events.size === 0)
+  await until(() => ana.files.records[0].down === undefined)
+  t.pass()
 })

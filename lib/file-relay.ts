@@ -147,14 +147,15 @@ export default class FileRelay {
     return pieces
   }
 
-  // Take its pieces down. Not waited for: they go at their date anyway.
-  drop(url: string, secret: string, count: number): void {
+  // Take its pieces down. Rejects as `put` does.
+  async drop(url: string, secret: string, count: number): Promise<void> {
     const { sign, publicKey } = keysOf(secret)
     const tags = Array.from({ length: count }, (_, i) => ['a', `${KIND}:${publicKey}:${i}`])
     for (let i = 0; i < tags.length; i += 100) {
       const some = [...tags.slice(i, i + 100), ['k', String(KIND)]]
       const event = { kind: DELETE, created_at: this._seconds(), tags: some, content: '' }
-      this._write(url, ['EVENT', pure.finalizeEvent(event, sign)])
+      const signed = pure.finalizeEvent(event, sign)
+      await this._ask(url, signed.id, ['EVENT', signed])
     }
   }
 

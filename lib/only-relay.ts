@@ -1,7 +1,6 @@
 import { proven } from './agreements.ts'
 import { machineRelays, onlyRelay } from './contacts.ts'
 import { relay } from './setup.ts'
-import { SUGGESTED_RELAYS } from './relays.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, OnlyRelay } from './types.ts'
 
@@ -10,6 +9,8 @@ import type { Contact, OnlyRelay } from './types.ts'
 export const TYPE = 'ekho/relay'
 
 const MAX = 1024
+// How names end on networks of one's own.
+const HOME = ['.ts.net', '.local', '.lan', '.home', '.home.arpa', '.internal']
 // In place of when we last said it: to say again, dated now.
 const ANEW = -1
 // The longest relay someone can ask for: it's shown to say yes to.
@@ -574,10 +575,22 @@ export function relaysToUse(
 }
 
 // The one photos and files to someone may lie on, sealed: the relay you two keep
-// to. Never one of those everyone starts with.
+// to, where its address is only of use on a network of one's own. Any other may
+// be a public one, which nothing says.
 export function ownRelay(contact: Contact | null): string | null {
   const url = contact === null ? null : onlyRelay(contact)
-  return url === null || SUGGESTED_RELAYS.includes(url) ? null : url
+  return url !== null && isHome(new URL(url).hostname) ? url : null
+}
+
+// A name or address the internet has no way to: Tailscale's, or a home's.
+export function isHome(host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '')
+  if (name.startsWith('[')) return /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(name)
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(name)
+  if (ip === null) return !name.includes('.') || HOME.some((end) => name.endsWith(end))
+  const [a, b] = [Number(ip[1]), Number(ip[2])]
+  if (a === 100) return b >= 64 && b < 128
+  return a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168)
 }
 
 // The relays it's about: the one wanted, and the last one kept to.

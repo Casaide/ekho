@@ -10,6 +10,7 @@ import type { Chosen } from '../lib/attachments.ts'
 import type { Reach } from '../lib/direct.ts'
 import Agreements, { standing } from '../lib/agreements.ts'
 import Files, { TYPE } from '../lib/files.ts'
+import { LARGEST } from '../lib/file-relay.ts'
 import { Folder } from '../lib/downloads.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
@@ -658,7 +659,12 @@ test('by the relay two keep to, a photo asks for no connection and says how it s
     held.set(String(i), data)
     return Promise.resolve()
   }
-  const relay = { up: () => up, put, get: async () => [held.get('0')!], drop: () => held.clear() }
+  const relay = {
+    up: () => up,
+    put,
+    get: async () => [held.get('0')!],
+    drop: async () => held.clear()
+  }
   for (const p of [ana, bo]) {
     p.files._relay = relay as never
     p.files._through = () => url
@@ -688,6 +694,25 @@ test('by the relay two keep to, a photo asks for no connection and says how it s
   talk(ana, bo)
   t.ok(shows(ana).includes('Delivered'))
   t.equal(held.size, 0)
+})
+
+test('a relay that turns files down never has anyone agree to connect', async (t: any) => {
+  const { ana } = couple(t)
+  const relay = {
+    up: () => true,
+    put: () => Promise.reject(new Error('RELAY_REFUSED')),
+    get: async () => [],
+    drop: async () => {}
+  }
+  ana.files._relay = relay as never
+  ana.files._through = () => 'wss://ours.test'
+  t.equal(ana.attachments.connects(ana.contact), false)
+  t.equal(ana.attachments.connects(ana.contact, null, LARGEST + 1), true, 'too big for it')
+  const picked = [1, 2, 3].map((n) => fromPicker(n + '.jpg', plainJpeg(400, 300)))
+  await ana.ui.sendFiles(ana.contact, picked)
+  await until(() => ana.attachments.connects(ana.contact))
+  t.equal(ana.files.records.length, 3)
+  t.equal(ana.contact.direct, null)
 })
 
 test('a photo of ours is stopped from its corner', async (t: any) => {

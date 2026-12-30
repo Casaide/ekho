@@ -740,14 +740,22 @@ test('no relay is connected to before setup is done, or with nostr off', (t) => 
   t.deepStrictEqual(relaysToUse({ ...setup, nostr: false }, [], true), [])
 })
 
-test('files lie only on a relay the two keep to, and never on a public one', (t) => {
+test('files lie only on a relay the two keep to, on a network of their own', (t) => {
   const contact = agree().bos()
-  t.equal(onlyRelay(contact), OURS)
-  t.equal(ownRelay(contact), onlyRelay(contact))
-  const [open] = SUGGESTED_RELAYS
-  const state = contact.onlyRelay!
-  state.url = state.said.url = state.theirs!.url = open
-  t.equal(onlyRelay(contact), open)
-  t.equal(ownRelay(contact), null)
+  const at = (url: string) => {
+    const state = contact.onlyRelay!
+    state.url = state.said.url = state.theirs!.url = url
+    t.equal(onlyRelay(contact), url)
+    return ownRelay(contact)
+  }
+  const home = ['box.tail1234.ts.net', 'box', 'box.local', '100.101.1.2:7777', '192.168.1.5']
+  for (const host of [...home, '10.0.0.2', '172.20.0.1', '[fd7a:115c:a1e0::1]']) {
+    t.equal(at('wss://' + host), 'wss://' + host)
+  }
+  const open = ['relay.test', 'nos.lol/x', 'nos.lol.', 'ts.net.evil.test', '100.1.1.1', '8.8.8.8']
+  for (const host of [...open, '172.40.0.1', '[2a00::1]', 'notts.net']) {
+    t.equal(at('wss://' + host), null, host)
+  }
+  for (const url of SUGGESTED_RELAYS) t.equal(at(url), null)
   t.equal(ownRelay(null), null)
 })

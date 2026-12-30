@@ -226,18 +226,18 @@ export default class Attachments extends EventEmitter {
 
   // Whether a file to or from them means saying yes to connecting directly,
   // where each sees the other's internet address. Not where it goes by the relay
-  // you two keep to: `record` for one there is, as not all of them do.
-  connects(contact: Contact, record: FileRecord | null = null): boolean {
+  // you two keep to: `record` for one there is, or its size, as not all of them do.
+  connects(contact: Contact, record: FileRecord | null = null, bytes = 0): boolean {
     if (this.goesNear(contact)) return false
     const { files } = this
-    const by = record === null ? files.relayFor(contact.id, 0) : files.relayed(record)
+    const by = record === null ? files.relayFor(contact.id, bytes) : files.relayed(record)
     if (by !== null) return false
     return contact.direct?.on !== true && !this._near(contact)
   }
 
   // Whether one goes to them by the relay you two keep to.
-  byRelay(contact: Contact): boolean {
-    return !this.goesNear(contact) && this.files.relayFor(contact.id, 0) !== null
+  byRelay(contact: Contact, bytes = 0): boolean {
+    return !this.goesNear(contact) && this.files.relayFor(contact.id, bytes) !== null
   }
 
   // Whether one of theirs waits for an answer.
@@ -276,13 +276,14 @@ export default class Attachments extends EventEmitter {
   }
 
   async _ask(contact: Contact, ask: () => Promise<Picked | null>): Promise<boolean> {
+    const told = this.connects(contact)
     const { picked, to } = await this._whose(contact, ask)
     if (picked === null) return false
     if (to === null) {
       picked.close()
       throw new Error('NOBODY')
     }
-    await this.offer(to, picked)
+    await this.offer(to, picked, told)
     return true
   }
 
@@ -309,8 +310,13 @@ export default class Attachments extends EventEmitter {
   }
 
   // Offer one the user chose already, here or in another app. Rejects as
-  // `send` does.
-  async offer(contact: Contact, picked: Picked): Promise<FileRecord> {
+  // `send` does. `told`: they saw that it means connecting directly. If it turns
+  // out to and they didn't, it waits for their yes in the chat.
+  async offer(
+    contact: Contact,
+    picked: Picked,
+    told = this.connects(contact, null, picked.size ?? 0)
+  ): Promise<FileRecord> {
     if (this.goesNear(contact)) return this._offerNear(contact, picked)
     // Its picture is taken on the way: the file is deleted once they have it.
     const copy = this._photos?.copying(picked) ?? null
@@ -323,7 +329,9 @@ export default class Attachments extends EventEmitter {
       const made = file === null ? Promise.resolve() : this._make(record!, file)
       made.then(() => copy?.done()).catch(noop)
     }
-    if (record.state === 'offered' || record.state === 'wanted') this.allow(contact)
+    if (told && (record.state === 'offered' || record.state === 'wanted')) {
+      this.allow(contact, record)
+    }
     return record
   }
 
@@ -334,12 +342,16 @@ export default class Attachments extends EventEmitter {
 
   // A voice note just recorded, which is kept here to be played too. Rejects as
   // `send` does, and it's still there then.
-  async sendNote(contact: Contact, { file, voice }: Recorded): Promise<void> {
+  async sendNote(
+    contact: Contact,
+    { file, voice }: Recorded,
+    told = this.connects(contact)
+  ): Promise<void> {
     const voices = this._voices!
     const to = this._messenger.contacts.get(contact.id)
     if (to === null || this.why(to) !== null) throw new Error('NOBODY')
     const name = noteName(this._messenger.now())
-    const record = await this.offer(to, { ...pickedAt(file), name, voice })
+    const record = await this.offer(to, { ...pickedAt(file), name, voice }, told)
     // It went from a copy: without this one it just isn't played here.
     await voices.add(record, file).catch(() => voices.drop(file).catch(noop))
     this.emit('update')

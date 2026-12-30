@@ -1,6 +1,6 @@
 # Files
 
-Send a file of any size, a photo, a film, a map, to someone in your contacts. It goes straight from your phone to theirs, or through a relay of your own if you two [[use only that one|People#use-only-one-relay]], and nobody else can read it. It never goes through a public relay.
+Send a file of any size, a photo, a film, a map, to someone in your contacts. It goes straight from your phone to theirs, or through a relay on your own private network if you two [[use only that one|People#use-only-one-relay]], and nobody else can read it. It never goes through a public relay.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-files.png" width="230" alt="A file received, one waiting to be downloaded, and one offered to you">
 

@@ -81,6 +81,7 @@ import type { Now } from './attachment.ts'
 import type RecordingBar from './recording.ts'
 import { voiceNote } from './voice.ts'
 import type { Sounds } from './voice.ts'
+import { biggest } from '../files.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
@@ -3755,12 +3756,15 @@ export default class Thread {
   // Files waiting for SEND, how they go, and a way to leave them out.
   _renderAdded(contact: Contact): void {
     const files = this._adding
-    const connects = this.ui.attachments?.connects(contact) === true
-    const by = files.length > 0 && this.ui.attachments!.byRelay(contact)
+    const most = biggest(files)
+    const connects = this.ui.attachments?.connects(contact, null, most) === true
+    const by = files.length > 0 && this.ui.attachments!.byRelay(contact, most)
+    // Some go by it, and the biggest can't.
+    const parts = files.length > 1 && !by && this.ui.attachments!.byRelay(contact, least(files))
     const key =
       files.length === 0
         ? ''
-        : [filesLine(files), this.ui.called(contact).name, connects, by].join('\u0000')
+        : [filesLine(files), this.ui.called(contact).name, connects, by, parts].join('\u0000')
     if (key === this._addedKey) return
     this._addedKey = key
     clear(this._added)
@@ -3771,7 +3775,8 @@ export default class Thread {
         ? 'over bluetooth, with bitchat.'
         : by
           ? 'goes through your relay, encrypted. it waits there until they download it.'
-          : 'goes straight to ' +
+          : (parts ? 'up to 25 MB goes through your relay, encrypted. bigger ' : '') +
+            'goes straight to ' +
             this.ui.called(contact).name +
             "'s phone once they accept." +
             (connects ? " you'll see each other's internet address." : '')
@@ -4755,4 +4760,9 @@ function gaps(): any {
   )
   line.waits = true
   return line
+}
+
+// The size of the smallest. One that doesn't say may be any.
+function least(files: Picked[]): number {
+  return Math.min(...files.map((f) => f.size ?? Infinity))
 }

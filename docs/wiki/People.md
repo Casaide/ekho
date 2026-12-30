@@ -185,7 +185,7 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 - **Nothing changes until it works for both.** Your messages use every relay until each phone has heard the other through yours.
 - **Messages wait.** While your phone can't reach the relay, a message says **Waiting**, or **Waiting for internet** if you're offline. While theirs can't, the relay holds it for them for as long as it's set to keep messages, so set yours to keep them a good while.
-- **Photos, files and voice notes go through it too**, up to 25 MB each. They're encrypted, wait there until the other downloads them, for a week at most, and are then deleted. You don't both need ekho open, or a direct connection. Your relay needs to take app data (event kind 30078) of up to 64 KB, as most do. Bigger files need a direct connection.
+- **Photos, files and voice notes go through it too**, up to 25 MB each, if the relay is on a private network: Tailscale, or your home's. ekho can't tell whether any other relay is public, so files don't go there. They're encrypted, wait there until the other downloads them, for a week at most, and are then deleted. You don't both need ekho open, or a direct connection. Your relay needs to take app data (event kind 30078) of up to 64 KB, as most do. Bigger files need a direct connection.
 - It's about relays only: messages still go by radio or Bluetooth when those reach them. They never go over IRC by themselves.
 - Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting, or they may not have seen yet, goes over all your relays.
 - Whoever runs the relay sees both your internet addresses and when you write.

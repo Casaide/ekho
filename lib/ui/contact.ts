@@ -34,7 +34,7 @@ import { switchRow } from './radio.ts'
 import { toggleButton } from './toggle.ts'
 import type { Reach } from '../direct.ts'
 import { standing } from '../agreements.ts'
-import { standing as relayStanding } from '../only-relay.ts'
+import { ownRelay, standing as relayStanding } from '../only-relay.ts'
 import { SUGGESTED_RELAYS } from '../relays.ts'
 import { whoisText } from './whois.ts'
 import { npub, toKey, shortNpub } from '../npub.ts'
@@ -1839,7 +1839,8 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
   const wait = ' until then, messages use every relay.'
   if (at === 'only') {
     return up
-      ? 'on for both of you. photos and files go through it too.'
+      ? 'on for both of you.' +
+          (ownRelay(contact) === null ? '' : ' photos and files go through it too.')
       : "can't reach it now, so messages wait. turn this off to use your other relays."
   }
   if (at === 'trying') {
