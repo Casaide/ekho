@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
+import { handshake } from './addresses.ts'
 import type { Person } from './agreements.ts'
 import type { KeyPair } from './nearby.ts'
 
@@ -7,11 +8,13 @@ import type { KeyPair } from './nearby.ts'
 export interface Dht extends EventEmitter {
   suspended: boolean
   createServer(
-    opts: { firewall: (key: Uint8Array) => boolean },
+    opts: { firewall: (key: Uint8Array) => boolean; createHandshake: Handshake },
     onconnection: (conn: Connection) => void
   ): Server
-  connect(key: Uint8Array, opts: { keyPair: KeyPair }): Connection
+  connect(key: Uint8Array, opts: { keyPair: KeyPair; createHandshake: Handshake }): Connection
 }
+
+type Handshake = ReturnType<typeof handshake>
 
 // Where it comes from (lib/devices.ts): made once needed, as being on it shows
 // others our address, and let go of when it isn't.
@@ -279,7 +282,7 @@ export default class Direct extends EventEmitter {
     await this._stop()
     if (pair === null || this._closed) return
     this._server = this.dht!.createServer(
-      { firewall: (remote) => !this._lets(remote) },
+      { firewall: (remote) => !this._lets(remote), createHandshake: handshake() },
       (conn: Connection) => this._onconnection(conn)
     )
     this._answering = key
@@ -310,7 +313,10 @@ export default class Direct extends EventEmitter {
       if (person === undefined || this._links.has(person.key)) continue
       if ((this._tries.get(id)?.at ?? 0) > this._now()) continue
       dials++
-      const conn = this.dht!.connect(b4a.from(person.key, 'hex'), { keyPair: person.pair })
+      const conn = this.dht!.connect(b4a.from(person.key, 'hex'), {
+        keyPair: person.pair,
+        createHandshake: handshake()
+      })
       conn.on('open', () => this._onopen(link))
       const link = this._add(conn, person, false)
     }

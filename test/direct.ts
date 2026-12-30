@@ -6,6 +6,7 @@ import b4a from 'b4a'
 import Corestore from 'corestore'
 import crypto from 'hypercore-crypto'
 import createTestnet from 'hyperdht/testnet'
+import NoiseWrap from 'hyperdht/lib/noise-wrap.js'
 import LogCarrier from 'anypath/log'
 import Direct, { FAILING, SURE } from '../lib/direct.ts'
 import Profiles from '../lib/profiles.ts'
@@ -167,7 +168,7 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
 
   // Naming one would show them whatever carries it.
   t.ok(
-    named.every((name) => name === 'keyPair'),
+    named.every((name) => name === 'keyPair' || name === 'createHandshake'),
     'nobody is named to carry it'
   )
 
@@ -366,4 +367,47 @@ test('the network is needed only while someone agreed and ekho is on screen', as
   people.pop()
   direct.check()
   t.equal(said.at(-1), 'done', 'they changed their mind')
+})
+
+// HyperDHT would tell the other end every address this device has.
+test('neither end tells a contact a private network’s address', { timeout: 60_000 }, async (t) => {
+  const [ana, bo] = await phones(t, 'ana', 'bo')
+  const said: string[] = []
+  const watch = (opts: any) => {
+    const make = opts.createHandshake
+    const createHandshake = (...args: unknown[]) => {
+      const noise = make(...args)
+      const { send } = noise
+      noise.send = (payload: any) => {
+        const private4 = { host: '100.64.0.2', port: 1 }
+        const sent = send({ ...payload, addresses4: [...payload.addresses4, private4] })
+        said.push(args[1] === null ? 'answer' : 'dial')
+        return sent
+      }
+      return noise
+    }
+    return { ...opts, createHandshake }
+  }
+  const heard: string[] = []
+  for (const { dht } of [ana, bo]) {
+    const { createServer, connect } = dht
+    dht.createServer = (opts: any, on: any) => createServer.call(dht, watch(opts), on)
+    dht.connect = (key: any, opts: any) => connect.call(dht, key, watch(opts))
+  }
+  const { recv } = NoiseWrap.prototype
+  NoiseWrap.prototype.recv = function (data: Uint8Array) {
+    const payload = recv.call(this, data)
+    heard.push(...payload.addresses4.map((a: any) => a.host))
+    return payload
+  }
+  t.teardown(() => (NoiseWrap.prototype.recv = recv))
+
+  agree(ana, bo)
+  agree(bo, ana)
+  await answering(ana)
+  bo.wanted.push('ana')
+  await until(() => ana.direct.links().length > 0 && bo.direct.links().length > 0)
+  t.ok(said.includes('dial') && said.includes('answer'))
+  t.ok(heard.length > 0, 'told how to connect')
+  t.notOk(heard.includes('100.64.0.2'))
 })
