@@ -25,6 +25,19 @@ export function onNetwork(read: () => Record<string, Address[]> = os.networkInte
   )
 }
 
+// Which networks this device is on, by its addresses there, to tell that it
+// moved.
+export function whichNetwork(read: () => Record<string, Address[]> = os.networkInterfaces): string {
+  try {
+    return Object.entries(read())
+      .flatMap(([name, all]) => all.filter(given).map((a) => name + ' ' + a.address))
+      .sort()
+      .join(', ')
+  } catch {
+    return ''
+  }
+}
+
 // Given by a network, not one the device made up with nobody there.
 function given({ address }: Address): boolean {
   return !/^(fe[89ab][0-9a-f]:|169\.254\.)/i.test(address)

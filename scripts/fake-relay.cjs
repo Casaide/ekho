@@ -10,6 +10,7 @@
 //   POST /data        the friend's app data (a profile), not a message
 //   POST /file        the friend's offer of a photo, as ekho makes one
 //   POST /drop        every connection closed
+//   POST /missed      a message to the last one subscribed, there or not
 //   GET /friend       the friend's public key
 //   GET /subscribers  how many are subscribed now
 //
@@ -23,6 +24,7 @@ const friend = generateSecretKey()
 const subscribers = new Set()
 const stored = []
 const sockets = new Set()
+let last = null
 let sent = 0
 
 const server = http.createServer((req, res) => {
@@ -48,6 +50,9 @@ const server = http.createServer((req, res) => {
   } else if (req.method === 'POST' && url.pathname === '/drop') {
     for (const socket of sockets) socket.destroy()
     res.end(String(sockets.size))
+  } else if (req.method === 'POST' && url.pathname === '/missed') {
+    publish(last, message(friend, last))
+    res.end('1')
   } else if (url.pathname === '/friend') {
     res.end(getPublicKey(friend))
   } else if (url.pathname === '/subscribers') {
@@ -134,6 +139,7 @@ server.on('upgrade', (req, socket) => {
         const pub = (message[2]['#p'] || [])[0]
         const sub = { socket, id: message[1], pub }
         subscribers.add(sub)
+        if (pub) last = pub
         mine.add(sub)
         for (const event of stored) {
           const to = event.tags.some((tag) => tag[0] === 'p' && tag[1] === pub)

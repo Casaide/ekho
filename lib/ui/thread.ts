@@ -3869,7 +3869,10 @@ export default class Thread {
       .filter((line) => line !== '')
       .map((line) => style.say(line, names))
       .join(' ')
-    const how = this._how(contact)
+    // Relays can't tell who's there: offline only says no other way sees them,
+    // and beside this one it would read as if it were down.
+    const here = this._how(contact)
+    const how = path === goes('nostr') && here === 'offline' ? '' : here
     const as = [contact.id, words, how, path].join('\n')
     if (as === this._toldAs) return
     this._toldAs = as

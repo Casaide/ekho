@@ -219,11 +219,12 @@ function bird(x: number, y: number, b: number): string {
 }
 
 // A card's colours for the small ones in a list, where many are on screen at
-// once: closer to the page, so it's the names that are read and not the cards.
+// once: a little of the page in them, so names are read first and none is dull
+// beside a picture someone chose.
 export function quiet([paper, ink, second]: Paper, night: boolean): Paper {
   return night
-    ? [mix(paper, '#0E1830', 0.4), mix(ink, '#0A1122', 0.55), mix(second, '#0E1830', 0.58)]
-    : [mix(paper, '#FBFAF5', 0.5), mix(ink, '#FBFAF5', 0.72), mix(second, '#FBFAF5', 0.6)]
+    ? [mix(paper, '#0E1830', 0.72), mix(ink, '#0A1122', 0.82), mix(second, '#0E1830', 0.86)]
+    : [mix(paper, '#FBFAF5', 0.84), mix(ink, '#FBFAF5', 0.93), mix(second, '#FBFAF5', 0.9)]
 }
 
 // The small one beside a name: the same sky and thing, cut down to what holds
