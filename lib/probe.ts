@@ -27,10 +27,12 @@ export function probe(socket: Pingable, timeout = 10_000): Promise<boolean | nul
     socket.on('pong', onpong)
     socket.on('close', onclose)
     timer = setTimeout(() => {
-      done(false)
+      // Said once it has closed, so whatever keeps it knows by then.
       try {
         socket.destroy(new Error('no answer to a ping'))
-      } catch {}
+      } catch {
+        done(false)
+      }
     }, timeout)
     try {
       socket.ping()

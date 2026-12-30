@@ -9,7 +9,7 @@ The Mac mirrors your phone: same conversations, channels and people, and what yo
 
 The Mac then shows "via your phone" with what the phone can send on, and your contacts' and channels' pictures, the photos and voice notes in your chats and your own profile as the phone has them. The link is encrypted end to end, phone to Mac, with no server in between; it uses Holepunch's peer-to-peer stack.
 
-**Anything you do on the Mac happens on the phone too:** saving, renaming or deleting someone, muting someone in a public chat, following a place or ntfy topic, joining a channel. Reading a chat on one reads it on the other, so neither keeps notifying. Lines hidden as spam show as "N hidden" on both.
+**Anything you do on the Mac happens on the phone too:** saving, renaming or deleting someone, muting someone in a public chat, following a place or ntfy topic, joining a channel. Reading a chat on one reads it on the other, so neither keeps notifying. A chat open on the Mac is read while ekho is the window in front. Lines hidden as spam show as "N hidden" on both.
 
 **The usual shortcuts work** wherever you type: Cmd+C, Cmd+X and Cmd+V to copy, cut and paste, and Cmd+A to select all. Cmd+Q quits ekho.
 

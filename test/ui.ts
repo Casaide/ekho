@@ -7162,6 +7162,25 @@ test('a path that drops and comes back moves only the locks, not the messages', 
   t.deepStrictEqual(locks(), [false, false, false, true], 'an open line keeps its own')
 })
 
+test('a chat left open behind another window reads nothing until it is in front', (t) => {
+  const { ui, messenger, stream, tomas } = twoWays(t)
+  const reads: string[] = []
+  messenger.on('read', (contact: any) => reads.push(contact.id))
+  const says = (words: string) => stream.serve(':tomas!t@h PRIVMSG dom :' + words + '\r\n')
+  ui.select(tomas)
+
+  ui.setFront(false)
+  says('hi')
+  t.equal(messenger.unread(tomas), 1)
+  t.deepStrictEqual(reads, [], 'so no other device takes it as read')
+
+  ui.setFront(true)
+  t.equal(messenger.unread(tomas), 0)
+  t.deepStrictEqual(reads, [tomas.id])
+  says('there?')
+  t.equal(messenger.unread(tomas), 0, 'read as it comes')
+})
+
 test('back from another app, the keyboard opening again leaves the reader where they were', async (t) => {
   const { ui, messenger, lena, thread } = twoWays(t)
   for (let i = 0; i < 40; i++) messenger.send(lena, 'line ' + i)

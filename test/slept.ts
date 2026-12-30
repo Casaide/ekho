@@ -93,6 +93,14 @@ test('one that does not answer is ended, so it connects again', async (t) => {
   t.ok(socket.destroyed !== null)
 })
 
+test('and is said once it has closed, so it can be taken up at once', async (t) => {
+  const socket = new FakeSocket(false)
+  let closed = false
+  socket.on('close', () => (closed = true))
+  t.equal(await probe(socket, 20), false)
+  t.ok(closed)
+})
+
 test('one still connecting is left alone', async (t) => {
   const socket = new FakeSocket(false, false)
   t.equal(await probe(socket, 20), null, 'not open: nothing to say')

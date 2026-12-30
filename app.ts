@@ -429,6 +429,7 @@ function probeSockets(why: string, open = false): void {
       if (alive !== false) return
       log.info('app: a connection didn’t answer after ' + why + ', connecting again')
       takeUpTopics()
+      retryRelays()
     })
   }
 }
@@ -3759,9 +3760,16 @@ if (Bare.platform === 'android' && notifier !== null) {
 }
 
 // On a Mac, ekho is in front while its window is the key window.
-if (Bare.platform === 'darwin' && notifier !== null) {
-  window.native.on('didBecomeKey', () => (notifier.foreground = true))
-  window.native.on('didResignKey', () => (notifier.foreground = false))
+// Behind another, it reads nothing: a linked one left on a chat would have the
+// phone take its new messages as read, and their notifications away.
+if (Bare.platform === 'darwin') {
+  const front = (on: boolean) => {
+    if (notifier !== null) notifier.foreground = on
+    ui.setFront(on)
+  }
+  window.native.on('didBecomeKey', () => front(true))
+  window.native.on('didResignKey', () => front(false))
+  front(window.native.keyWindow)
 }
 
 // While ekho is off screen on Android, a foreground service keeps it running,

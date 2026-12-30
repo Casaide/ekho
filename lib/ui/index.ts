@@ -543,6 +543,8 @@ export default class Ui extends EventEmitter {
   compact: boolean
   // On screen: off while Android has the app paused.
   visible: boolean
+  // In front: off on a desktop while another window is, as nobody reads this one.
+  front: boolean
   // When it last came back on screen.
   _returned: number
   // The info pane beside a conversation: only once asked for, then until closed.
@@ -790,6 +792,7 @@ export default class Ui extends EventEmitter {
     this.width = 390
     this.compact = opts.compact ?? false
     this.visible = true
+    this.front = true
     this._returned = 0
     this.info = false
     this.onboarded = opts.onboarded !== false
@@ -2051,6 +2054,16 @@ export default class Ui extends EventEmitter {
     } else if (this.page === 'map' || (this.page === 'chats' && this._chats.starting)) {
       this.schedule()
     }
+    this._readOpen()
+  }
+
+  // In front again, as back on screen.
+  setFront(front: boolean): void {
+    this.front = front
+    this._readOpen()
+  }
+
+  _readOpen(): void {
     if (this.selected !== null && this._reading(this.selected)) {
       this.messenger.markRead(this.selected)
     }
@@ -2059,6 +2072,7 @@ export default class Ui extends EventEmitter {
   _reading(contact: Contact): boolean {
     return (
       this.visible &&
+      this.front &&
       this.page === 'thread' &&
       this.selected !== null &&
       contact.id === this.selected.id
