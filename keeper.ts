@@ -2,17 +2,13 @@
 // other devices (lib/always-on.ts). Run it on a Raspberry Pi or any computer
 // that stays on, with Bare:
 //
-//   bare keeper.ts [--name pi] [--data <folder>] [--no-relay] [code]
+//   bare keeper.ts [--name pi] [--data <folder>] [code]
 //
 // Give it a linking code from the phone the first time; after that it starts
 // linked. The phone then sends it the IRC login and goes through it, and
 // reads what it saw from where it stopped. When the phone turns on
 // notifications, it also wakes the phone for messages while ekho there is
 // closed.
-//
-// It also carries the phone's connections to its contacts where their networks
-// can't connect, which shows those contacts this device's internet address:
-// --no-relay keeps it from that.
 //
 // Several people can share one always-on device: each runs their own, with
 // their own --data and --name (a service each, `ekho-keeper@<name>`).
@@ -25,7 +21,7 @@ import safetyCatch from 'safety-catch'
 import AlwaysOn from './lib/always-on.ts'
 import { parse } from './lib/code.ts'
 
-const USAGE = 'Usage: bare keeper.ts [--name pi] [--data <folder>] [--no-relay] [code]'
+const USAGE = 'Usage: bare keeper.ts [--name pi] [--data <folder>] [code]'
 
 const args = Bare.argv.slice(2)
 if (args.includes('--help') || args.includes('-h')) {
@@ -38,8 +34,6 @@ const option = (name: string) => {
 }
 const name = option('name') ?? os.hostname().slice(0, 40)
 const data = option('data') ?? path.join(os.homedir(), '.ekho-keeper')
-const relay = !args.includes('--no-relay')
-if (!relay) args.splice(args.indexOf('--no-relay'), 1)
 const typed = args[0] ?? null
 // Anything else starting with a dash is an option we don't know, not a code.
 if (typed !== null && typed.startsWith('-')) {
@@ -64,7 +58,6 @@ const keeper = new AlwaysOn(
   },
   {
     name,
-    relay,
     // Wake-ups for the phone, to the push server its push app uses.
     post: async (url, init) => {
       const res = await fetch(url, init)

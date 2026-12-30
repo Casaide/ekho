@@ -165,13 +165,13 @@ With your radio connected, open **Settings › Radio** and tap **Share your radi
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-direct.png" width="230" alt="A contact asking to connect directly, with allow and not now">
 
-Your phone and a saved contact's can connect straight to each other over the internet. In their info, find **Direct** in the list of how ekho reaches them and turn its switch on. ekho asks them, and they see **wants to send photos and files directly** in their chat with you. It works once you both say yes.
+Your phone and a saved contact's can connect straight to each other over the internet, with no relay in between. In their info, find **Direct** in the list of how ekho reaches them and turn its switch on. ekho asks them, and they see **wants to send photos and files directly** in their chat with you. It works once you both say yes.
 
 - **You'll see each other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. **Direct** says **Connected now** meanwhile.
 - With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr. With anyone else it's for photos and files.
 - Turn it off any time: the connection ends at once.
-- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. If one of you has an [[Always-on device]], it passes the connection on by itself, and the other can see its internet address too. Everything else still works.
+- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. Everything else still works.
 
 ## Use only one relay
 

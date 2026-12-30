@@ -22,7 +22,6 @@ import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
 import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
-import { relaySecret, relayed } from './lib/relay.ts'
 import Offered from './lib/offered.ts'
 import type { Offer } from './lib/offered.ts'
 import Reads from './lib/reads.ts'
@@ -842,8 +841,7 @@ const direct =
           new Direct(linker.devices, {
             people: () => ({ people: agreements.people(), pair: agreements.pair }),
             wanted: wantedDirect,
-            busy: () => files?.moving === true,
-            relays: () => linker.carriers().map(relayed)
+            busy: () => files?.moving === true
           }),
         null
       )
@@ -2644,18 +2642,6 @@ function wireDirect() {
   nearby?.on('update', across)
   guard('direct', () => profiling?.useNearby(direct as never))
   ui.direct = direct
-  // Our always-on device carries what two networks won't let through, once
-  // there's someone to connect to.
-  const carry = () =>
-    guard('relay', () => {
-      const { generation } = agreements
-      const on = agreements.people().length > 0
-      linker.carry(on ? (device) => relaySecret(bleSeed, generation, device) : null, generation > 0)
-    })
-  carry()
-  messenger.on('contacts', carry)
-  linker.on('change', carry)
-  linker.on('role', carry)
   ui.on('select', () => direct.check())
   messenger.on('contacts', () => direct.check())
   messenger.on('update', () => direct.check())
