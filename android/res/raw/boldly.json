@@ -12,10 +12,6 @@
         "value": "${heard|ago}",
         "rows": [
           {
-            "label": "Signal",
-            "field": "snr"
-          },
-          {
             "label": "Hops",
             "field": "hops"
           }

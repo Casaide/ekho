@@ -15,6 +15,8 @@ export interface Source {
   heard: { toJSON(): Record<string, number>; through(node: string): Through | null }
   thread(contact: { id: string }): Message[]
   status(): { radio: boolean; irc: boolean; heard: number; route: Via; live?: Via[] }
+  placeName(cell: string): string
+  placeChat(cell: string): Contact | null
   radioRooms(): { id: string; name: string; channel: RadioChannel | null }[]
 }
 
@@ -35,9 +37,14 @@ export class Refused extends Error {
 }
 
 const MINUTE = 60_000
-// A Bitchat place's conversation (Messenger's isPlace, without loading it).
-const isPlace = (c: Contact) => c.channel && c.id.startsWith('geo:')
+const PLACE = 'geo:'
 const LIMIT = 30
+// Android carries only so much in one answer (half its 1 MB, two bytes a
+// letter), and drops a bigger one unsaid. Anyone in a place can write long
+// lines, so each is cut, and the oldest are left out past this many letters.
+const LINE = 2000
+const NAME = 100
+const ANSWER = 100_000
 
 export function answer(
   source: Source,
@@ -97,11 +104,10 @@ export function answer(
     case 'place.recent': {
       const wanted = text(params.place)
       if (wanted === null) throw new Refused('failed', 'which place?')
-      const place = source.contacts
-        .all()
-        .find((c) => isPlace(c) && (same(c.alias ?? '', wanted) || same(c.name, wanted)))
-      if (place === undefined) throw new Refused('failed', 'not following ' + wanted)
-      const lines = open(source.thread(place)).map((m) => line(m, place.alias ?? place.name))
+      const cell = places(source).find((c) => same(c, wanted) || same(source.placeName(c), wanted))
+      const chat = cell === undefined ? null : source.placeChat(cell)
+      if (chat === null) throw new Refused('failed', 'not following ' + wanted)
+      const lines = open(source.thread(chat)).map((m) => line(m, source.placeName(cell!)))
       return { messages: newest(lines, count(params.limit, LIMIT, 200)) }
     }
     default:
@@ -128,17 +134,33 @@ function ircChannels(source: Source): Contact[] {
     .filter((c) => c.channel && !isRadioRoom(c) && c.nicks.some((n) => n.startsWith('#')))
 }
 
-// What anyone there could read: words, not notices, and none that went
-// under a key of their own.
+// The places followed, by cell: each a chat of its own, or in a channel's.
+function places(source: Source): string[] {
+  return source.contacts
+    .all()
+    .flatMap((c) =>
+      c.channel && c.id.startsWith(PLACE) ? [c.id.slice(PLACE.length)] : (c.places ?? [])
+    )
+}
+
+// What anyone there could read: words, not notices, that went out. By radio
+// only what's known to have gone under a published key: a channel's can change.
 function open(thread: Message[]): Message[] {
-  return thread.filter((m) => m.notice !== true && m.key !== 'private' && m.hidden === undefined)
+  return thread.filter(
+    (m) =>
+      m.notice !== true &&
+      m.hidden === undefined &&
+      m.state !== 'failed' &&
+      m.state !== 'sending' &&
+      (m.via === 'lora' ? m.key === 'public' : m.key !== 'private')
+  )
 }
 
 function line(m: Message, where: string) {
   return {
     id: m.origin ?? m.rumor ?? String(m.packet ?? (m.id || m.time)),
-    from: m.from ?? 'me',
-    text: m.text,
+    from: cut(m.from ?? 'me', NAME),
+    text: cut(m.text, LINE),
     where,
     via: m.via,
     at: m.time
@@ -146,7 +168,14 @@ function line(m: Message, where: string) {
 }
 
 function newest<T extends { at: number }>(lines: T[], limit: number): T[] {
-  return lines.sort((a, b) => a.at - b.at).slice(-limit)
+  const last = lines.sort((a, b) => a.at - b.at).slice(-limit)
+  let left = ANSWER
+  const from = last.findLastIndex((l) => (left -= JSON.stringify(l).length) < 0)
+  return last.slice(from + 1)
+}
+
+function cut(words: string, most: number): string {
+  return words.length <= most ? words : words.slice(0, most - 1) + '…'
 }
 
 function count(value: unknown, fallback: number, most: number): number {

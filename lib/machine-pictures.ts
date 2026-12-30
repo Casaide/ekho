@@ -1,4 +1,7 @@
+import fs from 'bare-fs'
+import path from 'bare-path'
 import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
 
 // A picture from a machine (a script, Claude's nudge), over Nostr, where one
 // message holds 16 KB: in parts, each sent as app data and so sealed and
@@ -6,21 +9,42 @@ import b4a from 'b4a'
 // added (Messenger drops the rest before this). Nothing is fetched from
 // anywhere: the picture is in the parts.
 //
+// A relay gives each part once, in no order and maybe days late, so parts
+// are kept in a folder as they come, for as long as a relay may still have
+// the rest: ekho closing midway loses none.
+//
 // A part's body: { id, i, n, type, name, data } with `data` base64, `i` from
 // 0 and `n` parts in all, the same `id`, `type` and `name` in each.
 export const TYPE = 'ekho/picture'
 
 // At most so many parts, each at most so big, so a picture is at most about
-// 350 KB; what isn't whole after a while is forgotten.
+// 350 KB.
 export const PARTS = 32
 export const PART = 11 * 1024
-const WAIT = 10 * 60_000
-const OPEN = 4
+// From one machine, unfinished: past this many bytes or pictures, the ones
+// that got nothing for longest go.
+const HELD = 16 * 1024 * 1024
+const OPEN = 64
+// One with nothing new for this long is forgotten.
+const WAIT = 7 * 24 * 60 * 60_000
+// A whole one's parts stay until its line in the chat is surely saved: if
+// ekho ends before that, its last part comes again and finds the others.
+const SETTLED = 10 * 60_000
 const TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const INFO = 'info.json'
 
 export interface Picture {
   name: string
   type: string
+  data: Uint8Array
+}
+
+export interface Part {
+  id: string
+  i: number
+  n: number
+  type: string
+  name: string
   data: Uint8Array
 }
 
@@ -29,53 +53,158 @@ interface Coming {
   type: string
   name: string
   parts: (Uint8Array | null)[]
+  // When its newest part came, or it was whole.
   at: number
+  given: boolean
+}
+
+export interface MachinePicturesOptions {
+  now?: () => number
+  // Where parts are kept until they're whole; without one, only while ekho runs.
+  dir?: string | null
+  warn?: (err: Error) => void
 }
 
 export default class MachinePictures {
-  _coming = new Map<string, Coming>()
-  _now: () => number
+  dir: string | null
 
-  constructor(now: () => number) {
-    this._now = now
+  _now: () => number
+  _warn: (err: Error) => void
+  // By their name (`pictureName`), the one that got nothing for longest first. Null
+  // until first needed, as most people have none.
+  _coming: Map<string, Coming> | null
+
+  constructor(opts: MachinePicturesOptions = {}) {
+    this.dir = opts.dir ?? null
+
+    this._now = opts.now ?? Date.now
+    this._warn = opts.warn ?? (() => {})
+    this._coming = null
   }
 
   // The whole picture once this was its last part, else null.
-  take(from: string, body: string): Picture | null {
-    const part = read(body)
-    if (part === null) return null
-    this._forget()
-    const key = from + ':' + part.id
-    let coming = this._coming.get(key)
+  take(from: string, part: Part): Picture | null {
+    this.tidy()
+    const all = this._all()
+    const name = pictureName(from, part.id)
+    let coming = all.get(name)
     if (coming === undefined) {
-      if ([...this._coming.values()].filter((c) => c.from === from).length >= OPEN) return null
-      coming = {
-        from,
-        type: part.type,
-        name: part.name,
-        parts: new Array(part.n).fill(null),
-        at: this._now()
-      }
-      this._coming.set(key, coming)
+      const { type, name: called } = part
+      coming = { from, type, name: called, parts: empty(part.n), at: 0, given: false }
+      this._write(name, INFO, JSON.stringify({ from, type, name: called, n: part.n }))
     }
     const same =
       coming.parts.length === part.n && coming.type === part.type && coming.name === part.name
-    if (!same) return null
-    coming.parts[part.i] = part.data
-    if (coming.parts.includes(null)) return null
-    this._coming.delete(key)
-    return { name: coming.name, type: coming.type, data: b4a.concat(coming.parts as Uint8Array[]) }
+    if (!same || coming.given) return null
+    if (coming.parts[part.i] === null) {
+      coming.parts[part.i] = part.data
+      this._write(name, String(part.i), part.data)
+    }
+    coming.at = this._now()
+    all.delete(name)
+    all.set(name, coming)
+    if (coming.parts.includes(null)) {
+      this._limit(from)
+      return null
+    }
+
+    const data = b4a.concat(coming.parts as Uint8Array[])
+    if (this.dir === null) all.delete(name)
+    coming.given = true
+    coming.parts = empty(part.n)
+    return { name: coming.name, type: coming.type, data }
   }
 
-  _forget(): void {
-    const since = this._now() - WAIT
-    for (const [key, c] of this._coming) if (c.at < since) this._coming.delete(key)
+  // What nothing more will come of.
+  tidy(): void {
+    const now = this._now()
+    for (const [name, c] of this._all()) {
+      if (now - c.at > (c.given ? SETTLED : WAIT)) this._drop(name)
+    }
+  }
+
+  // A machine you removed.
+  forget(from: string): void {
+    for (const [name, c] of this._all()) if (c.from === from) this._drop(name)
+  }
+
+  _limit(from: string): void {
+    const theirs = [...this._all()].filter(([, c]) => c.from === from && !c.given)
+    let bytes = theirs.reduce((sum, [, c]) => sum + size(c), 0)
+    let count = theirs.length
+    for (const [name, c] of theirs) {
+      if (bytes <= HELD && count <= OPEN) return
+      bytes -= size(c)
+      count--
+      this._drop(name)
+    }
+  }
+
+  _drop(name: string): void {
+    this._all().delete(name)
+    if (this.dir === null) return
+    try {
+      fs.rmSync(path.join(this.dir, name), { recursive: true, force: true })
+    } catch (err) {
+      this._warn(err as Error)
+    }
+  }
+
+  // Whole or not at all: one cut short would spoil the picture.
+  _write(name: string, file: string, data: string | Uint8Array): void {
+    if (this.dir === null) return
+    try {
+      const folder = path.join(this.dir, name)
+      fs.mkdirSync(folder, { recursive: true })
+      fs.writeFileSync(path.join(folder, file + '.new'), data)
+      fs.renameSync(path.join(folder, file + '.new'), path.join(folder, file))
+    } catch (err) {
+      this._warn(err as Error)
+    }
+  }
+
+  _all(): Map<string, Coming> {
+    if (this._coming !== null) return this._coming
+    this._coming = new Map()
+    if (this.dir === null || !fs.existsSync(this.dir)) return this._coming
+    const kept: [string, Coming][] = []
+    for (const name of fs.readdirSync(this.dir) as string[]) {
+      try {
+        kept.push([name, this._read(path.join(this.dir, name))])
+      } catch (err) {
+        this._warn(err as Error)
+        this._drop(name)
+      }
+    }
+    kept.sort((a, b) => a[1].at - b[1].at)
+    for (const [name, coming] of kept) this._coming.set(name, coming)
+    return this._coming
+  }
+
+  _read(folder: string): Coming {
+    const { from, type, name, n } = JSON.parse(
+      b4a.toString(fs.readFileSync(path.join(folder, INFO)) as Uint8Array)
+    )
+    const parts = empty(n)
+    let at = fs.statSync(path.join(folder, INFO)).mtimeMs
+    for (let i = 0; i < n; i++) {
+      const file = path.join(folder, String(i))
+      if (!fs.existsSync(file)) continue
+      parts[i] = fs.readFileSync(file) as Uint8Array
+      at = Math.max(at, fs.statSync(file).mtimeMs)
+    }
+    return { from, type, name, parts, at, given: false }
   }
 }
 
-function read(
-  body: string
-): { id: string; i: number; n: number; type: string; name: string; data: Uint8Array } | null {
+// What a picture's line is known by, however its parts come and how often: so
+// one shown before, or deleted, isn't shown again.
+export function pictureName(from: string, id: string): string {
+  return b4a.toString(crypto.hash(b4a.from(TYPE + ':' + from + ':' + id)), 'hex')
+}
+
+// A part as it came, or null for what isn't one.
+export function readPart(body: string): Part | null {
   let p: any
   try {
     p = JSON.parse(body)
@@ -90,4 +219,12 @@ function read(
   const data = b4a.from(p.data, 'base64')
   if (data.byteLength === 0 || data.byteLength > PART) return null
   return { id: p.id, i: p.i, n: p.n, type: p.type, name: p.name, data }
+}
+
+function empty(n: number): (Uint8Array | null)[] {
+  return new Array(n).fill(null)
+}
+
+function size(c: Coming): number {
+  return c.parts.reduce((sum, part) => sum + (part?.byteLength ?? 0), 0)
 }

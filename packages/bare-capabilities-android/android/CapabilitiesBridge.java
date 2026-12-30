@@ -70,6 +70,11 @@ public class CapabilitiesBridge {
       return;
     }
     waiting.put(id, reply);
+    if (!alive) {
+      // Stopped since: nobody will take it.
+      away(id);
+      return;
+    }
     try {
       nativeOnEvent("call", json);
     } catch (Throwable e) {

@@ -84,7 +84,7 @@ import { add, follows, full, start, type Block } from './pasted.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as ADDED } from './added.ts'
-import MachinePictures, { TYPE as PICTURE } from './machine-pictures.ts'
+import MachinePictures, { TYPE as PICTURE, pictureName, readPart } from './machine-pictures.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -128,6 +128,8 @@ export interface MessengerOptions {
   // What to call a place when the user hasn't named it: its town.
   towns?: Towns
   topics?: string[]
+  // Pictures from machines, kept as their parts come.
+  pictures?: MachinePictures
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Whether this is a linked device: what it was sending may have gone since,
@@ -395,7 +397,7 @@ export default class Messenger extends EventEmitter {
   // Private messages with machines, once lib/machines.ts has started.
   machines: Carrier | null
   // Pictures from machines over Nostr, in parts until whole.
-  _pictures: MachinePictures
+  pictures: MachinePictures
   ntfy: Ntfy | null
   geo: Geo | null
   // Bitchat's Bluetooth mesh, once lib/near.ts has started.
@@ -547,7 +549,7 @@ export default class Messenger extends EventEmitter {
     this.logs = null
     this.nostr = opts.nostr ?? null
     this.machines = null
-    this._pictures = new MachinePictures(() => this.now())
+    this.pictures = opts.pictures ?? new MachinePictures({ now: () => this.now() })
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this.bitchat = null
@@ -2961,6 +2963,7 @@ export default class Messenger extends EventEmitter {
     }
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
+    if (contact.machine !== null) this.pictures.forget(contact.machine.key)
     this.contacts.remove(contact)
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
@@ -4950,9 +4953,14 @@ export default class Messenger extends EventEmitter {
   // it's wanted. Any other data from one says nothing here.
   _machinePicture(machine: Contact, m: Incoming): void {
     if (m.data!.type !== PICTURE) return
-    const file = this._pictures.take(m.from, m.data!.body)
+    const part = readPart(m.data!.body)
+    if (part === null) return
+    // One here already, or deleted: a relay may give its parts again.
+    const id = pictureName(m.from, part.id)
+    if (this._gone.has(id) || this.thread(machine).some((o) => o.rumor === id)) return
+    const file = this.pictures.take(m.from, part)
     if (file === null) return
-    const whole = { ...m, text: '', data: undefined, file }
+    const whole = { ...m, id, text: '', data: undefined, file }
     const said = fileIn(whole)
     this._takeNostr(machine, whole, said)
     this.emit('file', machine, said.file, file.data, { from: m.from, saved: true })

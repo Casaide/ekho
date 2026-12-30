@@ -26,6 +26,6 @@ capabilities.on('call', ({ id, verb, params }) => {
 capabilities.ready()
 ```
 
-A caller is let in only when it's signed with Boldly's key (`Capabilities.trusted()`), checked by its uid as Android gives it, never by what it says. Until `ready()`, and once the app's code stops, every call is `away`: Android may start the process for the bind with no app code running.
+A caller is let in only when it's signed with Boldly's key (`Capabilities.trusted()`), checked by its uid as Android gives it, never by what it says, before anything it sent is read. Anyone else's calls are dropped, with no answer. Until `ready()`, and once the app's code stops, every call is `away`: Android may start the process for the bind with no app code running.
 
-`android/Capabilities.java` is a copy of Boldly's `examples/android/Capabilities.java`: keep the two the same.
+`android/Capabilities.java` began as Boldly's `examples/android/Capabilities.java`. Here it also checks the caller on the binder's thread, survives a call it can't read, and says when an answer is too long to carry. Keep those when taking changes from there.

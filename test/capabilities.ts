@@ -22,6 +22,7 @@ function msg(contact: string, text: string, at: number, more: Partial<Message> =
     via: 'lora',
     state: 'received',
     time: at,
+    ...((more.via ?? 'lora') === 'lora' ? { key: 'public' } : {}),
     ...more
   } as Message
 }
@@ -29,11 +30,11 @@ function msg(contact: string, text: string, at: number, more: Partial<Message> =
 const longFast: RadioChannel = { index: 0, name: 'LongFast', role: 1, private: false }
 const secret: RadioChannel = { index: 1, name: 'family', role: 2, private: true }
 
-function world(): { source: Source; names: Names } {
+function world(more: Record<string, Message[]> = {}): { source: Source; names: Names } {
   const contacts = [
     contact('radio:longfast'),
     contact('radio:private:family'),
-    contact('irc:#bulgaria', ['#bulgaria']),
+    { ...contact('irc:#bulgaria', ['#bulgaria']), places: ['sx8f'] },
     contact('geo:sx8d', [], 'bansko'),
     { ...contact('lena-id'), channel: false }
   ]
@@ -49,7 +50,8 @@ function world(): { source: Source; names: Names } {
       msg('irc:#bulgaria', 'mine', NOW - MIN, { via: 'irc', from: null })
     ],
     'geo:sx8d': [msg('geo:sx8d', 'snow today', NOW, { via: 'geo' })],
-    'lena-id': [msg('lena-id', 'private words', NOW, { via: 'nostr' })]
+    'lena-id': [msg('lena-id', 'private words', NOW, { via: 'nostr' })],
+    ...more
   }
   const heard = { '!aaa': NOW - MIN, '!bbb': NOW - 30 * MIN, '!me': NOW }
   return {
@@ -60,6 +62,8 @@ function world(): { source: Source; names: Names } {
         through: (n) => (n === '!aaa' ? { hops: 2, internet: false } : null)
       },
       thread: (c) => threads[c.id] ?? [],
+      placeName: (cell) => (cell === 'sx8d' ? 'bansko' : 'razlog'),
+      placeChat: (cell) => contacts[cell === 'sx8d' ? 3 : 2],
       status: () => ({ radio: true, irc: true, heard: 1, route: 'lora', live: ['lora', 'irc'] }),
       radioRooms: () => [
         { id: 'radio:longfast', name: 'LongFast', channel: longFast },
@@ -74,8 +78,12 @@ function world(): { source: Source; names: Names } {
   }
 }
 
-const ask = (verb: string, params: Record<string, unknown> = {}) => {
-  const { source, names } = world()
+const ask = (
+  verb: string,
+  params: Record<string, unknown> = {},
+  more: Record<string, Message[]> = {}
+) => {
+  const { source, names } = world(more)
   return answer(source, names, verb, params, NOW) as any
 }
 
@@ -121,6 +129,43 @@ test('latest on IRC: by channel, ours said as me', (t) => {
 
 test('a place, by its name', (t) => {
   t.equal(ask('place.recent', { place: 'Bansko' }).messages[0].text, 'snow today')
+  t.equal(ask('place.recent', { place: 'sx8d' }).messages[0].text, 'snow today', 'or its code')
+  const [first] = ask('place.recent', { place: 'razlog' }).messages
+  t.deepStrictEqual([first.text, first.where], ['здрасти', 'razlog'], 'one linked into a channel')
+  t.throws(() => ask('place.recent', { place: 'sofia' }), /not following sofia/)
+})
+
+test('by radio, only what is known to have gone under a published key, and went out', (t) => {
+  const channel = 'radio:longfast'
+  const lines = ask(
+    'lora.recent',
+    {},
+    {
+      [channel]: [
+        msg(channel, 'before its key was noted', NOW, { key: undefined }),
+        msg(channel, 'when it had its own', NOW, { key: 'private' }),
+        msg(channel, 'never went', NOW, { from: null, state: 'failed' }),
+        msg(channel, 'on its way', NOW, { from: null, state: 'sending' }),
+        msg(channel, 'said', NOW, { from: null, state: 'relayed' })
+      ]
+    }
+  ).messages
+  t.deepStrictEqual(
+    lines.map((m: any) => m.text),
+    ['said']
+  )
+})
+
+test('long lines never make an answer too big for Android to carry', (t) => {
+  const long = 'x'.repeat(55_000)
+  const place = Array.from({ length: 200 }, (_, i) =>
+    msg('geo:sx8d', i + long, NOW - i, { via: 'geo', from: long })
+  )
+  const answered = ask('place.recent', { place: 'bansko', limit: 200 }, { 'geo:sx8d': place })
+  t.ok(JSON.stringify(answered).length < 110_000)
+  t.ok(answered.messages.length > 30)
+  t.ok(answered.messages.at(-1).text.startsWith('0x'), 'the newest are kept')
+  t.ok(answered.messages[0].text.length <= 2000)
 })
 
 test('status, and what it has no verb for', (t) => {
