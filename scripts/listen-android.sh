@@ -22,6 +22,8 @@
 #   tapped      ekho off screen, left on another chat: a tap on its message's
 #               notification opens the one who wrote, as Android didn't fold
 #               it with the lasting one (its tap would only open ekho)
+#   hung        ekho off screen on a phone that's awake, its connection dead
+#               with no word: it finds out, and tells of what it missed
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
@@ -342,6 +344,18 @@ sleep 5
 curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
 sleep 8
 tapped tapped 'See you at seven'
+
+# Sent once: only a new connection has it.
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+curl -s -X POST $relay/hang > /dev/null
+curl -s -X POST $relay/wrap > /dev/null
+for _ in $(seq 42); do
+  sleep 10
+  [ "$(told)" -gt 0 ] && break
+done
+check hung 1
 
 adb shell am force-stop $app
 sleep 3

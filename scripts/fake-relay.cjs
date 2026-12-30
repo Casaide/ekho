@@ -10,6 +10,8 @@
 //   POST /data        the friend's app data (a profile), not a message
 //   POST /file        the friend's offer of a photo, as ekho makes one
 //   POST /drop        every connection closed
+//   POST /hang        every connection left open, with nothing more said on it,
+//                     as when a phone changes network
 //   GET /friend       the friend's public key
 //   GET /subscribers  how many are subscribed now
 //
@@ -23,6 +25,7 @@ const friend = generateSecretKey()
 const subscribers = new Set()
 const stored = []
 const sockets = new Set()
+const hung = new WeakSet()
 let sent = 0
 
 const server = http.createServer((req, res) => {
@@ -47,6 +50,9 @@ const server = http.createServer((req, res) => {
     res.end(String(count))
   } else if (req.method === 'POST' && url.pathname === '/drop') {
     for (const socket of sockets) socket.destroy()
+    res.end(String(sockets.size))
+  } else if (req.method === 'POST' && url.pathname === '/hang') {
+    for (const socket of sockets) hung.add(socket)
     res.end(String(sockets.size))
   } else if (url.pathname === '/friend') {
     res.end(getPublicKey(friend))
@@ -151,6 +157,7 @@ function send(socket, text) {
 }
 
 function frame(socket, opcode, payload) {
+  if (hung.has(socket)) return
   const head =
     payload.length < 126
       ? Buffer.from([0x80 | opcode, payload.length])
