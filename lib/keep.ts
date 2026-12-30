@@ -13,11 +13,7 @@ export type KeepEntry =
 
 // What a sealed entry holds: the IRC login, or how to wake this phone
 // (null: don't).
-export type Sealed =
-  | { type: 'keep'; setup: KeepSetup }
-  | { type: 'push'; setup: PushSetup | null }
-  // What it carries this phone's connections by (lib/relay.ts), null for none.
-  | { type: 'relay'; secret: string | null }
+export type Sealed = { type: 'keep'; setup: KeepSetup } | { type: 'push'; setup: PushSetup | null }
 
 // On the phone: what devices that keep IRC for it are told, in a core of its
 // own that only they are given (lib/keeping.ts reads it).
@@ -41,11 +37,6 @@ export default class Keep {
   // How to wake this phone, or (null) to stop.
   push(to: string, setup: PushSetup | null): void {
     this.seal(to, { type: 'push', setup })
-  }
-
-  // Carry this phone's connections to its contacts, or (null) don't.
-  relay(to: string, secret: string | null): void {
-    this.seal(to, { type: 'relay', secret })
   }
 
   // Whether this phone's own IRC is up, written when it changes.

@@ -16,7 +16,6 @@ import type { Ask } from 'anypath/history'
 import Wakes from './wakes.ts'
 import type { PushSetup, WakesState } from './wakes.ts'
 import type { Post } from 'anypath/push'
-import Relay from './relay.ts'
 
 // What's kept between runs, in `keeper.json`.
 interface State {
@@ -27,8 +26,6 @@ interface State {
   phone?: boolean
   // How to wake the phone, and the wake-ups still owed it.
   push?: PushSetup | null
-  // What it carries the phone's connections by.
-  relay?: string | null
   wakes?: WakesState | null
   // How long its history was last written to: shorter on opening, it lost
   // the end (a power cut before the SD card had it), and writing on would
@@ -53,9 +50,6 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 // here that should notify the phone goes to it as a push (lib/wakes.ts),
 // through the push app the phone registered with, if the phone asked.
 //
-// And it carries the phone's connections to its contacts where their networks
-// can't connect, once the phone gives it what for (lib/relay.ts).
-//
 // Events: log (text), for a terminal; irc (state), as the IRC link changes;
 // renewed, when its own history forked or lost its end and it made new
 // cores, told the phone, to be opened by starting again.
@@ -72,8 +66,6 @@ export default class AlwaysOn extends EventEmitter {
   carrier: IrcCarrier
   recorder: Recorder | null
   wakes: Wakes | null
-  relay: Relay | null
-  _relays: boolean
   // The client of the attempt under way or connected, for tests.
   client: Irc | null
 
@@ -97,8 +89,6 @@ export default class AlwaysOn extends EventEmitter {
       // How to POST a push: fetch in keeper.ts, a fake in tests. Without
       // one, the phone is never woken.
       post?: Post
-      // Whether it may carry the phone's connections.
-      relay?: boolean
     } = {}
   ) {
     super()
@@ -124,8 +114,6 @@ export default class AlwaysOn extends EventEmitter {
     this.paths = new AnyPath([this.carrier])
     this.recorder = null
     this.wakes = null
-    this.relay = null
-    this._relays = opts.relay ?? true
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
@@ -186,7 +174,6 @@ export default class AlwaysOn extends EventEmitter {
       applied: this._state.applied,
       setup: this._state.setup,
       push: this._state.push ?? null,
-      relay: this._state.relay,
       irc: this._state.phone
     })
     this.keeping = keeping
@@ -205,10 +192,8 @@ export default class AlwaysOn extends EventEmitter {
     })
     keeping.on('setup', (setup: KeepSetup) => this._follow(setup))
     keeping.on('push', (setup: PushSetup | null) => this._push(setup))
-    keeping.on('relay', (secret: string | null) => this._carry(secret))
     this._follow(keeping.setup)
     this._push(keeping.push)
-    if (this._state.relay !== undefined) this._carry(keeping.relay)
     await keeping.update()
   }
 
@@ -222,7 +207,6 @@ export default class AlwaysOn extends EventEmitter {
   async destroy(): Promise<void> {
     if (this._writing !== null) this._saveNow()
     this._stop()
-    await this.relay?.close()
     // A forked core fails what was still being written to it.
     await this.recorder?.flushed().catch(noop)
     await this.devices.destroy()
@@ -251,7 +235,6 @@ export default class AlwaysOn extends EventEmitter {
     this.keeping?.removeAllListeners()
     this.keeping = null
     this.wakes?.close()
-    void this.relay?.close()
     this.turn.want(false)
     this.recorder?.close()
   }
@@ -322,21 +305,6 @@ export default class AlwaysOn extends EventEmitter {
     this._save()
     this.wakes?.set('phone', 'phone', setup)
     this.emit('log', setup === null ? 'push: off' : 'push: waking the phone through its push app')
-  }
-
-  // What to carry the phone's connections by, or null for none.
-  _carry(secret: string | null): void {
-    this._state.relay = secret
-    this._save()
-    if (!this._relays || (secret === null && this.relay === null)) return
-    if (this.relay === null) {
-      this.relay = new Relay(this.devices.dht)
-      this.relay.on('listening', () => this.emit('log', 'relay: on'))
-      this.relay.on('warning', (err: any) => this.emit('log', 'relay: ' + err.message))
-      this.relay.on('carrying', (n) => this.emit('log', 'relay: carrying ' + n))
-    }
-    void this.relay.set(secret)
-    if (secret === null) this.emit('log', 'relay: off')
   }
 
   // What the phone said to connect with: start over with it, or stop.

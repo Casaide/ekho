@@ -2,8 +2,6 @@ import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import type { Person } from './agreements.ts'
 import type { KeyPair } from './nearby.ts'
-import { comesAsPhone } from './relay.ts'
-import type { Relayed } from './relay.ts'
 
 // The slice of a HyperDHT this uses: ekho has one, its swarm's.
 export interface Dht extends EventEmitter {
@@ -12,13 +10,7 @@ export interface Dht extends EventEmitter {
     opts: { firewall: (key: Uint8Array) => boolean },
     onconnection: (conn: Connection) => void
   ): Server
-  connect(key: Uint8Array, opts: Dialling): Connection
-}
-
-interface Dialling {
-  keyPair: KeyPair
-  // Who carries it until the two get through to each other, one of them.
-  relayThrough?: Uint8Array[] | null
+  connect(key: Uint8Array, opts: { keyPair: KeyPair }): Connection
 }
 
 // Where it comes from (lib/devices.ts): made once needed, as being on it shows
@@ -48,8 +40,6 @@ interface Link {
   conn: Connection
   person: Person
   open: boolean
-  // Dialled with someone named to carry it.
-  through: boolean
   // What ended it, as the DHT says it.
   code: string | null
 }
@@ -58,8 +48,7 @@ interface Try {
   count: number
   // When to dial next.
   at: number
-  // Whether their phone answered, on this network, and it came to nothing: the
-  // next tries name who can carry it. Kept until the network changes.
+  // Whether their phone answered, and it came to nothing.
   answered: boolean
 }
 
@@ -77,8 +66,6 @@ export interface DirectOptions {
   // Whether something is on its way over a connection, as a file: off
   // screen, they stay until it's across.
   busy?: () => boolean
-  // Devices of ours that carry a connection where the two networks won't.
-  relays?: () => Relayed[]
   now?: () => number
   // How often it looks at what's wanted, in ms.
   every?: number
@@ -101,9 +88,8 @@ export const FAILING = 4
 // at once, and only one can get through to a network that changes its ports.
 export const SURE = 3
 
-// What the DHT says once their phone answered, and it still came to nothing. The
-// last two are of what was to carry it, asked for only after that.
-const ANSWERED = /HOLEPUNCH|REMOTE_ABORTED|RELAY_ABORTED|CHANNEL_CLOSED/
+// What the DHT says once their phone answered, and it still came to nothing.
+const ANSWERED = /HOLEPUNCH|REMOTE_ABORTED/
 // And when it didn't. Anything else says neither.
 const SILENT = /^PEER_/
 
@@ -132,7 +118,6 @@ export default class Direct extends EventEmitter {
   _net: Net
   _people: () => { people: Person[]; pair: KeyPair }
   _wanted: () => string[]
-  _relays: () => Relayed[]
   _now: () => number
   _busy: () => boolean
   _grace: number
@@ -162,7 +147,6 @@ export default class Direct extends EventEmitter {
     this._net = net
     this._people = opts.people!
     this._wanted = opts.wanted ?? (() => [])
-    this._relays = opts.relays ?? (() => [])
     this._now = opts.now ?? Date.now
     this._busy = opts.busy ?? (() => false)
     this._grace = opts.grace ?? 30_000
@@ -214,20 +198,15 @@ export default class Direct extends EventEmitter {
   away(on: boolean): void {
     this._screen = !on
     this._leaves = on ? this._now() + this._grace : 0
-    if (!on) this._again()
+    if (!on) this._tries.clear()
     this.check()
-  }
-
-  // Try everyone anew, knowing still what it takes to reach them.
-  _again(): void {
-    for (const [id, { answered }] of this._tries) this._tries.set(id, { count: 0, at: 0, answered })
   }
 
   // Someone is there now for something both want across: connect though
   // it's off screen, for a while.
   wake(): void {
     this._wakes = this._now() + this._awake
-    this._again()
+    this._tries.clear()
     this.check()
   }
 
@@ -266,7 +245,6 @@ export default class Direct extends EventEmitter {
     this._net.need('direct')
     if (this.dht !== null) return
     this.dht = this._net.dht!
-    comesAsPhone(this.dht as never, this._relays)
     this.dht.on('network-change', this._moved)
     this.dht.on('resume', this._back)
   }
@@ -332,14 +310,9 @@ export default class Direct extends EventEmitter {
       if (person === undefined || this._links.has(person.key)) continue
       if ((this._tries.get(id)?.at ?? 0) > this._now()) continue
       dials++
-      const relays = this._tries.get(id)?.answered ? this._relays() : []
-      const conn = this.dht!.connect(b4a.from(person.key, 'hex'), {
-        keyPair: person.pair,
-        relayThrough: relays.length === 0 ? null : relays.map(({ relay }) => relay.publicKey)
-      })
+      const conn = this.dht!.connect(b4a.from(person.key, 'hex'), { keyPair: person.pair })
       conn.on('open', () => this._onopen(link))
       const link = this._add(conn, person, false)
-      link.through = relays.length > 0
     }
   }
 
@@ -351,11 +324,7 @@ export default class Direct extends EventEmitter {
       return conn.destroy()
     }
     const existing = this._links.get(person.key)
-    // Ours may never open where the networks won't have it, and theirs has. With
-    // both carried the keys decide, or each end would give up its own.
-    const answered = this._tries.get(person.contact)?.answered === true
-    const stands = answered && existing?.open === false && !existing.through
-    if (existing !== undefined && !stands && !replaces(conn, existing)) {
+    if (existing !== undefined && !replaces(conn, existing)) {
       conn.on('error', noop)
       return conn.destroy()
     }
@@ -364,7 +333,7 @@ export default class Direct extends EventEmitter {
   }
 
   _add(conn: Connection, person: Person, open: boolean): Link {
-    const link: Link = { conn, person, open, through: false, code: null }
+    const link: Link = { conn, person, open, code: null }
     this._links.set(person.key, link)
     // Going is ordinary. With a `cause`, we dropped it over something it sent,
     // which may be a fault of ours.
@@ -381,9 +350,7 @@ export default class Direct extends EventEmitter {
   _onopen(link: Link): void {
     if (this._links.get(link.person.key) !== link) return
     link.open = true
-    const { contact } = link.person
-    const answered = this._tries.get(contact)?.answered ?? false
-    this._tries.set(contact, { count: 0, at: 0, answered })
+    this._tries.delete(link.person.contact)
     this.emit('link', link.conn, link.person.by)
     this.emit('update')
   }

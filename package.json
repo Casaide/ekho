@@ -105,7 +105,6 @@
     "bare-ws": "^3.3.0",
     "ble-swarm": "^2.5.0",
     "blind-pairing": "^2.3.1",
-    "blind-relay": "^1.6.3",
     "compact-encoding": "^3.7.1",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
