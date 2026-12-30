@@ -5,7 +5,7 @@
 #   open        words shared with ekho open wait in the message box, unsent
 #   closed      the same with ekho's process ended
 #   photo       a photo's name shows, a chat that can't take it says why, and
-#               SEND offers it to one that can
+#               Send offers it to one that can
 #   photos      several, one of which can't be opened: the rest come
 #   slow        one that takes seconds to open still comes
 #   offered     the chats last written in are in the share menu by name, and
@@ -94,7 +94,7 @@ share() {
 on_screen() {
   adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml | grep -c -- "$1" || true
+  adb shell cat /sdcard/ui.xml | grep -ci -- "$1" || true
 }
 
 press() {
@@ -174,7 +174,7 @@ before=$(uses)
 press jules
 check 'photo: by the message box' "$(on_screen 'straight to jules')"
 shot share-photo-chat
-press SEND
+press Send
 sleep 6
 check 'photo: offered' "$(adb shell cat "$files/files/files.json" | grep -c 'trip.jpg' || true)"
 check 'offered: told it was written in' "$(($(uses) - before))"
