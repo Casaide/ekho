@@ -74,7 +74,7 @@ import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc, { ircLower } from './lib/irc.ts'
-import { onNetwork } from './lib/internet.ts'
+import { onNetwork, whichNetwork } from './lib/internet.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
@@ -150,6 +150,7 @@ import Streets from './lib/streets.ts'
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
+import Checks from './lib/checks.ts'
 import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
@@ -409,8 +410,9 @@ const updates = starts.run(
   null
 )
 // The WebSockets open now (Nostr relays, ntfy servers), checked when the
-// phone wakes from sleep: one may have dropped with no word meanwhile, and
-// would wait forever for messages that never come (lib/probe.ts).
+// phone wakes from sleep, changes network, and now and then: one may have
+// dropped with no word meanwhile, and would wait for messages that never come
+// (lib/probe.ts).
 const sockets = new Set<any>()
 // Places' own, checked only when ekho is opened again: public chat, not
 // worth waking for, but who's there is counted from them.
@@ -428,6 +430,7 @@ function probeSockets(why: string, open = false): void {
       if (alive !== false) return
       log.info('app: a connection didn’t answer after ' + why + ', connecting again')
       takeUpTopics()
+      retryRelays()
     })
   }
 }
@@ -437,10 +440,24 @@ function takeUpTopics(): void {
     for (const url of setup.ntfy) ntfy.reconnect(url)
   })
 }
+// Relays that couldn't be reached try now rather than when their wait is over:
+// asleep, a minute's wait takes many.
+function retryRelays(): void {
+  guard('nostr: again', () => {
+    for (const link of relayLinks.values()) if (link.state === 'waiting') link.start()
+  })
+}
 // Ticks often, so a short wake has time left to connect again.
 const slept = new Slept({ every: 5_000 })
-slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
+slept.on('woke', (ms: number) => {
+  probeSockets(Math.round(ms / 60_000) + ' min asleep')
+  retryRelays()
+})
 slept.start()
+const checks = new Checks(whichNetwork)
+checks.on('due', (why: string) => probeSockets(why))
+checks.on('moved', () => retryRelays())
+checks.start()
 
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
@@ -2139,6 +2156,13 @@ ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
+// Behind another on a Mac, it reads nothing: a linked one left on a chat would
+// have the phone take its new messages as read, and their notifications away.
+if (Bare.platform === 'darwin') {
+  window.native.on('didBecomeKey', () => ui.setFront(true))
+  window.native.on('didResignKey', () => ui.setFront(false))
+  ui.setFront(window.native.keyWindow)
+}
 setTimeout(() => ui.warm(), 1000)
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
@@ -3769,6 +3793,7 @@ if (Bare.platform === 'android' && notifier !== null) {
 
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
+  notifier.foreground = window.native.keyWindow
   window.native.on('didBecomeKey', () => (notifier.foreground = true))
   window.native.on('didResignKey', () => (notifier.foreground = false))
 }
@@ -3946,6 +3971,7 @@ if (service !== null) {
     listened = null
     keepRunning()
     probeSockets('a while off screen', true)
+    retryRelays()
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.

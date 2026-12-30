@@ -7119,6 +7119,8 @@ test('the lock at the top says private or not, before it goes', (t) => {
   const { ui, thread, tomas, type, relays } = twoWays(t)
   type('hi')
   t.equal(thread._reads.root.locked, true)
+  t.equal(told(thread)[0], 'Over the internet')
+  t.notOk(told(thread).includes('Offline'), 'relays can’t tell who is there')
   relays(false)
   t.equal(thread._reads.root.locked, false)
   relays(true)
@@ -7158,6 +7160,25 @@ test('a path that drops and comes back moves only the locks, not the messages', 
   messenger.send(lena, 'four')
   relays(true)
   t.deepStrictEqual(locks(), [false, false, false, true], 'an open line keeps its own')
+})
+
+test('a chat left open behind another window reads nothing until it is in front', (t) => {
+  const { ui, messenger, stream, tomas } = twoWays(t)
+  const reads: string[] = []
+  messenger.on('read', (contact: any) => reads.push(contact.id))
+  const says = (words: string) => stream.serve(':tomas!t@h PRIVMSG dom :' + words + '\r\n')
+  ui.select(tomas)
+
+  ui.setFront(false)
+  says('hi')
+  t.equal(messenger.unread(tomas), 1)
+  t.deepStrictEqual(reads, [], 'so no other device takes it as read')
+
+  ui.setFront(true)
+  t.equal(messenger.unread(tomas), 0)
+  t.deepStrictEqual(reads, [tomas.id])
+  says('there?')
+  t.equal(messenger.unread(tomas), 0, 'read as it comes')
 })
 
 test('back from another app, the keyboard opening again leaves the reader where they were', async (t) => {
