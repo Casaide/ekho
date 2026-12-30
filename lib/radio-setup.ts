@@ -28,8 +28,9 @@ export default class RadioSetup extends EventEmitter {
   _change: RadioChange | null
   _id: string
   _timer: unknown
-  // Its session before it restarts, and the time it takes to.
-  _session: string | null
+  // It surely heard to keep the change, or was told twice.
+  _kept: boolean
+  // The time it takes to restart.
   _restart: unknown
   // Connected to again before that.
   _early: Radio | null
@@ -45,7 +46,7 @@ export default class RadioSetup extends EventEmitter {
     this._change = null
     this._id = ''
     this._timer = null
-    this._session = null
+    this._kept = false
     this._restart = null
     this._early = null
   }
@@ -65,7 +66,7 @@ export default class RadioSetup extends EventEmitter {
       return this._set('failed', (err as Error).message)
     }
     if (!restarts) return this._set('done')
-    this._session = radio.session ?? null
+    this._kept = radio.kept === true
     this._restarts()
     this._timer = this.timers.setTimeout(() => {
       this._timer = null
@@ -81,11 +82,12 @@ export default class RadioSetup extends EventEmitter {
     if (radio.id !== this._id) return this._end('failed', 'OTHER')
     // Over USB it can be back before it restarts, saying what it had.
     if (this._restart !== null) this._early = radio
-    else this._check(radio)
+    else this._check(radio, false)
   }
 
   _restarts(): void {
     this._early = null
+    this.timers.clearTimeout(this._restart)
     this._restart = this.timers.setTimeout(() => this.restarted(), RESTART)
   }
 
@@ -95,21 +97,22 @@ export default class RadioSetup extends EventEmitter {
     this._restart = null
     const early = this._early
     this._early = null
-    if (early !== null) this._check(early)
+    if (early !== null) this._check(early, true)
   }
 
-  async _check(radio: Radio): Promise<void> {
-    try {
-      const session = await radio.asks!()
+  async _check(radio: Radio, early: boolean): Promise<void> {
+    if (early) {
+      // It restarted under the connection, if so: another one is made.
+      const here = await radio.asks!().then(yes, no)
       if (this.state !== 'restarting' && this.error !== 'AWAY') return
-      // Never restarted: the connection went before it was told to keep it.
-      if (session !== null && session === this._session) {
-        this._restarts()
-        return await radio.finish!()
-      }
-    } catch {
-      // Restarted under the connection: another one is made.
-      return radio.destroy!()
+      if (!here) return radio.destroy!()
+    }
+    // The connection may have gone before it heard to keep the change: it has
+    // it then, until it's turned off. Told once more, whatever it did.
+    if (!this._kept) {
+      this._kept = true
+      this._restarts()
+      return radio.finish!()
     }
     const kept = left(radio.settings!, this._change!).length === 0
     this._end(kept ? 'done' : 'failed', kept ? null : 'REFUSED')
@@ -135,3 +138,6 @@ export default class RadioSetup extends EventEmitter {
     this.emit('change')
   }
 }
+
+const yes = () => true
+const no = () => false

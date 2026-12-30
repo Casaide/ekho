@@ -106,14 +106,9 @@ export class SettableRadio extends FakeRadio {
     this._said()
   }
 
-  // Another each time it starts.
-  get session(): string {
-    return String(this.changes.length)
-  }
+  readonly kept = true
 
-  async asks(): Promise<string> {
-    return this.session + ' again'
-  }
+  async asks(): Promise<void> {}
 
   async change(change: RadioChange): Promise<boolean> {
     this.changes.push(change)

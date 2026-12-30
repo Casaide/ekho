@@ -148,7 +148,7 @@ export default function sync(
     finish: () => settings.finish(),
     asks: () => settings.asks()
   })
-  Object.defineProperty(client, 'session', { get: () => admin.session })
+  client.kept = false
   Object.defineProperty(client, 'settings', { get: () => reader.settings(client.precisions) })
   let watching = true
   let nodes = 0

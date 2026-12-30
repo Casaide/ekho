@@ -2987,6 +2987,13 @@ export default class Messenger extends EventEmitter {
     return this._rooms.get(index) ?? null
   }
 
+  // The private channel by that name, for what was written in it while it was
+  // the first; null when it's gone, or there are two.
+  roomCalled(name: string): Contact | null {
+    const [c, other] = this._channels.filter((c) => c.role !== 0 && c.private && c.name === name)
+    return c === undefined || other !== undefined ? null : this.contacts.get(this.roomId(c.index)!)
+  }
+
   // Whether a radio channel has its own key, so only those with it can read
   // it ('private'), the public default key ('public'), or not known.
   radioChannelKey(index: number): 'private' | 'public' | null {

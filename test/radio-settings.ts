@@ -35,6 +35,8 @@ class Radio extends EventEmitter {
   told: number[]
   asked: number[]
   deaf: boolean
+  // Goes as it's told to keep a change, having heard it or not.
+  goes: boolean | null
   destroyed: boolean
 
   constructor(first = b4a.concat([settings({ name: '', psk: b4a.from([1]) }), shared(13)])) {
@@ -54,10 +56,19 @@ class Radio extends EventEmitter {
     this.told = []
     this.asked = []
     this.deaf = false
+    this.goes = null
     this.destroyed = false
   }
 
-  write(data: Uint8Array): boolean {
+  // `done` once it's there.
+  write(data: Uint8Array, done?: (err: unknown) => void): boolean {
+    const last = this.goes !== null && this.told.at(-1) === 34
+    if (last && this.goes === true) done?.(null)
+    if (last) setTimeout(() => this.emit('close'), 0)
+    return last || this._heard(data)
+  }
+
+  _heard(data: Uint8Array): boolean {
     const sent = field(data, 1)
     if (sent === null) {
       this._say(fromRadio.myInfo(OWN))
@@ -258,6 +269,37 @@ test('one that goes silent as its first channel changes is hung up on, its chat 
   timers.tick(10_000)
   t.equal(await failed, 'NO_ANSWER')
   t.ok(radio.destroyed)
+})
+
+test('a public first channel left as it was keeps the rest of its settings', async (t) => {
+  const uplink = varint(5, 1)
+  const radio = new Radio(b4a.concat([settings({ name: '', psk: b4a.from([1]) }), uplink]))
+  await (await connected(radio)).change({ standard: true })
+  t.equal(number(field(radio.slots[0], 2)!, 5), 1)
+})
+
+test('with room for one and two to put there, nothing moves', async (t) => {
+  const radio = new Radio(own('Family'))
+  for (let i = 1; i < 7; i++) radio.slots[i] = slot(i, 2, own('c' + i))
+  const client = await connected(radio)
+  const channels = [{ name: 'Bulgaria', psk: b4a.from([1]) }]
+  t.equal(await why(client.change({ standard: true, channels })), 'FULL')
+  t.equal(radio.told.length, 0)
+})
+
+test('a change says whether the radio surely heard to keep it', async (t) => {
+  const answered = await connected(new Radio())
+  await answered.change({ hops: 5 })
+  t.equal(answered.kept, true)
+
+  // Gone at once: heard over Bluetooth, which says so, or not.
+  for (const heard of [true, false]) {
+    const radio = new Radio()
+    const client = await connected(radio)
+    radio.goes = heard
+    await client.change({ hops: 5 })
+    t.equal(client.kept, heard)
+  }
 })
 
 test('a full radio keeps its first channel', async (t) => {

@@ -40,12 +40,6 @@ export default class RadioAdmin {
     this._tail = Promise.resolve()
   }
 
-  // What it answers with, which it makes anew each time it starts, or null for
-  // one that has none.
-  get session(): string | null {
-    return this._passkey === null ? null : b4a.toString(this._passkey, 'hex')
-  }
-
   // Everything one change takes, with no other in between.
   next<T>(change: () => Promise<T>): Promise<T> {
     const done = this._tail.then(change)
@@ -53,10 +47,21 @@ export default class RadioAdmin {
     return done
   }
 
-  tell(change: Uint8Array): void {
+  // Whether it got there, when the connection says so: Bluetooth does, once the
+  // radio has it. False once the connection went first.
+  tell(change: Uint8Array): Promise<boolean> {
+    const { client, stream } = this
     const all =
       this._passkey === null ? change : b4a.concat([change, bytes(PASSKEY, this._passkey)])
-    this.stream.write(packet(PORT_ADMIN, all, { to: this.client.nodeNum, hopLimit: 0 }))
+    return new Promise((resolve) => {
+      const onclose = () => resolve(false)
+      client.once('close', onclose)
+      stream.write(packet(PORT_ADMIN, all, { to: client.nodeNum, hopLimit: 0 }), (err: unknown) => {
+        client.off('close', onclose)
+        // One waiting as the connection ends is let go as if it went.
+        resolve(!err && stream.destroying !== true)
+      })
+    })
   }
 
   // What it answers under the field `wanted`. Only the answer to this very

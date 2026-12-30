@@ -90,11 +90,22 @@ export default class ChannelWriter {
     throw new Error('FULL')
   }
 
-  // Fails as adding it would, for its name.
-  check(channel: ChannelKey): void {
+  // Fails as adding them would, for a name or for room, with nothing changed.
+  check(wanted: ChannelKey[], standard: boolean): void {
     const slots = [...this.client.channels.values()] as Slot[]
-    if (slots.some((slot) => slot.role !== CHANNEL_DISABLED && same(slot, channel))) return
-    if (slots.some((slot) => named(slot, channel))) throw new Error('NAMED')
+    const used = slots.filter((slot) => slot.role !== CHANNEL_DISABLED)
+    const isNew = (channel: ChannelKey) => !used.some((slot) => same(slot, channel))
+    const added = wanted.filter(isNew)
+    if (added.some((channel) => slots.some((slot) => named(slot, channel)))) {
+      throw new Error('NAMED')
+    }
+    const first = used.find((slot) => slot.index === 0)
+    const moves =
+      standard &&
+      first !== undefined &&
+      !isStandard(first) &&
+      !used.some((slot) => slot.index !== 0 && same(slot, first))
+    if (added.length + (moves ? 1 : 0) > slots.length - used.length) throw new Error('FULL')
   }
 
   // Puts Meshtastic's own public channel first, where radios say who they are,
@@ -110,10 +121,11 @@ export default class ChannelWriter {
     const first = await this._ask(0)
     // One that doesn't say whether it's told where the radio is, is told
     // exactly by some radios (firmware before 2.7.26): said outright.
-    const said = field(field(first, SETTINGS) ?? NONE, MODULE) !== null
+    const was = field(first, SETTINGS) ?? NONE
+    const said = field(was, MODULE) !== null
     const standard = isStandard(decoded(first))
     if (standard && said) return
-    const wanted = b4a.concat([settings(STANDARD), bytes(MODULE, NONE)])
+    const wanted = b4a.concat([standard ? was : settings(STANDARD), bytes(MODULE, NONE)])
     if (!standard) {
       let free: number | null = null
       for (const index of [...channels.keys()].sort((a: number, b: number) => a - b)) {
@@ -126,7 +138,7 @@ export default class ChannelWriter {
         if (moved) break
       }
       if (free === null) throw new Error('FULL')
-      this._set(free, field(first, SETTINGS) ?? NONE, CHANNEL_SECONDARY)
+      this._set(free, was, CHANNEL_SECONDARY)
       const moved = await this._ask(free)
       if (!same(decoded(moved), decoded(first))) throw new Error('REFUSED')
       // Said before it's so: what's written meanwhile in the chat of the one

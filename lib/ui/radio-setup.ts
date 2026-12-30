@@ -278,11 +278,11 @@ export default class RadioSetupScreen {
     const now = settings.position
     const told = this._slots().filter(({ index }) => (radio.precisions!.get(index) ?? 0) > 0)
     if (told.some(({ psk }) => !isPrivate(psk))) {
-      content.appendChild(says('everyone nearby can see it.'))
+      content.appendChild(says('now, everyone nearby can see it.'))
     } else if (told.length > 0) {
       const names = told.map(({ name }) => name || 'your first channel')
       const all = names.join(' and ')
-      content.appendChild(says('only people in ' + all + ' see it.', undefined, [all]))
+      content.appendChild(says('now, only people in ' + all + ' see it.', undefined, [all]))
     }
     const choices = [0, ROUGH, EXACT]
     if (!choices.includes(now)) choices.splice(now > ROUGH ? 2 : 1, 0, now)
@@ -296,13 +296,12 @@ export default class RadioSetupScreen {
         )
       )
     )
-    if (told.length > 0) return
     const first = radio.channels!.get(0)
     content.appendChild(
       says(
         isPrivate(first?.psk ?? null)
-          ? 'shared, only people in your first channel see it.'
-          : 'shared, everyone nearby sees it, and it can end up on public maps on the internet.'
+          ? 'if you share it, only people in your first channel see it.'
+          : 'if you share it, everyone nearby sees it, and it can end up on public maps on the internet.'
       )
     )
   }

@@ -203,9 +203,15 @@ test('who sees a position now is who the channels it is told on reach', (t) => {
   radio.precisions = new Map([[0, 32]])
   ui.setUpRadio('position')
   t.ok(has('only people in Valley see it'))
+  t.ok(has('if you share it, only people in your first channel'))
+  radio.channels.set(0, { index: 0, role: 1, name: '', psk: b4a.from([1]) })
+  radio.channels.set(2, { index: 2, role: 2, ...HOME })
+  radio.precisions = new Map([[2, 32]])
+  t.ok(has('now, only people in Valley see it'))
+  t.ok(has('if you share it, everyone nearby sees it'), 'before the family alone becomes everyone')
   radio.precisions.set(1, 13)
   t.ok(has('everyone nearby can see it'))
-  t.notOk(has('only people'))
+  t.notOk(has('only people in Valley'))
 })
 
 test('a frequency only a link gives is said, as nobody around is on it', (t) => {

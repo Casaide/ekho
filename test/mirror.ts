@@ -1025,5 +1025,14 @@ test('written to a channel that has moved since, a message never goes to the one
   hub.follow(outbox, 'mac')
   await settle()
   t.equal(outbox.length, 1)
-  t.equal(radio.sent.length, 0)
+  t.deepStrictEqual(
+    radio.sent.map((m) => [m.text, m.opts.channel]),
+    [['dinner at eight', 1]]
+  )
+
+  // And taken off since, to nobody.
+  mac.send(mac.contacts.get('mesh')!, 'or nine')
+  messenger.setRadioChannels([{ index: 0, name: 'Hill', role: 1, private: false }])
+  await settle()
+  t.equal(radio.sent.filter((m) => m.opts.channel === 0).length, 0)
 })

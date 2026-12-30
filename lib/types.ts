@@ -35,11 +35,11 @@ export interface Radio extends EventEmitter {
   // How exactly each channel is told where it is, by index.
   readonly precisions?: Map<number, number>
   change?(change: RadioChange): Promise<boolean>
-  // Whether it restarted since: another session then, as last heard, or asked
-  // for. And saving what a connection that went left unsaved.
-  readonly session?: string | null
-  asks?(): Promise<string | null>
+  // Whether it surely heard to keep the last change; telling it again if not;
+  // and asking it anything, to know it's still there.
+  readonly kept?: boolean
   finish?(): Promise<void>
+  asks?(): Promise<void>
   destroy?(): void
   send(
     text: string,

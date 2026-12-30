@@ -7,24 +7,23 @@ const { test } = tap
 const SET = { region: 3, preset: 6 }
 const RESTART = 12_000
 
-function setup(change: () => Promise<boolean>) {
+function setup(change: () => Promise<boolean>, kept = true) {
   const timers = fakeTimers()
   const steps: string[] = []
   const radioSetup = new RadioSetup({ timers })
   radioSetup.on('change', () => steps.push(radioSetup.state))
-  const radio = { id: '!e2f4a910', session: 'a', settings: { region: 0, preset: 0 }, change }
+  const radio = { id: '!e2f4a910', kept, settings: { region: 0, preset: 0 }, change }
   return { timers, steps, radioSetup, radio: radio as never }
 }
 
-// A radio connected to again: another session once it restarted.
-function back(settings: object, own: { id?: string; session?: string } = {}) {
-  const { id = '!e2f4a910', session = 'b' } = own
+// A radio connected to again.
+function back(settings: object, id = '!e2f4a910') {
   const said: string[] = []
   const radio = {
     id,
     settings,
     said,
-    asks: async () => session,
+    asks: async () => {},
     finish: async () => void said.push('finish'),
     destroy: () => void said.push('destroy')
   }
@@ -69,18 +68,20 @@ test('back before it restarted, it is asked only after', async (t) => {
   t.equal(radioSetup.error, 'REFUSED', 'put right by the radio as it started')
 })
 
-test('a radio that never restarted was cut off, and is told to keep it', async (t) => {
-  const { radioSetup, radio, timers } = setup(async () => true)
+test('one cut off before it heard to keep it is told once more, and never again', async (t) => {
+  const { radioSetup, radio, timers } = setup(async () => true, false)
   await radioSetup.start(radio, SET)
   timers.tick(RESTART)
-  const same = back(SET, { session: 'a' })
-  radioSetup.connected(same)
+  const first = back(SET)
+  radioSetup.connected(first)
   await settle()
-  t.deepStrictEqual(same.said, ['finish'])
+  t.deepStrictEqual(first.said, ['finish'])
   t.equal(radioSetup.state, 'restarting', 'not done: it would forget it all when turned off')
   timers.tick(RESTART)
-  radioSetup.connected(back(SET))
+  const second = back(SET)
+  radioSetup.connected(second)
   await settle()
+  t.deepStrictEqual(second.said, [])
   t.equal(radioSetup.state, 'done')
 })
 
@@ -97,7 +98,7 @@ test('a radio back with other settings than asked for did not keep them', async 
 test('another radio, or none, is said', async (t) => {
   const { radioSetup, radio, timers } = setup(async () => true)
   await radioSetup.start(radio, SET)
-  radioSetup.connected(back(SET, { id: '!00000001' }))
+  radioSetup.connected(back(SET, '!00000001'))
   t.equal(radioSetup.error, 'OTHER')
 
   await radioSetup.start(radio, SET)

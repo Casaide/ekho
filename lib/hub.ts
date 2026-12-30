@@ -751,10 +751,12 @@ export default class Hub extends EventEmitter {
       return
     }
     if (command.type === 'send') {
-      const contact = messenger.contacts.get(command.contact)
+      const { called } = command
+      const there = messenger.contacts.get(command.contact)
+      // Written to another channel than is there now: it goes where that is.
+      const moved = called !== undefined && called !== there?.name
+      const contact = moved ? messenger.roomCalled(called) : there
       if (contact === null) return
-      // Written to another channel than is there now: not sent to this one.
-      if (command.called !== undefined && command.called !== contact.name) return
       const answered = command.reply === undefined ? null : this._find(command.reply)
       if (answered !== null && answered.contact === contact.id) {
         messenger.reply(answered, command.text, {

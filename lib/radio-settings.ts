@@ -149,16 +149,15 @@ export default class SettingsWriter {
 
   // Whether the radio restarts for it. The connection ends then.
   async change({ channels = [], standard = false, ...change }: RadioChange): Promise<boolean> {
-    for (const channel of channels) this.channels.check(channel)
+    this.channels.check(channels, standard)
     if (standard) await this.channels.standardise()
     for (const channel of channels) await this.channels.add(channel)
     return this.admin.next(() => this._change(change))
   }
 
-  // Its session, asked for now.
-  async asks(): Promise<string | null> {
+  // Fails when nobody's at the other end any more.
+  async asks(): Promise<void> {
     await this.admin.next(() => this.admin.ask(varint(GET_OWNER, 1), OWNER_IS))
-    return this.admin.session
   }
 
   // One left halfway when the connection went: the radio has it, and keeps it
@@ -188,14 +187,20 @@ export default class SettingsWriter {
   // Kept for good, once the radio has it. It restarts a few seconds later, so
   // the connection ends here: one over USB can stay open through that, with
   // nobody at the other end.
+  //
+  // `client.kept`: whether it was surely told. Over Bluetooth it can be the
+  // radio that goes, as it was, or the connection just before.
   async _commit(): Promise<void> {
-    this.admin.tell(varint(COMMIT, 1))
+    const { client, admin } = this
+    const told = admin.tell(varint(COMMIT, 1))
     try {
       await this._read(LORA)
+      client.kept = true
+      client.destroy()
     } catch {
-      // Its Bluetooth goes at once.
+      client.destroy()
+      client.kept = await told
     }
-    this.client.destroy()
   }
 
   // Said on the radio's first channel, and nowhere finer than there.
