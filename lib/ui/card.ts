@@ -2,6 +2,7 @@ import native from 'bare-native'
 import traits from '../cards/traits.ts'
 import { BOXES, drawable, layout } from '../cards/draw.ts'
 import type { Known } from '../cards/draw.ts'
+import { changes } from './icons.ts'
 import style from './style.ts'
 import { drawings, fitOnApple, text, view } from './kit.ts'
 
@@ -14,6 +15,8 @@ export interface CardOptions {
   facts?: string[]
   // Shown in place of the landscape.
   picture?: string | null
+  // A tap on the picture, or the landscape, changes it.
+  change?: (() => void) | null
   // A relay or a machine.
   mast?: boolean
   // Only for people: what's filled in under it.
@@ -28,7 +31,7 @@ const NAMED = 80
 // Someone's card, `across` wide where there's room: their name, landscape and a line or two, and
 // for a person the boxes that fill in over time.
 export default function card(seed: string, across: number, opts: CardOptions): any {
-  const { picture = null, mast = false, known = null } = opts
+  const { picture = null, change = null, mast = false, known = null } = opts
   const width = Math.min(across, WIDEST)
   const name = [...opts.name.slice(0, 2 * NAMED)].slice(0, NAMED).join('')
   const facts = (opts.facts ?? []).filter((line) => line !== '').slice(0, 2)
@@ -41,6 +44,16 @@ export default function card(seed: string, across: number, opts: CardOptions): a
   const box = view({ width, height, backgroundColor: paper, overflow: 'hidden' })
   if (drawn !== null) box.appendChild(image(drawn, 0, 0, width, height))
   if (picture !== null) box.appendChild(image(picture, seen.x, seen.y, seen.width, seen.height))
+  if (change !== null) {
+    const over = view({
+      position: 'absolute',
+      left: seen.x,
+      top: seen.y,
+      width: seen.width,
+      height: seen.height
+    })
+    box.appendChild(changes(over, change))
+  }
   // In letters ekho has no outlines for, the system's own.
   if (drawn === null || pictures === null || !drawable(pictures.letters, t, name)) {
     box.appendChild(

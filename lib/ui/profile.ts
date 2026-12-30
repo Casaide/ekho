@@ -88,6 +88,7 @@ export class ProfileForm {
       this._preview = this.ui.profiling?.preview(picture) ?? null
       return null
     })
+    this.pick.whose = 'yours'
   }
 
   render(): void {
@@ -127,7 +128,7 @@ export class ProfileForm {
     content.appendChild(this._card)
     const has = shown !== null || picked
     const does: [string, () => void][] = [
-      [has ? 'change photo' : 'add a photo', () => this.pick.open()]
+      [has ? 'change photo' : 'add a photo', () => this._choose()]
     ]
     if (has) does.push(['remove photo', () => this._remove()])
     content.appendChild(view({ marginHorizontal: -PAD, marginTop: -10 }, [splits(does)]))
@@ -156,6 +157,11 @@ export class ProfileForm {
     content.appendChild(this._about)
   }
 
+  _choose(): void {
+    this.pick.seed = this.ui.ownSeed()
+    this.pick.open()
+  }
+
   _drawCard(): void {
     const { ui } = this
     clear(this._card)
@@ -163,7 +169,8 @@ export class ProfileForm {
       card(ui.ownSeed(), ui.compact ? ui.width : ui.width - 320, {
         name: line(this._name.value) || ui.messenger.mine.irc?.nick || 'ekho',
         facts: [line(this._about.value)],
-        picture: this._shown
+        picture: this._shown,
+        change: () => this._choose()
       })
     )
   }

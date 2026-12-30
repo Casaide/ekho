@@ -100,13 +100,20 @@ asked() {
   adb logcat -d -s ActivityTaskManager:I | grep -c 'START.*PickActivity' || true
 }
 
+# tap_card: the picture on the machine's card, a tap on which changes it. It has
+# no words, so by where it is.
+tap_card() {
+  size=$(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //')
+  adb shell input tap $((${size%x*} * 23 / 100)) $((${size#*x} * 22 / 100))
+}
+
 # pick: opens the system's picker and picks what's in it. A slow emulator
 # misses taps, so each is made again when nothing came of it. A picker that was
 # asked for and closed with nothing picked is a failure, never tried again.
 pick() {
   for _ in 1 2 3; do
     before=$(asked)
-    press text '^add picture|^change picture' || return 1
+    tap_card
     sleep 5
     for _ in $(seq 6); do
       at=$(photo)
@@ -159,7 +166,7 @@ for photo in $(ls "$work"/photos/* | grep -v /big.png) "$work/photos/big.png"; d
   press text '^home server' &&
     step=pick && pick &&
     step=cut && press text "^use this|couldn't|picture couldn't" && sleep 2 &&
-    step=used && shows '^change picture' &&
+    step=used && shows '^edit' &&
     step=done || true
   now=$(adb shell pidof $app | tr -d '\r')
   crashes=$(adb logcat -d -b crash | grep -c "$app" || true)

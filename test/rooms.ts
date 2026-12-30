@@ -277,7 +277,6 @@ async function press(ui: any, words: string): Promise<void> {
 
 // A picture picked, once it's there to cut.
 async function addPicture(ui: any): Promise<void> {
-  if (!ui._contact._editing) await press(ui, 'Edit')
   await press(ui, 'Add picture')
   await until(() => ui._contact.pick.cropping)
   ui.render()
@@ -329,7 +328,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.open('contact')
   ui.render()
   await press(ui, 'Edit')
-  await press(ui, 'Remove')
+  await press(ui, 'Remove picture')
   t.equal(profiling.room(home), null)
   t.ok(texts(ui.root).includes('Add picture'))
 })
@@ -342,8 +341,6 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   ui.select(home)
   ui.open('contact')
   ui.render()
-  // Its picture is among what can be changed.
-  ;(ui as any)._contact._edit()
   const by = () => texts(ui.root).find((s) => s.startsWith('Picture set by'))
   t.ok(by()!.includes('someone in this channel'))
   // Not by the name on their card, which could be a saved contact's.

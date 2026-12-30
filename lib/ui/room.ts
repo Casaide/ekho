@@ -52,11 +52,10 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     }
   }
   if (isTopic(contact)) {
-    const host = contact.id.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
     return {
       tag: { name: 'ntfy', color: colors.ntfy },
       reach: 'ntfy topic',
-      info: 'ntfy topic on ' + host + ' · the server reads it',
+      info: 'ntfy topic',
       paths: [{ network: 'ntfy', address: contact.id, color: colors.ntfy }],
       why: 'sent to this ntfy topic.'
     }

@@ -42,9 +42,9 @@ A machine starts with the name in its link. To change it, tap its name in its co
 
 ## Give it a picture
 
-Tap the machine's name in its conversation, then **Edit** and **Add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
+Tap the machine's name in its conversation, then the picture on its card, which has a pencil on it. Pick one, drag the square over the part you want, tap a print if you like, then **Use this**: it's saved. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
 
-**Change picture** and **Remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
+To change it, tap it again. **Edit** has **Remove picture**. Both are on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
 
 ## Control a room
 

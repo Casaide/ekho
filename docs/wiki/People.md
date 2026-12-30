@@ -8,7 +8,7 @@ Talking to someone doesn't make them a contact. Open them (tap their name, or th
 
 ## Your profile and pictures
 
-In **Settings › Profile** you set a picture, a name and a line about you (up to 140 letters). Tap **Change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **None** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **Save**.
+In **Settings › Profile** you set a picture, a name and a line about you (up to 140 letters). Tap the picture on your card to pick one from your phone, drag the square over the part you want, and tap one of the prints under it if you'd like it drawn like the cards, in flat layers of two colours: **Yours** has your own card's, and then yellow, red, blue, rose and cream. **None** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **Save**.
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it unless you make it public: IRC, the radio and places keep showing your nick, radio name or place name, listed under **How others see you**.
 
