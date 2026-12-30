@@ -579,7 +579,12 @@ export function relaysToUse(
 // be a public one, which nothing says.
 export function ownRelay(contact: Contact | null): string | null {
   const url = contact === null ? null : onlyRelay(contact)
-  return url !== null && isHome(new URL(url).hostname) ? url : null
+  if (url === null) return null
+  try {
+    return isHome(new URL(url).hostname) ? url : null
+  } catch {
+    return null
+  }
 }
 
 // A name or address the internet has no way to: Tailscale's, or a home's.

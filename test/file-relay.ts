@@ -560,3 +560,27 @@ test('a piece the relay has already is not a failure', async (t: any) => {
   await until(() => stored(sent))
   t.pass()
 })
+
+test('what a relay makes up neither fills the phone nor hides a real piece', async (t: any) => {
+  const relay = new Relay()
+  const files = new FileRelay()
+  const socket = relay.connect()
+  files.attach(URL, socket)
+  const secret = 'cd'.repeat(32)
+  await files.put(URL, secret, 0, b4a.from('hello'), Date.now() + KEPT)
+  const [real] = relay.events.values()
+  relay.events.set('bad', { ...real, content: '*not base64*' })
+  relay.events = new Map([...relay.events].reverse())
+  for (let i = 0; i < 500; i++) relay.events.set('more' + i, { ...real })
+  relay.events.set('long', { ...real, content: 'A'.repeat(200_000) })
+  relay._on(socket, ['EVENT', { kind: 0, id: 'x', pubkey: 'x', tags: [['d', '0']] }])
+  let most = 0
+  socket.on('data', () => {
+    for (const { events } of files._relays.get(URL)!.asked.values()) {
+      most = Math.max(most, events.length)
+    }
+  })
+  t.deepStrictEqual(await files.get(URL, secret, 0, 1), [b4a.from('hello')])
+  t.equal(most, 3)
+  t.deepStrictEqual(await files.get(URL, secret, 1, 1), [])
+})

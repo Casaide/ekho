@@ -756,6 +756,6 @@ test('files lie only on a relay the two keep to, on a network of their own', (t)
   for (const host of [...open, '172.40.0.1', '[2a00::1]', 'notts.net']) {
     t.equal(at('wss://' + host), null, host)
   }
-  for (const url of SUGGESTED_RELAYS) t.equal(at(url), null)
+  for (const url of [...SUGGESTED_RELAYS, 'wss://[', 'box']) t.equal(at(url), null)
   t.equal(ownRelay(null), null)
 })

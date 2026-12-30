@@ -18,6 +18,10 @@ const DELETE = 5
 export const PIECE = 2 * BLOCK
 // The biggest file that goes this way: it lies on someone's own small server.
 export const LARGEST = 25 * 1024 * 1024
+// The longest line read from a relay, over any that holds a piece, and how many
+// events may claim to be the same one.
+const MAX = 70_000
+const ALIKE = 3
 // How long a relay may say nothing while it's asked for something.
 const ANSWER = 45_000
 // A relay saying one of these won't take it however often it's asked.
@@ -31,7 +35,8 @@ interface Asked {
   resolve: (value: any) => void
   reject: (err: Error) => void
   timer: ReturnType<typeof setTimeout>
-  // What a question brought so far.
+  // What a question is for, and what it brought so far.
+  wanted: string[]
   events: Event[]
 }
 
@@ -132,7 +137,7 @@ export default class FileRelay {
     const wanted = Array.from({ length: count }, (_, i) => String(from + i))
     const id = this._name + ++this._subs
     const filter = { kinds: [KIND], authors: [keys.publicKey], '#d': wanted }
-    const events: Event[] = await this._ask(url, id, ['REQ', id, filter])
+    const events: Event[] = await this._ask(url, id, ['REQ', id, filter], wanted)
     this._write(url, ['CLOSE', id])
 
     const pieces: Uint8Array[] = []
@@ -167,11 +172,12 @@ export default class FileRelay {
     this._relays.get(url)?.socket.write(JSON.stringify(frame))
   }
 
-  _ask(url: string, id: string, frame: unknown[]): Promise<any> {
+  _ask(url: string, id: string, frame: unknown[], wanted: string[] = []): Promise<any> {
     const relay = this._relays.get(url)
     if (relay === undefined) return Promise.reject(new Error('RELAY_OFFLINE'))
     return new Promise((resolve, reject) => {
-      relay.asked.set(id, { resolve, reject, timer: this._patient(relay, id), events: [] })
+      const timer = this._patient(relay, id)
+      relay.asked.set(id, { resolve, reject, timer, wanted, events: [] })
       relay.socket.write(JSON.stringify(frame))
     })
   }
@@ -181,7 +187,7 @@ export default class FileRelay {
   }
 
   _ondata(relay: Relay, data: string | Uint8Array): void {
-    if (relay.asked.size === 0) return
+    if (relay.asked.size === 0 || data.length > MAX) return
     let frame: unknown
     try {
       frame = JSON.parse(typeof data === 'string' ? data : b4a.toString(data))
@@ -194,10 +200,11 @@ export default class FileRelay {
     const asked = relay.asked.get(id)
     if (asked === undefined) return
     if (type === 'EVENT') {
+      if (!takes(asked, a)) return
       // Still sending, however slowly.
       clearTimeout(asked.timer)
       asked.timer = this._patient(relay, id)
-      if (typeof a?.content === 'string' && Array.isArray(a.tags)) asked.events.push(a)
+      asked.events.push(a)
     } else if (type === 'EOSE') settle(relay, id, null)
     else if (type === 'CLOSED') settle(relay, id, new Error('RELAY_CLOSED'))
     else if (type === 'OK') {
@@ -217,6 +224,14 @@ function settle(relay: Relay, id: string, err: Error | null): void {
   clearTimeout(asked.timer)
   if (err === null) asked.resolve(asked.events)
   else asked.reject(err)
+}
+
+// Whether an event may be one that was asked for.
+function takes({ wanted, events }: Asked, event: any): boolean {
+  if (typeof event?.content !== 'string' || !Array.isArray(event.tags)) return false
+  const name = dOf(event)
+  if (!wanted.includes(name as string)) return false
+  return events.filter((e) => dOf(e) === name).length < ALIKE
 }
 
 function dOf(event: Event): unknown {
@@ -246,7 +261,12 @@ function seal(key: Uint8Array, index: number, data: Uint8Array): Uint8Array {
 
 // Null for what isn't that piece of that file.
 function open(key: Uint8Array, index: number, content: string): Uint8Array | null {
-  const box = b4a.from(content, 'base64')
+  let box: Uint8Array
+  try {
+    box = b4a.from(content, 'base64')
+  } catch {
+    return null
+  }
   if (box.byteLength <= sodium.crypto_secretbox_MACBYTES) return null
   const data = b4a.alloc(box.byteLength - sodium.crypto_secretbox_MACBYTES)
   return sodium.crypto_secretbox_open_easy(data, box, nonce(index), key) ? data : null
