@@ -85,13 +85,31 @@ export class Echo extends View {
   }
 }
 
-// You, and an arc for each way out, nearest first: lit where it's up.
+// You, and a ring for each way out, the nearest first: whole where it's up,
+// faint where it isn't.
 export function rings(ways: boolean[], size: number, color: string): any {
-  const echo = new Echo(size)
-  echo.paint(color, 0)
-  echo._arcs.forEach((ring, i) => {
-    const opacity = i >= ways.length ? 0 : ways[i] ? 1 : 0.3
-    ring.style = { ...ring.style, opacity }
-  })
-  return echo
+  const middle = size / 2
+  const dot = size / 11
+  const each = (middle - dot) / ways.length
+  const line = Math.max(1.5, Math.min(4, each * 0.3))
+  const round = (r: number, style: object) =>
+    view({
+      position: 'absolute',
+      left: middle - r,
+      top: middle - r,
+      width: 2 * r,
+      height: 2 * r,
+      borderRadius: r,
+      ...style
+    })
+  return view({ width: size, height: size }, [
+    round(dot, { backgroundColor: color }),
+    ...ways.map((up, i) =>
+      round(dot + each * (i + 1), {
+        borderWidth: line,
+        borderColor: color,
+        opacity: up ? 1 : 0.2
+      })
+    )
+  ])
 }

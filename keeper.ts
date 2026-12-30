@@ -34,7 +34,8 @@ const option = (name: string) => {
 }
 const name = option('name') ?? os.hostname().slice(0, 40)
 const data = option('data') ?? path.join(os.homedir(), '.ekho-keeper')
-const typed = args[0] ?? null
+// Once an option, for what it no longer does: a service may still say it.
+const typed = args.find((arg) => arg !== '--no-relay') ?? null
 // Anything else starting with a dash is an option we don't know, not a code.
 if (typed !== null && typed.startsWith('-')) {
   console.error('Unknown option: ' + typed)

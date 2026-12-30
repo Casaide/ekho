@@ -8,6 +8,10 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      only:
+        description: Boot only these saved states (none current linked), all if empty
+        type: string
+        default: ''
       screens:
         description: Screenshots from the emulator instead of booting each saved state
         type: boolean
@@ -183,6 +187,7 @@ jobs:
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
         with:
           api-level: ${{ inputs.api }}
           target: google_apis

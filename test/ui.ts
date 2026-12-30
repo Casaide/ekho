@@ -7876,6 +7876,31 @@ test("a machine's info says how it stands, and what to do", (t) => {
   now('broken')
 })
 
+test("a machine's pictures are turned on by picking a relay for them, yours first", async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const own = 'wss://home.example.org'
+  ui.setup.nostr = true
+  ui.setup.relays = ['wss://nos.lol', own]
+  const pi = { key: '8'.repeat(64), relays: ['wss://pi.example.org'], name: 'pi' }
+  const contact = messenger.addMachine(pi)
+  ui.showInfo(contact)
+  const shown = () => texts(ui._contact.root)
+  t.ok(shown().includes('Pictures'))
+  t.notOk(shown().includes('home.example.org'), 'nothing to pick until you want them')
+  await pressOn(ui, 'Pictures')
+  const hosts = shown().filter((s) => /^(nos|home|pi)\./.test(s))
+  t.deepStrictEqual(hosts.slice(-3), ['home.example.org', 'pi.example.org', 'nos.lol · public'])
+  t.equal(contact.pictures, null)
+  await pressOn(ui, 'home.example.org')
+  t.equal(contact.pictures, own)
+  t.ok(shown().some((s) => s.includes('hrough home.example.org')))
+  await pressOn(ui, 'Pictures')
+  t.equal(contact.pictures, null, 'and off with a tap')
+
+  ui.showInfo(messenger.addMachine(NAS))
+  t.notOk(shown().includes('Pictures'), 'only on Nostr')
+})
+
 async function tapped(node: any) {
   node.emit('pointerdown', { x: 10, y: 10 })
   node.emit('pointerup', { x: 10, y: 10 })

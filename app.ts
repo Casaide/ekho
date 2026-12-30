@@ -96,6 +96,8 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
+import { answer, Refused } from './lib/capabilities.ts'
+import MachinePictures from './lib/machine-pictures.ts'
 import Steady from './lib/steady.ts'
 import { wayState } from './lib/way-state.ts'
 import type { Ways } from './lib/way-state.ts'
@@ -570,6 +572,10 @@ const messengerOpts = {
     : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
+  pictures: new MachinePictures({
+    dir: path.join(DATA, 'machine-pictures'),
+    warn: (err) => log.warn('machine pictures: ' + err.message)
+  }),
   // Sealing a message holds the screen for longer than a tap should take
   // (some 100 ms on a phone), so what you wrote is drawn first.
   later: (fn: () => void) => {
@@ -637,6 +643,7 @@ const makeMachines = (state: MachinesState | null) =>
     picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
     nostr: () => setup.nostr,
+    ownRelays: () => setup.relays,
     leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
     state
   })
@@ -2005,6 +2012,7 @@ const ui = new Ui(
       // their page says so meanwhile.
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
+      messenger.dropPictures(url)
       // One a machine is on is connected to again, for that alone.
       relayLinks.get(url)?.stop()
       relayLinks.delete(url)
@@ -3367,6 +3375,7 @@ const cleaner = new Cleaner({
   },
   'map streets': () => keptStreets.trim(),
   'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),
+  'unfinished pictures': () => messenger.pictures.tidy(),
   'copies put aside': async () => {
     await dropAside(DATA)
     await dropAside(path.join(DATA, 'files'))
@@ -3463,6 +3472,30 @@ if (Bare.platform === 'android') {
           setKeepEdge(() => {})
         }
       })
+    },
+    undefined
+  )
+}
+
+// What Boldly (signed with its own key, checked on the Java side) can ask:
+// what the radio hears and what's said in public chats, from the radio this
+// phone already holds (lib/capabilities.ts). Without the addon nobody can.
+if (Bare.platform === 'android') {
+  await starts.wait(
+    'capabilities',
+    async () => {
+      const { default: capabilities } = await import('bare-capabilities-android')
+      capabilities.on('call', ({ id, caller, verb, params }) => {
+        try {
+          capabilities.answer(id, answer(messenger, presence, verb, params))
+        } catch (err) {
+          const code = err instanceof Refused ? (err.code as 'unknown' | 'failed') : 'failed'
+          capabilities.fail(id, code, err instanceof Error ? err.message : String(err))
+        }
+        log.info('capabilities: ' + caller + ' asked ' + verb)
+      })
+      capabilities.on('broken', (reason) => log.warn('capabilities: ' + reason))
+      capabilities.ready()
     },
     undefined
   )
