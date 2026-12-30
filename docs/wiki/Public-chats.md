@@ -20,6 +20,10 @@ Some people answer with canned replies: the same question again and again, or tw
 
 When someone asks "do you hear me?", radio apps and test bots answer with a line of numbers. ekho shows it as one short grey line: **heard Ana · 10 hops · -113 dBm**. That's who was heard, how many radios passed the message on, and how strong the last one was (closer to zero is stronger). Tap it, then **Details**, to see the line as it was sent, with every radio on the way.
 
+## Lines that start with !mc!mt!
+
+Some people on IRC start a line with **!mc!mt!**, the short names of MeshCore and Meshtastic. It looks meant for a gateway rather than for you, so ekho leaves it out. Tap the message, then **Details**, to see the line as it was written.
+
 ## Mute
 
 Tap a message, then **Details**, then **Mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **Settings** › **Messages** › **Muted** lists who you muted, with **Unmute**.

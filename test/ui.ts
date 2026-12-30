@@ -4278,6 +4278,33 @@ test('a signal report shows as one quiet line, with the numbers and radios on a 
   )
 })
 
+test('networks named for a bridge are left out of a line, and kept in its details', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':dom!u@h JOIN #hills\r\n')
+  const sent = '!mc!mt! good day!'
+  stream.serve(':ivo!u@h PRIVMSG #hills :' + sent + '\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.render()
+  t.ok(texts(ui.root).includes('ivo: good day!'), 'in the list of chats')
+
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  ui.render()
+  t.ok(texts(ui.root).includes('good day!'), 'in the chat')
+  t.notOk(texts(ui.root).includes(sent))
+
+  openDetails(ui, messenger.thread(hills)[0])
+  t.ok(texts(ui.root).includes(sent), 'as it was written')
+})
+
 // Whether the node showing exactly `value` is hidden.
 function hiddenText(node: any, value: string): boolean {
   if (node.text === value) return node.style?.display === 'none'
