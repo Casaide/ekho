@@ -197,11 +197,12 @@ export default class MessageOptions {
     const { name } = this.ui.called(contact)
     const connects = this.ui.attachments!.connects(contact)
     if (this.ui.attachments!.goesNear(contact)) return this._over(contact, page)
-    const words =
-      'goes straight to ' +
-      name +
-      "'s phone once they accept." +
-      (connects ? " you'll see each other's internet address." : '')
+    const words = this.ui.attachments!.byRelay(contact)
+      ? 'goes through your relay, encrypted. it waits there until they download it.'
+      : 'goes straight to ' +
+        name +
+        "'s phone once they accept." +
+        (connects ? " you'll see each other's internet address." : '')
     const onpress = () => {
       // Out of reach since: what that means is said first.
       if (!connects && this.ui.attachments!.connects(contact)) this.render()

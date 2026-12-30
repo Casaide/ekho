@@ -6,6 +6,7 @@
 # allowed: it's said in a banner and the rest runs.
 #
 #   sh scripts/boot-android.sh build/ekho.apk
+# With ONLY="none current" only those states, for a quick check.
 # Needs adb and an emulator image that allows `adb root` (google_apis).
 set -e
 
@@ -41,9 +42,17 @@ python3 scripts/demo-state.py --first-run > "$states/first-run.json"
 cp test/boot/* "$states/"
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 
+for name in $ONLY; do
+  ls "$states" | sed 's/\..*//' | grep -qx -- "$name" || { echo "FAIL: no saved state called $name" && exit 1; }
+done
+
 failed=0
 for state in "$states"/*; do
   name=$(basename "$state")
+  case " $ONLY " in
+    "  " | *" ${name%.*} "*) ;;
+    *) continue ;;
+  esac
   adb shell am force-stop $app
   # Gone before its files are swapped, so the next start is a fresh one.
   for _ in $(seq 20); do

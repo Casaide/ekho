@@ -115,6 +115,7 @@ export default class Contacts {
       shown: entry.shown !== false,
       reads: isReads(entry.reads) ? entry.reads : null,
       machine,
+      pictures: isUrl(entry.pictures) ? entry.pictures : null,
       fleet,
       notify: isNotify(entry.notify) ? entry.notify : null,
       kept: entry.kept === 'month' || entry.kept === 'all' ? entry.kept : null,
@@ -365,6 +366,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   shown?: boolean
   reads?: ReadsState | null
   machine?: MachineAddress | null
+  pictures?: string | null
   fleet?: string | null
   notify?: Notify | null
   kept?: Kept | null
@@ -549,6 +551,8 @@ export function isAsked(contact: Contact): boolean {
   return contact.nostr.length > 0 && openKeys(contact).length === 0
 }
 
+const isUrl = (value: any): value is string => typeof value === 'string' && relay(value) === value
+
 const isText = (value: unknown) => typeof value === 'string'
 
 // As saved, or from a phone's feed: one that isn't an address is dropped.
@@ -642,6 +646,20 @@ export function waysTo(contact: Contact): Via[] {
 export function machineRelays(contact: Contact | null): string[] {
   const machine = contact?.machine ?? null
   return machine !== null && 'relays' in machine ? machine.relays : []
+}
+
+// The relays a machine's pictures may come through: `own`, yours, whether or not
+// the machine is on them too, and its own.
+export function pictureRelays(contact: Contact, own: string[]): string[] {
+  const relays = machineRelays(contact)
+  return relays.length === 0 ? [] : [...new Set([...own, ...relays])]
+}
+
+// The one they come through, or null while they're off, or it's none of those
+// any more.
+export function picturesThrough(contact: Contact, own: string[]): string | null {
+  const { pictures } = contact
+  return pictures !== null && pictureRelays(contact, own).includes(pictures) ? pictures : null
 }
 
 // The ntfy topic a machine reads, or null.

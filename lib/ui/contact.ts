@@ -13,6 +13,8 @@ import {
   isPerson,
   knownFrom,
   machineRelays,
+  pictureRelays,
+  picturesThrough,
   onlyInPlaces,
   waysTo,
   type Named
@@ -34,7 +36,7 @@ import { switchRow } from './radio.ts'
 import { toggleButton } from './toggle.ts'
 import type { Reach } from '../direct.ts'
 import { standing } from '../agreements.ts'
-import { standing as relayStanding } from '../only-relay.ts'
+import { ownRelay, standing as relayStanding } from '../only-relay.ts'
 import { SUGGESTED_RELAYS } from '../relays.ts'
 import { whoisText } from './whois.ts'
 import { npub, toKey, shortNpub } from '../npub.ts'
@@ -157,6 +159,8 @@ export default class ContactScreen {
   _leaving: { of: string; busy: boolean; error: string | null } | null
   // Whois answers asked from here, by nick: shown under their IRC rows.
   _whois: Map<string, string>
+  // Choosing the relay for a machine's pictures.
+  _choosing: boolean
 
   // `side`: shown beside a conversation on a desktop, closed with ×.
   constructor(ui: Ui, opts: { side?: boolean } = {}) {
@@ -166,6 +170,7 @@ export default class ContactScreen {
     this._offering = null
     this._leaving = null
     this._whois = new Map()
+    this._choosing = false
 
     this._picking = null
     this.pick = new PicturePick(ui, (picture) => {
@@ -761,6 +766,7 @@ export default class ContactScreen {
       this._post.value = ''
       this._link.value = ''
       this._offering = null
+      this._choosing = false
     }
     clear(this._editButton)
     if (!contact.channel) {
@@ -1067,6 +1073,7 @@ export default class ContactScreen {
       listed()
       if (contact.machine !== null && contact.saved) {
         for (const part of machineStanding(this.ui, contact)) content.appendChild(part)
+        this._pictures(contact)
       }
       if (separable) {
         content.appendChild(
@@ -1549,6 +1556,50 @@ export default class ContactScreen {
     })
   }
 
+  // Pictures from a machine on relays: off until you pick the one relay they
+  // come through. Set on the phone, which has the relays.
+  _pictures(contact: Contact): void {
+    const { messenger, setup } = this.ui
+    const relays = pictureRelays(contact, setup.relays)
+    if (relays.length === 0 || messenger.relay !== null || !setup.nostr) return
+    const now = picturesThrough(contact, setup.relays)
+    const choose = (url: string | null) => {
+      this._choosing = false
+      messenger.setPictures(contact, url)
+    }
+    const tap = () => {
+      if (now !== null) return choose(null)
+      this._choosing = !this._choosing
+      this.ui.schedule()
+    }
+    const about = now === null ? '' : 'through ' + hostOf(now)
+    this._page.appendChild(
+      group([
+        pathRow('pictures', about, now === null ? 'off' : 'on', colors.text, tap, null, [
+          ...(now === null ? [] : [hostOf(now)])
+        ])
+      ])
+    )
+    if (now !== null || !this._choosing) return
+    this._page.appendChild(
+      says('pick a relay for them. it keeps them, locked, for as long as it chooses.')
+    )
+    // Yours first: the public ones are everyone's.
+    const isPublic = (url: string) => SUGGESTED_RELAYS.includes(url)
+    const sorted = [...relays.filter((r) => !isPublic(r)), ...relays.filter(isPublic)]
+    this._page.appendChild(
+      view(
+        { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+        sorted.map((url) =>
+          button(hostOf(url) + (isPublic(url) ? ' · public' : ''), () => choose(url), {
+            ...chip(colors.text),
+            exact: true
+          })
+        )
+      )
+    )
+  }
+
   // People matching what's typed in "same person as", nearest name first.
   _match(): void {
     clear(this._matches)
@@ -1839,7 +1890,8 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
   const wait = ' until then, messages use every relay.'
   if (at === 'only') {
     return up
-      ? 'on for both of you.'
+      ? 'on for both of you.' +
+          (ownRelay(contact) === null ? '' : ' photos and files go through it too.')
       : "can't reach it now, so messages wait. turn this off to use your other relays."
   }
   if (at === 'trying') {

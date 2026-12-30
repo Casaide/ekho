@@ -165,7 +165,10 @@ export default class RecordingBar {
     try {
       recorded = await recorder.finish()
       if (recorded === null) ui.say('hold to talk, or tap to start')
-      else await ui.attachments!.sendNote(ui.messenger.contacts.get(this.to!) ?? contact, recorded)
+      else {
+        const to = ui.messenger.contacts.get(this.to!) ?? contact
+        await ui.attachments!.sendNote(to, recorded, this.told)
+      }
     } catch (err) {
       // Kept for another try, unless whoever it was for is gone.
       const gone = ui.messenger.contacts.get(this.to!) === null

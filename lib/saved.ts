@@ -14,7 +14,12 @@ const filled: Check = (v) => v !== null && object(v)
 const string: Check = (v) => typeof v === 'string'
 // What a machine was told (lib/machines.ts).
 const told: Check = (t) =>
-  t !== null && object(t) && string(t.address) && Number.isInteger(t.at) && boolean(t.heard)
+  t !== null &&
+  object(t) &&
+  string(t.address) &&
+  Number.isInteger(t.at) &&
+  boolean(t.heard) &&
+  (t.knows === undefined || boolean(t.knows))
 const boolean: Check = (v) => typeof v === 'boolean'
 const flags: Check = (v) =>
   object(v) && Object.values(v).every((f) => f === undefined || typeof f === 'boolean')

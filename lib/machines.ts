@@ -88,6 +88,8 @@ export interface MachinesOptions {
   linked?: () => boolean
   // Whether our Nostr is on, for machines on relays.
   nostr?: () => boolean
+  // Our Nostr relays.
+  ownRelays?: () => string[]
   // What's here is about to be replaced (a restore): what comes waits in the
   // addon, for the ekho that starts next.
   leaving?: () => boolean
@@ -198,6 +200,7 @@ export default class Machines extends EventEmitter {
       own: this.carrier.publicKey,
       name: opts.name,
       nostr: opts.nostr ?? (() => true),
+      ownRelays: opts.ownRelays ?? (() => []),
       linked: this._linked,
       told: opts.state?.relays,
       now: this._now

@@ -23,6 +23,7 @@ node scripts/build.cjs app.ts \
   --defer bare-navigation-android \
   --defer bare-notifications-android \
   --defer bare-foreground-service-android \
+  --defer bare-capabilities-android \
   --defer bare-hold-touch-android \
   --defer bare-open-url-android \
   --defer bare-pick-image-android \

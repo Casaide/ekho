@@ -84,6 +84,7 @@ import { add, follows, full, start, type Block } from './pasted.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as ADDED } from './added.ts'
+import MachinePictures, { TYPE as PICTURE, pictureName, readPart } from './machine-pictures.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -127,6 +128,8 @@ export interface MessengerOptions {
   // What to call a place when the user hasn't named it: its town.
   towns?: Towns
   topics?: string[]
+  // Pictures from machines, kept as their parts come.
+  pictures?: MachinePictures
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Whether this is a linked device: what it was sending may have gone since,
@@ -393,6 +396,8 @@ export default class Messenger extends EventEmitter {
   nostr: Nostr | null
   // Private messages with machines, once lib/machines.ts has started.
   machines: Carrier | null
+  // Pictures from machines over Nostr, in parts until whole.
+  pictures: MachinePictures
   ntfy: Ntfy | null
   geo: Geo | null
   // Bitchat's Bluetooth mesh, once lib/near.ts has started.
@@ -544,6 +549,7 @@ export default class Messenger extends EventEmitter {
     this.logs = null
     this.nostr = opts.nostr ?? null
     this.machines = null
+    this.pictures = opts.pictures ?? new MachinePictures({ now: () => this.now() })
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this.bitchat = null
@@ -1492,7 +1498,8 @@ export default class Messenger extends EventEmitter {
       // One you removed is dropped, as over ntfy, and data from one says
       // nothing here.
       if (machine !== null) {
-        if (!machine.saved || m.data !== undefined) return
+        if (!machine.saved) return
+        if (m.data !== undefined) return this._machinePicture(machine, m)
         this._takeNostr(machine, m, besideIn(m))
         this.emit('machine-wrote', machine)
         return
@@ -2099,6 +2106,21 @@ export default class Messenger extends EventEmitter {
   // one: theirs to say too (lib/only-relay.ts).
   setOnlyRelay(contact: Contact, url: string | null): void {
     this.emit('only-relay', contact, url)
+  }
+
+  // Take a machine's pictures through that relay and no other, or null for none.
+  // It's told (lib/relay-machines.ts), as only it can keep to that.
+  setPictures(contact: Contact, url: string | null): void {
+    contact.pictures = url
+    if (url === null) this.pictures.forget(contact.machine!.key)
+    this.emit('machine-pictures', contact)
+    this.emit('contacts')
+  }
+
+  // A relay of yours is gone: no machine's pictures come through it, even once
+  // it's back.
+  dropPictures(url: string): void {
+    for (const c of this.contacts.all()) if (c.pictures === url) this.setPictures(c, null)
   }
 
   // The name they go by changed, as their profile says: shown unless the
@@ -2956,6 +2978,7 @@ export default class Messenger extends EventEmitter {
     }
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
+    if (contact.machine !== null) this.pictures.forget(contact.machine.key)
     this.contacts.remove(contact)
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
@@ -4940,6 +4963,33 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // A part of a picture from a machine (lib/machine-pictures.ts); once it's
+  // whole, a line in its chat like a photo that came close by, kept until
+  // it's wanted. Any other data from one says nothing here.
+  _machinePicture(machine: Contact, m: Incoming): void {
+    if (m.data!.type !== PICTURE) return
+    if (machine.pictures === null) {
+      this.emit('machine-pictures-off', machine)
+      return
+    }
+    const part = readPart(m.data!.body)
+    if (part === null) return
+    // One here already, or deleted: a relay may give its parts again.
+    const id = pictureName(m.from, part.id)
+    // Its file has the same name, by which a line was made again if ekho ended
+    // before this one was saved.
+    const named = id.slice(0, 32)
+    const here = (o: Message) => o.rumor === id || o.file?.id === named
+    if (this._gone.has(id) || this.thread(machine).some(here)) return
+    const file = this.pictures.take(m.from, part)
+    if (file === null) return
+    const whole = { ...m, id, text: '', data: undefined, file }
+    const said = fileIn(whole, named)
+    this._takeNostr(machine, whole, said)
+    this.emit('file', machine, said.file, file.data, { from: m.from, saved: true })
+    this.emit('machine-wrote', machine)
+  }
+
   _takeNostr(contact: Contact, m: Incoming, more: Partial<Message> = {}): void {
     // Come already: over their log, sent again when this didn't get here, over
     // another relay, or over Bluetooth from their Bitchat.
@@ -6016,10 +6066,12 @@ function fileLine(file: SentFile): string {
 }
 
 // One that came whole in a message, under an id of its own here.
-function fileIn(m: Incoming): { text?: string; file?: SentFile } {
+function fileIn(
+  m: Incoming,
+  id = b4a.toString(crypto.randomBytes(16), 'hex')
+): { text?: string; file?: SentFile } {
   if (m.file === undefined) return {}
   const { name, type, data } = m.file
-  const id = b4a.toString(crypto.randomBytes(16), 'hex')
   const called = clean(name && name !== 'file' ? name : unnamed(type ?? undefined))
   // Every sound there is a voice note: what Bitchat's apps play in the chat.
   const ms = type === 'audio/mp4' ? soundLength(data) : null
