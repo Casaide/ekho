@@ -171,7 +171,7 @@ Your phone and a saved contact's can connect straight to each other over the int
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. **Direct** says **Connected now** meanwhile.
 - With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr. With anyone else it's for photos and files.
 - Turn it off any time: the connection ends at once.
-- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. If one of you has an [[Always-on device]], it passes the connection on by itself. Everything else still works.
+- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. If one of you has an [[Always-on device]], it passes the connection on by itself, and the other can see its internet address too. Everything else still works.
 
 ## Use only one relay
 

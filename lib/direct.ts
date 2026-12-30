@@ -56,7 +56,8 @@ interface Try {
   count: number
   // When to dial next.
   at: number
-  // Whether their phone answered the last time.
+  // Whether their phone answered, on this network, and it came to nothing: the
+  // next tries name who can carry it. Kept until the network changes.
   answered: boolean
 }
 
@@ -98,8 +99,11 @@ export const FAILING = 4
 // at once, and only one can get through to a network that changes its ports.
 export const SURE = 3
 
-// What the DHT says once their phone answered, and it still came to nothing.
-const ANSWERED = /HOLEPUNCH|REMOTE_ABORTED/
+// What the DHT says once their phone answered, and it still came to nothing. The
+// last two are of what was to carry it, asked for only after that.
+const ANSWERED = /HOLEPUNCH|REMOTE_ABORTED|RELAY_ABORTED|CHANNEL_CLOSED/
+// And when it didn't. Anything else says neither.
+const SILENT = /^PEER_/
 
 // Direct connections over the internet to contacts who agreed to it
 // (lib/agreements.ts), through the DHT ekho's swarm already has. Each phone
@@ -208,15 +212,20 @@ export default class Direct extends EventEmitter {
   away(on: boolean): void {
     this._screen = !on
     this._leaves = on ? this._now() + this._grace : 0
-    if (!on) this._tries.clear()
+    if (!on) this._again()
     this.check()
+  }
+
+  // Try everyone anew, knowing still what it takes to reach them.
+  _again(): void {
+    for (const [id, { answered }] of this._tries) this._tries.set(id, { count: 0, at: 0, answered })
   }
 
   // Someone is there now for something both want across: connect though
   // it's off screen, for a while.
   wake(): void {
     this._wakes = this._now() + this._awake
-    this._tries.clear()
+    this._again()
     this.check()
   }
 
@@ -339,7 +348,9 @@ export default class Direct extends EventEmitter {
       return conn.destroy()
     }
     const existing = this._links.get(person.key)
-    if (existing !== undefined && !replaces(conn, existing)) {
+    // Ours may never open where the networks won't have it, and theirs has.
+    const stands = existing?.open === false && this._tries.get(person.contact)?.answered === true
+    if (existing !== undefined && !stands && !replaces(conn, existing)) {
       conn.on('error', noop)
       return conn.destroy()
     }
@@ -365,7 +376,9 @@ export default class Direct extends EventEmitter {
   _onopen(link: Link): void {
     if (this._links.get(link.person.key) !== link) return
     link.open = true
-    this._tries.delete(link.person.contact)
+    const { contact } = link.person
+    const answered = this._tries.get(contact)?.answered ?? false
+    this._tries.set(contact, { count: 0, at: 0, answered })
     this.emit('link', link.conn, link.person.by)
     this.emit('update')
   }
@@ -382,9 +395,11 @@ export default class Direct extends EventEmitter {
     if (link.open) {
       this.emit('unlink', link.conn, by)
     } else {
-      const count = (this._tries.get(contact)?.count ?? 0) + 1
+      const last = this._tries.get(contact)
+      const count = (last?.count ?? 0) + 1
       const wait = this._waits[Math.min(count, this._waits.length) - 1]
-      const answered = link.code !== null && ANSWERED.test(link.code)
+      const code = link.code ?? ''
+      const answered = ANSWERED.test(code) || (last?.answered === true && !SILENT.test(code))
       this._tries.set(contact, { count, at: this._now() + wait, answered })
       if (count === SURE) this.emit('stuck', contact, link.code)
       if (count === FAILING) this.emit('failing', contact)

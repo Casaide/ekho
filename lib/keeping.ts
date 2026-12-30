@@ -67,6 +67,8 @@ export default class Keeping extends EventEmitter {
 
     this._reading = false
 
+    // Read by an ekho that didn't know of it: it may have been said already.
+    if (opts.relay === undefined && this.applied > 0) this._lookBack().catch(unlessClosed)
     log.on('append', () => this.update().catch(unlessClosed))
   }
 
@@ -82,6 +84,19 @@ export default class Keeping extends EventEmitter {
       this.emit('applied', this.applied)
     }
     this._reading = false
+  }
+
+  async _lookBack(): Promise<void> {
+    let said: string | null = null
+    for (let i = 0; i < this.applied; i++) {
+      const entry = await this.log.get(i)
+      if (entry.type !== 'sealed' || entry.to !== this.self) continue
+      const value = open<Sealed>(this.keyPair, entry.box)
+      if (value?.type === 'relay' && isSecret(value.secret)) said = value.secret
+      else if (value?.type === 'relay' && value.secret === null) said = null
+    }
+    this.relay = said
+    this.emit('relay', said)
   }
 
   _sealed(box: string): void {

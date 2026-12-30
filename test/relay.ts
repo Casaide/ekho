@@ -103,16 +103,83 @@ test('relay: someone the phone never meets is let go', { timeout: 60_000 }, asyn
   t.notOk(alone.met)
 })
 
-test('relay: full, it still lets the phone in', { timeout: 60_000 }, async (t: any) => {
-  const { relay, phone, contact, key } = await net(t, { most: 1 })
+test('relay: full, whoever waits longest makes room', { timeout: 60_000 }, async (t: any) => {
+  const { relay, phone, contact, key } = await net(t, { most: 2 })
+  const stranger = ask(contact, key, true, blind.token())
+  await until(() => relay._ends.size === 1)
   const token = blind.token()
-  ask(contact, key, true, blind.token())
-  await until(() => relay._conns.size === 1)
-  const late = ask(contact, key, false, token)
+  const b = ask(contact, key, false, token)
+  await until(() => relay._ends.size === 2)
   const a = ask(phone, key, true, token)
-  await until(() => relay._conns.size === 2)
-  await until(() => late.conn.destroyed, 40_000)
-  t.notOk(a.met)
+  await until(() => a.met && b.met)
+  t.ok(stranger.conn.destroying)
+  const late = ask(contact, key, true, blind.token())
+  await until(() => late.conn.destroyed)
+  t.equal(relay.carrying, 1, 'never one that is carried')
+})
+
+test(
+  'relay: nothing is made for one who pairs with themself, or asks for much',
+  { timeout: 60_000 },
+  async (t: any) => {
+    const { pi, contact, key } = await net(t)
+    let made = 0
+    const { createRawStream } = pi
+    pi.createRawStream = (opts: any) => {
+      if (opts.framed) made++
+      return createRawStream.call(pi, opts)
+    }
+    const flood = async (each: (n: number) => [boolean, Uint8Array][]) => {
+      const conn = contact.connect(key)
+      conn.on('error', () => {})
+      const client = blind.Client.from(conn, { id: conn.publicKey })
+      client.on('error', () => {})
+      conn.cork?.()
+      for (let n = 0; n < 200; n++) {
+        for (const [isInitiator, token] of each(n)) {
+          client._pair.send({ isInitiator, token, id: 1, seq: 0 })
+        }
+      }
+      conn.uncork?.()
+      await until(() => conn.destroyed)
+    }
+    await flood(() => {
+      const token = blind.token()
+      return [
+        [true, token],
+        [false, token]
+      ]
+    })
+    await flood(() => [[true, blind.token()]])
+    t.equal(made, 2, 'only what the two connections are themselves')
+  }
+)
+
+test("relay: the DHT's own limits come back, and it tries again to answer", async (t: any) => {
+  const { relay, pi } = await net(t, { retry: 50 })
+  const raised = pi._randomPunchLimit
+  await relay.set(null)
+  t.ok(pi._randomPunchLimit < raised)
+
+  const { createServer } = pi
+  let fails = 1
+  pi.createServer = (...args: any[]) => {
+    if (fails-- > 0) throw new Error('no network')
+    return createServer.apply(pi, args)
+  }
+  const warnings: string[] = []
+  relay.on('warning', (err: any) => warnings.push(err.message))
+  await relay.set(secret)
+  t.equal(pi.listening.size, 0)
+  await until(() => pi.listening.size === 1)
+  t.deepStrictEqual(warnings, ['no network'])
+
+  fails = 1
+  await relay.set(null)
+  void relay.set(secret)
+  await relay.set(null)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  t.equal(pi.listening.size, 0, 'told not to since, it stays off')
 })
 
 test('relay: off, or given a new secret, it answers to the last no more', async (t: any) => {
@@ -152,4 +219,14 @@ test('relay: the phone gives an always-on device what to carry by, sealed', asyn
   await keep.flushed()
   await keeping.update()
   t.equal(keeping.relay, null)
+
+  // Read by an ekho that knew nothing of it, then updated.
+  keep.relay(hex(pair.publicKey), secret)
+  await keep.flushed()
+  const updated = new Keeping(log, pair, { applied: log.length })
+  await until(() => updated.relay === secret)
+  t.pass('found where it had read already')
+  const knows = new Keeping(log, pair, { applied: log.length, relay: null })
+  await knows.update()
+  t.equal(knows.relay, null, 'looked for once only')
 })

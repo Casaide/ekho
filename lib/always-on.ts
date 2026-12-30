@@ -73,6 +73,7 @@ export default class AlwaysOn extends EventEmitter {
   recorder: Recorder | null
   wakes: Wakes | null
   relay: Relay | null
+  _relays: boolean
   // The client of the attempt under way or connected, for tests.
   client: Irc | null
 
@@ -96,6 +97,8 @@ export default class AlwaysOn extends EventEmitter {
       // How to POST a push: fetch in keeper.ts, a fake in tests. Without
       // one, the phone is never woken.
       post?: Post
+      // Whether it may carry the phone's connections.
+      relay?: boolean
     } = {}
   ) {
     super()
@@ -122,6 +125,7 @@ export default class AlwaysOn extends EventEmitter {
     this.recorder = null
     this.wakes = null
     this.relay = null
+    this._relays = opts.relay ?? true
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
@@ -182,7 +186,7 @@ export default class AlwaysOn extends EventEmitter {
       applied: this._state.applied,
       setup: this._state.setup,
       push: this._state.push ?? null,
-      relay: this._state.relay ?? null,
+      relay: this._state.relay,
       irc: this._state.phone
     })
     this.keeping = keeping
@@ -204,7 +208,7 @@ export default class AlwaysOn extends EventEmitter {
     keeping.on('relay', (secret: string | null) => this._carry(secret))
     this._follow(keeping.setup)
     this._push(keeping.push)
-    this._carry(keeping.relay)
+    if (this._state.relay !== undefined) this._carry(keeping.relay)
     await keeping.update()
   }
 
@@ -324,14 +328,15 @@ export default class AlwaysOn extends EventEmitter {
   _carry(secret: string | null): void {
     this._state.relay = secret
     this._save()
-    if (secret === null && this.relay === null) return
+    if (!this._relays || (secret === null && this.relay === null)) return
     if (this.relay === null) {
       this.relay = new Relay(this.devices.dht)
+      this.relay.on('listening', () => this.emit('log', 'relay: on'))
       this.relay.on('warning', (err: any) => this.emit('log', 'relay: ' + err.message))
       this.relay.on('carrying', (n) => this.emit('log', 'relay: carrying ' + n))
     }
     void this.relay.set(secret)
-    this.emit('log', 'relay: ' + (secret === null ? 'off' : 'on'))
+    if (secret === null) this.emit('log', 'relay: off')
   }
 
   // What the phone said to connect with: start over with it, or stop.

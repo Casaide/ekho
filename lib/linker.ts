@@ -289,7 +289,8 @@ export default class Linker extends EventEmitter {
     for (const device of this.devices.saved.devices) {
       if (!keepsIrc(device)) continue
       const said = secret === null ? null : secret(device.swarm)
-      if (this._carried.get(device.swarm) === said) continue
+      // Nothing to take back from one never told.
+      if ((this._carried.get(device.swarm) ?? null) === said) continue
       this._carried.set(device.swarm, said)
       this.kept.relay(device.swarm, said)
     }

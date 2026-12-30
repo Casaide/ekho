@@ -181,6 +181,85 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   t.equal(direct.reach('bo'), 'linked')
 })
 
+test('once it takes a relay, it goes on naming it', async (t: any) => {
+  let now = 1000
+  const dials: any[] = []
+  let answer: any = null
+  const connection = (isInitiator: boolean) => {
+    const conn: any = new EventEmitter()
+    conn.destroyed = false
+    conn.destroy = () => (conn.destroyed = true)
+    conn.isInitiator = isInitiator
+    conn.publicKey = b4a.alloc(32, 9)
+    conn.remotePublicKey = b4a.alloc(32, 1)
+    return conn
+  }
+  const dht: any = Object.assign(new EventEmitter(), {
+    suspended: false,
+    createServer: (_opts: unknown, onconnection: unknown) => {
+      answer = onconnection
+      return { listen: async () => {}, close: async () => {} }
+    },
+    connect: (_key: unknown, { relayThrough }: any) => {
+      const conn = connection(true)
+      dials.push({ conn, through: relayThrough !== null })
+      return conn
+    }
+  })
+  const relay = relayed('ab'.repeat(32))
+  const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
+  const people = [{ contact: 'bo', by: 'bo', key: '01'.repeat(32), pair }]
+  const direct = new Direct(
+    { dht, need() {}, done() {} },
+    {
+      people: () => ({ people, pair }),
+      wanted: () => ['bo'],
+      relays: () => [relay],
+      now: () => now,
+      every: 1e6
+    }
+  )
+  t.teardown(() => direct.close())
+  const fail = (code: string) => {
+    const { conn } = dials.at(-1)
+    conn.emit('error', Object.assign(new Error(code), { code }))
+    conn.emit('close')
+    now += 60_000
+    direct.check()
+    return dials.at(-1).through
+  }
+  direct.check()
+  await until(() => direct._turning === null)
+  t.notOk(dials[0].through)
+  t.ok(fail('HOLEPUNCH_ABORTED'))
+  t.ok(fail('RELAY_ABORTED'), 'the relay failed: their phone had answered')
+  t.ok(fail('CHANNEL_CLOSED'))
+  t.equal(direct.reach('bo'), 'blocked')
+  t.ok(fail('ETIMEDOUT'), 'which says neither')
+
+  // Ours still not open, theirs comes in: by the keys ours would stand.
+  const theirs = connection(false)
+  answer(theirs)
+  t.deepStrictEqual(direct.linked(), ['bo'])
+  t.ok(dials.at(-1).conn.destroyed)
+  theirs.emit('close')
+  direct.check()
+  t.ok(dials.at(-1).through, 'gone again at once, it still takes it')
+
+  fail('RELAY_ABORTED')
+  const before = dials.length
+  dials.at(-1).conn.emit('close')
+  direct.wake()
+  t.equal(dials.length, before + 1, 'tried at once')
+  t.ok(dials.at(-1).through, 'by the relay')
+  t.equal(direct.reach('bo'), 'connecting')
+
+  t.notOk(fail('PEER_NOT_FOUND'), 'they no longer answer')
+  t.ok(fail('HOLEPUNCH_ABORTED'))
+  dht.emit('network-change')
+  t.notOk(fail(''), 'another network: straight first')
+})
+
 test('nobody agreed, so nothing is answered', { timeout: 30_000 }, async (t) => {
   const [ana] = await phones(t, 'ana')
   ana.direct.check()
