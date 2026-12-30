@@ -38,6 +38,7 @@ import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import { calledLeft, leftWords } from './left.ts'
 import style from './style.ts'
+import drawConnections, { connections } from './connections.ts'
 import { newsLine } from './whats-new.ts'
 import { staleLine } from './backup-folder.ts'
 import { keptLine } from './kept.ts'
@@ -55,7 +56,8 @@ const UNDO = 8000
 
 // The home screen: every conversation, the most recent first, each with who,
 // when and the last words. Over them your own landscape, with the ways that are
-// up; a tap there opens settings. The map and notes are beside them, and finding people is the field under that.
+// up; a tap on those opens how each stands. The map and notes are beside them, and
+// finding people is the field under that.
 export default class Chats {
   ui: Ui
   root: any
@@ -65,6 +67,10 @@ export default class Chats {
   // The ways that are up, as icons, and which are drawn.
   _ways: any
   _waysKey: string
+  // How each way stands, while it's open, and what's drawn there.
+  connected: boolean
+  _connections: any
+  _connectionsKey: string
   _tap: any
   _search: any
   // A newer ekho, or what's new in this one; and what it shows.
@@ -107,6 +113,9 @@ export default class Chats {
 
     this._ways = view({ flexDirection: 'row', gap: 12 })
     this._waysKey = ''
+    this.connected = false
+    this._connections = view({ display: 'none' })
+    this._connectionsKey = ''
     this._news = view({ display: 'none' })
     this._newsKey = ''
     this._search = input('name, place or link')
@@ -179,7 +188,7 @@ export default class Chats {
           },
           [view({ gap: 5 }, [this._title(), this._ways])]
         ),
-        () => this.ui.open('settings')
+        () => this.connect(!this.connected)
       ),
       press(view({ flex: 1, height: 64, cursor: 'pointer' }), () => this.ui.open('profile')),
       icon('map', () => this.ui.open('map'), colors.soft, 40),
@@ -214,6 +223,7 @@ export default class Chats {
     this.root = view({ flex: 1 }, [
       this._banner.root,
       this._field,
+      this._connections,
       this._tap,
       this._news,
       this._list,
@@ -276,10 +286,33 @@ export default class Chats {
     }
   }
 
+  // How each way stands, opened or shut under the icons.
+  connect(on: boolean): void {
+    this.connected = on
+    this.render()
+  }
+
+  // To another page: shut, for next time.
+  away(): void {
+    this.connected = false
+  }
+
+  _drawConnections(): void {
+    const all = this.connected && !this.searching ? connections(this.ui) : []
+    const key = JSON.stringify(all)
+    if (key === this._connectionsKey) return
+    this._connectionsKey = key
+    clear(this._connections)
+    restyle(this._connections, { display: all.length === 0 ? 'none' : 'flex' })
+    if (all.length === 0) return
+    this._connections.appendChild(drawConnections(this.ui, all, () => this.connect(false)))
+  }
+
   render(): void {
     this._notes.style = { ...this._notes.style, display: this.ui.keepsNotes ? 'flex' : 'none' }
     this._banner.wear(this.ui.ownSeed(), this.ui.compact ? this.ui.width : 320, false, FAINT, true)
     this._drawWays()
+    this._drawConnections()
     this._renderNews()
     this._banner.root.style = {
       ...this._banner.root.style,
@@ -303,6 +336,7 @@ export default class Chats {
   // the conversations.
   search(on: boolean): void {
     this.searching = on
+    this.connected = false
     this._found?.reset()
     if (!on) {
       this._search.value = ''

@@ -1,6 +1,4 @@
 import { displayName } from '../contacts.ts'
-import { LOADING } from './role.ts'
-import type { Role } from './role.ts'
 import { low, said } from '../battery.ts'
 import { find } from '../theme.ts'
 import type Ui from './index.ts'
@@ -31,6 +29,15 @@ import { size } from '../sizes.ts'
 import type Storage from '../storage.ts'
 import style from './style.ts'
 import { says } from './whats-new.ts'
+import {
+  bitchatSays,
+  directly,
+  ircRole,
+  ircSays,
+  linkedSays,
+  nostrSays,
+  radioSays
+} from './paths.ts'
 
 const FOLLOWED = ['places', 'alerts']
 
@@ -348,7 +355,7 @@ export default class Settings {
         name: 'radio',
         icon: 'radio',
         paper: PAPER.radio,
-        detail: this._radio(),
+        detail: radioSays(ui),
         names: [ui.radioInfo.longName ?? ''],
         page: () => ui.open('radio'),
         on,
@@ -357,12 +364,12 @@ export default class Settings {
     }
     if (name === 'irc') {
       const { server, nick, password } = setup
-      const on = ui.irc.wanted || this._ircRole() !== 'off'
+      const on = ui.irc.wanted || ircRole(ui) !== 'off'
       return {
         name: 'irc',
         icon: 'irc',
         paper: PAPER.irc,
-        detail: this._irc(keeper),
+        detail: ircSays(ui, keeper),
         names: [keeper ?? '', server.host, messenger.irc?.nick ?? nick],
         page: () => ui.open('setup'),
         // Nothing to turn on until there's a server, and a nick there.
@@ -372,41 +379,23 @@ export default class Settings {
       }
     }
     if (name === 'nostr') {
-      const relays = setup.relays.length
       return {
         name: 'internet',
         icon: 'internet',
         paper: PAPER.internet,
-        detail: !setup.nostr
-          ? 'messages to you wait'
-          : relays === 0
-            ? 'no relay yet'
-            : (ui.role('nostr') === 'off' ? 'not connected · ' : '') +
-              relays +
-              (relays === 1 ? ' relay' : ' relays'),
+        detail: nostrSays(ui),
         page: () => ui.open('nostr'),
         on: setup.nostr,
         flip: () => actions.setNostr(!setup.nostr)
       }
     }
     if (name === 'log') {
-      // Both carry the conversations kept with a contact, so they're one way.
-      const direct = [...messenger.across]
-        .map((id) => messenger.contacts.get(id))
-        .filter((c) => c !== null)
-      const near = ui.closeBy().length > 0
-      const reach =
-        direct.length === 0
-          ? this._bluetooth()
-          : (near || ui.bluetoothProblem() !== null ? this._bluetooth() + ' · ' : '') +
-            (direct.length === 1 ? displayName(direct[0]) : direct.length + ' contacts') +
-            ' connected directly'
       return {
         name: ui.nearby === null ? 'direct' : 'bluetooth',
         icon: ui.nearby === null ? 'direct' : 'bluetooth',
         paper: PAPER.bluetooth,
-        detail: reach,
-        names: [...ui.closeBy(), ...direct].map(displayName),
+        detail: linkedSays(ui),
+        names: [...ui.closeBy(), ...directly(ui)].map(displayName),
         page: () => ui.open('bluetooth'),
         on: ui.nearby === null ? null : setup.bluetooth,
         flip: () => actions.setBluetooth(!setup.bluetooth)
@@ -417,7 +406,7 @@ export default class Settings {
         name: 'bitchat',
         icon: 'near',
         paper: PAPER.bitchat,
-        detail: this._bitchat(),
+        detail: bitchatSays(ui),
         page: () => ui.open('bitchat'),
         on: setup.bitchat,
         flip: () => actions.setBitchat(!setup.bitchat)
@@ -432,68 +421,6 @@ export default class Settings {
       return this._places(places === 0 ? '' : places + (places === 1 ? ' place' : ' places'))
     }
     return null
-  }
-
-  // The radio by its name once connected, with how many it hears.
-  _radio(): string {
-    const { radio, messenger } = this.ui
-    if (this.ui.choice.asking) return 'choose your radio'
-    if (radio.state === 'off') return 'not connected'
-    if (radio.state !== 'on') return radio.detail || radio.state
-    const name = this.ui.radioInfo.longName ?? 'connected'
-    const { battery } = this.ui
-    return (
-      name +
-      ' · ' +
-      (battery === null ? '' : 'battery ' + said(battery) + ' · ') +
-      messenger.heard.count() +
-      ' heard'
-    )
-  }
-
-  // The server and nick, and the always-on device it goes through, if one
-  // keeps it.
-  _irc(keeper: string | null): string {
-    const { irc, messenger, setup } = this.ui
-    const via = keeper === null ? '' : 'via ' + keeper + ' · '
-    if (irc.state === 'on' || keeper !== null) {
-      return via + setup.server.host + ' · as ' + (messenger.irc?.nick ?? setup.nick)
-    }
-    if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
-    if (irc.state === 'off') return via + (irc.detail || 'not logged in')
-    return via + (irc.detail || irc.state)
-  }
-
-  // Who's close by, or why nobody can be: the phone's Bluetooth off, or
-  // ekho not allowed it.
-  _bluetooth(): string {
-    if (!this.ui.setup.bluetooth) return 'phones close by, no radio or internet'
-    const near = this.ui.closeBy()
-    if (near.length === 1) return displayName(near[0]) + ' close by'
-    if (near.length > 1) return near.length + ' contacts close by'
-    const state = this.ui.nearby?.bt.state ?? 'on'
-    // Also while the phone's radio is starting up or resetting.
-    if (state === 'waiting') return "your phone's bluetooth is off"
-    if (state === 'unauthorized') return 'not allowed in android settings'
-    if (state === 'unsupported') return "this device can't"
-    if (state === 'starting' || state === 'off') return 'starting'
-    return 'none of your contacts close by'
-  }
-
-  _bitchat(): string {
-    if (!this.ui.setup.bitchat) return 'chat with everyone close by'
-    const near = this.ui.bitchat?.people().length ?? 0
-    if (near > 0) return near + (near === 1 ? ' person' : ' people') + ' close by'
-    return this.ui.bitchatProblem() ?? 'nobody close by'
-  }
-
-  // In use or ready through this device's IRC or a linked device's.
-  _ircRole(): string {
-    const roles = this.ui.messenger.paths.carriers
-      .filter((c) => c.name === 'irc' || (c as { network?: string }).network === 'irc')
-      .map((c) => this.ui.role(c.name))
-    const role = ['in use', 'ready', LOADING].find((r) => roles.includes(r as Role)) ?? 'off'
-    return role
   }
 
   _devices(): string {

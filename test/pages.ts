@@ -3,6 +3,7 @@
 import './feed.ts'
 import './updates.ts'
 import './swap.ts'
+import './connections.ts'
 import './profiles.ts'
 import './public-profiles.ts'
 import './rooms.ts'
