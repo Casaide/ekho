@@ -1,4 +1,4 @@
-import { over, room } from '../files.ts'
+import { over, room, stored } from '../files.ts'
 import type { Photo } from '../photos.ts'
 import type { Reach } from '../direct.ts'
 import type { FileRecord } from '../files.ts'
@@ -24,6 +24,9 @@ export interface Now {
   asked: boolean
   // How connecting to them goes, null where nothing here connects.
   reach: Reach | null
+  // By the relay we two keep to, and whether that's reached; null for straight
+  // from phone to phone.
+  relay: 'up' | 'down' | null
   // This device is on no network, and they aren't close by.
   offline: boolean
 }
@@ -59,6 +62,7 @@ export function standing(r: FileRecord, now: Now): string {
       return 'getting it ready · ' + size(r.have)
     case 'offered':
       if (r.way === 'in') return now.connects ? EACH : ''
+      if (now.relay !== null && !stored(r)) return now.moving ? share : held(now)
       return 'waiting for ' + name + ' to download it'
     case 'wanted':
       if (r.problem === 'space') return 'not enough space: needs ' + size(room(r)) + ' free'
@@ -70,7 +74,12 @@ export function standing(r: FileRecord, now: Now): string {
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
       if (now.connects) return EACH
-      if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
+      if (now.relay !== null && r.way === 'out' && stored(r)) {
+        return 'waiting for ' + name + ' to download it'
+      }
+      if (now.asked && now.relay === null) {
+        return 'waiting for ' + name + ' to allow connecting directly'
+      }
       return (r.have > 0 ? share + ' · ' : '') + held(now)
     case 'done':
       if (r.unsure) return 'sent'
@@ -93,8 +102,10 @@ export function standing(r: FileRecord, now: Now): string {
 }
 
 // What keeps one both want from going, where it takes no yes.
-function held({ name, reach, offline }: Now): string {
+function held({ name, reach, relay, offline }: Now): string {
   if (offline) return 'waiting for internet'
+  if (relay === 'down') return "can't reach your relay"
+  if (relay === 'up') return 'waiting'
   if (reach === 'connecting') return 'connecting'
   if (reach === 'away') return name + ' needs to open ekho'
   if (reach === 'blocked') return "your networks can't connect. try wi-fi on either phone"
@@ -104,13 +115,17 @@ function held({ name, reach, offline }: Now): string {
 // Whether that's worth a line of its own: not while it connects, nor where the
 // word by its time says all of it.
 function isHeld(r: FileRecord, now: Now): boolean {
+  if (now.relay !== null) {
+    const leaves = r.way === 'out' && r.state === 'offered' && !now.moving
+    return (leaves || waits(r, now)) && !stored(r) && (now.offline || now.relay === 'down')
+  }
   if (!waits(r, now) || now.connects) return false
   return now.asked || now.offline || now.reach === 'away' || now.reach === 'blocked'
 }
 
 // Whether trying again now may help.
 function retries(r: FileRecord, now: Now): boolean {
-  return isHeld(r, now) && !now.asked && !now.offline
+  return isHeld(r, now) && now.relay === null && !now.asked && !now.offline
 }
 
 // Both want it, and it isn't moving.
@@ -128,9 +143,11 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
     case 'packing':
       return 'getting ready'
     case 'offered':
+      if (now.relay !== null && !stored(r!)) return now.moving ? 'sending' : 'waiting'
       return r!.voice === undefined ? 'not downloaded yet' : 'waiting'
     case 'wanted':
       if (now.moving) return 'sending'
+      if (now.relay !== null && stored(r!)) return 'not downloaded yet'
       return waits(r!, now) && !now.connects && !now.asked && held(now) === 'connecting'
         ? 'connecting'
         : 'waiting'
@@ -189,7 +206,7 @@ export function progress(node: any, r: FileRecord, now: Now): void {
   if (node.words.text !== words) node.words.text = words
   if (node.word) node.word.say(word(r, 'sent', now), wordColor(r, 'sent'))
   if (node.over) {
-    show(node.over.bar, moves(r))
+    show(node.over.bar, moves(r, now))
     show(node.over.stop, stops(r, now))
   }
   if (node.across === null || node.have === r.have) return
@@ -320,7 +337,7 @@ function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, 
     root.appendChild(row([button('try again', doing.retry, chip(colors.accent))]))
   }
   const over = { bar: bar.node, stop }
-  show(over.bar, moves(ours))
+  show(over.bar, moves(ours, now))
   show(over.stop, stops(ours, now))
   return Object.assign(root, {
     words,
@@ -367,8 +384,8 @@ function show(node: any, shown: boolean): void {
   if (node.style.display !== display) node.style = { ...node.style, display }
 }
 
-function moves(r: FileRecord): boolean {
-  return r.state === 'wanted'
+function moves(r: FileRecord, now: Now): boolean {
+  return now.moving ? r.state !== 'packing' : r.state === 'wanted' && !stored(r)
 }
 
 function stops(r: FileRecord, now: Now): boolean {

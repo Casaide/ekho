@@ -1,6 +1,6 @@
 # Files
 
-Send a file of any size, a photo, a film, a map, to someone in your contacts. It goes straight from your phone to theirs, never through a server, and nobody else can read it.
+Send a file of any size, a photo, a film, a map, to someone in your contacts. It goes straight from your phone to theirs, or through a relay of your own if you two [[use only that one|People#use-only-one-relay]], and nobody else can read it. It never goes through a public relay.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-files.png" width="230" alt="A file received, one waiting to be downloaded, and one offered to you">
 
@@ -8,7 +8,7 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 
 1. In a private chat, tap the plus beside the message box, then **Send a file**.
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
-3. If it's a photo, it shows in your chat. They see its name and size, and choose **Download** or **No thanks**. Nothing is sent before they say yes.
+3. If it's a photo, it shows in your chat. They see its name and size, and choose **Download** or **No thanks**. Nothing reaches their phone before they say yes.
 
 By its time you see how it stands, as for any message: **Not downloaded yet**, **Sending**, then **Delivered** once it's saved on their phone. **Waiting** means they want it, and it goes once your phones are connected. While a photo is on its way, a bar along it fills up, and the cross in its corner stops it. Tap and hold it, then **Details**, for more.
 
@@ -36,7 +36,7 @@ On Android, the microphone at the right of the message box records one. It's the
 
 If a call comes in, or you leave the chat, the recording stops and waits by the message box for you to send it or throw it away.
 
-Your phone asks for the microphone the first time you record, never before. A voice note can be up to 10 minutes long. It goes the way a file does, close by or over a direct connection, so the same people can get one. If one can't go, tap the plus, then **Record a voice note**, to see why.
+Your phone asks for the microphone the first time you record, never before. A voice note can be up to 10 minutes long. It goes the way a file does, so the same people can get one. If one can't go, tap the plus, then **Record a voice note**, to see why.
 
 To play one, tap it. Tap again to stop, and it goes on from there next time. **1×** plays it faster. When it ends, the next new one plays. A dot marks one you haven't played yet.
 

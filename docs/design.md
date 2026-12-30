@@ -591,13 +591,21 @@ Not chosen: a list of relays per person, or reading theirs from their public rel
 
 ## Files
 
-A private chat can carry a file of any size, over Bluetooth to someone close by or over a direct connection to anyone else. No relay, server or radio ever carries one, so both phones have ekho running at some moment together, or it waits.
+A private chat can carry a file of any size, over Bluetooth to someone close by, by the one relay two people keep to, or over a direct connection to anyone else. No public relay, server or radio ever carries one.
 
 1. **Offered first.** The sender's phone copies the file, a block at a time, into a Hypercore of its own, encrypted under a key of its own, in a folder of its own (`files/<random>`). Then it says so as data for the app (`ekho/file`: name, size, type, the core's key and its encryption key) over whatever private way reaches the other, and a line shows in both chats.
 2. **Nothing comes without a tap.** The other person sees who, what and how big, then _download_ or _no thanks_. The size is checked: a core that turns out longer than it said is dropped.
 3. **Both agree to connect.** Over the internet that shows each the other's address, so it takes the same yes as _direct_ in their info and turns that on: sending says it before it asks, and so does _download_. Close by over Bluetooth there is no address to show and nothing is said.
 4. **It moves whenever the two are connected,** and picks up from the block it had. The one receiving asks for a window of 16 KB blocks at a time, only two over Bluetooth, so messages on the same link aren't stuck behind it, and over one link, the internet's where there are both. While blocks arrive, going off screen doesn't end the connection.
 5. **Saved, then cleared.** Once whole it's written to the phone's Downloads, that's written down (`files/files.json`, apart from the rest of the state), and only then does the other side hear _got it_, as then it deletes its copy. Both sides delete the core's folder, which frees the space at once: no shared store to compact.
+
+**By the relay two keep to** (`lib/file-relay.ts`). Two phones that can't connect, or are never open together, still get photos across where the two run a relay of their own and both said yes to keeping to it (`Contact.onlyRelay`, above). Their phones reach it already, so nobody is told of anything new, nor sees an address they didn't.
+
+- **Never a public one.** Relays that everyone uses keep what they're given by rules nobody here knows. So it's only the relay both agreed on for just the two of them, never one of the suggested public ones even then (`ownRelay`), and the relay in an offer isn't named: each uses the one it agreed to itself.
+- **Left there, got with a tap.** While the two aren't connected, the sender leaves the file as soon as it's offered, and says once all of it is there (`held` in the offer). The other gets it after their yes, whether or not the sender has ekho open. Both take it down once it's over (NIP-09), and each piece carries a date a week on for the relay to drop it by itself (NIP-40). A relay that knows of neither keeps what it can't open.
+- **Asked for piece by piece,** 32 KB each, by their numbers, never sent to the other's key as messages are: hundreds of those would push messages out of what a relay answers with. Each is an addressable event (kind 30078), sealed with a key only the offer has and signed by one made from it, so the relay sees sizes and times. Where it got to is kept at both ends, so a dropped connection or a restart goes on from there.
+- **Straight wins.** A direct connection takes over once there is one, and close by one that isn't there yet goes over Bluetooth. Up to 25 MB goes by the relay, as it's someone's small server; more takes a direct connection, as does any file where the relay refuses them (said in the log) or lost the same one three times.
+- **An older ekho** says it wants one without a word of the relay (`plain`), and is connected to.
 
 How the two sides stay in step: each says where it is (`offer`, `stop` from the one sending; `want`, `got`, `no` from the one receiving) and each only ever moves forward, so a message lost, repeated or out of order does no harm. What's unfinished is said again whenever the two connect, or ekho starts or comes back on screen, and hearing something out of date is answered with how it is. An ending is never answered, so they don't go in circles.
 

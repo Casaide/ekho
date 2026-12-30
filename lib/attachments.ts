@@ -130,6 +130,7 @@ export default class Attachments extends EventEmitter {
     messenger.on('file', (contact: any, file: any, data: any, by: any) => {
       files.hold(contact.id, file, data, by)
     })
+    messenger.paths.on('update', () => files.go())
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
     messenger.on('left', (contact: any) => files.missed(contact.id))
     messenger.on('forgotten', (id: any) => {
@@ -144,6 +145,7 @@ export default class Attachments extends EventEmitter {
     for (const event of ['cleared', 'replaced']) messenger.on(event, () => this._sweep())
     messenger.on('contacts', () => {
       this._known()
+      files.go()
       this._fetch()
     })
     files.on('offered', (record: any) => {
@@ -223,10 +225,19 @@ export default class Attachments extends EventEmitter {
   }
 
   // Whether a file to or from them means saying yes to connecting directly,
-  // where each sees the other's internet address.
-  connects(contact: Contact): boolean {
+  // where each sees the other's internet address. Not where it goes by the relay
+  // you two keep to: `record` for one there is, as not all of them do.
+  connects(contact: Contact, record: FileRecord | null = null): boolean {
     if (this.goesNear(contact)) return false
+    const { files } = this
+    const by = record === null ? files.relayFor(contact.id, 0) : files.relayed(record)
+    if (by !== null) return false
     return contact.direct?.on !== true && !this._near(contact)
+  }
+
+  // Whether one goes to them by the relay you two keep to.
+  byRelay(contact: Contact): boolean {
+    return !this.goesNear(contact) && this.files.relayFor(contact.id, 0) !== null
   }
 
   // Whether one of theirs waits for an answer.
@@ -372,7 +383,8 @@ export default class Attachments extends EventEmitter {
       if (record.voice === undefined || record.near || record.way === 'out') continue
       const contact = this._messenger.contacts.get(record.contact)
       if (record.state !== 'offered' || contact === null || !contact.saved) continue
-      if (!this.connects(contact) && this._unheard(contact) < UNHEARD) this.files.want(record)
+      if (this.connects(contact, record)) continue
+      if (this._unheard(contact) < UNHEARD) this.files.want(record)
     }
   }
 
@@ -442,7 +454,7 @@ export default class Attachments extends EventEmitter {
 
   // Yes to one of theirs, or try again.
   get(record: FileRecord): void {
-    if (!record.near) this.allow(this._messenger.contacts.get(record.contact)!)
+    if (!record.near) this.allow(this._messenger.contacts.get(record.contact)!, record)
     this.files.want(record)
   }
 
@@ -572,8 +584,8 @@ export default class Attachments extends EventEmitter {
   }
 
   // Yes to connecting directly, where that's how it goes.
-  allow(contact: Contact): void {
-    if (this.connects(contact)) this._messenger.setDirect(contact, true)
+  allow(contact: Contact, record: FileRecord | null = null): void {
+    if (this.connects(contact, record)) this._messenger.setDirect(contact, true)
   }
 
   // Only from someone saved (the Messenger drops the rest), and for someone

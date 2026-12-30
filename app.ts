@@ -26,8 +26,9 @@ import Offered from './lib/offered.ts'
 import type { Offer } from './lib/offered.ts'
 import Reads from './lib/reads.ts'
 import Arrivals from './lib/arrivals.ts'
-import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
+import OnlyRelays, { ownRelay, relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
+import FileRelay from './lib/file-relay.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
 import Player from './lib/player.ts'
@@ -844,6 +845,7 @@ const fleets = starts.run('controls', () => new Fleets(linker.devices, saved?.fl
 // waiting in their log.
 // Files between contacts, once started below.
 let files: Files | null = null
+const fileRelay = new FileRelay({ up: (url) => nostr?.up(url) === true })
 // Whether ekho is on screen, and what keeps it running when it isn't: the
 // foreground service on Android, set further down.
 let onScreen = true
@@ -2664,6 +2666,9 @@ function wireFiles({ place, pick, choose, take, open }: Saved) {
     complete,
     save: (all) => list.save(all),
     say: (contact, body) => known?.say(contact, body) === true,
+    relay: fileRelay,
+    // Only one of their own they both said yes to, never one everyone uses.
+    through: (id) => ownRelay(messenger.contacts.get(id)),
     free: () => free(folder)
   })
   // Some of them wrong: left out, with all of it kept aside.
@@ -2881,6 +2886,7 @@ function openRelay(url: string): Promise<Connection> {
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   relaySockets.set(url, socket)
   nostr!.attach(url, socket)
+  guard('files', () => fileRelay.attach(url, socket))
   // One used for a contact alone has nothing of your rooms.
   if (setup.relays.includes(url)) {
     guard('rooms', () => sharing?.relays.attach(url, socket))
@@ -2894,6 +2900,7 @@ function openRelay(url: string): Promise<Connection> {
       publics?.detach(url)
       updates?.detach(url)
       notes?.detach(url)
+      fileRelay.detach(url)
       nostr!.detach(url)
     },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)

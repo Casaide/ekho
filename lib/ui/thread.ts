@@ -2971,7 +2971,7 @@ export default class Thread {
     const doing = {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
-      connect: () => attachments!.allow(contact),
+      connect: () => attachments!.allow(contact, record),
       retry: () => attachments!.retry(record!),
       open: () => this.ui.openFile(record!),
       look: () => this.ui.showPhoto(msg, photo!),
@@ -3005,8 +3005,9 @@ export default class Thread {
   }
 
   _fileNow(contact: Contact, record: FileRecord | null): Now {
-    const { attachments, direct } = this.ui
-    const connects = record?.near !== true && attachments?.connects(contact) === true
+    const { attachments, direct, messenger } = this.ui
+    const connects = record?.near !== true && attachments?.connects(contact, record) === true
+    const by = record === null ? null : (attachments?.files.relayed(record) ?? null)
     const near = this.ui.closeBy().includes(contact)
     return {
       name: this.ui.called(contact).name,
@@ -3015,6 +3016,7 @@ export default class Thread {
       connects,
       asked: !near && standing(contact) === 'asked',
       reach: near ? 'linked' : (direct?.reach(contact.id) ?? null),
+      relay: by === null || near ? null : messenger.nostr?.up(by) === true ? 'up' : 'down',
       offline: !near && this._toThem(contact).offline()
     }
   }
@@ -3754,10 +3756,11 @@ export default class Thread {
   _renderAdded(contact: Contact): void {
     const files = this._adding
     const connects = this.ui.attachments?.connects(contact) === true
+    const by = files.length > 0 && this.ui.attachments!.byRelay(contact)
     const key =
       files.length === 0
         ? ''
-        : [filesLine(files), this.ui.called(contact).name, connects].join('\u0000')
+        : [filesLine(files), this.ui.called(contact).name, connects, by].join('\u0000')
     if (key === this._addedKey) return
     this._addedKey = key
     clear(this._added)
@@ -3766,10 +3769,12 @@ export default class Thread {
     const how =
       this.ui.attachments?.goesNear(contact) === true
         ? 'over bluetooth, with bitchat.'
-        : 'goes straight to ' +
-          this.ui.called(contact).name +
-          "'s phone once they accept." +
-          (connects ? " you'll see each other's internet address." : '')
+        : by
+          ? 'goes through your relay, encrypted. it waits there until they download it.'
+          : 'goes straight to ' +
+            this.ui.called(contact).name +
+            "'s phone once they accept." +
+            (connects ? " you'll see each other's internet address." : '')
     const remove = link('remove', () => {
       drop(this._adding)
       this._adding = []

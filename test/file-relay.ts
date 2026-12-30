@@ -1,0 +1,387 @@
+import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
+import fs from 'bare-fs'
+import os from 'bare-os'
+import path from 'bare-path'
+import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
+import FileRelay, { LARGEST, PIECE, piecesOf } from '../lib/file-relay.ts'
+import Files, { KEPT, stored } from '../lib/files.ts'
+import type { FileRecord, FilesOptions } from '../lib/files.ts'
+import { Folder } from '../lib/downloads.ts'
+
+const { test } = tap
+const URL = 'wss://ours.test'
+
+// A relay holding the newest under each key and `d` tag, that takes some down
+// when asked by the same key.
+class Relay {
+  events: Map<string, any>
+  sockets: any[]
+  // What it says to one, null to take it.
+  no: string | null
+  // How many it takes before it hangs up.
+  takes: number
+  frames: any[]
+  silent: boolean
+
+  constructor() {
+    this.events = new Map()
+    this.sockets = []
+    this.no = null
+    this.takes = Infinity
+    this.frames = []
+    this.silent = false
+  }
+
+  connect(): any {
+    const socket: any = new EventEmitter()
+    socket.write = (frame: string) => {
+      setTimeout(() => this._on(socket, JSON.parse(frame)), 1)
+    }
+    this.sockets.push(socket)
+    return socket
+  }
+
+  hangUp() {
+    for (const socket of this.sockets.splice(0)) socket.emit('close')
+  }
+
+  _on(socket: any, frame: any[]) {
+    if (!this.sockets.includes(socket) || this.silent) return
+    const [type, a, b] = frame
+    this.frames.push(frame)
+    const say = (...said: any[]) => socket.emit('data', JSON.stringify(said))
+    if (type === 'EVENT' && a.kind === 5) {
+      for (const [name, at] of a.tags) {
+        if (name === 'a' && at.split(':')[1] === a.pubkey) this.events.delete(at)
+      }
+      say('OK', a.id, true, '')
+    } else if (type === 'EVENT') {
+      if (this.no !== null) return say('OK', a.id, false, this.no)
+      if (this.takes-- <= 0) return this.hangUp()
+      this.events.set([a.kind, a.pubkey, a.tags[0][1]].join(':'), a)
+      say('OK', a.id, true, '')
+    } else if (type === 'REQ') {
+      for (const e of this.events.values()) {
+        const asked = b.authors.includes(e.pubkey) && b['#d'].includes(e.tags[0][1])
+        if (asked) say('EVENT', a, e)
+      }
+      say('EOSE', a)
+    }
+  }
+}
+
+async function until(done: () => boolean, ms = 10_000) {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) throw new Error('never happened')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+const settle = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms))
+
+let folders = 0
+function folder(t: any) {
+  const dir = path.join(os.tmpdir(), 'ekho-relay-' + Date.now() + '-' + folders++)
+  fs.mkdirSync(dir, { recursive: true })
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+// Someone's phone. What it says waits for the other's ekho to be open, as on
+// a relay.
+class Phone {
+  name: string
+  root: string
+  relay!: FileRelay
+  files!: Files
+  records: FileRecord[]
+  said: any[]
+  waits: string[]
+  other: Phone | null
+  open!: boolean
+  url: string | null
+  t: any
+  opts: FilesOptions
+
+  constructor(t: any, name: string, opts: FilesOptions = {}) {
+    this.t = t
+    this.name = name
+    this.root = folder(t)
+    this.records = []
+    this.said = []
+    this.waits = []
+    this.other = null
+    this.url = URL
+    this.opts = opts
+    this.start()
+    t.teardown(() => this.files.close())
+  }
+
+  start() {
+    this.open = true
+    this.relay = new FileRelay({ answer: 300 })
+    this.files = new Files(
+      path.join(this.root, 'moving'),
+      new Folder(path.join(this.root, 'got')),
+      {
+        records: JSON.parse(JSON.stringify(this.records)),
+        save: (all) => {
+          this.records = JSON.parse(JSON.stringify(all))
+        },
+        say: (_to, body) => {
+          this.said.push(JSON.parse(body))
+          this.other!.waits.push(body)
+          setTimeout(() => this.other!.hear(), 1)
+          return true
+        },
+        relay: this.relay,
+        through: () => this.url,
+        every: 1e6,
+        ...this.opts
+      }
+    )
+    this.hear()
+  }
+
+  hear() {
+    if (!this.open) return
+    for (const body of this.waits.splice(0)) this.files.hear(this.other!.name, body)
+  }
+
+  async close() {
+    this.open = false
+    await this.files.close()
+  }
+
+  // On the relay again, and past the wait after it failed.
+  online(relay: Relay) {
+    this.relay.attach(URL, relay.connect())
+    this.files._rests.clear()
+    this.files.go()
+  }
+
+  offer(data: Uint8Array, name = 'dog.jpg') {
+    const chunks = (async function* () {
+      yield data
+    })()
+    return this.files.offer(this.other!.name, { name, size: data.byteLength, chunks, close() {} })
+  }
+}
+
+function pair(t: any, opts: FilesOptions = {}) {
+  const ana = new Phone(t, 'ana', opts)
+  const bo = new Phone(t, 'bo', opts)
+  ana.other = bo
+  bo.other = ana
+  return { ana, bo, relay: new Relay() }
+}
+
+const got = (p: Phone) => fs.readFileSync(p.files.records[0].saved!) as Uint8Array
+
+test('a photo goes by the relay two keep to, neither waiting for the other', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  const data = crypto.randomBytes(5 * PIECE + 77)
+  await bo.close()
+  ana.online(relay)
+  const sent = await ana.offer(data)
+  await until(() => stored(sent))
+  t.equal(relay.events.size, 6)
+  t.equal(sent.state, 'offered')
+  t.equal(sent.have, 0, 'not with them yet')
+  await ana.close()
+
+  bo.start()
+  bo.online(relay)
+  await until(() => bo.files.records[0]?.held === true)
+  t.equal(bo.files.records[0].state, 'offered', 'nothing comes before a yes')
+  t.notOk(relay.frames.some(([type]) => type === 'REQ'))
+  bo.files.want(bo.files.records[0])
+  t.deepStrictEqual(bo.files.waiting(), [], 'no reason to connect')
+  await until(() => bo.files.records[0].state === 'done')
+  t.ok(b4a.equals(got(bo), data))
+  await until(() => relay.events.size === 0)
+  t.pass('and is taken down')
+
+  ana.start()
+  ana.online(relay)
+  await until(() => ana.files.records[0].state === 'done')
+  await until(() => fs.readdirSync(path.join(ana.root, 'moving')).length === 0)
+})
+
+test('the relay sees no name, no key of theirs and nothing of what it holds', async (t: any) => {
+  const { ana, relay } = pair(t)
+  ana.online(relay)
+  const sent = await ana.offer(b4a.alloc(PIECE * 2, 'secret words '))
+  await until(() => stored(sent))
+  for (const event of relay.events.values()) {
+    const content = b4a.from(event.content, 'base64')
+    t.equal(b4a.toString(content, 'latin1').indexOf('secret'), -1)
+    t.notOk(JSON.stringify(event).includes(sent.encryption))
+    t.notOk(JSON.stringify(event).includes('dog'))
+    t.ok(JSON.stringify(['EVENT', event]).length < 60_000, 'small enough for a relay')
+    const [, until] = event.tags.find(([name]: string[]) => name === 'expiration')
+    t.ok(Math.abs(Number(until) * 1000 - Date.now() - KEPT) < 60_000)
+  }
+  const [first, second] = [...relay.events.values()]
+  t.notEqual(first.content, second.content)
+})
+
+test('with no relay kept to, nothing goes to any', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  ana.url = bo.url = null
+  ana.online(relay)
+  bo.online(relay)
+  await ana.offer(crypto.randomBytes(100))
+  await until(() => bo.files.records.length === 1)
+  bo.files.want(bo.files.records[0])
+  await until(() => ana.files.records[0].state === 'wanted')
+  await settle()
+  t.equal(relay.frames.length, 0)
+  t.deepStrictEqual(ana.files.waiting(), ['bo'], 'it takes connecting')
+})
+
+test('one too big for a small server goes straight', async (t: any) => {
+  const { ana } = pair(t)
+  t.equal(ana.files.relayFor('bo', LARGEST), URL)
+  t.equal(ana.files.relayFor('bo', LARGEST + 1), null)
+})
+
+test('it goes on from where it was, whoever drops', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  const data = crypto.randomBytes(20 * PIECE)
+  relay.takes = 9
+  ana.online(relay)
+  const sent = await ana.offer(data)
+  await until(() => relay.sockets.length === 0)
+  await settle()
+  t.equal(sent.up, 8)
+  await ana.close()
+
+  relay.takes = Infinity
+  relay.frames.length = 0
+  ana.start()
+  ana.online(relay)
+  await until(() => stored(ana.files.records[0]))
+  t.equal(relay.frames.filter(([type]) => type === 'EVENT').length, 12, 'only the rest')
+
+  bo.online(relay)
+  bo.files.want(bo.files.records[0])
+  await until(() => bo.files.records[0].have >= 8 * PIECE)
+  relay.hangUp()
+  await bo.close()
+  relay.frames.length = 0
+  bo.start()
+  bo.online(relay)
+  await until(() => bo.files.records[0].state === 'done')
+  t.ok(b4a.equals(got(bo), data))
+  const first = relay.frames.find(([type]) => type === 'REQ')
+  t.notOk(first[2]['#d'].includes('0'), 'not from the start')
+})
+
+test('wanted before all of it is there, it comes once it is', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => bo.files.records.length === 1)
+  bo.online(relay)
+  t.equal(bo.files.records[0].held, false)
+  bo.files.want(bo.files.records[0])
+  await until(() => ana.files.records[0].state === 'wanted')
+  ana.online(relay)
+  await until(() => bo.files.records[0].state === 'done')
+  t.pass()
+})
+
+test('lost by the relay, it is left there anew, but not for ever', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  ana.online(relay)
+  bo.online(relay)
+  const data = crypto.randomBytes(3 * PIECE)
+  const sent = await ana.offer(data)
+  await until(() => bo.files.records[0]?.held === true)
+  relay.events.clear()
+  bo.files.want(bo.files.records[0])
+  await until(() => bo.files.records[0].state === 'done')
+  t.ok(b4a.equals(got(bo), data))
+
+  // One that says it has them and never does.
+  relay.events.set = () => relay.events
+  const second = await ana.offer(data)
+  await until(() => bo.files.records.length === 2 && bo.files.records[1].held === true)
+  bo.files.want(bo.files.records[1])
+  await until(() => ana.files.relayFor('bo', 1) === null)
+  await until(() => bo.files.records[1].held === undefined)
+  t.equal(second.state, 'wanted')
+  t.deepStrictEqual(ana.files.waiting(), ['bo'], 'straight, then')
+  t.deepStrictEqual(bo.files.waiting(), ['ana'])
+})
+
+test('a relay that will not have files is not asked again, one that is busy is', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  relay.no = 'rate-limited: slow down'
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => ana.files._rests.size === 1)
+  t.equal(ana.files.relayed(sent), URL)
+  relay.no = 'blocked: no such kind'
+  ana.files._rests.clear()
+  ana.files.go()
+  await until(() => ana.files.relayed(sent) === null)
+  await until(() => bo.files.records[0]?.held === undefined)
+  t.pass('and they hear it comes another way')
+})
+
+test('one that says nothing holds up neither closing nor the next try', async (t: any) => {
+  const { ana, relay } = pair(t)
+  relay.silent = true
+  ana.online(relay)
+  await ana.offer(crypto.randomBytes(PIECE))
+  await until(() => ana.files._rests.size === 1)
+  ana.files._rests.clear()
+  ana.files.go()
+  const from = Date.now()
+  await ana.close()
+  t.ok(Date.now() - from < 200)
+})
+
+test('stopped or refused, it is taken down', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  ana.online(relay)
+  bo.online(relay)
+  await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => bo.files.records[0]?.held === true)
+  bo.files.stop(bo.files.records[0])
+  await until(() => relay.events.size === 0)
+
+  const second = await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => stored(second))
+  ana.files.stop(second)
+  await until(() => relay.events.size === 0)
+  t.pass()
+})
+
+test('someone whose ekho knows nothing of it is connected to', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  bo.url = null
+  ana.online(relay)
+  await ana.offer(crypto.randomBytes(3 * PIECE))
+  await until(() => bo.files.records.length === 1)
+  bo.files.want(bo.files.records[0])
+  await until(() => ana.files.records[0].plain === true)
+  t.deepStrictEqual(ana.files.waiting(), ['bo'])
+})
+
+test('how a file is sealed and signed for a relay stays the same', async (t: any) => {
+  const relay = new Relay()
+  const files = new FileRelay({ now: () => 1_700_000_000_000 })
+  files.attach(URL, relay.connect())
+  await files.put(URL, 'ab'.repeat(32), 3, b4a.from('hello'), 1_700_000_000_000 + KEPT)
+  const [event] = relay.events.values()
+  t.equal(piecesOf(PIECE + 1), 2)
+  t.equal(event.pubkey, '1401a93a81ebe2f07c2aa1be1421cf1fb444febfd7d3a4264d22648158c09b39')
+  t.equal(event.content, '4Vr3rnJUuZVQi25Ln8TEkcsrsjaQ')
+  t.deepStrictEqual(await files.get(URL, 'ab'.repeat(32), 3, 1), [b4a.from('hello')])
+  t.deepStrictEqual(await files.get(URL, 'ab'.repeat(32), 2, 2), [], 'up to the first missing')
+})

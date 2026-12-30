@@ -1,5 +1,15 @@
 import tap from 'bare-tap'
-import OnlyRelays, { TYPE, alone, hear, relaysToUse, say, standing } from '../lib/only-relay.ts'
+import OnlyRelays, {
+  TYPE,
+  alone,
+  hear,
+  ownRelay,
+  relaysToUse,
+  say,
+  standing
+} from '../lib/only-relay.ts'
+import { onlyRelay } from '../lib/contacts.ts'
+import { SUGGESTED_RELAYS } from '../lib/relays.ts'
 import Messenger, { isWaiting } from '../lib/messenger.ts'
 import { onlyThis } from '../lib/ui/contact.ts'
 import Ui from '../lib/ui/index.ts'
@@ -728,4 +738,16 @@ test('no relay is connected to before setup is done, or with nostr off', (t) => 
   t.deepStrictEqual(relaysToUse(setup, [], false), [], 'none has seen our address yet')
   t.deepStrictEqual(relaysToUse(setup, [], true), setup.relays)
   t.deepStrictEqual(relaysToUse({ ...setup, nostr: false }, [], true), [])
+})
+
+test('files lie only on a relay the two keep to, and never on a public one', (t) => {
+  const contact = agree().bos()
+  t.equal(onlyRelay(contact), OURS)
+  t.equal(ownRelay(contact), onlyRelay(contact))
+  const [open] = SUGGESTED_RELAYS
+  const state = contact.onlyRelay!
+  state.url = state.said.url = state.theirs!.url = open
+  t.equal(onlyRelay(contact), open)
+  t.equal(ownRelay(contact), null)
+  t.equal(ownRelay(null), null)
 })

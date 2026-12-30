@@ -1839,7 +1839,7 @@ export function onlyThis(contact: Contact, name: string, url: string, up: boolea
   const wait = ' until then, messages use every relay.'
   if (at === 'only') {
     return up
-      ? 'on for both of you.'
+      ? 'on for both of you. photos and files go through it too.'
       : "can't reach it now, so messages wait. turn this off to use your other relays."
   }
   if (at === 'trying') {

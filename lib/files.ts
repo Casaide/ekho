@@ -6,6 +6,8 @@ import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
 import type { Core, Stream } from './file-core.ts'
 import { SPARE } from './sizes.ts'
+import { LARGEST, PIECE, piecesOf } from './file-relay.ts'
+import type FileRelay from './file-relay.ts'
 import { MOST, readVoice } from './voice.ts'
 import type { LinkKind, SentFile, Voice } from './types.ts'
 
@@ -43,6 +45,15 @@ const WINDOW = { direct: 256, bluetooth: 2 }
 const STALLED = 60_000
 // How long until the same is said again on coming back on screen.
 const REPEAT = 60_000
+// Pieces sent to a relay at a time, and asked of it.
+const PUTTING = 4
+const PULLING = 8
+// How long until a relay that failed is tried again.
+const REST = 10_000
+// How often one may lose the same file.
+const LOSSES = 3
+// What came from one, in the file's folder, until it's all here.
+const PIECES = 'pieces'
 
 // `packing`: being copied from where it was picked. `offered`: said, and not
 // answered. `wanted`: they, or we, said yes. The rest are how it ended.
@@ -73,6 +84,14 @@ export interface FileRecord {
   voice?: Voice
   key: string | null
   encryption: string
+  // For one of ours, the relay its pieces go to, and how many it took.
+  relay?: string
+  up?: number
+  // They want it, and not that way: their ekho is older, or keeps to no relay.
+  plain?: true
+  // For one of theirs, that it comes by the relay you two keep to: false until
+  // all of it is there.
+  held?: boolean
   // Where its core is, while it has one.
   folder: string | null
   state: FileState
@@ -132,6 +151,10 @@ export interface FilesOptions {
   // Tell a contact something over a private way that reaches them now:
   // whether one took it.
   say?: (contact: string, body: string) => boolean
+  // Files left on a relay, and the one for a contact: null when they keep to
+  // none, and then nothing of theirs goes to any.
+  relay?: FileRelay | null
+  through?: (contact: string) => string | null
   // Bytes free on the disk.
   free?: () => Promise<number>
   now?: () => number
@@ -149,7 +172,12 @@ interface Said {
     key: string
     encryption: string
     voice: Voice | null
+    held?: boolean
   } | null
+  // With `want`: whether they know it's all on the relay, null when that's no
+  // way for them; and that it isn't there after all.
+  held: boolean | null
+  lacks: boolean
 }
 
 interface Link {
@@ -161,8 +189,9 @@ interface Link {
 // One file's core, open while it moves.
 interface Run {
   record: FileRecord
-  // Null for one that's all here, and only has to be saved.
+  // Null for one that's all here, and only has to be saved, or goes by a relay.
   link: Link | null
+  relay: string | null
   core: Core | null
   stopped: boolean
   // All here, and being saved: that needs no link.
@@ -172,6 +201,8 @@ interface Run {
   // When something last moved, for telling a stall.
   moved: number
   done: Promise<void>
+  // Called as it stops, for what waits on a relay.
+  halted: () => void
 }
 
 // Files between contacts, each in a Hypercore of its own that goes over
@@ -179,6 +210,11 @@ interface Run {
 // agreed (lib/direct.ts). Offered first; got only once the user says so;
 // then saved where they find their files, and the core deleted on both
 // sides.
+//
+// Two people who keep to one relay (lib/only-relay.ts) need no connection: while
+// there's none, the one sending leaves it there sealed, piece by piece
+// (lib/file-relay.ts), the other gets it once they say yes, and it's taken down.
+// Neither waits for the other to have ekho open. Never by any other relay.
 //
 // Each side says where it is, and only moves forward: the one sending
 // `offer`, then `stop`; the one receiving `want`, then `got` or `no`. What
@@ -198,6 +234,12 @@ export default class Files extends EventEmitter {
   _voices: Place | null
   _save: (records: FileRecord[]) => void
   _say: (contact: string, body: string) => boolean
+  _relay: FileRelay | null
+  _through: (contact: string) => string | null
+  // Relays that won't have files, this run, and when to try again what failed.
+  _refused: Set<string>
+  _rests: Map<FileRecord, number>
+  _losses: Map<FileRecord, number>
   _free: () => Promise<number>
   _now: () => number
   _links: Set<Link>
@@ -222,6 +264,11 @@ export default class Files extends EventEmitter {
     this._voices = opts.voices ?? null
     this._save = opts.save ?? noop
     this._say = opts.say ?? (() => false)
+    this._relay = opts.relay ?? null
+    this._through = opts.through ?? (() => null)
+    this._refused = new Set()
+    this._rests = new Map()
+    this._losses = new Map()
     this._free = opts.free ?? (async () => Infinity)
     this._now = opts.now ?? Date.now
     this._links = new Set()
@@ -262,7 +309,26 @@ export default class Files extends EventEmitter {
 
   // Contacts with a file both sides want across: worth connecting to.
   waiting(): string[] {
-    return [...new Set(this.records.filter((r) => goes(r) && !r.near).map((r) => r.contact))]
+    const connects = (r: FileRecord) => goes(r) && !r.near && this.relayed(r) === null
+    return [...new Set(this.records.filter(connects).map((r) => r.contact))]
+  }
+
+  // The relay a file that big goes to someone by, if any.
+  relayFor(contact: string, bytes: number): string | null {
+    if (this._relay === null || bytes > LARGEST) return null
+    const url = this._through(contact)
+    return url === null || this._refused.has(url) ? null : url
+  }
+
+  // The same for one there is. One of theirs only if they said it comes so.
+  relayed(record: FileRecord): string | null {
+    if (record.near || (record.way === 'in' && record.held === undefined)) return null
+    return record.plain ? null : this.relayFor(record.contact, record.size)
+  }
+
+  // Something changed that may let one go: a relay is up, or kept to.
+  go(): void {
+    this._pump()
   }
 
   // Whether a file is on its way now, and not just meant to be.
@@ -356,6 +422,7 @@ export default class Files extends EventEmitter {
       record.state = 'offered'
       this._keep()
       this._tell(record)
+      this._pump()
     } catch (err) {
       if (record.state === 'packing') {
         record.problem = (err as Error).message === 'NO_SPACE' ? 'space' : null
@@ -531,6 +598,13 @@ export default class Files extends EventEmitter {
     // A faster link: whatever goes over the slower one moves to it.
     for (const run of this._runs.values()) {
       if (run.record.contact !== contact) continue
+      // Straight to them, rather than by a relay.
+      if (run.relay !== null) {
+        // Close by is slower than what's there already.
+        if (kind === 'bluetooth' && run.record.way === 'in') continue
+        if (goes(run.record) && !run.storing) this._halt(run)
+        continue
+      }
       if (run.record.way === 'out') run.core?.replicate(conn)
       else if (kind === 'direct' && run.link?.kind === 'bluetooth' && !run.storing) this._halt(run)
     }
@@ -605,6 +679,10 @@ export default class Files extends EventEmitter {
       record.told = true
       return
     }
+    // Where it is may have changed.
+    if (offer!.held === undefined) delete record.held
+    else record.held = offer!.held
+    this._pump()
     // Said again: they don't know what we said since.
     if (record.state !== 'offered') this._tell(record)
     if (record.state === 'wanted') this.emit('wake', contact)
@@ -627,6 +705,7 @@ export default class Files extends EventEmitter {
       key: offer.key,
       encryption: offer.encryption,
       folder: null,
+      ...(offer.held === undefined ? {} : { held: offer.held }),
       state: 'offered',
       at: offer.at,
       moved: now,
@@ -644,7 +723,7 @@ export default class Files extends EventEmitter {
   }
 
   // The one receiving says something: ours is the one going out.
-  _onreceiver(contact: string, { id, is }: Said): void {
+  _onreceiver(contact: string, { id, is, held, lacks }: Said): void {
     const record = this.get(contact, 'out', id)
     if (record === null) {
       // Lost with our store: they needn't wait for it.
@@ -673,20 +752,44 @@ export default class Files extends EventEmitter {
       this._keep()
       this.emit('update')
     }
+    // Lost there, or taken down: again, from the start.
+    if (lacks && stored(record)) this._lost(record)
+    if (held === null) record.plain = true
+    else delete record.plain
+    // They don't know yet, as when what we said came in another order.
+    if (held === false && !lacks && stored(record)) this._tell(record)
+    // By a relay it needs them no more, but over a link it goes straight.
+    const run = this._runs.get(record)
+    if (run !== undefined && run.relay !== null && this._link(contact) !== null) this._halt(run)
     this.emit('wake', contact)
     this._pump()
   }
 
+  // Taken by the relay and gone again. One that keeps doing that isn't used.
+  _lost(record: FileRecord): void {
+    record.up = 0
+    const times = (this._losses.get(record) ?? 0) + 1
+    this._losses.set(record, times)
+    if (times < LOSSES) return
+    this._refused.add(record.relay!)
+    this._tell(record)
+  }
+
   // Say how it stands with one, where there's something to say.
-  _tell(record: FileRecord): void {
+  _tell(record: FileRecord, lacks = false): void {
     const is = record.near ? null : saying(record)
     if (is === null) {
       record.told = true
       return
     }
     const { id, at, name, size, key, encryption, voice } = record
-    const offer = is === 'offer' ? { at, name, size, key, encryption, voice } : {}
-    record.told = this._say(record.contact, JSON.stringify({ v: 1, id, is, ...offer }))
+    const by = this.relayed(record) !== null
+    const held = !by ? undefined : record.way === 'in' ? record.held : stored(record)
+    const offer = is === 'offer' ? { at, name, size, key, encryption, voice, held } : { held }
+    record.told = this._say(
+      record.contact,
+      JSON.stringify({ v: 1, id, is, ...offer, ...(lacks ? { lacks } : {}) })
+    )
     if (record.told) record.said = this._now()
   }
 
@@ -697,11 +800,20 @@ export default class Files extends EventEmitter {
     record.moved = this._now()
     record.told = false
     this._turns.delete(record)
+    this._rests.delete(record)
+    this._losses.delete(record)
+    this._takeDown(record)
     const run = this._runs.get(record)
     if (run !== undefined) this._halt(run)
     this._keep()
     if (!packing) this._discard(record)
     this.emit('update')
+  }
+
+  // Off the relay, once it's over.
+  _takeDown(record: FileRecord): void {
+    const url = record.way === 'out' ? (record.relay ?? null) : this.relayed(record)
+    if (url !== null) this._relay?.drop(url, record.encryption, piecesOf(record.size))
   }
 
   // Delete its core, once nothing has it open.
@@ -733,23 +845,32 @@ export default class Files extends EventEmitter {
     if (this._closed) return
     const turn = (r: FileRecord) => this._turns.get(r) ?? 0
     const next = this.records
-      .filter((r) => goes(r) && r.problem === null && !this._runs.has(r))
+      .filter((r) => (goes(r) || this._leaves(r)) && r.problem === null && !this._runs.has(r))
       .filter((r) => !r.near || r.way === 'in')
       .sort((a, b) => turn(a) - turn(b) || a.at - b.at)
     for (const record of next) {
       const running = [...this._runs.keys()].filter((r) => r.way === record.way).length
       if (running >= (record.way === 'in' ? GETTING : GIVING)) continue
-      const link = this._link(record.contact)
-      if (link === null && !(record.way === 'in' && record.have === record.size)) continue
+      const direct = goes(record) ? this._link(record.contact) : null
+      const slow = record.way === 'in' && direct?.kind === 'bluetooth'
+      const relay = direct === null || slow ? this._by(record) : null
+      const link = relay === null ? direct : null
+      // One at a time, or a slow connection has no time for any.
+      const busy = [...this._runs.values()].some((r) => r.relay !== null && r.record.way === 'out')
+      if (relay !== null && record.way === 'out' && busy) continue
+      const whole = record.way === 'in' && record.have === record.size
+      if (link === null && relay === null && !whole) continue
       const run: Run = {
         record,
         link,
+        relay,
         core: null,
         stopped: false,
         storing: false,
         committing: false,
         moved: this._now(),
-        done: Promise.resolve()
+        done: Promise.resolve(),
+        halted: noop
       }
       this._runs.set(record, run)
       run.done = this._run(run)
@@ -765,6 +886,21 @@ export default class Files extends EventEmitter {
     }
   }
 
+  // One of ours to leave on a relay before they said yes: they may get it with
+  // ekho closed here.
+  _leaves(record: FileRecord): boolean {
+    return record.way === 'out' && record.state === 'offered' && this._link(record.contact) === null
+  }
+
+  // The relay one can go by now.
+  _by(record: FileRecord): string | null {
+    const url = this.relayed(record)
+    if (url === null || (this._rests.get(record) ?? 0) > this._now()) return null
+    const done = record.way === 'in' ? record.held !== true : stored(record) && record.relay === url
+    if (done) return null
+    return this._relay!.up(url) ? url : null
+  }
+
   // Its core can't be read, as after the battery was pulled out. Never tried
   // again by itself. Ours is lost, so they hear it won't come.
   _broken(run: Run, err: Error): void {
@@ -777,6 +913,7 @@ export default class Files extends EventEmitter {
 
   _halt(run: Run): void {
     run.stopped = true
+    run.halted()
     // Whatever waits on it hears it's over.
     run.core?.close().catch(noop)
   }
@@ -790,6 +927,13 @@ export default class Files extends EventEmitter {
       const data = await fs.promises.readFile(path.join(this.root, folder, WHOLE))
       return this._store(run, (write) => write(data as Uint8Array))
     }
+    const pieces = path.join(this.root, folder, PIECES)
+    if (record.way === 'in' && run.relay !== null) {
+      if (!(await this._pull(run, pieces))) return
+    }
+    if (record.way === 'in' && fs.existsSync(pieces) && sizeOf(pieces) === record.size) {
+      return this._store(run, (write) => copy(pieces, write))
+    }
     const core = await open(
       path.join(this.root, folder),
       record.way === 'in' ? b4a.from(key!, 'hex') : null,
@@ -797,9 +941,102 @@ export default class Files extends EventEmitter {
     )
     run.core = core
     if (run.stopped) return
-    if (record.way === 'out') return this._give(run, core)
+    if (record.way === 'out') {
+      return run.relay === null ? this._give(run, core) : this._leave(run, core)
+    }
     if (!(await this._fetch(run, core))) return
     await this._store(run, (write) => unpack(core, record.size, write))
+  }
+
+  // Leave it on the relay for them, from where that got to.
+  async _leave(run: Run, core: Core): Promise<void> {
+    const { record } = run
+    const url = run.relay!
+    if (record.relay !== url) {
+      record.relay = url
+      record.up = 0
+    }
+    const pieces = piecesOf(record.size)
+    const until = this._now() + KEPT
+    while (record.up! < pieces) {
+      const from = record.up!
+      const count = Math.min(PUTTING, pieces - from)
+      const put = async (index: number) => {
+        const data = await piece(core, index)
+        await this._relay!.put(url, record.encryption, index, data, until)
+      }
+      const all = Promise.all(Array.from({ length: count }, (_, i) => put(from + i)))
+      if (!(await this._answered(run, all))) return
+      record.up = from + count
+      this._across(run, Math.min(record.up * PIECE, record.size))
+      this._keep()
+    }
+    // It's there, and not with them yet.
+    record.have = 0
+    this._keep()
+    this._tell(record)
+    this.emit('update')
+  }
+
+  // Get it from the relay, from where that got to: whether it's all here.
+  async _pull(run: Run, file: string): Promise<boolean> {
+    const { record } = run
+    // Written whole pieces at a time, but for when the phone went off.
+    let have = fs.existsSync(file) ? sizeOf(file) : 0
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    if (have > record.size || (have < record.size && have % PIECE > 0)) {
+      fs.rmSync(file)
+      have = 0
+    }
+    if (room(record) - have > (await this._free())) return this._stuck(run, 'space')
+    while (have < record.size && !run.stopped) {
+      const from = have / PIECE
+      const count = Math.min(PULLING, piecesOf(record.size) - from)
+      let pieces: Uint8Array[] = []
+      const asked = this._relay!.get(run.relay!, record.encryption, from, count)
+      const here = asked.then((all) => {
+        pieces = all
+      })
+      if (!(await this._answered(run, here))) return false
+      if (pieces.length === 0) {
+        // Gone from there: they leave it anew.
+        record.held = false
+        this._keep()
+        this._tell(record, true)
+        return false
+      }
+      const long = (i: number) => Math.min(PIECE, record.size - (from + i) * PIECE)
+      if (pieces.some((data, i) => data.byteLength !== long(i))) {
+        this._end(record, 'failed')
+        this._tell(record)
+        return false
+      }
+      append(file, pieces)
+      have += pieces.reduce((sum, data) => sum + data.byteLength, 0)
+      this._across(run, have)
+    }
+    return !run.stopped
+  }
+
+  // Whether a relay did what it was asked. If not it's tried again in a while,
+  // or not at all once it said it won't.
+  async _answered(run: Run, asked: Promise<unknown>): Promise<boolean> {
+    const halted = new Promise<void>((resolve) => (run.halted = resolve))
+    try {
+      await Promise.race([asked, halted])
+      return !run.stopped
+    } catch (err) {
+      if (run.stopped) return false
+      const { message } = err as Error
+      if (!message.startsWith('RELAY_')) throw err
+      this._warn(new Error(message + ' for a file'))
+      if (message === 'RELAY_REFUSED') this._refused.add(run.relay!)
+      this._rests.set(run.record, this._now() + REST)
+      // They hear it doesn't come that way.
+      if (message === 'RELAY_REFUSED') this._tell(run.record)
+      this.emit('update')
+      return false
+    }
   }
 
   // Let them get it, for as long as it isn't stopped.
@@ -950,6 +1187,7 @@ export default class Files extends EventEmitter {
       return
     }
     this._tell(record)
+    this._takeDown(record)
     this._discard(record)
     this.emit('update')
   }
@@ -1019,6 +1257,52 @@ export function over(record: FileRecord): boolean {
   return state !== 'packing' && state !== 'offered' && state !== 'wanted'
 }
 
+// Whether all of one of ours is on the relay.
+export function stored(record: FileRecord): boolean {
+  return record.relay !== undefined && record.up! >= piecesOf(record.size)
+}
+
+async function piece(core: Core, index: number): Promise<Uint8Array> {
+  const first = (index * PIECE) / BLOCK
+  const blocks: Uint8Array[] = []
+  for (let i = first; i < Math.min(first + PIECE / BLOCK, core.length); i++) {
+    blocks.push((await core.get(i, { wait: false }))!)
+  }
+  return b4a.concat(blocks)
+}
+
+function sizeOf(file: string): number {
+  return fs.statSync(file).size
+}
+
+// On the disk once it returns: what's counted as here after a restart is.
+function append(file: string, pieces: Uint8Array[]): void {
+  const fd = fs.openSync(file, 'a')
+  try {
+    const data = b4a.concat(pieces)
+    for (let at = 0; at < data.byteLength;) at += fs.writeSync(fd, data, at)
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+async function copy(file: string, write: (chunk: Uint8Array) => Promise<void>): Promise<void> {
+  const size = sizeOf(file)
+  const fd = fs.openSync(file, 'r')
+  try {
+    for (let at = 0; at < size;) {
+      const chunk = b4a.alloc(Math.min(PIECE, size - at))
+      const bytes = fs.readSync(fd, chunk, 0, chunk.byteLength, at)
+      if (bytes === 0) throw new Error('INCOMPLETE')
+      await write(chunk.subarray(0, bytes))
+      at += bytes
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 function goes(record: FileRecord): boolean {
   return record.state === 'wanted'
 }
@@ -1044,12 +1328,15 @@ function read(body: string): Said | null {
   }
   if (typeof s !== 'object' || s === null || s.v !== 1 || !isHex(s.id, 32)) return null
   if (!['offer', 'stop', 'want', 'got', 'no'].includes(s.is)) return null
-  if (s.is !== 'offer') return { id: s.id, is: s.is, offer: null }
+  const held = typeof s.held === 'boolean' ? s.held : null
+  if (s.is !== 'offer') return { id: s.id, is: s.is, offer: null, held, lacks: s.lacks === true }
   if (!Number.isSafeInteger(s.size) || s.size <= 0 || !Number.isSafeInteger(s.at)) return null
   if (typeof s.name !== 'string' || !isHex(s.key, 64) || !isHex(s.encryption, 64)) return null
   const { at, name, size, key, encryption } = s
   const voice = readVoice(s.voice)
-  return { id: s.id, is: 'offer', offer: { at, name, size, key, encryption, voice } }
+  const by = held === null ? {} : { held }
+  const offer = { at, name, size, key, encryption, voice, ...by }
+  return { id: s.id, is: 'offer', offer, held, lacks: false }
 }
 
 // A name safe to show and to save under, whoever chose it: no folders, no
@@ -1089,6 +1376,8 @@ function isRecord(r: any): r is FileRecord {
     (r.folder === null || isHex(r.folder, 32)) &&
     STATES.includes(r.state) &&
     (r.near === undefined || r.near === true) &&
+    (r.relay === undefined || (typeof r.relay === 'string' && Number.isSafeInteger(r.up))) &&
+    (r.held === undefined || typeof r.held === 'boolean') &&
     (r.voice === undefined || readVoice(r.voice) !== null) &&
     (r.near === true
       ? r.way === 'out' || over(r) || r.folder !== null

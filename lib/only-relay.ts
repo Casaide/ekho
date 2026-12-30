@@ -1,6 +1,7 @@
 import { proven } from './agreements.ts'
 import { machineRelays, onlyRelay } from './contacts.ts'
 import { relay } from './setup.ts'
+import { SUGGESTED_RELAYS } from './relays.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, OnlyRelay } from './types.ts'
 
@@ -570,6 +571,13 @@ export function relaysToUse(
 ): string[] {
   if (!setup.nostr || !onboarded) return []
   return [...setup.relays, ...alone(contacts, setup.relays).keys()]
+}
+
+// The one photos and files to someone may lie on, sealed: the relay you two keep
+// to. Never one of those everyone starts with.
+export function ownRelay(contact: Contact | null): string | null {
+  const url = contact === null ? null : onlyRelay(contact)
+  return url === null || SUGGESTED_RELAYS.includes(url) ? null : url
 }
 
 // The relays it's about: the one wanted, and the last one kept to.

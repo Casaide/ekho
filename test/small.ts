@@ -191,6 +191,7 @@ for (const look of ['day', 'night']) {
     const voices = {
       on() {},
       connects: () => false,
+      byRelay: () => false,
       why: () => null,
       longest: () => 60_000,
       voice: () => null,

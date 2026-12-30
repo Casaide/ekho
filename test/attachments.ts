@@ -649,6 +649,47 @@ test('a photo that waits says for what, and can be tried again', async (t: any) 
   t.deepStrictEqual(card(), [])
 })
 
+test('by the relay two keep to, a photo asks for no connection and says how it stands', async (t: any) => {
+  const { ana, bo } = couple(t)
+  const url = 'wss://ours.test'
+  let up = true
+  const held = new Map<string, Uint8Array>()
+  const put = (_url: string, _key: string, i: number, data: Uint8Array) => {
+    held.set(String(i), data)
+    return Promise.resolve()
+  }
+  const relay = { up: () => up, put, get: async () => [held.get('0')!], drop: () => held.clear() }
+  for (const p of [ana, bo]) {
+    p.files._relay = relay as never
+    p.files._through = () => url
+    p.messenger.nostr!.up = () => up
+  }
+  const card = (p: Person) => texts(p.ui._thread._files.get(p.messenger.thread(p.contact)[0]))
+  up = false
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const record = ana.files.records[0]
+  await until(() => ana.photos.get('out', record.id) !== null)
+  t.equal(ana.contact.direct, null, 'nobody agrees to show an address')
+  t.ok(shows(ana).includes('Waiting'))
+  t.deepStrictEqual(card(ana), ["Can't reach your relay"])
+
+  up = true
+  ana.files.go()
+  await until(() => ana.files.runs(record) === false && held.size === 1)
+  t.ok(shows(ana).includes('Not downloaded yet'))
+  t.deepStrictEqual(card(ana), [])
+
+  talk(ana, bo)
+  t.notOk(shows(bo).some((words) => words.includes('internet address')))
+  await press(bo.ui, 'Download')
+  await until(() => bo.files.records[0].state === 'done')
+  t.equal(bo.contact.direct, null)
+  talk(ana, bo)
+  t.ok(shows(ana).includes('Delivered'))
+  t.equal(held.size, 0)
+})
+
 test('a photo of ours is stopped from its corner', async (t: any) => {
   const { ana } = couple(t)
   ana.picks.push(plainJpeg(1000, 500))
