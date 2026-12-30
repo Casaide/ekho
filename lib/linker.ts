@@ -283,14 +283,15 @@ export default class Linker extends EventEmitter {
   }
 
   // As the hub: have every linked device that stays on carry this phone's
-  // connections, each by a secret of its own, or none do. Said when it changed.
-  carry(secret: ((device: string) => string) | null): void {
+  // connections, each by a secret of its own, or none do. Said when it changed. `ever`: whether one
+  // may have been given before, in an earlier run, that has to be taken back.
+  carry(secret: ((device: string) => string) | null, ever = false): void {
     if (this.hub === null) return
     for (const device of this.devices.saved.devices) {
       if (!keepsIrc(device)) continue
       const said = secret === null ? null : secret(device.swarm)
-      // Nothing to take back from one never told.
-      if ((this._carried.get(device.swarm) ?? null) === said) continue
+      const last = this._carried.get(device.swarm)
+      if (last === said || (last === undefined && said === null && !ever)) continue
       this._carried.set(device.swarm, said)
       this.kept.relay(device.swarm, said)
     }

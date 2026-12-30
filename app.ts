@@ -2618,7 +2618,7 @@ function wireDirect() {
     guard('relay', () => {
       const { generation } = agreements
       const on = agreements.people().length > 0
-      linker.carry(on ? (device) => relaySecret(bleSeed, generation, device) : null)
+      linker.carry(on ? (device) => relaySecret(bleSeed, generation, device) : null, generation > 0)
     })
   carry()
   messenger.on('contacts', carry)

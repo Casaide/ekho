@@ -207,6 +207,7 @@ test('once it takes a relay, it goes on naming it', async (t: any) => {
     }
   })
   const relay = relayed('ab'.repeat(32))
+  const relays = [relay]
   const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
   const people = [{ contact: 'bo', by: 'bo', key: '01'.repeat(32), pair }]
   const direct = new Direct(
@@ -214,7 +215,7 @@ test('once it takes a relay, it goes on naming it', async (t: any) => {
     {
       people: () => ({ people, pair }),
       wanted: () => ['bo'],
-      relays: () => [relay],
+      relays: () => relays,
       now: () => now,
       every: 1e6
     }
@@ -237,11 +238,23 @@ test('once it takes a relay, it goes on naming it', async (t: any) => {
   t.equal(direct.reach('bo'), 'blocked')
   t.ok(fail('ETIMEDOUT'), 'which says neither')
 
-  // Ours still not open, theirs comes in: by the keys ours would stand.
+  // Both carried: the keys decide, the same at both ends. Ours stands.
+  const crossed = connection(false)
+  answer(crossed)
+  t.ok(crossed.destroyed)
+  t.notOk(dials.at(-1).conn.destroyed)
+
+  // Ours goes straight, and may never open. Theirs has.
+  dials.at(-1).conn.emit('close')
+  now += 60_000
+  relays.length = 0
+  direct.check()
+  t.notOk(dials.at(-1).through)
   const theirs = connection(false)
   answer(theirs)
   t.deepStrictEqual(direct.linked(), ['bo'])
   t.ok(dials.at(-1).conn.destroyed)
+  relays.push(relay)
   theirs.emit('close')
   direct.check()
   t.ok(dials.at(-1).through, 'gone again at once, it still takes it')

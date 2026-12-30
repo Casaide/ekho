@@ -48,6 +48,8 @@ interface Link {
   conn: Connection
   person: Person
   open: boolean
+  // Dialled with someone named to carry it.
+  through: boolean
   // What ended it, as the DHT says it.
   code: string | null
 }
@@ -337,6 +339,7 @@ export default class Direct extends EventEmitter {
       })
       conn.on('open', () => this._onopen(link))
       const link = this._add(conn, person, false)
+      link.through = relays.length > 0
     }
   }
 
@@ -348,8 +351,10 @@ export default class Direct extends EventEmitter {
       return conn.destroy()
     }
     const existing = this._links.get(person.key)
-    // Ours may never open where the networks won't have it, and theirs has.
-    const stands = existing?.open === false && this._tries.get(person.contact)?.answered === true
+    // Ours may never open where the networks won't have it, and theirs has. With
+    // both carried the keys decide, or each end would give up its own.
+    const answered = this._tries.get(person.contact)?.answered === true
+    const stands = answered && existing?.open === false && !existing.through
     if (existing !== undefined && !stands && !replaces(conn, existing)) {
       conn.on('error', noop)
       return conn.destroy()
@@ -359,7 +364,7 @@ export default class Direct extends EventEmitter {
   }
 
   _add(conn: Connection, person: Person, open: boolean): Link {
-    const link: Link = { conn, person, open, code: null }
+    const link: Link = { conn, person, open, through: false, code: null }
     this._links.set(person.key, link)
     // Going is ordinary. With a `cause`, we dropped it over something it sent,
     // which may be a fault of ours.

@@ -155,6 +155,18 @@ test(
   }
 )
 
+test('relay: one long message is never waited for', { timeout: 60_000 }, async (t: any) => {
+  const { relay, contact, key } = await net(t)
+  const conn = contact.connect(key)
+  conn.on('error', () => {})
+  await until(() => relay._ends.size === 1)
+  const [end] = relay._ends
+  // It says it's 16 MB, and never ends.
+  conn.rawStream.write(b4a.concat([b4a.from([255, 255, 255]), b4a.alloc(1024 * 1024)]))
+  await until(() => end.conn.destroyed, 5000)
+  t.equal(relay._ends.size, 0)
+})
+
 test("relay: the DHT's own limits come back, and it tries again to answer", async (t: any) => {
   const { relay, pi } = await net(t, { retry: 50 })
   const raised = pi._randomPunchLimit

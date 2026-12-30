@@ -68,6 +68,10 @@ const REST = 250
 // How many one connection may have asked for or carried. HyperDHT asks for one.
 const EACH = 4
 
+// The most anyone may send with nothing carried, in bytes. Counted as it comes: a
+// message is held until all of it is here, and one may say it's 16 MB.
+const ASKING = 64 * 1024
+
 // What one end asks: to be put together with whoever has the same token.
 interface Pair {
   isInitiator: boolean
@@ -208,6 +212,12 @@ export default class Relay extends EventEmitter {
       })
     })
     gate(session, (pair) => this._allows(end, pair))
+    let sent = 0
+    conn.rawStream.on('data', (data: Uint8Array) => {
+      if (this._carries(end)) return
+      sent += data.byteLength
+      if (sent > ASKING) this._refuse(end)
+    })
     const tick = setInterval(() => {
       if (!this._carries(end) && Date.now() - end.since > this._idle) conn.destroy()
     }, 1000)
