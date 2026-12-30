@@ -43,7 +43,7 @@ cp test/boot/* "$states/"
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 
 for name in $ONLY; do
-  ls "$states/$name"* > /dev/null || { echo "FAIL: no saved state called $name" && exit 1; }
+  ls "$states" | sed 's/\..*//' | grep -qx -- "$name" || { echo "FAIL: no saved state called $name" && exit 1; }
 done
 
 failed=0
