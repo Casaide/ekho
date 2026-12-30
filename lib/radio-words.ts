@@ -163,17 +163,24 @@ export function presetsIn(code: number): Preset[] {
   return PRESETS.filter(({ width }) => width <= room(region))
 }
 
+// How many frequencies a region has room for.
+export function slotsIn(region: number, preset: number | null): number {
+  const where = REGIONS.find((r) => r.code === region)
+  const how = PRESETS.find((p) => p.code === preset)
+  if (where === undefined || how === undefined) return 1
+  return Math.max(1, Math.floor(room(where) / how.width))
+}
+
 // Which slice of a region's air radios use, counted from 1: picked by their
 // first channel's name, or by the preset's when it has none. As the firmware
 // works it out (RadioInterface.cpp).
 export function slotFor(region: number, preset: number, name: string): number {
-  const where = REGIONS.find((r) => r.code === region)!
-  const { width, name: called } = PRESETS.find((p) => p.code === preset)!
+  const { name: called } = PRESETS.find((p) => p.code === preset)!
   let hash = 5381
   for (const byte of b4a.from(name || FIRST_NAMES[preset] || called.replace(' ', ''))) {
     hash = (Math.imul(hash, 33) + byte) >>> 0
   }
-  return (hash % Math.max(1, Math.floor(room(where) / width))) + 1
+  return (hash % slotsIn(region, preset)) + 1
 }
 
 // Long Moderate's is cut short.

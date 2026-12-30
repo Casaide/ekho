@@ -1,7 +1,7 @@
 import b4a from 'b4a'
 import meshtastic from 'bare-meshtastic'
 import { bytes, field, varint } from './raw.ts'
-import { precisionIn } from './radio-settings.ts'
+import { precisionOf } from './radio-settings.ts'
 import { STANDARD, isStandard, same, settings } from './channel-link.ts'
 import type { ChannelKey } from './channel-link.ts'
 import type RadioAdmin from './radio-admin.ts'
@@ -27,6 +27,10 @@ const SET_CHANNEL = 33
 const INDEX = 1
 const SETTINGS = 2
 const ROLE = 3
+// In its ChannelSettings.
+const MODULE = 7
+
+const NONE = new Uint8Array(0)
 
 // Puts channels on the radio we're connected to, and takes them off. It takes
 // that from whoever is connected to it, saves it itself and doesn't restart.
@@ -86,6 +90,13 @@ export default class ChannelWriter {
     throw new Error('FULL')
   }
 
+  // Fails as adding it would, for its name.
+  check(channel: ChannelKey): void {
+    const slots = [...this.client.channels.values()] as Slot[]
+    if (slots.some((slot) => slot.role !== CHANNEL_DISABLED && same(slot, channel))) return
+    if (slots.some((slot) => named(slot, channel))) throw new Error('NAMED')
+  }
+
   // Puts Meshtastic's own public channel first, where radios say who they are,
   // and what was there in a slot after it, whole. Where the radio is, is never
   // told there because the other was told.
@@ -94,30 +105,46 @@ export default class ChannelWriter {
   }
 
   async _standardise(): Promise<void> {
-    const { channels } = this.client
+    const { client } = this
+    const { channels } = client
     const first = await this._ask(0)
-    if (isStandard(decoded(first))) return
-    let free: number | null = null
-    for (const index of [...channels.keys()].sort((a: number, b: number) => a - b)) {
-      if (index === 0) continue
-      const slot = decoded(await this._ask(index))
-      // One already moved, before it got no further.
-      const moved = slot.role !== CHANNEL_DISABLED && same(slot, decoded(first))
-      if (moved) free = index
-      else if (slot.role === CHANNEL_DISABLED) free ??= index
-      if (moved) break
+    // One that doesn't say whether it's told where the radio is, is told
+    // exactly by some radios (firmware before 2.7.26): said outright.
+    const said = field(field(first, SETTINGS) ?? NONE, MODULE) !== null
+    const standard = isStandard(decoded(first))
+    if (standard && said) return
+    const wanted = b4a.concat([settings(STANDARD), bytes(MODULE, NONE)])
+    if (!standard) {
+      let free: number | null = null
+      for (const index of [...channels.keys()].sort((a: number, b: number) => a - b)) {
+        if (index === 0) continue
+        const slot = decoded(await this._ask(index))
+        // One already moved, before it got no further.
+        const moved = slot.role !== CHANNEL_DISABLED && same(slot, decoded(first))
+        if (moved) free = index
+        else if (slot.role === CHANNEL_DISABLED) free ??= index
+        if (moved) break
+      }
+      if (free === null) throw new Error('FULL')
+      this._set(free, field(first, SETTINGS) ?? NONE, CHANNEL_SECONDARY)
+      const moved = await this._ask(free)
+      if (!same(decoded(moved), decoded(first))) throw new Error('REFUSED')
+      // Said before it's so: what's written meanwhile in the chat of the one
+      // that was first goes where it is now, never to everyone.
+      this._keep(moved)
+      this._keep(slotOf(0, wanted, CHANNEL_PRIMARY))
+      client.emit('channels')
     }
-    if (free === null) throw new Error('FULL')
-    const kept = field(first, SETTINGS) ?? new Uint8Array(0)
-    this._set(free, kept, CHANNEL_SECONDARY)
-    const moved = await this._ask(free)
-    if (!same(decoded(moved), decoded(first))) throw new Error('REFUSED')
-    this._set(0, settings(STANDARD), CHANNEL_PRIMARY)
-    const now = await this._ask(0)
-    if (!isStandard(decoded(now))) throw new Error('REFUSED')
-    // Said at once: in between, one channel is in two slots.
-    for (const answer of [now, moved]) this._keep(answer)
-    this.client.emit('channels')
+    try {
+      this._set(0, wanted, CHANNEL_PRIMARY)
+      const now = await this._ask(0)
+      this._keep(now)
+      if (!isStandard(decoded(now))) throw new Error('REFUSED')
+    } catch (err) {
+      // Which one is first isn't known: connecting again asks.
+      client.destroy()
+      throw err
+    }
   }
 
   async _drop(index: number): Promise<void> {
@@ -130,8 +157,7 @@ export default class ChannelWriter {
   }
 
   _set(index: number, what: Uint8Array, role: number): void {
-    const channel = b4a.concat([varint(INDEX, index), bytes(SETTINGS, what), varint(ROLE, role)])
-    this.admin.tell(bytes(SET_CHANNEL, channel))
+    this.admin.tell(bytes(SET_CHANNEL, slotOf(index, what, role)))
   }
 
   // What's in a slot now, as the radio says.
@@ -149,9 +175,13 @@ export default class ChannelWriter {
   _keep(answer: Uint8Array): Slot {
     const slot = decoded(answer)
     this.client.channels.set(slot.index, slot)
-    this.client.precisions.set(slot.index, precisionIn(field(answer, SETTINGS)))
+    this.client.precisions.set(slot.index, precisionOf(answer))
     return slot
   }
+}
+
+function slotOf(index: number, what: Uint8Array, role: number): Uint8Array {
+  return b4a.concat([varint(INDEX, index), bytes(SETTINGS, what), varint(ROLE, role)])
 }
 
 function decoded(channel: Uint8Array): Slot {

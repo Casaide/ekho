@@ -144,8 +144,11 @@ export default function sync(
   Object.assign(client, {
     addChannel: (channel: ChannelKey) => writer.add(channel),
     dropChannel: (index: number) => writer.drop(index),
-    change: (change: RadioChange) => settings.change(change)
+    change: (change: RadioChange) => settings.change(change),
+    finish: () => settings.finish(),
+    asks: () => settings.asks()
   })
+  Object.defineProperty(client, 'session', { get: () => admin.session })
   Object.defineProperty(client, 'settings', { get: () => reader.settings(client.precisions) })
   let watching = true
   let nodes = 0

@@ -40,6 +40,12 @@ export default class RadioAdmin {
     this._tail = Promise.resolve()
   }
 
+  // What it answers with, which it makes anew each time it starts, or null for
+  // one that has none.
+  get session(): string | null {
+    return this._passkey === null ? null : b4a.toString(this._passkey, 'hex')
+  }
+
   // Everything one change takes, with no other in between.
   next<T>(change: () => Promise<T>): Promise<T> {
     const done = this._tail.then(change)

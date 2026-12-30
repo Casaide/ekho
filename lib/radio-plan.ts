@@ -6,7 +6,16 @@ import type { ChannelKey } from './channel-link.ts'
 import { base64, unbase64 } from './radio-link.ts'
 import { left, loraConfig, loraSettings } from './radio-settings.ts'
 import type { RadioChange, RadioSettings, Setting } from './radio-settings.ts'
-import { COUNTRIES, LORA_FAST, REGIONS, SHORT_FAST, presetsIn, slotFor } from './radio-words.ts'
+import {
+  COUNTRIES,
+  LORA_FAST,
+  REGIONS,
+  PRESETS,
+  SHORT_FAST,
+  presetsIn,
+  slotFor,
+  slotsIn
+} from './radio-words.ts'
 
 // What to change on a radio for it to hear those around it: for a country, or
 // as a link says.
@@ -125,6 +134,8 @@ export function parseSettings(link: string): RadioChange | null {
   const { region, preset, hops, slot, online } = loraSettings(lora)
   if (!REGIONS.some((r) => r.code === region)) return null
   if (preset === null || !presetsIn(region).some((p) => p.code === preset)) return null
+  // One past those there are is nowhere.
+  if (slot > slotsIn(region, preset)) return null
   const first = readChannel(each(data, CHANNELS)[0] ?? new Uint8Array(0))
   const standard = isStandard(first)
   return {
@@ -139,13 +150,22 @@ export function parseSettings(link: string): RadioChange | null {
   }
 }
 
+// Whether they can be said to others: a speed set by hand can't, nor one, or a
+// region, that ekho doesn't know.
+export function isShareable({ region, preset }: RadioSettings): boolean {
+  return REGIONS.some((r) => r.code === region) && PRESETS.some((p) => p.code === preset)
+}
+
 // Our own radio's settings and public channels, for others. A private one is
 // never in it: that goes to people one by one (lib/channel-link.ts).
 export function settingsLink(settings: RadioSettings, slots: Slots): string {
   const used = slots.filter((slot) => slot.role !== 0).sort((a, b) => a.index - b.index)
   const first = used.find((slot) => slot.index === 0)
-  const open = used.filter((s) => s.index !== 0 && !isPrivate(s.psk))
-  const channels = [STANDARD, ...open.map(({ name, psk }) => ({ name: name ?? '', psk: psk! }))]
+  const open = used.filter((s) => !isStandard(s) && !isPrivate(s.psk))
+  const channels = [
+    STANDARD,
+    ...open.map(({ name, psk }) => ({ name: name ?? '', psk: psk ?? new Uint8Array(0) }))
+  ]
   const { region, preset, slot } = settings
   const own = first !== undefined && !isStandard(first) && slot === 0
   const lora = own ? { ...settings, slot: slotFor(region, preset!, first.name ?? '') } : settings

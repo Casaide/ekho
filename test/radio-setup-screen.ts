@@ -71,7 +71,7 @@ test('a new radio is set for a country in a few taps, and nothing changes before
   await tap('Change my radio')
   t.equal(radio.settings.region, EU_868)
   t.ok(has('your radio is restarting'))
-  ui.radioSetup.connected(radio as never)
+  await radio.back(ui)
   t.ok(has('done'))
   t.notOk(needsCountry(ui))
 })
@@ -86,7 +86,7 @@ test('where people agreed on more, how it is used is asked, and a private first 
   t.ok(has('Valley → the public one'))
   t.ok(has('Bulgaria · anyone nearby can read it'))
   await tap('Change my radio')
-  ui.radioSetup.connected(radio as never)
+  await radio.back(ui)
   t.ok(has('done'))
   t.equal(radio.settings.preset, SHORT_FAST)
   t.deepStrictEqual(
@@ -145,6 +145,7 @@ test('names are checked before the radio is asked', async (t) => {
   short.value = '🌲'
   await tap('Save')
   t.deepStrictEqual(radio.changes, [{ longName: 'Hill', shortName: '🌲' }])
+  await radio.back(ui)
   t.ok(has('done'))
 })
 
@@ -184,7 +185,7 @@ test('a radio that fails says why, and can be tried again', async (t) => {
   t.ok(has("your radio didn't answer"))
   radio.fails = null
   await tap('Change my radio')
-  ui.radioSetup.connected(radio as never)
+  await radio.back(ui)
   t.ok(has('done'))
 })
 
@@ -193,4 +194,34 @@ test('with no radio here, connecting one is right there', async (t) => {
   ui.setUpRadio('country')
   t.ok(has('connect your radio first'))
   t.notOk(has('Bulgaria'))
+})
+
+test('who sees a position now is who the channels it is told on reach', (t) => {
+  const { ui, radio, has } = open(t, { first: HOME })
+  radio.channels.set(1, { index: 1, role: 2, name: 'Bulgaria', psk: b4a.from([1]) })
+  radio.settings.position = 32
+  radio.precisions = new Map([[0, 32]])
+  ui.setUpRadio('position')
+  t.ok(has('only people in Valley see it'))
+  radio.precisions.set(1, 13)
+  t.ok(has('everyone nearby can see it'))
+  t.notOk(has('only people'))
+})
+
+test('a frequency only a link gives is said, as nobody around is on it', (t) => {
+  const { ui, radio, has } = open(t)
+  radio.settings.region = 1
+  const slot = { region: 1, preset: 0, slot: 7 }
+  ui.setUpRadio({ change: slot, from: null, proven: true })
+  t.ok(has('the usual → 7'))
+  t.ok(has("you'll stop hearing radios on 915 MHz Long Fast"))
+})
+
+test('settings others could not choose are not shared', (t) => {
+  const { ui, radio, has } = open(t, { first: HOME })
+  Object.assign(radio.settings, { region: 1, preset: 1 })
+  ui.setUpRadio('share')
+  t.ok(has("can't share these"))
+  Object.assign(radio.settings, { region: 27, preset: 0 })
+  t.ok(has("can't share these"))
 })

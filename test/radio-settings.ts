@@ -25,15 +25,16 @@ const slot = (index: number, role: number, what: Uint8Array) =>
 const own = (name: string, precision = 0) =>
   b4a.concat([settings({ name, psk: KEY }), shared(precision)])
 
-// A radio that keeps settings as the firmware does: channels and names at
-// once, the rest together when told to. `refuses` a kind of setting keeps what
-// it had.
+// A radio that keeps settings as the firmware does: channels at
+// once, the rest together. `asked` is how much it was told before each question,
+// and `deaf` after a first channel was written, it answers nothing.
 class Radio extends EventEmitter {
   slots: Uint8Array[]
   owner: Uint8Array
   configs: Record<number, Uint8Array>
   told: number[]
-  refuses: number | null
+  asked: number[]
+  deaf: boolean
   destroyed: boolean
 
   constructor(first = b4a.concat([settings({ name: '', psk: b4a.from([1]) }), shared(13)])) {
@@ -51,7 +52,8 @@ class Radio extends EventEmitter {
       [LORA]: b4a.concat([varint(1, 1), varint(8, 3), varint(10, 20), NEWER])
     }
     this.told = []
-    this.refuses = null
+    this.asked = []
+    this.deaf = false
     this.destroyed = false
   }
 
@@ -72,6 +74,8 @@ class Radio extends EventEmitter {
       const about = [varint(1, ADMIN), bytes(2, what), fixed32(6, fixed(sent, 6)!)]
       this._say(bytes(2, b4a.concat([fixed32(1, OWN), bytes(4, b4a.concat(about))])))
     }
+    if (this.deaf && this.told.length > 1) return true
+    if ([1, 3, 5].some((num) => number(admin, num) !== null)) this.asked.push(this.told.length)
     const channel = number(admin, 1)
     const config = number(admin, 5)
     if (channel !== null) answer(bytes(2, this.slots[channel - 1]))
@@ -92,7 +96,7 @@ class Radio extends EventEmitter {
       if (num !== 34) continue
       for (const kind of [DEVICE, LORA]) {
         const config = field(what as Uint8Array, kind)
-        if (config !== null && kind !== this.refuses) this.configs[kind] = config
+        if (config !== null) this.configs[kind] = config
       }
     }
   }
@@ -107,12 +111,12 @@ class Radio extends EventEmitter {
   }
 }
 
-async function connected(radio: Radio): Promise<any> {
+async function connected(radio: Radio, timers = fakeTimers()): Promise<any> {
   const { client } = sync(radio, {
     onstatus() {},
     onstall() {},
     first: { ms: 90_000, reason: 'no answer' },
-    timers: fakeTimers()
+    timers
   })
   client.sync()
   await settle()
@@ -166,27 +170,25 @@ test('a country is set in one restart, and what ekho does not know of is kept', 
   t.deepStrictEqual(radio.told, [])
 })
 
-test('a radio that keeps something else is put back as it was', async (t) => {
+test('nothing is waited for between the first of it and keeping it', async (t) => {
   const radio = new Radio()
-  const { [DEVICE]: device } = radio.configs
-  radio.refuses = LORA
   const client = await connected(radio)
-  t.equal(await why(client.change({ region: EU_868, role: 1 })), 'REFUSED')
-  t.deepStrictEqual(radio.configs[DEVICE], device)
-  t.equal(radio.told.at(-1), 65)
+  await client.change({ region: EU_868, role: 1, longName: 'Ridge' })
+  const from = radio.told.indexOf(64)
+  t.deepStrictEqual(radio.told.slice(from), [64, 32, 34, 34, 65])
+  const within = radio.asked.filter((told) => told > from && told < radio.told.length)
+  t.deepStrictEqual(within, [])
 })
 
-test('a new name takes at once, and says so', async (t) => {
+test('a new name is kept in full, and restarts it', async (t) => {
   const radio = new Radio()
   const client = await connected(radio)
-  let said = 0
-  client.on('settings', () => said++)
-  t.equal(await client.change({ longName: 'Хълм', shortName: '🌲' }), false)
+  t.equal(await client.change({ longName: 'Хълм', shortName: '🌲' }), true)
   t.equal(b4a.toString(field(radio.owner, 2)!), 'Хълм')
-  t.equal(client.settings.shortName, '🌲')
+  t.equal(b4a.toString(field(radio.owner, 3)!), '🌲')
   t.equal(number(radio.owner, 900), 7)
-  t.equal(said, 1)
-  t.notOk(radio.destroyed)
+  t.ok(radio.destroyed)
+  t.equal((await connected(radio)).settings.shortName, '🌲')
 })
 
 test('a relay nobody reads says so, and one in a pocket again takes it back', async (t) => {
@@ -194,7 +196,7 @@ test('a relay nobody reads says so, and one in a pocket again takes it back', as
   const client = await connected(radio)
   await client.change({ reads: false })
   t.equal(number(radio.owner, 9), 1)
-  await client.change({ reads: true })
+  await (await connected(radio)).change({ reads: true })
   t.equal(number(radio.owner, 9), 0, 'said outright: left out, a radio keeps what it had')
 })
 
@@ -227,6 +229,35 @@ test('a private first channel makes way whole for the public one, said once', as
   radio.told = []
   await client.change({ standard: true })
   t.deepStrictEqual(radio.told, [])
+})
+
+test('a public first channel says outright that it is not told where the radio is', async (t) => {
+  // Left out, firmware before 2.7.26 answers whoever asks with exactly where.
+  const unsaid = settings({ name: '', psk: b4a.from([1]) })
+  for (const first of [own('Family', 32), unsaid]) {
+    const radio = new Radio(first)
+    await (await connected(radio)).change({ standard: true })
+    t.equal(field(field(radio.slots[0], 2)!, 7)?.byteLength, 0)
+  }
+  const radio = new Radio(unsaid)
+  await (await connected(radio)).change({ position: 0 })
+  t.equal(field(field(radio.slots[0], 2)!, 7)?.byteLength, 0)
+})
+
+test('one that goes silent as its first channel changes is hung up on, its chat already moved', async (t) => {
+  const radio = new Radio(own('Family'))
+  radio.deaf = true
+  const timers = fakeTimers()
+  const client = await connected(radio, timers)
+  const first: (string | null)[] = []
+  client.on('channels', () => first.push(client.channels.get(0).name, client.channels.get(1).name))
+  const failed = why(client.change({ standard: true }))
+  while (first.length === 0) await settle()
+  await settle()
+  t.deepStrictEqual(first.slice(-2), ['', 'Family'], 'said before the radio answers')
+  timers.tick(10_000)
+  t.equal(await failed, 'NO_ANSWER')
+  t.ok(radio.destroyed)
 })
 
 test('a full radio keeps its first channel', async (t) => {

@@ -753,6 +753,8 @@ export default class Hub extends EventEmitter {
     if (command.type === 'send') {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
+      // Written to another channel than is there now: not sent to this one.
+      if (command.called !== undefined && command.called !== contact.name) return
       const answered = command.reply === undefined ? null : this._find(command.reply)
       if (answered !== null && answered.contact === contact.id) {
         messenger.reply(answered, command.text, {
@@ -967,6 +969,7 @@ function valid(command: any): boolean {
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.sealed === undefined || command.sealed === true) &&
+      (command.called === undefined || typeof command.called === 'string') &&
       (command.wrote === undefined ||
         (typeof command.wrote === 'string' && command.wrote.length <= 1000))
     )

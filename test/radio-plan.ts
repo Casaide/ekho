@@ -136,6 +136,24 @@ test('a frequency that hangs on a first channel of its own is said outright', (t
   t.equal(parseChannels(url), null, 'nothing says there is a private one')
 })
 
+test('public channels go along whatever their place, and with no key too', (t) => {
+  const mine = { ...NEW, region: EU_868 }
+  const none = { index: 2, name: 'Open', psk: null, role: 2 }
+  const url = settingsLink(mine, [...slots(['Bulgaria', PUBLIC], ['Family', OWN]), none])
+  t.deepStrictEqual(
+    parseChannels(url)!.map((c) => c.name),
+    ['Bulgaria', 'Open']
+  )
+})
+
+test('a frequency past those a region has is no setting', (t) => {
+  const at = (region: number, slot: number) =>
+    parseSettings(settingsLink({ ...NEW, region, slot }, slots(['', PUBLIC])))
+  t.equal(at(EU_868, 99), null)
+  t.equal(at(US, 104)!.slot, 104)
+  t.equal(at(US, 105), null)
+})
+
 test('links with no settings, or none ekho can set, give none', (t) => {
   t.equal(parseSettings(channelLink({ name: 'Hikers', psk: OWN })), null)
   t.equal(parseSettings('https://meshtastic.org/e/#!!'), null)

@@ -8,6 +8,7 @@ import { MemberRequest } from 'blind-pairing-core'
 import type Devices from '../lib/devices.ts'
 import type { Radio } from '../lib/types.ts'
 import type Messenger from '../lib/messenger.ts'
+import type Ui from '../lib/ui/index.ts'
 import type { RadioChange, RadioSettings } from '../lib/radio-settings.ts'
 import { radioChannel } from '../lib/psk.ts'
 
@@ -71,7 +72,7 @@ export class FakeRadio extends EventEmitter {
 }
 
 // One whose settings can be changed, as lib/sync.ts has it. It restarts for
-// all but names and position: gone, until `back` is called.
+// all but channels and position: gone, until `back` is called.
 export class SettableRadio extends FakeRadio {
   settings: RadioSettings
   precisions: Map<number, number>
@@ -105,6 +106,15 @@ export class SettableRadio extends FakeRadio {
     this._said()
   }
 
+  // Another each time it starts.
+  get session(): string {
+    return String(this.changes.length)
+  }
+
+  async asks(): Promise<string> {
+    return this.session + ' again'
+  }
+
   async change(change: RadioChange): Promise<boolean> {
     this.changes.push(change)
     if (this.fails !== null) throw new Error(this.fails)
@@ -116,10 +126,17 @@ export class SettableRadio extends FakeRadio {
     }
     channels.forEach((channel) => this._put(channel))
     if (change.position !== undefined) this.precisions.set(0, change.position)
-    const restarts = ['region', 'preset', 'hops', 'role'].some((key) => key in set)
+    const restarts = ['region', 'preset', 'hops', 'role', 'longName'].some((key) => key in set)
     this.settings = { ...this.settings, ...set }
     this._said()
     return restarts
+  }
+
+  // Back after a restart: what ekho waits for before it says done.
+  async back(ui: Ui): Promise<void> {
+    ui.radioSetup.connected(this as never)
+    ui.radioSetup.restarted()
+    await settle()
   }
 
   _put({ name, psk }: { name: string; psk: Uint8Array }): void {

@@ -7,12 +7,13 @@ import {
   forCountry,
   forRegion,
   isNothing,
+  isShareable,
   news,
   passesOn,
   settingsLink,
   usesIn
 } from '../radio-plan.ts'
-import { LONG_NAME, SHORT_NAME, tellsWhere } from '../radio-settings.ts'
+import { LONG_NAME, SHORT_NAME } from '../radio-settings.ts'
 import type { RadioChange, RadioSettings, Setting } from '../radio-settings.ts'
 import {
   COUNTRIES,
@@ -20,7 +21,8 @@ import {
   presetName,
   presetsIn,
   regionCode,
-  regionName
+  regionName,
+  slotsIn
 } from '../radio-words.ts'
 import { isPrivate } from '../psk.ts'
 import { displayName } from '../contacts.ts'
@@ -274,11 +276,13 @@ export default class RadioSetupScreen {
   // Radios say where they are on one channel: who reads that one is said.
   _position(content: Content, radio: Radio, settings: RadioSettings): void {
     const now = settings.position
-    const told = now === 0 ? null : tellsWhere(radio.precisions!)
-    const channel = told === null ? null : radio.channels!.get(told)!
-    if (channel !== null && isPrivate(channel.psk)) {
-      const name = channel.name || 'your first channel'
-      content.appendChild(says('only people in ' + name + ' see it.', undefined, [name]))
+    const told = this._slots().filter(({ index }) => (radio.precisions!.get(index) ?? 0) > 0)
+    if (told.some(({ psk }) => !isPrivate(psk))) {
+      content.appendChild(says('everyone nearby can see it.'))
+    } else if (told.length > 0) {
+      const names = told.map(({ name }) => name || 'your first channel')
+      const all = names.join(' and ')
+      content.appendChild(says('only people in ' + all + ' see it.', undefined, [all]))
     }
     const choices = [0, ROUGH, EXACT]
     if (!choices.includes(now)) choices.splice(now > ROUGH ? 2 : 1, 0, now)
@@ -286,17 +290,19 @@ export default class RadioSetupScreen {
       group(
         choices.map((bits) =>
           option(howExactly(bits), '', bits === now, () => {
-            if (bits !== now) this.ui.changeRadio({ position: bits })
+            // Not at all is said again: a radio that was never told can answer.
+            if (bits !== now || bits === 0) this.ui.changeRadio({ position: bits })
           })
         )
       )
     )
+    if (told.length > 0) return
     const first = radio.channels!.get(0)
     content.appendChild(
       says(
         isPrivate(first?.psk ?? null)
-          ? 'shared on your first channel, with the people in it.'
-          : 'shared with everyone nearby. it can end up on public maps on the internet.'
+          ? 'shared, only people in your first channel see it.'
+          : 'shared, everyone nearby sees it, and it can end up on public maps on the internet.'
       )
     )
   }
@@ -332,12 +338,19 @@ export default class RadioSetupScreen {
 
   // For a friend, a forum or a note: never with a private channel's key.
   _share(content: Content, settings: RadioSettings): void {
-    if (settings.preset === null || settings.region === 0) {
+    if (settings.region === 0) {
       content.appendChild(says('set up your radio first.'))
       content.appendChild(button('set up', () => this.ui.setUpRadio('country'), primary()))
       return
     }
     content.appendChild(this._facts(settings))
+    if (!isShareable(settings)) {
+      content.appendChild(says("ekho can't share these: others couldn't choose them."))
+      content.appendChild(
+        button('choose your country', () => this.ui.setUpRadio('country'), primary())
+      )
+      return
+    }
     content.appendChild(says('with your public channels. private ones are left out.'))
     const url = settingsLink(settings, this._slots())
     if (this._code?.url !== url) this._code = { url, code: this.ui.code(url) }
@@ -394,9 +407,13 @@ export default class RadioSetupScreen {
       return
     }
     content.appendChild(label('what changes'))
+    const to = { ...now!, ...change }
+    const moves = what.settings.includes('slot') && slotsIn(to.region, to.preset) > 1
     // Between two uses that both pass messages on, there's nothing to say.
     const said = (key: Setting) =>
-      SAID.includes(key) && (key !== 'role' || passesOn(now!.role) !== passesOn(change.role!))
+      key === 'slot'
+        ? moves
+        : SAID.includes(key) && (key !== 'role' || passesOn(now!.role) !== passesOn(change.role!))
     const rows = what.settings.filter(said).map((key) => changing(key, now!, change))
     if (what.first !== null) {
       const { first } = what
@@ -422,7 +439,8 @@ export default class RadioSetupScreen {
       content.appendChild(link(words, () => this._show('_all')))
     }
     const { settings } = what
-    if (now!.region !== 0 && (settings.includes('region') || settings.includes('preset'))) {
+    const away = moves || settings.includes('region') || settings.includes('preset')
+    if (now!.region !== 0 && away) {
       const was = regionName(now!.region) + ' ' + presetName(now!.preset)
       content.appendChild(says("you'll stop hearing radios on " + was + '.', colors.text, [was]))
     }

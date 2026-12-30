@@ -35,6 +35,12 @@ export interface Radio extends EventEmitter {
   // How exactly each channel is told where it is, by index.
   readonly precisions?: Map<number, number>
   change?(change: RadioChange): Promise<boolean>
+  // Whether it restarted since: another session then, as last heard, or asked
+  // for. And saving what a connection that went left unsaved.
+  readonly session?: string | null
+  asks?(): Promise<string | null>
+  finish?(): Promise<void>
+  destroy?(): void
   send(
     text: string,
     opts?: {
@@ -364,6 +370,8 @@ export interface RadioChannel {
   // 0 disabled, 1 primary, 2 secondary.
   role: number
   private: boolean
+  // Tells two with a key of their own apart, and says nothing of the key.
+  print?: string
 }
 
 // `log` is a contact's log, over whichever link there is (`LinkKind`);
@@ -573,6 +581,8 @@ export type Command =
       answers?: string
       // Shown as private when it was sent: by a private way, or not at all.
       sealed?: true
+      // What the radio's first channel was called when it was written there.
+      called?: string
     }
   // An emoji on a message.
   | { type: 'react'; ref: number; emoji: string; sealed?: true }

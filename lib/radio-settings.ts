@@ -105,7 +105,7 @@ export class SettingsReader {
     if (node !== null && number(node, NODE_NUM) === own) this.owner = field(node, NODE_USER) ?? NONE
     const channel = field(data, CHANNEL)
     if (channel === null) return
-    precisions.set(number(channel, INDEX) ?? 0, precisionIn(field(channel, SETTINGS)))
+    precisions.set(number(channel, INDEX) ?? 0, precisionOf(channel))
   }
 
   keep(config: Uint8Array): void {
@@ -129,12 +129,11 @@ export class SettingsReader {
 }
 
 // Changes the settings of the radio we're connected to. Each is read before
-// it's written, and written back whole with what ekho doesn't know of kept,
-// then read again. Names and channels are kept at once; the rest is kept
-// together, and the radio restarts for it.
+// it's written, and written back whole with what ekho doesn't know of kept.
+// Channels are kept at once; the rest goes together, and the radio restarts
+// for it: what it kept is known only once it's back (lib/radio-setup.ts).
 //
-// Fails as RadioAdmin and ChannelWriter do, and with REFUSED when the radio
-// kept something else.
+// Fails as RadioAdmin and ChannelWriter do, with nothing but channels changed.
 export default class SettingsWriter {
   client: any
   admin: RadioAdmin
@@ -150,32 +149,38 @@ export default class SettingsWriter {
 
   // Whether the radio restarts for it. The connection ends then.
   async change({ channels = [], standard = false, ...change }: RadioChange): Promise<boolean> {
+    for (const channel of channels) this.channels.check(channel)
     if (standard) await this.channels.standardise()
     for (const channel of channels) await this.channels.add(channel)
     return this.admin.next(() => this._change(change))
   }
 
+  // Its session, asked for now.
+  async asks(): Promise<string | null> {
+    await this.admin.next(() => this.admin.ask(varint(GET_OWNER, 1), OWNER_IS))
+    return this.admin.session
+  }
+
+  // One left halfway when the connection went: the radio has it, and keeps it
+  // only once told to.
+  finish(): Promise<void> {
+    return this.admin.next(() => this._commit())
+  }
+
   async _change(change: RadioChange): Promise<boolean> {
-    await this._own(change)
     if (change.position !== undefined) await this._share(change.position)
     const edits = []
-    for (const kind of KINDS) {
-      const before = await this._read(kind)
-      const after = kind === LORA ? loraWith(before, change) : deviceWith(before, change)
-      if (after !== null) edits.push({ kind, before, after })
-    }
+    const owner = ownerWith(await this.admin.ask(varint(GET_OWNER, 1), OWNER_IS), change)
+    if (owner !== null) edits.push(bytes(SET_OWNER, owner))
+    const device = deviceWith(await this._read(DEVICE), change)
+    if (device !== null) edits.push(bytes(SET_CONFIG, bytes(DEVICE, device)))
+    const lora = loraWith(await this._read(LORA), change)
+    if (lora !== null) edits.push(bytes(SET_CONFIG, bytes(LORA, lora)))
     if (edits.length === 0) return false
+    // With nothing waited for in between: a connection that goes halfway
+    // leaves the radio with settings it uses and never saves.
     this.admin.tell(varint(BEGIN, 1))
-    try {
-      for (const { kind, after } of edits) this._write(kind, after)
-      for (const { kind } of edits) await this._read(kind)
-      if (left(this.client.settings, change).length > 0) throw new Error('REFUSED')
-    } catch (err) {
-      // As it was, rather than half of it.
-      for (const { kind, before } of edits) this._write(kind, before)
-      await this._commit()
-      throw err
-    }
+    for (const edit of edits) this.admin.tell(edit)
     await this._commit()
     return true
   }
@@ -193,35 +198,19 @@ export default class SettingsWriter {
     this.client.destroy()
   }
 
-  // What it says of itself to others.
-  async _own({ longName, shortName, reads }: RadioChange): Promise<void> {
-    if (longName === undefined && shortName === undefined && reads === undefined) return
-    const owner = await this.admin.ask(varint(GET_OWNER, 1), OWNER_IS)
-    const wanted = { longName, shortName, reads }
-    if (left({ ...this.client.settings, ...ownSettings(owner) }, wanted).length === 0) return
-    const kept = changed(owner, {
-      ...(longName === undefined ? {} : { [NAMES.longName]: b4a.from(longName) }),
-      ...(shortName === undefined ? {} : { [NAMES.shortName]: b4a.from(shortName) }),
-      ...(reads === undefined ? {} : { [READS_NONE]: null })
-    })
-    // Said either way: left out, the radio keeps what it had.
-    const said = reads === undefined ? NONE : varint(READS_NONE, reads ? 0 : 1)
-    this.admin.tell(bytes(SET_OWNER, b4a.concat([kept, said])))
-    this.reader.owner = await this.admin.ask(varint(GET_OWNER, 1), OWNER_IS)
-    this.client.emit('settings')
-    if (left(this.client.settings, wanted).length > 0) throw new Error('REFUSED')
-  }
-
   // Said on the radio's first channel, and nowhere finer than there.
   async _share(position: number): Promise<void> {
     const { client, admin } = this
+    // Left unsaid on the first, some radios answer whoever asks with exactly
+    // where they are (firmware before 2.7.26).
     for (const { index, role } of [...client.channels.values()]) {
       if (role === 0) continue
       const channel = await admin.ask(varint(GET_CHANNEL, index + 1), CHANNEL_IS)
       const settings = field(channel, SETTINGS) ?? NONE
       const now = precisionIn(settings)
       const next = index === 0 ? position : Math.min(now, position)
-      if (next === now) continue
+      const said = index !== 0 || field(settings, MODULE) !== null
+      if (next === now && said) continue
       const module = changed(field(settings, MODULE) ?? NONE, { [PRECISION]: next })
       const wanted = changed(settings, { [MODULE]: module })
       admin.tell(
@@ -235,15 +224,11 @@ export default class SettingsWriter {
         )
       )
       const after = await admin.ask(varint(GET_CHANNEL, index + 1), CHANNEL_IS)
-      const kept = precisionIn(field(after, SETTINGS))
+      const kept = precisionOf(after)
       client.precisions.set(index, kept)
       client.emit('settings')
       if (kept !== next) throw new Error('REFUSED')
     }
-  }
-
-  _write(kind: number, config: Uint8Array): void {
-    this.admin.tell(bytes(SET_CONFIG, bytes(kind, config)))
   }
 
   async _read(kind: number): Promise<Uint8Array> {
@@ -293,7 +278,12 @@ export function loraConfig(settings: RadioSettings): Uint8Array {
   })
 }
 
-export function precisionIn(settings: Uint8Array | null): number {
+// One that's off tells nobody.
+export function precisionOf(channel: Uint8Array): number {
+  return number(channel, ROLE) ? precisionIn(field(channel, SETTINGS)) : 0
+}
+
+function precisionIn(settings: Uint8Array | null): number {
   const module = settings === null ? null : field(settings, MODULE)
   return module === null ? 0 : (number(module, PRECISION) ?? 0)
 }
@@ -314,7 +304,21 @@ function ownSettings(owner: Uint8Array) {
   }
 }
 
-// Null when it's so already.
+// Null when it's so already, as below.
+function ownerWith(owner: Uint8Array, change: RadioChange): Uint8Array | null {
+  const now = ownSettings(owner)
+  const { longName = now.longName, shortName = now.shortName, reads = now.reads } = change
+  const alike = longName === now.longName && shortName === now.shortName && reads === now.reads
+  if (alike) return null
+  const kept = changed(owner, {
+    [NAMES.longName]: b4a.from(longName),
+    [NAMES.shortName]: b4a.from(shortName),
+    [READS_NONE]: null
+  })
+  // Said either way: left out, the radio keeps what it had.
+  return b4a.concat([kept, varint(READS_NONE, reads ? 0 : 1)])
+}
+
 function loraWith(lora: Uint8Array, change: RadioChange): Uint8Array | null {
   const now = loraSettings(lora)
   const values = edits(now, LORA_FIELDS, change)
