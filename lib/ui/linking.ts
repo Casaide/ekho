@@ -104,6 +104,11 @@ export class LinkCard {
       content.appendChild(
         note('an always-on device has your irc login. change that password if you lose it.')
       )
+      content.appendChild(
+        note(
+          "it also passes photos and files on where your phone and a contact's can't connect. it can't open them. those you connect to directly can see its internet address."
+        )
+      )
     }
 
     // A device with others linked to it is the one holding the radio, not

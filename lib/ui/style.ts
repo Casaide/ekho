@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   tls: 'TLS',
   nostr: 'Nostr',
   bluetooth: 'Bluetooth',
+  'wi-fi': 'Wi-Fi',
   bitchat: 'Bitchat',
   meshtastic: 'Meshtastic',
   meshcore: 'MeshCore'
@@ -36,8 +37,9 @@ export function sentence(words: string, exact: string[] = []): string {
     isKept(at + before.length) ? all : before + letter.toUpperCase()
 
   // Every change keeps the length, so where each part is stays true.
-  const named = words.replace(/(?<![\w#@!./-])[a-z]+(?![\w#@/-]|\.\w)/g, (word, at: number) =>
-    Object.hasOwn(NAMES, word) && !isKept(at) ? NAMES[word] : word
+  const named = words.replace(
+    /(?<![\w#@!./-])(?:wi-fi|[a-z]+)(?![\w#@/-]|\.\w)/g,
+    (word, at: number) => (Object.hasOwn(NAMES, word) && !isKept(at) ? NAMES[word] : word)
   )
   const small = SMALL.test(named) || ADDRESS.test(named)
   const first = small ? named : named.replace(/^([^\p{L}\p{N}#@!/]*)(\p{Ll})/u, capital)

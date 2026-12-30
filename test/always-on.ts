@@ -7,6 +7,7 @@ import createTestnet from 'hyperdht/testnet'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
 import AlwaysOn from '../lib/always-on.ts'
+import { relayed } from '../lib/relay.ts'
 import type { KeepSetup } from '../lib/keeping.ts'
 import Irc from '../lib/irc.ts'
 import { parse } from '../lib/code.ts'
@@ -345,6 +346,31 @@ test(
     linker.forget('pi')
     t.deepStrictEqual(forgot, ['pi'])
     t.equal(linker.pushState(), null)
+  }
+)
+
+test(
+  "it carries the phone's connections by a secret of its own, until told not to",
+  { timeout: 120_000 },
+  async (t) => {
+    const { linker, pi } = await linked(t, false)
+    const secret = 'ab'.repeat(32)
+    const answers = () =>
+      [...pi.devices.dht.listening].some((s: any) =>
+        b4a.equals(s.publicKey, relayed(secret).relay.publicKey)
+      )
+    const devices: string[] = []
+    linker.carry((device) => {
+      devices.push(device)
+      return secret
+    })
+    t.deepStrictEqual(devices, [b4a.toString(pi.devices.keyPair.publicKey, 'hex')])
+    t.deepStrictEqual(linker.carriers(), [secret])
+    t.ok(await until(answers), 'it answers for the phone')
+
+    linker.carry(null)
+    t.deepStrictEqual(linker.carriers(), [])
+    t.ok(await until(() => !answers()), 'and no more')
   }
 )
 
