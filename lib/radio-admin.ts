@@ -26,16 +26,19 @@ export default class RadioAdmin {
   client: any
   stream: any
   timers: Timers
+  // A write is done once the radio has it, as over Bluetooth.
+  acks: boolean
 
   // What the radio last gave to echo in a change.
   _passkey: Uint8Array | null
   // One change after another.
   _tail: Promise<unknown>
 
-  constructor(client: any, stream: any, timers: Timers) {
+  constructor(client: any, stream: any, timers: Timers, acks = false) {
     this.client = client
     this.stream = stream
     this.timers = timers
+    this.acks = acks
     this._passkey = null
     this._tail = Promise.resolve()
   }
@@ -47,8 +50,7 @@ export default class RadioAdmin {
     return done
   }
 
-  // Whether it got there, when the connection says so: Bluetooth does, once the
-  // radio has it. False once the connection went first.
+  // Whether it surely got there: false when nothing says so.
   tell(change: Uint8Array): Promise<boolean> {
     const { client, stream } = this
     const all =
@@ -59,7 +61,7 @@ export default class RadioAdmin {
       stream.write(packet(PORT_ADMIN, all, { to: client.nodeNum, hopLimit: 0 }), (err: unknown) => {
         client.off('close', onclose)
         // One waiting as the connection ends is let go as if it went.
-        resolve(!err && stream.destroying !== true)
+        resolve(this.acks && !err && stream.destroying !== true)
       })
     })
   }

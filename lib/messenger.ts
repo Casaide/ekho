@@ -183,6 +183,8 @@ export interface SavedState {
   // The radio's first channel, whose chat goes by its place, when it's a
   // private one. Missing in older state.
   first?: First | null
+  // What the first channel's chat was last called, and where it went.
+  moved?: { called: string; id: string } | null
 }
 
 interface First {
@@ -378,6 +380,7 @@ export default class Messenger extends EventEmitter {
   // What the radio last said its channels are.
   _channels: RadioChannel[]
   _first: First | null
+  _moved: { called: string; id: string } | null
   // Whether they show, but for those hidden on their own; and the
   // conversation each has, by its index.
   mesh: boolean
@@ -547,6 +550,7 @@ export default class Messenger extends EventEmitter {
     this._radioChannels = new Map()
     this._channels = []
     this._first = null
+    this._moved = null
     this.mesh = false
     this.hiddenRooms = new Set(opts.hiddenRooms ?? [])
     this._rooms = new Map()
@@ -2591,7 +2595,8 @@ export default class Messenger extends EventEmitter {
       trimmed: Object.fromEntries(this._trimmed),
       still: this._still(),
       gone: Object.fromEntries(this._gone),
-      first: this._first
+      first: this._first,
+      moved: this._moved
     }
   }
 
@@ -2830,13 +2835,18 @@ export default class Messenger extends EventEmitter {
   // private.
   setRadioChannels(channels: RadioChannel[]): void {
     const moved = this._movedFrom(channels)
+    const called = this.contacts.get(MESH)?.name
     const first = firstOf(channels)
     if (first !== undefined) this._first = first.private === false ? null : idOf(first)
     this._channels = channels
     this._pair()
     // Its chat goes with it: left behind, what's written there next would go
     // to everyone on the channel now in its place.
-    if (moved !== null) this._moveFirst(this.roomId(moved)!)
+    if (moved !== null) {
+      const id = this.roomId(moved)!
+      if (called !== undefined) this._moved = { called, id }
+      this._moveFirst(id)
+    }
     this.emit('contacts')
   }
 
@@ -2987,11 +2997,12 @@ export default class Messenger extends EventEmitter {
     return this._rooms.get(index) ?? null
   }
 
-  // The private channel by that name, for what was written in it while it was
-  // the first; null when it's gone, or there are two.
-  roomCalled(name: string): Contact | null {
-    const [c, other] = this._channels.filter((c) => c.role !== 0 && c.private && c.name === name)
-    return c === undefined || other !== undefined ? null : this.contacts.get(this.roomId(c.index)!)
+  // Where the first channel's chat went when it was called this, for what was
+  // written there meanwhile; null when it isn't here any more.
+  movedTo(called: string): Contact | null {
+    if (this._moved?.called !== called) return null
+    const { id } = this._moved
+    return this.radioChannelOf(id) === null ? null : this.contacts.get(id)
   }
 
   // Whether a radio channel has its own key, so only those with it can read
@@ -5437,6 +5448,7 @@ export default class Messenger extends EventEmitter {
     if (state.mine !== undefined) this._mine = state.mine
     this._parted = readParted(state.parted)
     this._first = state.first ?? null
+    this._moved = state.moved ?? null
     this._trimmed = new Map(Object.entries(state.trimmed ?? {}))
     this._gone = new Map(Object.entries(state.gone ?? {}))
 

@@ -253,7 +253,8 @@ export default function connectRadio(
               // Known only by its name, which any radio can have: checked.
               node: peripheral.id === choice.chosen?.ble ? null : choice.chosen?.node,
               first: FIRST,
-              ask: () => step(() => peripheral.read(fromRadio))
+              ask: () => step(() => peripheral.read(fromRadio)),
+              acks: true
             })
             client = syncing.client
 

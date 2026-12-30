@@ -129,7 +129,9 @@ export default class RadioSetup extends EventEmitter {
 
   // What came of the last one has been read.
   clear(): void {
-    if (!this.busy) this._set('idle')
+    // One not told to keep it yet is waited for, however long.
+    if (this.busy || (this.error === 'AWAY' && !this._kept)) return
+    this._set('idle')
   }
 
   _set(state: SetupState, error: string | null = null): void {

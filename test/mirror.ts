@@ -1007,7 +1007,7 @@ test('written to a channel that has moved since, a message never goes to the one
   const messenger = new Messenger({ mesh: true })
   const radio = new FakeRadio()
   messenger.setRadio(radio as never)
-  messenger.setRadioChannels([{ index: 0, name: 'Family', role: 1, private: true }])
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: true, print: 'aa' }])
   const feed = new FakeLog<Entry>()
   const hub = new Hub(messenger, feed)
   await hub.ready()
@@ -1020,7 +1020,7 @@ test('written to a channel that has moved since, a message never goes to the one
   await settle()
   messenger.setRadioChannels([
     { index: 0, name: '', role: 1, private: false },
-    { index: 1, name: 'Family', role: 2, private: true }
+    { index: 1, name: '', role: 2, private: true, print: 'aa' }
   ])
   hub.follow(outbox, 'mac')
   await settle()

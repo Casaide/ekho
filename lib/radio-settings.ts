@@ -192,15 +192,15 @@ export default class SettingsWriter {
   // radio that goes, as it was, or the connection just before.
   async _commit(): Promise<void> {
     const { client, admin } = this
-    const told = admin.tell(varint(COMMIT, 1))
+    client.kept = false
+    admin.tell(varint(COMMIT, 1)).then((heard) => (client.kept ||= heard))
     try {
       await this._read(LORA)
       client.kept = true
-      client.destroy()
     } catch {
-      client.destroy()
-      client.kept = await told
+      // Its Bluetooth goes at once.
     }
+    client.destroy()
   }
 
   // Said on the radio's first channel, and nowhere finer than there.

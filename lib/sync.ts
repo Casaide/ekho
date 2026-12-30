@@ -76,6 +76,8 @@ export default function sync(
     // The only radio wanted, by node ID, or null for any.
     node?: string | null
     timers?: Timers
+    // Writes say when the radio has them.
+    acks?: boolean
   }
 ): Sync {
   const timers = opts.timers ?? {
@@ -137,7 +139,7 @@ export default function sync(
     client.emit('keys')
   }
   client.precisions = new Map()
-  const admin = new RadioAdmin(client, stream, timers)
+  const admin = new RadioAdmin(client, stream, timers, opts.acks)
   const writer = new ChannelWriter(client, admin)
   const reader = new SettingsReader()
   const settings = new SettingsWriter(client, admin, writer, reader)
@@ -149,6 +151,17 @@ export default function sync(
     asks: () => settings.asks()
   })
   client.kept = false
+  if (opts.acks) {
+    // A write the radio never answered would keep the mailbox from closing, and
+    // everyone from hearing that it's over.
+    const end = client.destroy.bind(client)
+    client.destroy = () => {
+      end()
+      const waiting = stream._pending
+      stream._pending = null
+      waiting?.(null)
+    }
+  }
   Object.defineProperty(client, 'settings', { get: () => reader.settings(client.precisions) })
   let watching = true
   let nodes = 0

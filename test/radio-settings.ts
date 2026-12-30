@@ -122,12 +122,13 @@ class Radio extends EventEmitter {
   }
 }
 
-async function connected(radio: Radio, timers = fakeTimers()): Promise<any> {
+async function connected(radio: Radio, timers = fakeTimers(), acks = true): Promise<any> {
   const { client } = sync(radio, {
     onstatus() {},
     onstall() {},
     first: { ms: 90_000, reason: 'no answer' },
-    timers
+    timers,
+    acks
   })
   client.sync()
   await settle()
@@ -293,12 +294,18 @@ test('a change says whether the radio surely heard to keep it', async (t) => {
   t.equal(answered.kept, true)
 
   // Gone at once: heard over Bluetooth, which says so, or not.
-  for (const heard of [true, false]) {
+  // Over USB, a write that's done is only on its way.
+  const ways = [
+    { heard: true, acks: true },
+    { heard: false, acks: true },
+    { heard: true, acks: false }
+  ]
+  for (const { heard, acks } of ways) {
     const radio = new Radio()
-    const client = await connected(radio)
+    const client = await connected(radio, fakeTimers(), acks)
     radio.goes = heard
     await client.change({ hops: 5 })
-    t.equal(client.kept, heard)
+    t.equal(client.kept, heard && acks)
   }
 })
 
