@@ -101,8 +101,11 @@ test('where people agreed on more, how it is used is asked, and a private first 
   ui.setUpRadio('country')
   await tap('Bulgaria')
   await tap('I carry it')
-  t.ok(has('your radio is set up like this'))
+  t.ok(has('Your radio is ready for Bulgaria'))
   t.notOk(has('change my radio'))
+  t.notOk(has('433 MHz'), 'a frequency it is not made for is not offered')
+  await tap('Done')
+  t.ok(ui.page !== 'radio-setup', 'and there is a way on')
 })
 
 test('a country not listed: its frequency by hand', async (t) => {
@@ -113,14 +116,21 @@ test('a country not listed: its frequency by hand', async (t) => {
   t.equal(radio.settings.region, 8)
 })
 
-test('a radio made for another frequency is a tap away', async (t) => {
+test('a radio made for another frequency can say so, and keeps it after', async (t) => {
   const { ui, radio, has, tap } = open(t)
   ui.setUpRadio('country')
   await tap('Germany')
-  await tap('Mine says 433 MHz')
+  await tap('Frequency and speed')
+  t.ok(has('only if your radio or its box says so'))
+  await tap('433 MHz')
   t.ok(has('433 MHz (EU_433)'))
   await tap('Change my radio')
   t.equal(radio.settings.region, 2)
+  await radio.back(ui)
+  await tap('Ok')
+  ui.setUpRadio('country')
+  await tap('Germany')
+  t.ok(has('Your radio is ready for Germany'), 'not sent back to 868')
 })
 
 test('another speed says who will not be heard any more', async (t) => {

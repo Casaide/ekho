@@ -97,8 +97,8 @@ export default class RadioSetupScreen {
   _region: number | null
   _preset: number | null
   _use: Use | null
-  // Another speed, or the smaller changes, asked to be seen.
-  _speeds: boolean
+  // The frequency and speed, or the smaller changes, asked to be seen.
+  _more: boolean
   _all: boolean
   _error: string | null
   _code: { url: string; code: Code | null } | null
@@ -117,7 +117,7 @@ export default class RadioSetupScreen {
     this._region = null
     this._preset = null
     this._use = null
-    this._speeds = false
+    this._more = false
     this._all = false
     this._error = null
     this._code = null
@@ -233,25 +233,37 @@ export default class RadioSetupScreen {
       if (this._use === null) return
     }
     const others = COUNTRIES.find((c) => c.name === name)?.regions ?? []
-    const region = this._region ?? others[0]
+    // One already on another of its frequencies was made for it.
+    const own = others.includes(settings.region) ? settings.region : others[0]
+    const region = this._region ?? own
     const opts = { use: this._use, region, preset: this._preset ?? undefined }
     const change = name === null ? forRegion(region, this._preset ?? 0) : forCountry(name, opts)
-    this._review(content, change)
-    // Most are the first: another is written on the radio or its box.
-    for (const code of others.filter((other) => other !== region)) {
-      const use = () => {
-        this._region = code
-        this._preset = null
-        this.ui.render()
-      }
-      content.appendChild(link('mine says ' + regionName(code), use))
-    }
-    if (!this._speeds) {
-      content.appendChild(link('use another speed', () => this._show('_speeds')))
+    this._review(content, change, name === null ? undefined : 'your radio is ready for ' + name)
+    if (!this._more) {
+      const words = others.length > 1 ? 'frequency and speed' : 'use another speed'
+      content.appendChild(link(words, () => this._show('_more')))
       return
+    }
+    if (others.length > 1) {
+      content.appendChild(label('frequency'))
+      content.appendChild(this._frequencies(others, region))
     }
     content.appendChild(label('speed'))
     this._presets(content, region, change.preset!)
+  }
+
+  // A radio is made for one of them: most for the first.
+  _frequencies(regions: number[], now: number): any {
+    return group(
+      regions.map((code) => {
+        const about = code === regions[0] ? 'most radios' : 'only if your radio or its box says so'
+        return option(regionName(code), about, code === now, () => {
+          this._region = code
+          this._preset = null
+          this.ui.render()
+        })
+      })
+    )
   }
 
   _speed(content: Content, settings: RadioSettings): void {
@@ -397,12 +409,13 @@ export default class RadioSetupScreen {
   }
 
   // What a change does to this radio, and the button that does it.
-  _review(content: Content, change: RadioChange): void {
+  _review(content: Content, change: RadioChange, ready = 'your radio has these already'): void {
     const { settings: now } = this._radio()!
     const slots = this._slots()
     const what = news(now!, slots, change)
     if (isNothing(what)) {
-      content.appendChild(says('your radio is set up like this.', colors.accent))
+      content.appendChild(says(ready + '.', colors.accent, this._country ? [this._country] : []))
+      content.appendChild(button('done', () => this.ui.back(), primary()))
       return
     }
     content.appendChild(label('what changes'))
@@ -446,7 +459,7 @@ export default class RadioSetupScreen {
     content.appendChild(button('change my radio', () => this.ui.changeRadio(change), primary()))
   }
 
-  _show(what: '_all' | '_speeds'): void {
+  _show(what: '_all' | '_more'): void {
     this[what] = true
     this.ui.render()
   }
@@ -456,7 +469,7 @@ export default class RadioSetupScreen {
     this._region = null
     this._preset = null
     this._use = null
-    this._speeds = false
+    this._more = false
     this._all = false
     this._error = null
     if (country !== null) this._search.blur()
