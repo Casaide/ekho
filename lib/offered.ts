@@ -1,10 +1,12 @@
 import type Messenger from './messenger.ts'
-import type { Contact } from './types.ts'
+import type { Contact, Message } from './types.ts'
 import { displayName, onlyInPlaces } from './contacts.ts'
 import { isTopic } from './messenger.ts'
 
-// How many chats the share menu has room for, among every other app's.
-const MOST = 4
+// How many chats are given to Android, which picks a few among every app's;
+// and how many of them are the latest, pinned or not.
+const MOST = 8
+const LATEST = 4
 
 // A chat in Android's share menu, as it shows outside ekho.
 export interface Offer {
@@ -14,6 +16,8 @@ export interface Offer {
   person: boolean
   // It takes photos and files too.
   files: boolean
+  // Talked in since the last time, which some phones rank it by.
+  used: boolean
 }
 
 export interface OfferedOptions {
@@ -28,9 +32,10 @@ export interface OfferedOptions {
 }
 
 // The chats Android's share menu offers by name (`packages/bare-files-android`):
-// pinned ones first, then those you last wrote in. Their names show outside
-// ekho, so never one whose notifications are off, nor one you haven't
-// written in: a busy channel or a stranger never gets there by itself.
+// the latest first, and pinned ones even when they aren't among them. Their
+// names show outside ekho, so never one whose notifications are off, nor one
+// you neither wrote in nor pinned: a busy channel or a stranger never gets there
+// by itself.
 export default class Offered {
   on: boolean
 
@@ -42,8 +47,9 @@ export default class Offered {
   _picture: (contact: Contact) => string | null
   _gather: number
   _timer: ReturnType<typeof setTimeout> | null
-  // What was given last, so the same isn't again.
+  // What was given last, so the same isn't again unless it was used.
   _given: string | null
+  _used: Set<string>
 
   constructor(messenger: Messenger, give: (offers: Offer[]) => void, opts: OfferedOptions = {}) {
     this.on = opts.on ?? true
@@ -56,8 +62,12 @@ export default class Offered {
     this._gather = opts.gather ?? 2000
     this._timer = null
     this._given = null
+    this._used = new Set()
 
-    messenger.on('message', () => this.check())
+    messenger.on('message', (msg: Message, contact: Contact) => {
+      if (talk(msg, contact)) this._used.add(contact.id)
+      this.check()
+    })
     messenger.on('contacts', () => this.check())
   }
 
@@ -76,22 +86,30 @@ export default class Offered {
     this._timer = null
     const offers = this.on ? this._offers() : []
     const key = JSON.stringify(offers)
-    if (key === this._given) return
-    this._give(offers)
+    const used = this._used
+    this._used = new Set()
+    if (key === this._given && !offers.some((o) => used.has(o.id))) return
+    this._give(offers.map((o) => ({ ...o, used: used.has(o.id) })))
     this._given = key
   }
 
-  _offers(): Offer[] {
-    const wrote = new Map<Contact, number>()
+  _offers(): Omit<Offer, 'used'>[] {
+    const last = new Map<Contact, number>()
     for (const contact of this._messenger.contacts.all()) {
       if (!this._may(contact)) continue
-      const at = this._wrote(contact)
-      if (at > 0 || this._pinned(contact)) wrote.set(contact, at)
+      const at = this._last(contact)
+      if (at > 0 || this._pinned(contact)) last.set(contact, at)
     }
-    const pinned = (c: Contact) => Number(this._pinned(c))
-    return [...wrote.keys()]
-      .sort((a, b) => pinned(b) - pinned(a) || wrote.get(b)! - wrote.get(a)!)
-      .slice(0, MOST)
+    const latest = [...last.keys()].sort((a, b) => last.get(b)! - last.get(a)!)
+    const rest = latest.slice(LATEST)
+    const chosen = new Set([
+      ...latest.slice(0, LATEST),
+      ...rest.filter((c) => this._pinned(c)),
+      ...rest
+    ])
+    const kept = new Set([...chosen].slice(0, MOST))
+    return latest
+      .filter((contact) => kept.has(contact))
       .map((contact) => ({
         id: contact.id,
         name: displayName(contact),
@@ -107,12 +125,17 @@ export default class Offered {
     return !contact.channel || this._messenger.notifies(contact) !== 'none'
   }
 
-  // When we last wrote there.
-  _wrote(contact: Contact): number {
+  // When we last talked. 0 where we never wrote.
+  _last(contact: Contact): number {
     const thread = this._messenger.thread(contact)
-    for (let i = thread.length - 1; i >= 0; i--) {
-      if (thread[i].state !== 'received') return thread[i].time
-    }
-    return 0
+    if (thread.every((m) => m.state === 'received')) return 0
+    return thread.findLast((m) => talk(m, contact))!.time
   }
+}
+
+// Whether a message is the two of you talking: theirs only from a person, as
+// what a channel or a machine says is no word from you, nor is ekho's own.
+function talk(msg: Message, contact: Contact): boolean {
+  if (msg.state !== 'received') return true
+  return !contact.channel && contact.machine === null && msg.notice !== true
 }

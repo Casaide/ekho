@@ -11,7 +11,7 @@ import java.util.ArrayList;
 
 // Another app sharing into ekho, for scripts/share-android.sh, which says
 // what with
-//   am start -n .../.ShareApp --es what words|photo|photos|slow|own|huge|odd [--es to <chat>]
+//   am start -n .../.ShareApp --es what words|photo|photos|slow|own|huge|odd [--es to <chat>] [--ez menu true]
 public class ShareApp extends Activity {
   // A class ekho doesn't have, so reading the extras throws there.
   public static class Odd implements Parcelable {
@@ -83,6 +83,10 @@ public class ShareApp extends Activity {
     // As when a chat ekho offers in the share menu is picked there.
     String to = getIntent().getStringExtra("to");
     if (to != null) send.putExtra(Intent.EXTRA_SHORTCUT_ID, to);
+    // Android's own share menu, with every app in it.
+    if (getIntent().getBooleanExtra("menu", false)) {
+      send = Intent.createChooser(send.setPackage(null), null);
+    }
     startActivity(send);
     finish();
   }

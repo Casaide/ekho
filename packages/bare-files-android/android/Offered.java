@@ -36,8 +36,8 @@ final class Offered {
 
   private Offered() {}
 
-  // `json`: [{ id, name, picture, person, files, link }], the first to come
-  // first. Those offered before and not in it are taken away.
+  // `json`: [{ id, name, picture, person, files, link, used }], the first to
+  // come first. Those offered before and not in it are taken away.
   static void set(Context context, String json) throws JSONException {
     JSONArray chats = new JSONArray(json);
     worker.execute(
@@ -57,20 +57,39 @@ final class Offered {
     for (int i = 0; i < chats.length(); i++) wanted.add(chats.getJSONObject(i).getString("id"));
 
     List<String> gone = new ArrayList<>();
+    Set<String> there = new HashSet<>();
     for (ShortcutInfo shortcut : shortcuts.getShortcuts(KEPT)) {
       Set<String> categories = shortcut.getCategories();
       boolean ours = categories != null && categories.contains(WORDS);
       if (ours && !wanted.contains(shortcut.getId())) gone.add(shortcut.getId());
+      if (ours && shortcut.isDynamic()) there.add(shortcut.getId());
     }
     if (!gone.isEmpty()) shortcuts.removeLongLivedShortcuts(gone);
 
-    // The one pushed last comes first.
-    for (int i = chats.length() - 1; i >= 0; i--) {
-      shortcuts.pushDynamicShortcut(of(context, chats.getJSONObject(i)));
+    // Pushing one also tells Android it was used, but only the first of those
+    // pushed within a few seconds. So the latest used goes first, and one that
+    // was there and not used isn't pushed.
+    List<ShortcutInfo> all = new ArrayList<>();
+    List<ShortcutInfo> fresh = new ArrayList<>();
+    for (int i = 0; i < chats.length(); i++) {
+      JSONObject chat = chats.getJSONObject(i);
+      try {
+        ShortcutInfo shortcut = of(context, chat, i);
+        if (chat.getBoolean("used")) shortcuts.pushDynamicShortcut(shortcut);
+        else if (!there.contains(shortcut.getId())) fresh.add(shortcut);
+        all.add(shortcut);
+      } catch (RuntimeException e) {
+        // One Android won't take: the others are still offered.
+        Log.w("bare-files", "not offered: " + e);
+      }
     }
+    for (ShortcutInfo shortcut : fresh) shortcuts.pushDynamicShortcut(shortcut);
+    // Each push moved the others: all in their places again, and up to date.
+    if (!all.isEmpty()) shortcuts.updateShortcuts(all);
   }
 
-  private static ShortcutInfo of(Context context, JSONObject chat) throws JSONException {
+  // `rank`: its place, 0 the first.
+  private static ShortcutInfo of(Context context, JSONObject chat, int rank) throws JSONException {
     String id = chat.getString("id");
     String name = chat.getString("name");
     Icon face = chat.isNull("picture") ? null : face(chat.getString("picture"));
@@ -86,6 +105,7 @@ final class Offered {
         new ShortcutInfo.Builder(context, id)
             .setShortLabel(name)
             .setLongLived(true)
+            .setRank(rank)
             .setCategories(categories)
             .setIntent(open);
     if (face != null) builder.setIcon(face);

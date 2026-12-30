@@ -5,11 +5,12 @@
 #   open        words shared with ekho open wait in the message box, unsent
 #   closed      the same with ekho's process ended
 #   photo       a photo's name shows, a chat that can't take it says why, and
-#               SEND offers it to one that can
+#               Send offers it to one that can
 #   photos      several, one of which can't be opened: the rest come
 #   slow        one that takes seconds to open still comes
 #   offered     the chats last written in are in the share menu by name, and
-#               one picked there opens with the words in its message box
+#               one picked there opens with the words in its message box; the
+#               menu itself shows one, and writing in one is told to Android
 #   own         a path to ekho's own keys is never opened
 #   huge, odd   far too many words, and extras nothing can read: cut or left
 #               out, and ekho starts
@@ -91,8 +92,9 @@ share() {
 }
 
 on_screen() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml | grep -c -- "$1" || true
+  adb shell cat /sdcard/ui.xml | grep -ci -- "$1" || true
 }
 
 press() {
@@ -141,6 +143,12 @@ shortcuts() {
 check 'offered: by name' "$(shortcuts | grep -c 'bare.files.android.WORDS' || true)"
 check 'offered: as a share target' "$(adb shell cmd shortcut get-shortcuts --flags 2 $app | grep -c 'Lena' || true)"
 shortcuts | grep -E 'ShortcutInfo|categories|shortLabel|targetClass' | cut -c 1-200 | head -30
+adb shell am start -W -n $sharer/.ShareApp --es what words --ez menu true > /dev/null
+sleep 6
+check 'offered: in the menu itself' "$(on_screen 'Lena')"
+shot share-menu
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 share words 6 '!a7c3e91f'
 check 'offered: her chat, not asked' "$(on_screen 'Trail map https://example.com/trail')"
 if [ "$(on_screen 'share with')" = 0 ]; then ok 'offered: not asked'; else fail 'offered: asked'; fi
@@ -159,12 +167,18 @@ share photo 25
 check 'photo: its name' "$(on_screen 'trip.jpg')"
 check 'photo: why not there' "$(on_screen 'private chats only')"
 shot share-photo
+uses() {
+  adb shell dumpsys usagestats | grep 'SHORTCUT_INVOCATION' | grep -c 'irc:jules' || true
+}
+before=$(uses)
 press jules
 check 'photo: by the message box' "$(on_screen 'straight to jules')"
 shot share-photo-chat
-press SEND
+press Send
 sleep 6
 check 'photo: offered' "$(adb shell cat "$files/files/files.json" | grep -c 'trip.jpg' || true)"
+check 'offered: told it was written in' "$(($(uses) - before))"
+adb shell dumpsys usagestats | grep 'SHORTCUT_INVOCATION' | tail -5
 adb shell cat "$files/files/files.json" | grep -o '"name":"trip.jpg".\{0,60\}\|"state":"[a-z]*"' || true
 
 share photos 8

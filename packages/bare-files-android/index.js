@@ -91,9 +91,10 @@ exports.shared = function shared() {
 exports.onshared = binding.onshared
 
 // The chats the share menu offers by name, the first to come first, in place of
-// those before: `[{ id, name, picture, person, files, link }]`. `picture` is an
+// those before: `[{ id, name, picture, person, files, link, used }]`. `picture` is an
 // image file or null, `files` whether it takes more than words, `link` what
-// opens the chat. One picked comes with what was shared, as `to`.
+// opens the chat, `used` whether it was written in since the last time, which
+// some phones rank them by. One picked comes with what was shared, as `to`.
 exports.offer = function offer(chats) {
   binding.offer(JSON.stringify(chats))
 }

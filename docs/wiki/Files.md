@@ -52,7 +52,7 @@ On Android, ekho is in the share menu of other apps: photos, files, links and wo
 2. Pick a chat. Chats that can't take a file are at the bottom, with why.
 3. It waits by the message box. Add words if you like, then **Send**. Nothing goes before that.
 
-The chats you wrote in last, up to four and pinned ones first, may also be in the share menu itself, by name and picture. Pick one there and it opens with what you shared by its message box; **Send** still decides. A channel whose notifications you turned off is never there. To have no names there at all, turn off **Share menu** in **Settings** › **Messages**.
+The chats you talked in last, and pinned ones, may also be in the share menu itself, by name and picture. Android shows only a few of all your apps' at a time, mostly those you've shared to before. Pick one there and it opens with what you shared by its message box; **Send** still decides. A channel whose notifications you turned off is never there. To have no names there at all, turn off **Share menu** in **Settings** › **Messages**.
 
 Links and words can go to any chat, though radio and IRC only take short ones. Files go to contacts, as above, up to 20 at once.
 

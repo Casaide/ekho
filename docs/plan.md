@@ -143,7 +143,7 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Rooms: members who aren't contacts, once a room can connect its members
 - [ ] An always-on device holding a file for someone who's away
 - [x] Android's share menu: words, links and files from other apps, into a chat's message box; checked on an emulator (`scripts/share-android.sh`), not yet on a phone
-- [x] Chats right in Android's share menu, those last written in
+- [x] Chats right in Android's share menu, those last talked in, and Android told each time one is used
 - [x] Voice notes: recorded on Android, played there and on a Mac
 - [ ] Voice notes and the share menu's chats tried on a real phone
 - [x] A private message with no private way waits and sends itself (#380)
