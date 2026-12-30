@@ -99,8 +99,8 @@ export interface FileRecord {
   // For one of theirs, that it comes by the relay you two keep to: false until
   // all of it is there.
   held?: boolean
-  // How we last said it comes, so a change is said again; and, for one of
-  // theirs, when they last said it, as what they say can come in any order.
+  // How we last said it comes, so a change is said again; and when they last
+  // said how it stands, as what they say can come in any order.
   stands?: Stands
   heard?: number
   // The date of what we last said about one of ours: it never goes back, even
@@ -192,6 +192,8 @@ interface Said {
     // When this was said.
     when: number
   } | null
+  // When this was said, null by an older ekho.
+  when: number | null
   // With `want`: whether they know it's all on the relay, null when that's no
   // way for them; and that it isn't there after all.
   held: boolean | null
@@ -773,7 +775,7 @@ export default class Files extends EventEmitter {
   }
 
   // The one receiving says something: ours is the one going out.
-  _onreceiver(contact: string, { id, is, held, lacks }: Said): void {
+  _onreceiver(contact: string, { id, is, held, lacks, when }: Said): void {
     const record = this.get(contact, 'out', id)
     if (record === null) {
       // Lost with our store: they needn't wait for it.
@@ -796,6 +798,9 @@ export default class Files extends EventEmitter {
       if (is === 'got') this.emit('got', record)
       return
     }
+    // Out of date: a relay hands over what was said in any order.
+    if (when !== null && when < (record.heard ?? 0)) return
+    if (when !== null) record.heard = when
     if (record.state === 'offered') {
       record.state = 'wanted'
       record.moved = this._now()
@@ -854,7 +859,8 @@ export default class Files extends EventEmitter {
     const stands = this._stands(record)
     const held = stands === 'straight' ? undefined : stands === 'there'
     const when = Math.max(this._now(), (record.dated ?? 0) + 1)
-    const offer = is === 'offer' ? { at, name, size, key, encryption, voice, held, when } : { held }
+    const offer =
+      is === 'offer' ? { at, name, size, key, encryption, voice, held, when } : { held, when }
     record.told = this._say(
       record.contact,
       JSON.stringify({ v: 1, id, is, ...offer, ...(lacks ? { lacks } : {}) })
@@ -1458,15 +1464,17 @@ function read(body: string): Said | null {
   if (typeof s !== 'object' || s === null || s.v !== 1 || !isHex(s.id, 32)) return null
   if (!['offer', 'stop', 'want', 'got', 'no'].includes(s.is)) return null
   const held = typeof s.held === 'boolean' ? s.held : null
-  if (s.is !== 'offer') return { id: s.id, is: s.is, offer: null, held, lacks: s.lacks === true }
+  const when = Number.isSafeInteger(s.when) ? s.when : null
+  if (s.is !== 'offer') {
+    return { id: s.id, is: s.is, offer: null, held, lacks: s.lacks === true, when }
+  }
   if (!Number.isSafeInteger(s.size) || s.size <= 0 || !Number.isSafeInteger(s.at)) return null
   if (typeof s.name !== 'string' || !isHex(s.key, 64) || !isHex(s.encryption, 64)) return null
   const { at, name, size, key, encryption } = s
   const voice = readVoice(s.voice)
   const by = held === null ? {} : { held }
-  const when = Number.isSafeInteger(s.when) ? s.when : at
-  const offer = { at, name, size, key, encryption, voice, when, ...by }
-  return { id: s.id, is: 'offer', offer, held, lacks: false }
+  const offer = { at, name, size, key, encryption, voice, when: when ?? at, ...by }
+  return { id: s.id, is: 'offer', offer, held, lacks: false, when }
 }
 
 // A name safe to show and to save under, whoever chose it: no folders, no

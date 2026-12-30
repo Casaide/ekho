@@ -105,6 +105,7 @@ class Phone {
   url: string | null
   t: any
   opts: FilesOptions
+  answer: number
 
   constructor(t: any, name: string, opts: FilesOptions = {}) {
     this.t = t
@@ -116,13 +117,14 @@ class Phone {
     this.other = null
     this.url = URL
     this.opts = opts
+    this.answer = 5000
     this.start()
     t.teardown(() => this.files.close())
   }
 
   start() {
     this.open = true
-    this.relay = new FileRelay({ answer: 300 })
+    this.relay = new FileRelay({ answer: this.answer })
     this.files = new Files(
       path.join(this.root, 'moving'),
       new Folder(path.join(this.root, 'got')),
@@ -336,6 +338,9 @@ test('a relay that will not have files is not asked again, one that is busy is',
 
 test('one that says nothing holds up neither closing nor the next try', async (t: any) => {
   const { ana, relay } = pair(t)
+  await ana.close()
+  ana.answer = 300
+  ana.start()
   relay.silent = true
   ana.online(relay)
   await ana.offer(crypto.randomBytes(PIECE))
@@ -527,4 +532,31 @@ test('stopped halfway, nothing lands after it was taken down', async (t: any) =>
     await settle(20)
     t.equal(relay.events.size, 0)
   }
+})
+
+test('wants heard in another order than said leave it as it was said last', async (t: any) => {
+  const { ana, bo, relay } = pair(t)
+  bo.url = null
+  await ana.offer(crypto.randomBytes(2 * PIECE))
+  await until(() => bo.files.records.length === 1)
+  await ana.close()
+  bo.files.want(bo.files.records[0])
+  bo.url = URL
+  bo.files.go()
+  t.equal(ana.waits.length, 2)
+  ana.waits.reverse()
+  ana.start()
+  t.equal(ana.files.records[0].plain, undefined)
+  ana.online(relay)
+  bo.online(relay)
+  await until(() => bo.files.records[0].state === 'done')
+})
+
+test('a piece the relay has already is not a failure', async (t: any) => {
+  const { ana, relay } = pair(t)
+  relay.no = 'replaced: have newer event'
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(2 * PIECE))
+  await until(() => stored(sent))
+  t.pass()
 })
