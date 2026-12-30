@@ -55,7 +55,7 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 ## The message box
 
-The message box is at the bottom. It's one line, and grows as you write more. How much of the limit you've used fills a thin line under it, red once it's too long. From the second line on (on a computer, from the first letter), a count and a small **✕** that clears it all are by **Send**, which lights once there's something to send. What you type stays in its own conversation: open another and it's waiting when you come back.
+The message box is at the bottom. It's one line, and grows as you write more. The round arrow sends, and lights once there's something to send. From the second line on (on a computer, from the first letter), a small **✕** by it clears it all. Close to the limit, a thin line fills under the box and a number says how much is left (on a computer, how much you've used), red once it's too long. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
@@ -69,7 +69,7 @@ ekho's own lock shows whether only the people in the conversation can read a mes
 
 Inside a conversation with someone it's by their name and about the next message: closed when only the two of you can read it, open when others can. A public chat has none. Tap the name for who can read it and which way it goes.
 
-A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, the lock opens and a thin line in the conversation says so: **Now over IRC**. If you had already started typing while it was private, the first tap on **Send** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
+A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, the lock opens and a thin line in the conversation says so: **Now over IRC**. If you had already started typing while it was private, the first tap on the arrow only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
 
 <br clear="right">
 

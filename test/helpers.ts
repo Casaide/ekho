@@ -833,11 +833,13 @@ export function texts(node: any): string[] {
   return found
 }
 
-// A tap on what says `words`, and the screen drawn again.
+// A tap on what says `words`, or is the icon of that name, and the screen drawn
+// again.
 export async function press(ui: any, words: string): Promise<void> {
   const find = (node: any, tapped: any = null): any => {
     if (node.text === words) return tapped
     const over = node.listenerCount?.('pointerdown') > 0 ? node : tapped
+    if (node.icon === words) return over
     for (const child of node.children ?? []) {
       const found = find(child, over)
       if (found !== null) return found

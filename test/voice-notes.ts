@@ -185,7 +185,7 @@ async function got(p: Person, ms = 2000): Promise<Message> {
 test('voice notes: hold, let go, and it is played on the other phone', async (t: any) => {
   const { ana, bo } = couple(t)
   meet(t, ana, bo)
-  t.equal(shows(ana).includes('Send'), true)
+  ana.ui.render()
   t.equal(mic(ana).style.display, 'flex', 'in place of SEND, with nothing typed')
   await hold(ana)
   await until(() => thread(ana).length === 1)
@@ -255,12 +255,12 @@ test('voice notes: slid away, too short or tapped', async (t: any) => {
   ana.clock.now += 4000
   ana.ui.render()
   t.equal(mic(ana).style.display, 'none')
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000)
   // Another tap on SEND right after is the same one: no draft goes with it.
   ana.ui._thread._input.value = 'a draft'
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   t.equal(thread(ana).length, 1)
   ana.ui._thread._input.value = ''
   await until(() => !ana.ui.recording!.waits(ana.contact))
@@ -319,7 +319,7 @@ test('voice notes: a chat left with one being recorded keeps it for a yes', asyn
   )
   ana.ui.select(ana.contact)
   t.ok(shows(ana).includes('Not sent yet'))
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await until(() => thread(ana).length === 1)
   t.equal(ana.messenger.thread(kit).length, 0)
 })
@@ -348,7 +348,7 @@ test('voice notes: out of reach since it was begun, it waits until what that tak
   ana.messenger.on('direct', (_: unknown, on: unknown) => said.push(on as boolean))
   if (ana.contact.direct?.on === true) ana.messenger.setDirect(ana.contact, false)
   said.length = 0
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await settle()
   t.equal(thread(ana).length, 0)
   t.equal(ana.ui.recording!.recorder.state, 'held')
@@ -368,13 +368,13 @@ test('voice notes: one that could not be sent is still there', async (t: any) =>
   await begun(ana)
   const { offer } = ana.attachments
   ana.attachments.offer = () => Promise.reject(new Error('NO_SPACE'))
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await until(() => shows(ana).includes('Not enough space to send that'))
   t.equal(ana.ui.recording!.recorder.state, 'held')
   t.ok(shows(ana).includes('Not sent yet'))
   ana.attachments.offer = offer
   await until(() => !ana.ui.recording!._sending)
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await until(() => thread(ana).length === 1)
   t.equal(last(ana).file!.voice!.ms, 4000)
 })
@@ -405,7 +405,7 @@ test('voice notes: whoever it was for gone while it goes, the next can be record
     ana.messenger.forget(ana.contact)
     throw new Error('NOBODY')
   }
-  await press(ana.ui, 'Send')
+  await press(ana.ui, 'send')
   await until(() => !ana.ui.recording!._sending)
   t.equal(ana.ui.recording!.recorder.state, 'off')
   await until(() => fs.readdirSync(ana.voices.dir).length === 0)

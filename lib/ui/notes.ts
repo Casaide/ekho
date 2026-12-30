@@ -122,7 +122,7 @@ export default class NotesScreen {
       () => this.save(),
       () => this._done(),
       () => {},
-      'save'
+      'read'
     )
     this._full = text('', { color: colors.failed, fontSize: 14 })
     this._above = view({ display: 'none' }, [
@@ -432,8 +432,8 @@ export default class NotesScreen {
     const over = used > LONGEST
     this._full.text = over ? style.say('too long for one note. split it in two.') : ''
     this._composer.setClear(value !== '')
-    this._composer.setMeter(used, LONGEST, over ? colors.failed : colors.accent)
-    this._composer.setSend(used > 0 && !over)
+    this._composer.setUsed(used, LONGEST, over ? colors.failed : colors.accent)
+    this._composer.setSend(used > 0 && !over, colors.accent)
     this._grow()
   }
 

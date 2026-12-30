@@ -1079,7 +1079,6 @@ test('sentences, with what people wrote as it was', async (t) => {
     'words as they came'
   )
   t.ok(shown.includes('got it'))
-  t.ok(shown.includes('Send'))
   const said = shown.indexOf('got it')
   t.ok(shown.indexOf('Sent') > said, 'how it went is under it')
 
@@ -4465,11 +4464,10 @@ test('the message box: send lights once there is something to send, the cross cl
   ui.select(messenger.contacts.byNode('!a1b2c3d4')!)
   const thread = ui._thread
   const composer = thread._composer
-  const lit = () => composer._send.style.backgroundColor
+  const lit = () => composer._disc.style.backgroundColor
 
   t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
-  t.equal(texts(composer.root).filter((v: string) => v === 'Send').length, 1, 'send says so')
   t.ok(
     told(thread).some((s) => s.startsWith('Connect your radio')),
     'how it goes is a tap away'
@@ -4489,11 +4487,6 @@ test('the message box: send lights once there is something to send, the cross cl
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
   t.ok(lit() !== empty, 'send lights with something to send')
-  t.ok(composer._used.style.flex > 0, 'the line along the bottom fills')
-  t.ok(
-    texts(composer.root).some((v: string) => /^\d+\/\d+$/.test(v)),
-    'and the count shows'
-  )
 
   const cross = composer._clear
   t.equal(cross.style.display, 'flex', 'a cross to clear it')
@@ -4772,7 +4765,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
     texts(ui.root).some((s) => s.startsWith('Goes out')),
     'nothing in the way as typed'
   )
-  await tap('Send')
+  await tapped(thread._composer._send)
   t.equal(last(travel).text, 'on my way')
 
   let saves = 0
@@ -4846,11 +4839,11 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(thread._input.placeholder, 'Message, in German', 'and said in the empty box')
 
   type('see you there')
-  await tap('Send')
+  await tapped(thread._composer._send)
   t.equal(last(travel).text, 'on my way', 'nothing goes before its translation was seen')
   t.ok(await shows('de:see you there'), 'it shows above the box')
   t.ok(texts(ui.root).includes('Goes out in German'))
-  await tap('Send')
+  await tapped(thread._composer._send)
   t.equal(last(travel).text, 'de:see you there', 'then goes out')
   t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
   t.equal(thread._input.value, '', 'and the box empties')
@@ -4871,20 +4864,20 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(languages.to('de').state, 'off', 'one model loaded at a time')
   for (const as of ['☕', 'https://example.test/hut', 'Добре']) {
     type(as)
-    await tap('Send')
+    await tapped(thread._composer._send)
     t.equal(last(travel).text, as, 'nothing to translate goes as it is')
   }
 
   ui.select(hills)
   type('hello')
-  await tap('Send')
+  await tapped(thread._composer._send)
   t.equal(last(hills).text, 'hello', 'each chat has its own')
 
   ui.select(travel)
   await options('Translate to')
   await tap("Don't translate", menu.root)
   type('bye')
-  await tap('Send')
+  await tapped(thread._composer._send)
   t.equal(last(travel).text, 'bye', 'and back to what was typed')
   t.deepStrictEqual(ui.writesIn, {})
   t.equal(thread._input.placeholder, 'Message')

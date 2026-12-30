@@ -15,6 +15,7 @@ import { Folder } from '../lib/downloads.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { size } from '../lib/sizes.ts'
+import theme from '../lib/theme.ts'
 import { shared } from '../lib/shared.ts'
 import type { Contact } from '../lib/types.ts'
 import Photos from '../lib/photos.ts'
@@ -1207,9 +1208,10 @@ test('a file alone lights SEND, and can be left out', async (t: any) => {
   ana.ui.receive(given)
   await press(ana.ui, 'bo')
   t.ok(shows(ana).includes('📎 trip.jpg'), 'no size when the app did not say')
-  t.ok(ana.ui._thread._composer._ready)
+  const lit = () => ana.ui._thread._composer._disc.style.backgroundColor
+  t.equal(lit(), theme.colors.accent, 'in the colour of private, as a file goes')
   await press(ana.ui, 'Remove')
-  t.notOk(ana.ui._thread._composer._ready)
+  t.equal(lit(), undefined)
   t.deepStrictEqual(closed, ['trip.jpg'])
   ana.ui._thread._send()
   t.equal(ana.files.records.length, 0)
