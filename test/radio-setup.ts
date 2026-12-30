@@ -1,5 +1,4 @@
 import tap from 'bare-tap'
-import b4a from 'b4a'
 import RadioSetup from '../lib/radio-setup.ts'
 import { fakeTimers } from './helpers.ts'
 

@@ -68,7 +68,7 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   await keeps('countries', [ui._radioSetup._search])
   ui.setUpRadio('name')
   await keeps("the radio's name", [ui._radioSetup._long, ui._radioSetup._short])
-  messenger.setRadio(radio)
+  messenger.setRadio(radio!)
   await page('nostr', [ui._nostr._relay])
   await page('swap', [ui._swap._key, ui._swap._name])
   await page('ntfy', [ui._ntfy._topic])

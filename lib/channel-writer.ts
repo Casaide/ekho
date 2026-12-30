@@ -155,7 +155,7 @@ export default class ChannelWriter {
 }
 
 function decoded(channel: Uint8Array): Slot {
-  return decodeAdmin(bytes(CHANNEL, channel)).channel
+  return decodeAdmin(bytes(CHANNEL, channel)).channel!
 }
 
 // Has the same chat, by name or, with none, by its slot (lib/radio-rooms.ts),

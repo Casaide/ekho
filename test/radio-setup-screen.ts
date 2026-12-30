@@ -113,6 +113,16 @@ test('a country not listed: its frequency by hand', async (t) => {
   t.equal(radio.settings.region, 8)
 })
 
+test('a radio made for another frequency is a tap away', async (t) => {
+  const { ui, radio, has, tap } = open(t)
+  ui.setUpRadio('country')
+  await tap('Germany')
+  await tap('Mine says 433 MHz')
+  t.ok(has('433 MHz (EU_433)'))
+  await tap('Change my radio')
+  t.equal(radio.settings.region, 2)
+})
+
 test('another speed says who will not be heard any more', async (t) => {
   const { ui, radio, has, tap } = open(t)
   radio.settings.region = EU_868

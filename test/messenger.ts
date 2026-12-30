@@ -1166,3 +1166,20 @@ test('a private first channel that moves takes its chat along: the public one st
   messenger.setRadioChannels([open])
   t.equal(messenger.thread(first).length, 1)
 })
+
+test('one moved while ekho was closed takes its chat along too', (t) => {
+  const family = { name: 'Family', private: true }
+  const earlier = new Messenger({ mesh: true })
+  earlier.setRadio(new FakeRadio() as never)
+  earlier.setRadioChannels([{ index: 0, role: 1, ...family }])
+  earlier.send(earlier.channel!, 'dinner at eight')
+
+  const state = JSON.parse(JSON.stringify(earlier))
+  const messenger = new Messenger({ mesh: true, state })
+  messenger.setRadioChannels([
+    { index: 0, name: '', role: 1, private: false },
+    { index: 1, role: 2, ...family }
+  ])
+  t.equal(messenger.thread(messenger.contacts.get(messenger.roomId(1)!)!).length, 1)
+  t.equal(messenger.thread(messenger.channel!).length, 0)
+})

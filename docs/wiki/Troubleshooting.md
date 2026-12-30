@@ -6,6 +6,12 @@ Make sure the Meshtastic app isn't connected to it: the radio pairs with one pho
 **I have several radios. Which one does ekho use?**
 One at a time: the one named at the top of **Settings** › **Radio**. It never moves to another by itself, even when yours is off or far away. To change, tap **Use another radio** there and pick from the list. The four letters and numbers at the end of each name are the last four of its node ID, as in the Meshtastic app. One missing from the list is off, or still connected to another app or phone.
 
+**It's connected, but hears no radios.**
+Radios hear only those set the same way. Open **Settings** › **Radio** › **Country** and pick yours: ekho shows what your radio needs changed, if anything. If your first channel is a private one, others can't see your radio's name, nor you theirs; this moves it down the list, with its chat, and puts the public one first. Still nobody: there may be none in reach. Try by a window or up high.
+
+**My radio hasn't come back after a change.**
+It restarts, which takes about 20 seconds. Keep it close. After two minutes, turn it off and on, and connect it again.
+
 **It's slow getting the radio's list of radios.**
 A radio that has heard many others sends them one by one, and ekho shows the count as they come. It can take a few minutes the first time; keep the radio close. If it stops, ekho asks again, then starts over by itself. Still stuck: turn the radio off and on.
 

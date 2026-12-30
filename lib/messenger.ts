@@ -2831,11 +2831,13 @@ export default class Messenger extends EventEmitter {
   // its place there, or null. The first one's chat goes by its place.
   _movedFrom(channels: RadioChannel[]): number | null {
     const at = (all: RadioChannel[]) => all.find((c) => c.index === 0 && c.role !== 0)
-    const was = at(this._channels)
+    // Moved while ekho was closed: what its chat was called is all there is.
+    const { name } = this.contacts.get(MESH) ?? {}
+    const was = at(this._channels) ?? (name ? { name, private: true } : undefined)
     const now = at(channels)
     if (was === undefined || now === undefined || was.private === false) return null
-    const same = (c: RadioChannel) => c.name === was.name && c.private === was.private
-    if (same(now) || this.roomId(0) !== MESH) return null
+    const same = (c: RadioChannel) => c.name === was.name && c.private !== false
+    if (same(now) || this._meshIrc !== null) return null
     return channels.find((c) => c.role !== 0 && same(c))?.index ?? null
   }
 

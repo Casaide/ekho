@@ -232,24 +232,18 @@ export default class RadioSetupScreen {
     }
     const others = COUNTRIES.find((c) => c.name === name)?.regions ?? []
     const region = this._region ?? others[0]
-    if (others.length > 1) {
-      content.appendChild(label('which is it?'))
-      content.appendChild(says('written on the radio or its box. most are the first.'))
-      content.appendChild(
-        chips(
-          others.map((code) =>
-            chosen(regionName(code), code === region, () => {
-              this._region = code
-              this._preset = null
-              this.ui.render()
-            })
-          )
-        )
-      )
-    }
     const opts = { use: this._use, region, preset: this._preset ?? undefined }
     const change = name === null ? forRegion(region, this._preset ?? 0) : forCountry(name, opts)
     this._review(content, change)
+    // Most are the first: another is written on the radio or its box.
+    for (const code of others.filter((other) => other !== region)) {
+      const use = () => {
+        this._region = code
+        this._preset = null
+        this.ui.render()
+      }
+      content.appendChild(link('mine says ' + regionName(code), use))
+    }
     if (!this._speeds) {
       content.appendChild(link('use another speed', () => this._show('_speeds')))
       return
