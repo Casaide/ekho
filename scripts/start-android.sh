@@ -53,6 +53,8 @@ if [ "$now" = "$was" ]; then
   # One after the other, as only one can be installed.
   prepare "$out/before.apk" $was
   for _ in $(seq 8); do echo "before $(start $was)"; sleep 4; done
+  # Gone first: a build that isn't a release counts as older than one.
+  adb uninstall $was > /dev/null
   prepare "$apk" "$now"
   for _ in $(seq 8); do echo "now $(start "$now")"; sleep 4; done
 else
