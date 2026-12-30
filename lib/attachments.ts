@@ -464,9 +464,11 @@ export default class Attachments extends EventEmitter {
     this._messenger.paths.on('sent', onsent)
   }
 
-  // Yes to one of theirs, or try again.
+  // Yes to one of theirs, or try again. Only the first says yes to connecting
+  // directly, which is on screen with it.
   get(record: FileRecord): void {
-    if (!record.near) this.allow(this._messenger.contacts.get(record.contact)!, record)
+    const contact = this._messenger.contacts.get(record.contact)!
+    if (!record.near && record.state === 'offered') this.allow(contact, record)
     this.files.want(record)
   }
 

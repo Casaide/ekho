@@ -715,6 +715,33 @@ test('a relay that turns files down never has anyone agree to connect', async (t
   t.equal(ana.contact.direct, null)
 })
 
+test('trying one again agrees to nothing that was not on screen', async (t: any) => {
+  const { ana, bo } = couple(t)
+  let url: string | null = 'wss://ours.test'
+  for (const p of [ana, bo]) {
+    p.files._relay = { up: () => false, drop: async () => {} } as never
+    p.files._through = () => url
+  }
+  await ana.ui.sendFiles(ana.contact, [fromPicker('1.jpg', plainJpeg(400, 300))])
+  talk(ana, bo)
+  const [record] = bo.files.records
+  bo.attachments.get(record)
+  t.equal(bo.contact.direct, null)
+  record.problem = 'space'
+  url = null
+  bo.files.emit('update')
+  bo.ui.render()
+  await press(bo.ui, 'Try again')
+  t.equal(record.problem, null)
+  t.equal(bo.contact.direct, null)
+  t.ok(
+    shows(bo).some((s) => s.includes('internet address')),
+    'said with the way to agree'
+  )
+  await press(bo.ui, 'Connect')
+  t.equal(bo.contact.direct?.on, true)
+})
+
 test('a photo of ours is stopped from its corner', async (t: any) => {
   const { ana } = couple(t)
   ana.picks.push(plainJpeg(1000, 500))

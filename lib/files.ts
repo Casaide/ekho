@@ -54,6 +54,8 @@ const REST = 10_000
 const LOSSES = 3
 // How often in a row it may fail to take or give any of a file.
 const FAILS = 6
+// How often one is said again to someone who seems not to have heard.
+const REMINDS = 5
 // What came from one, in the file's folder, until it's all here.
 const PIECES = 'pieces'
 
@@ -101,8 +103,11 @@ export interface FileRecord {
   // theirs, when they last said it, as what they say can come in any order.
   stands?: Stands
   heard?: number
-  // The relay it's still to be taken down from.
-  down?: string
+  // The date of what we last said about one of ours: it never goes back, even
+  // where the clock does.
+  dated?: number
+  // The relays it's still to be taken down from.
+  down?: string[]
   // Where its core is, while it has one.
   folder: string | null
   state: FileState
@@ -258,6 +263,9 @@ export default class Files extends EventEmitter {
   _losses: Map<FileRecord, number>
   _unfit: Set<FileRecord>
   _downing: Set<FileRecord>
+  _downRests: Map<FileRecord, number>
+  // How often one was said again as they seemed not to know.
+  _reminds: Map<FileRecord, number>
   _free: () => Promise<number>
   _now: () => number
   _links: Set<Link>
@@ -290,6 +298,8 @@ export default class Files extends EventEmitter {
     this._losses = new Map()
     this._unfit = new Set()
     this._downing = new Set()
+    this._downRests = new Map()
+    this._reminds = new Map()
     this._free = opts.free ?? (async () => Infinity)
     this._now = opts.now ?? Date.now
     this._links = new Set()
@@ -349,9 +359,14 @@ export default class Files extends EventEmitter {
 
   // The same for one there is. One of theirs only if they said it comes so.
   relayed(record: FileRecord): string | null {
+    return record.plain ? null : this._offered(record)
+  }
+
+  // The same whatever they said, as they hear it from us each time: their side
+  // may keep to it later than ours.
+  _offered(record: FileRecord): string | null {
     if (record.near || (record.way === 'in' && record.held === undefined)) return null
-    if (record.plain || this._unfit.has(record)) return null
-    return this.relayFor(record.contact, record.size)
+    return this._unfit.has(record) ? null : this.relayFor(record.contact, record.size)
   }
 
   // Something changed that may let one go: a relay is up, or kept to.
@@ -792,7 +807,11 @@ export default class Files extends EventEmitter {
     if (held === null) record.plain = true
     else delete record.plain
     // They don't know yet, as when what we said came in another order.
-    if (held === false && !lacks && stored(record)) this._tell(record)
+    const reminds = this._reminds.get(record) ?? 0
+    if (held === false && !lacks && stored(record) && reminds < REMINDS) {
+      this._reminds.set(record, reminds + 1)
+      this._tell(record)
+    }
     // By a relay it needs them no more, but over a link it goes straight.
     const run = this._runs.get(record)
     if (run !== undefined && run.relay !== null && this._link(contact) !== null) this._halt(run)
@@ -811,7 +830,7 @@ export default class Files extends EventEmitter {
   }
 
   _stands(record: FileRecord): Stands {
-    if (this.relayed(record) === null) return 'straight'
+    if (this._offered(record) === null) return 'straight'
     return (record.way === 'in' ? record.held : stored(record)) ? 'there' : 'coming'
   }
 
@@ -834,15 +853,17 @@ export default class Files extends EventEmitter {
     const { id, at, name, size, key, encryption, voice } = record
     const stands = this._stands(record)
     const held = stands === 'straight' ? undefined : stands === 'there'
-    const when = Math.max(this._now(), record.said + 1)
+    const when = Math.max(this._now(), (record.dated ?? 0) + 1)
     const offer = is === 'offer' ? { at, name, size, key, encryption, voice, held, when } : { held }
     record.told = this._say(
       record.contact,
       JSON.stringify({ v: 1, id, is, ...offer, ...(lacks ? { lacks } : {}) })
     )
     if (!record.told) return
-    record.said = when
+    record.said = this._now()
+    record.dated = when
     record.stands = stands
+    this._keep()
   }
 
   _end(record: FileRecord, state: FileState): void {
@@ -855,10 +876,11 @@ export default class Files extends EventEmitter {
     this._rests.delete(record)
     this._fails.delete(record)
     this._losses.delete(record)
-    this._takeDown(record)
-    this._unfit.delete(record)
+    this._reminds.delete(record)
     const run = this._runs.get(record)
     if (run !== undefined) this._halt(run)
+    this._takeDown(record)
+    this._unfit.delete(record)
     this._keep()
     if (!packing) this._discard(record)
     this.emit('update')
@@ -868,25 +890,39 @@ export default class Files extends EventEmitter {
   _takeDown(record: FileRecord): void {
     const url = record.way === 'out' ? (record.relay ?? null) : this.relayed(record)
     if (url === null) return
-    record.down = url
+    this._leftAt(record, url)
     this._clean()
   }
 
-  // Whatever is over and may still lie on a relay, once that's up.
+  _leftAt(record: FileRecord, url: string): void {
+    record.down = [...new Set([...(record.down ?? []), url])]
+  }
+
+  // Whatever may still lie on a relay it's no use on, once that's up.
   _clean(): void {
+    const now = this._now()
     for (const r of this.records) {
-      const url = r.down
-      if (url === undefined || this._downing.has(r) || !this._relay?.up(url)) continue
+      // Gone by itself since, by its date.
+      if (r.down !== undefined && now - r.moved > KEPT + DAY) delete r.down
+      const url = r.down?.find((at) => this._relay?.up(at))
+      if (url === undefined || this._downing.has(r)) continue
+      if ((this._downRests.get(r) ?? 0) > now) continue
       this._downing.add(r)
-      this._relay
-        .drop(url, r.encryption, piecesOf(r.size))
+      this._relay!.drop(url, r.encryption, piecesOf(r.size))
         .then(() => true)
         // One that won't is not asked for ever: they go at their date.
         .catch((err: Error) => err.message === 'RELAY_REFUSED')
         .then((gone) => {
           this._downing.delete(r)
-          if (!gone || this._closed) return
-          delete r.down
+          if (this._closed) return
+          if (!gone) {
+            this._downRests.set(r, this._now() + STALLED)
+            return
+          }
+          this._downRests.delete(r)
+          const left = (r.down ?? []).filter((at) => at !== url)
+          if (left.length > 0) r.down = left
+          else delete r.down
           this._keep()
         })
     }
@@ -1029,6 +1065,9 @@ export default class Files extends EventEmitter {
     const { record } = run
     const url = run.relay!
     if (record.relay !== url) {
+      // Kept to another since.
+      if (record.relay !== undefined) this._leftAt(record, record.relay)
+      if (record.down !== undefined) record.down = record.down.filter((at) => at !== url)
       record.relay = url
       record.up = 0
     }
@@ -1042,6 +1081,7 @@ export default class Files extends EventEmitter {
         await new Promise((resolve) => setTimeout(resolve, (index - from) * 5))
         if (run.stopped) return
         const data = await piece(core, index)
+        if (run.stopped) return
         await this._relay!.put(url, record.encryption, index, data, until)
       }
       const all = Promise.all(Array.from({ length: count }, (_, i) => put(from + i)))
@@ -1468,7 +1508,8 @@ function isRecord(r: any): r is FileRecord {
     (r.near === undefined || r.near === true) &&
     (r.relay === undefined || (typeof r.relay === 'string' && Number.isSafeInteger(r.up))) &&
     (r.held === undefined || typeof r.held === 'boolean') &&
-    (r.down === undefined || typeof r.down === 'string') &&
+    (r.down === undefined || (Array.isArray(r.down) && r.down.every(isString))) &&
+    (r.dated === undefined || Number.isFinite(r.dated)) &&
     (r.heard === undefined || Number.isFinite(r.heard)) &&
     (r.voice === undefined || readVoice(r.voice) !== null) &&
     (r.near === true
@@ -1477,6 +1518,10 @@ function isRecord(r: any): r is FileRecord {
         (r.state !== 'offered' || r.key !== null)) &&
     Number.isFinite(r.moved)
   )
+}
+
+function isString(value: unknown): boolean {
+  return typeof value === 'string'
 }
 
 function isHex(value: unknown, length: number): boolean {

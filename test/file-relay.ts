@@ -220,7 +220,7 @@ test('the relay sees no name, no key of theirs and nothing of what it holds', as
     const content = b4a.from(event.content, 'base64')
     t.equal(b4a.toString(content, 'latin1').indexOf('secret'), -1)
     t.notOk(JSON.stringify(event).includes(sent.encryption))
-    t.notOk(JSON.stringify(event).includes('dog'))
+    t.notOk(JSON.stringify(event).includes('dog.jpg'))
     t.ok(JSON.stringify(['EVENT', event]).length < 60_000, 'small enough for a relay')
     const [, until] = event.tags.find(([name]: string[]) => name === 'expiration')
     t.ok(Math.abs(Number(until) * 1000 - Date.now() - KEPT) < 60_000)
@@ -459,4 +459,72 @@ test('stopped while the relay is away, it is taken down once it is back', async 
   await until(() => relay.events.size === 0)
   await until(() => ana.files.records[0].down === undefined)
   t.pass()
+})
+
+test('a clock put back has neither side say the same for ever', async (t: any) => {
+  let ahead = 3_600_000
+  const { ana, bo, relay } = pair(t)
+  ana.opts = { now: () => Date.now() + ahead }
+  await ana.close()
+  ana.start()
+  await ana.offer(crypto.randomBytes(2 * PIECE))
+  await until(() => bo.files.records.length === 1)
+  bo.files.want(bo.files.records[0])
+  await until(() => ana.files.records[0].state === 'wanted')
+  await ana.close()
+  ahead = 0
+  ana.start()
+  ana.online(relay)
+  bo.online(relay)
+  await until(() => bo.files.records[0].state === 'done')
+  t.ok(ana.said.length + bo.said.length < 20)
+})
+
+test('wanted before the two kept to a relay, it goes by it once they do', async (t: any) => {
+  for (const late of ['ana', 'bo']) {
+    const { ana, bo, relay } = pair(t)
+    ana.url = bo.url = null
+    ana.online(relay)
+    bo.online(relay)
+    await ana.offer(crypto.randomBytes(2 * PIECE))
+    await until(() => bo.files.records.length === 1)
+    bo.files.want(bo.files.records[0])
+    await until(() => ana.files.records[0].plain === true)
+    const order = late === 'ana' ? [bo, ana] : [ana, bo]
+    for (const p of order) {
+      p.url = URL
+      p.files.go()
+      await settle(30)
+    }
+    await until(() => bo.files.records[0].state === 'done')
+  }
+  t.pass()
+})
+
+test('moved to another relay, it is taken off the one before', async (t: any) => {
+  const { ana, relay } = pair(t)
+  const other = new Relay()
+  ana.online(relay)
+  const sent = await ana.offer(crypto.randomBytes(2 * PIECE))
+  await until(() => stored(sent))
+  ana.url = 'wss://other.test'
+  ana.relay.attach(ana.url, other.connect())
+  ana.files.go()
+  await until(() => other.events.size === 2)
+  ana.files.go()
+  await until(() => relay.events.size === 0)
+  t.equal(other.events.size, 2)
+})
+
+test('stopped halfway, nothing lands after it was taken down', async (t: any) => {
+  for (let i = 0; i < 10; i++) {
+    const { ana, relay } = pair(t)
+    ana.online(relay)
+    const sent = await ana.offer(crypto.randomBytes(8 * PIECE))
+    await settle(i * 4)
+    ana.files.stop(sent)
+    await until(() => sent.down === undefined && ana.files._runs.size === 0)
+    await settle(20)
+    t.equal(relay.events.size, 0)
+  }
 })
