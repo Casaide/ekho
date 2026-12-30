@@ -2155,6 +2155,13 @@ ui.darkened()
 window.show()
 shownUi = ui
 shownWindow = window
+// Behind another on a Mac, it reads nothing: a linked one left on a chat would
+// have the phone take its new messages as read, and their notifications away.
+if (Bare.platform === 'darwin') {
+  window.native.on('didBecomeKey', () => ui.setFront(true))
+  window.native.on('didResignKey', () => ui.setFront(false))
+  ui.setFront(window.native.keyWindow)
+}
 setTimeout(() => ui.warm(), 1000)
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
@@ -3760,16 +3767,10 @@ if (Bare.platform === 'android' && notifier !== null) {
 }
 
 // On a Mac, ekho is in front while its window is the key window.
-// Behind another, it reads nothing: a linked one left on a chat would have the
-// phone take its new messages as read, and their notifications away.
-if (Bare.platform === 'darwin') {
-  const front = (on: boolean) => {
-    if (notifier !== null) notifier.foreground = on
-    ui.setFront(on)
-  }
-  window.native.on('didBecomeKey', () => front(true))
-  window.native.on('didResignKey', () => front(false))
-  front(window.native.keyWindow)
+if (Bare.platform === 'darwin' && notifier !== null) {
+  notifier.foreground = window.native.keyWindow
+  window.native.on('didBecomeKey', () => (notifier.foreground = true))
+  window.native.on('didResignKey', () => (notifier.foreground = false))
 }
 
 // While ekho is off screen on Android, a foreground service keeps it running,

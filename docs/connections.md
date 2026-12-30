@@ -87,6 +87,8 @@ ekho's code lives in its activity (bare-ndk ends the process when the activity i
 
 The foreground service keeps ekho running, but Android can still end it (memory, a force stop, some vendors' killers). Then a linked always-on device wakes it: it pushes an encrypted wake-up through the user's UnifiedPush app, and the push addon shows the notification without ekho running (docs/design.md, Notifications when ekho is closed). While that works and the always-on device holds the IRC nick, the service no longer holds a wake lock for IRC (`background()` with `woken`); it holds one again as soon as the phone's own IRC connects.
 
+**What's read on a Mac.** A chat open there is read only while ekho's window is in front (`Ui.front`): what a linked Mac reads the phone takes as read, and its notification goes.
+
 ## Listening while ekho is closed
 
 Nothing of ekho's JavaScript survives its activity, so direct messages over Nostr have a listener of their own, in Java, in a process of its own (`ListenService` in `packages/bare-foreground-service-android`, `android:process=":listen"`). A swipe ends ekho's process, not this one; after a reboot or an update `RestartReceiver` starts it again (a `remoteMessaging` foreground service, which Android allows from those broadcasts; `dataSync` it doesn't).
