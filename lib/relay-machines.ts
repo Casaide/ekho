@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import { hello } from 'anypath/ways'
-import { machineRelays } from './contacts.ts'
+import { machineRelays, picturesThrough } from './contacts.ts'
 import type Messenger from './messenger.ts'
 import type { Contact } from './types.ts'
 
@@ -10,6 +10,8 @@ export interface Told {
   address: string
   at: number
   heard: boolean
+  // It wrote before it was told something new since: it knows us.
+  knows?: boolean
 }
 
 // Whether a machine on relays can write to us: `off` our Nostr is off; `away`
@@ -24,6 +26,8 @@ export interface RelayMachinesOptions {
   name: () => string
   // Whether our Nostr is on.
   nostr: () => boolean
+  // Our relays, which a machine's pictures may come through.
+  ownRelays: () => string[]
   // Linked to another device, whose machines these are then.
   linked: () => boolean
   told?: Record<string, Told>
@@ -53,6 +57,8 @@ export default class RelayMachines extends EventEmitter {
   // When each last wrote, and since when it's being told: it may write before
   // the relay's answer reaches us.
   _wrote: Map<string, number>
+  // When each was last told something, by the date on it (ms).
+  _dated: Map<string, number>
   _tried: Map<string, { address: string; at: number }>
   // Those a relay took nothing for: tried again then, longer each time.
   _refused: Map<string, { until: number; wait: number }>
@@ -67,6 +73,7 @@ export default class RelayMachines extends EventEmitter {
     this._opts = opts
     this._telling = new Map()
     this._wrote = new Map()
+    this._dated = new Map()
     this._tried = new Map()
     this._refused = new Map()
     this._timer = null
@@ -80,6 +87,7 @@ export default class RelayMachines extends EventEmitter {
     messenger.on('machine-wrote', ((contact: Contact) => this._onwrote(contact)) as never)
     // Added, or added again: it's to hear where we read.
     messenger.on('machine', ((contact: Contact) => this._forget(contact.machine!.key)) as never)
+    messenger.on('machine-pictures', ((contact: Contact) => this._again(contact)) as never)
   }
 
   all(): Contact[] {
@@ -93,6 +101,7 @@ export default class RelayMachines extends EventEmitter {
     if (nostr === null || !this._opts.nostr()) return 'off'
     if (!machineRelays(contact).some((url) => nostr.up(url))) return 'away'
     const told = this.told[contact.machine!.key]
+    if (told?.knows === true) return 'on'
     if (told?.address !== this._address(contact)) return 'telling'
     return told.heard ? 'on' : 'told'
   }
@@ -118,8 +127,13 @@ export default class RelayMachines extends EventEmitter {
       const peer = { channel: false, addresses: { nostr: [key] } }
       if (nostr.reaches(peer) !== 'now') continue
       if (this._tried.get(key)?.address !== address) this._tried.set(key, { address, at: now })
-      const data = hello({ name: this._opts.name(), way: { relays: machineRelays(contact) } })
-      const sent = nostr.send(peer, { text: '', data })
+      const pictures = this._pictures(contact) ?? undefined
+      const way = { relays: machineRelays(contact) }
+      const data = hello({ name: this._opts.name(), way, pictures })
+      // Dated by the second, and the newest counts: never two in the same one.
+      const written = Math.max(now, (this._dated.get(key) ?? 0) + 1000)
+      this._dated.set(key, written)
+      const sent = nostr.send(peer, { text: '', data, written })
       if (sent.state === 'failed') this._later(key)
       else this._telling.set(sent.id, { key, address, at: now })
     }
@@ -131,10 +145,28 @@ export default class RelayMachines extends EventEmitter {
     this._timer = null
   }
 
-  // Where we read, and our key (a restore may bring another): either
-  // changing, it's told again.
+  // Where we read, our key (a restore may bring another), and where pictures
+  // go: any changing, it's told again.
   _address(contact: Contact): string {
-    return [...machineRelays(contact), this._opts.own].join(' ')
+    const pictures = this._pictures(contact)
+    const all = [...machineRelays(contact), this._opts.own]
+    return [...all, ...(pictures === null ? [] : ['pictures', pictures])].join(' ')
+  }
+
+  _pictures(contact: Contact): string | null {
+    return picturesThrough(contact, this._opts.ownRelays())
+  }
+
+  // Pictures were turned on or off: told for sure, whatever it was being told
+  // meanwhile.
+  _again(contact: Contact): void {
+    const { key } = contact.machine!
+    const before = this.told[key]
+    this._forget(key)
+    if (before?.heard || before?.knows) {
+      this.told[key] = { address: '', at: 0, heard: false, knows: true }
+    }
+    this.emit('change')
   }
 
   _forget(key: string): void {
@@ -161,7 +193,8 @@ export default class RelayMachines extends EventEmitter {
     const heard =
       (before?.address === address && before.heard) ||
       (this._wrote.get(key) ?? -Infinity) >= (this._tried.get(key)?.at ?? Infinity)
-    this.told[key] = { address, at: this._opts.now(), heard }
+    const knows = before?.knows === true ? { knows: true } : {}
+    this.told[key] = { address, at: this._opts.now(), heard, ...knows }
     this.emit('change')
   }
 

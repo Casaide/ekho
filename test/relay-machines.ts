@@ -106,6 +106,7 @@ function setup(
     notificationId: () => 1,
     save: () => true,
     nostr: opts.nostr,
+    ownRelays: () => relays,
     linked: opts.linked,
     state: opts.state,
     now: time.now
@@ -115,6 +116,7 @@ function setup(
   const server = new NostrCarrier(nas.secret, { now: time.now, known: () => true })
   let way: Way | null = null
   let hellos = 0
+  let pictures: string | null = null
   const heard: string[] = []
   const named: (string | undefined)[] = []
   server.on('message', (m: any) => {
@@ -124,6 +126,7 @@ function setup(
       return heard.push(m.text)
     }
     way = said.way
+    pictures = said.pictures ?? null
     hellos++
   })
   server.attach(RELAY, net.get(RELAY)!.socket())
@@ -150,6 +153,7 @@ function setup(
       return sent.ref!
     },
     way: () => way,
+    told: () => pictures,
     hellos: () => hellos
   }
 }
@@ -180,6 +184,7 @@ test('what on a machine a message is from comes with it, and only from a machine
 test('a picture from it comes in parts, and only from it', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
   await s.connect(PUBLIC, RELAY)
   const files: any[] = []
   s.messenger.on('file', (c: any, file: any, data: any, by: any) =>
@@ -238,9 +243,51 @@ function inParts(id: string, picture: Uint8Array, n = 3): string[] {
 
 const id = (i: number) => 'ab12cd' + String(i).padStart(4, '0')
 
+test('its pictures are off until you pick the relay they come through, and it is told', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  t.equal(contact.pictures, null)
+  await s.connect(PUBLIC, RELAY)
+  await s.say('hi')
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const send = async (n: number) => {
+    for (const body of inParts(id(n), b4a.alloc(3000, n))) {
+      s.server.send(to, { text: '', data: { type: PICTURE, body } })
+    }
+    await settle()
+    return s.messenger.thread(contact).length - 1
+  }
+  t.equal(await send(1), 0, 'one sent all the same is dropped')
+  t.equal(s.told(), null)
+  t.equal(s.hellos(), 1)
+
+  // One of yours, that the machine isn't on itself.
+  s.messenger.setPictures(contact, PUBLIC)
+  await settle()
+  t.equal(s.told(), PUBLIC)
+  t.equal(s.machines.status(contact), 'on', 'it knows us as it did')
+  t.equal(await send(2), 1)
+  const kept = { messenger: s.messenger.toJSON(), machines: s.machines.toJSON() }
+  t.deepStrictEqual(clean(JSON.parse(JSON.stringify(kept))).state.machines, kept.machines)
+  t.equal(new Messenger({ state: kept.messenger }).contacts.get(contact.id)!.pictures, PUBLIC)
+
+  // On and off again at once: the last is what it ends with.
+  s.messenger.setPictures(contact, RELAY)
+  s.messenger.setPictures(contact, null)
+  await settle()
+  t.equal(s.told(), null)
+  t.equal(await send(3), 1)
+
+  s.messenger.setPictures(contact, 'wss://gone.example.org')
+  await settle()
+  t.equal(s.told(), null, 'nor one of neither yours nor its own')
+  s.machines.close()
+})
+
 test('many pictures sent while ekho was closed all come, their parts in any order', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
   await settle()
   const to = { channel: false, addresses: { nostr: [s.phone.key] } }
   const all = Array.from({ length: 10 }, (_, i) => inParts(id(i), b4a.alloc(3000, i)))
@@ -261,7 +308,7 @@ test('a picture whose parts came before and after ekho closed is whole', async (
   const dir = path.join(os.tmpdir(), 'ekho-machine-pictures-' + Date.now())
   const kept = () => new MachinePictures({ now: Date.now, dir })
   const s = setup({ pictures: kept() })
-  s.messenger.addMachine(s.address)
+  s.messenger.setPictures(s.messenger.addMachine(s.address), RELAY)
   await s.connect(PUBLIC, RELAY)
   const to = { channel: false, addresses: { nostr: [s.phone.key] } }
   const picture = b4a.alloc(30_000, 7)
@@ -309,6 +356,7 @@ test('a picture whose parts came before and after ekho closed is whole', async (
 test('a line made again from its file, as ekho ended before it was saved, is not doubled', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
   await s.connect(PUBLIC, RELAY)
   const files: any[] = []
   s.messenger.on('file', (_: any, file: any) => files.push(file))
@@ -330,6 +378,7 @@ test('a line made again from its file, as ekho ended before it was saved, is not
 test('a picture whose parts come again shows once', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
   await s.connect(PUBLIC, RELAY)
   let files = 0
   s.messenger.on('file', () => files++)

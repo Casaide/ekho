@@ -643,6 +643,7 @@ const makeMachines = (state: MachinesState | null) =>
     picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
     nostr: () => setup.nostr,
+    ownRelays: () => setup.relays,
     leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
     state
   })

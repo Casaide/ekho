@@ -164,6 +164,13 @@ for (const look of ['day', 'night']) {
     await fits(look + ': about someone added in person')
     ui.showInfo(messenger.addByKey('5'.repeat(64), 'Marguerite from the winter course'))
     await fits(look + ': about someone who has to add you back')
+    const relays = ['wss://a-long-name-for-a-relay-at-home.example.org', 'wss://nos.lol']
+    const nas = messenger.addMachine({ key: '8'.repeat(64), name: 'nas', relays })
+    ui.setup.nostr = true
+    ui.showInfo(nas)
+    ui._contact._choosing = true
+    await fits(look + ': picking the relay for its pictures')
+    t.ok(texts(ui.root).some((s) => s.includes('at-home')))
     ui.attachments = {
       photo: () => photo,
       coming: () => false,

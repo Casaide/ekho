@@ -2108,6 +2108,15 @@ export default class Messenger extends EventEmitter {
     this.emit('only-relay', contact, url)
   }
 
+  // Take a machine's pictures through that relay and no other, or null for none.
+  // It's told (lib/relay-machines.ts), as only it can keep to that.
+  setPictures(contact: Contact, url: string | null): void {
+    contact.pictures = url
+    if (url === null) this.pictures.forget(contact.machine!.key)
+    this.emit('machine-pictures', contact)
+    this.emit('contacts')
+  }
+
   // The name they go by changed, as their profile says: shown unless the
   // user gave them one (`alias`).
   named(contact: Contact, name: string): void {
@@ -4952,7 +4961,7 @@ export default class Messenger extends EventEmitter {
   // whole, a line in its chat like a photo that came close by, kept until
   // it's wanted. Any other data from one says nothing here.
   _machinePicture(machine: Contact, m: Incoming): void {
-    if (m.data!.type !== PICTURE) return
+    if (m.data!.type !== PICTURE || machine.pictures === null) return
     const part = readPart(m.data!.body)
     if (part === null) return
     // One here already, or deleted: a relay may give its parts again.
