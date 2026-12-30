@@ -1953,7 +1953,7 @@ export default class Thread {
       ])
     const lit = ways.map((way) => way.up)
     return view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-      rings(lit, 34, colors.accent),
+      rings(lit, 56, colors.accent),
       view({ flex: 1, gap: 2 }, ways.map(line))
     ])
   }

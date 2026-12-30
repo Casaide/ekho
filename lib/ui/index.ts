@@ -1223,6 +1223,10 @@ export default class Ui extends EventEmitter {
       this._chats.search(false)
       return true
     }
+    if (this.page === 'chats' && this._chats.connected) {
+      this._chats.connect(false)
+      return true
+    }
     if (this.page === 'chats' && this._chats.requests) {
       this.showRequests(false)
       return true
@@ -2869,6 +2873,8 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._if('_contact')?.left()
+    // Beside the others it stays as it is.
+    if (this.page !== 'chats' && this.compact) this._if('_chats')?.away()
     if (this.page !== 'map') {
       if (this.page !== 'chats' || !this._chats.starting) this.watching?.stop()
       this._if('_map')?.left()

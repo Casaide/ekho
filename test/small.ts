@@ -95,6 +95,11 @@ for (const look of ['day', 'night']) {
     ui.setTheme(look)
     ui.trimmer = new Trimmer(messenger)
     noor.kept = 'all'
+    // As long as what's said there gets.
+    setup.server = { host: 'irc.a-long-name.example.net', port: 6697, tls: true } as never
+    ;(ui as any)._chats.connected = true
+    await fits('connections')
+    ;(ui as any)._chats.connected = false
     for (const page of [
       'chats',
       'settings',
