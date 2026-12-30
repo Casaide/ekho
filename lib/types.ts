@@ -4,6 +4,7 @@ import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type { NodeUser } from './radio-link.ts'
 import type { ChannelKey } from './channel-link.ts'
+import type { RadioChange, RadioSettings } from './radio-settings.ts'
 import type EventEmitter from 'bare-events'
 import type { Alert } from 'anypath'
 import type { Remote } from './devices.ts'
@@ -27,6 +28,13 @@ export interface Radio extends EventEmitter {
   readonly channels?: RadioState['channels']
   addChannel?(channel: ChannelKey): Promise<number>
   dropChannel?(index: number): Promise<void>
+  // How it's set up, null until it says; and changing that, true when the
+  // radio restarts for it (lib/radio-settings.ts). It emits `settings` once
+  // any of it did without.
+  readonly settings?: RadioSettings | null
+  // How exactly each channel is told where it is, by index.
+  readonly precisions?: Map<number, number>
+  change?(change: RadioChange): Promise<boolean>
   send(
     text: string,
     opts?: {

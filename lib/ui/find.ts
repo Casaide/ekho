@@ -10,6 +10,7 @@ import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
 import { parseChannels } from '../channel-link.ts'
+import { parseSettings } from '../radio-plan.ts'
 import { named } from './node.ts'
 import { npub, shortNpub, toKey } from '../npub.ts'
 import {
@@ -178,6 +179,16 @@ export default class Find {
             exact: true
           })
         ])
+      )
+      return
+    }
+
+    // A radio's settings, pasted.
+    if (parseSettings(query) !== null) {
+      content.appendChild(label('radio settings'))
+      const look = () => this.ui.openLink(query)
+      content.appendChild(
+        view({ flexDirection: 'row' }, [button('see them ›', look, chip(colors.lora))])
       )
       return
     }

@@ -20,6 +20,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { needsCountry, settingRows } from './radio-setup.ts'
 import { toggle } from './toggle.ts'
 import style from './style.ts'
 
@@ -62,6 +63,14 @@ export default class RadioScreen {
   _draw(content: Content): void {
     const info = this.ui.radioInfo
     content.appendChild(this.ui.device.root)
+    const settings = settingRows(this.ui)
+    if (settings !== null) {
+      content.appendChild(label('radio settings'))
+      content.appendChild(settings)
+      if (!needsCountry(this.ui)) {
+        content.appendChild(link('share settings', () => this.ui.setUpRadio('share')))
+      }
+    }
     this._share(content)
 
     // With no radio yet there's nothing to choose: only connecting one.

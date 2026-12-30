@@ -1,6 +1,7 @@
 import { displayName } from '../contacts.ts'
 import { said } from '../battery.ts'
 import { LOADING } from './role.ts'
+import { needsCountry } from './radio-setup.ts'
 import type { Role } from './role.ts'
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
@@ -15,6 +16,7 @@ export function radioSays(ui: Ui): string {
   if (radio.state === 'off') return 'not connected'
   if (radio.state !== 'on') return radio.detail || radio.state
   const name = ui.radioInfo.longName ?? 'connected'
+  if (needsCountry(ui)) return name + ' · choose your country'
   const { battery } = ui
   return (
     name +

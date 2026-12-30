@@ -9,7 +9,10 @@ import { giving, heardUser, nodeNum } from './radio-link.ts'
 import { radioLock } from './radio-lock.ts'
 import { radioName } from './radio-names.ts'
 import type { NodeUser } from './radio-link.ts'
+import RadioAdmin from './radio-admin.ts'
 import ChannelWriter from './channel-writer.ts'
+import SettingsWriter, { SettingsReader } from './radio-settings.ts'
+import type { RadioChange } from './radio-settings.ts'
 import type { ChannelKey } from './channel-link.ts'
 import type { Timers } from './link.ts'
 
@@ -56,6 +59,8 @@ export interface Sync {
 // and `give(user)` hands the radio one to keep, `given` saying which.
 // `addChannel(channel)` and `dropChannel(index)` change its channels
 // (lib/channel-writer.ts), `channels` said each time they did.
+// `settings` is how it's set up, and `change(change)` changes that
+// (lib/radio-settings.ts), `settings` said when it did without restarting.
 // Its messages carry what bare-meshtastic leaves out (lib/answers.ts), and
 // `send` takes a `reply`. One to somebody's radio goes locked to it whenever
 // that can be (lib/radio-lock.ts), and then only so; `refused` has the radios
@@ -131,11 +136,17 @@ export default function sync(
     client.nodes.set(num, { ...known, user: known.user ?? { id, longName, shortName } })
     client.emit('keys')
   }
-  const writer = new ChannelWriter(client, stream, timers)
+  client.precisions = new Map()
+  const admin = new RadioAdmin(client, stream, timers)
+  const writer = new ChannelWriter(client, admin)
+  const reader = new SettingsReader()
+  const settings = new SettingsWriter(client, admin, writer, reader)
   Object.assign(client, {
     addChannel: (channel: ChannelKey) => writer.add(channel),
-    dropChannel: (index: number) => writer.drop(index)
+    dropChannel: (index: number) => writer.drop(index),
+    change: (change: RadioChange) => settings.change(change)
   })
+  Object.defineProperty(client, 'settings', { get: () => reader.settings(client.precisions) })
   let watching = true
   let nodes = 0
   let quiet = 0
@@ -192,6 +203,7 @@ export default function sync(
     let user: NodeUser | null
     let came: ReturnType<typeof throughOf>
     try {
+      reader.read(data, client.nodeNum, client.precisions)
       came = throughOf(data)
       user = heardUser(data)
       battery = batteryOf(data, client.nodeNum, Date.now())

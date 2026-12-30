@@ -7,6 +7,9 @@ import BlindPairing from 'blind-pairing'
 import { MemberRequest } from 'blind-pairing-core'
 import type Devices from '../lib/devices.ts'
 import type { Radio } from '../lib/types.ts'
+import type Messenger from '../lib/messenger.ts'
+import type { RadioChange, RadioSettings } from '../lib/radio-settings.ts'
+import { radioChannel } from '../lib/psk.ts'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
 // test play the server's side with `serve()`. It answers a PING as any server
@@ -64,6 +67,68 @@ export class FakeRadio extends EventEmitter {
   send(text: string, opts: SendOpts = {}): boolean {
     this.sent.push({ text, opts })
     return true
+  }
+}
+
+// One whose settings can be changed, as lib/sync.ts has it. It restarts for
+// all but names and position: gone, until `back` is called.
+export class SettableRadio extends FakeRadio {
+  settings: RadioSettings
+  precisions: Map<number, number>
+  channels: Map<number, { index: number; name: string; psk: Uint8Array; role: number }>
+  changes: RadioChange[]
+  fails: string | null
+  messenger: Messenger
+
+  constructor(messenger: Messenger, first = { name: '', psk: b4a.from([1]) }) {
+    super()
+    this.settings = {
+      region: 0,
+      preset: 0,
+      hops: 3,
+      slot: 0,
+      boost: false,
+      online: false,
+      role: 0,
+      passes: 0,
+      introduces: 10800,
+      longName: 'Hill',
+      shortName: 'HILL',
+      reads: true,
+      position: 0
+    }
+    this.precisions = new Map([[0, 0]])
+    this.channels = new Map([[0, { index: 0, role: 1, ...first }]])
+    this.changes = []
+    this.fails = null
+    this.messenger = messenger
+    this._said()
+  }
+
+  async change(change: RadioChange): Promise<boolean> {
+    this.changes.push(change)
+    if (this.fails !== null) throw new Error(this.fails)
+    const { channels = [], standard = false, ...set } = change
+    const first = this.channels.get(0)!
+    if (standard && first.name !== '') {
+      this._put(first)
+      this.channels.set(0, { index: 0, role: 1, name: '', psk: b4a.from([1]) })
+    }
+    channels.forEach((channel) => this._put(channel))
+    if (change.position !== undefined) this.precisions.set(0, change.position)
+    const restarts = ['region', 'preset', 'hops', 'role'].some((key) => key in set)
+    this.settings = { ...this.settings, ...set }
+    this._said()
+    return restarts
+  }
+
+  _put({ name, psk }: { name: string; psk: Uint8Array }): void {
+    const index = this.channels.size
+    this.channels.set(index, { index, role: 2, name, psk })
+  }
+
+  _said(): void {
+    this.messenger.setRadioChannels([...this.channels.values()].map(radioChannel))
   }
 }
 

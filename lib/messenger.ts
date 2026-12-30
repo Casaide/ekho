@@ -2818,9 +2818,39 @@ export default class Messenger extends EventEmitter {
   // Until the radio has said, nothing is paired: its primary channel may be
   // private.
   setRadioChannels(channels: RadioChannel[]): void {
+    const moved = this._movedFrom(channels)
     this._channels = channels
     this._pair()
+    // Its chat goes with it: left behind, what's written there next would go
+    // to everyone on the channel now in its place.
+    if (moved !== null) this._moveFirst(this.roomId(moved)!)
     this.emit('contacts')
+  }
+
+  // Where a private channel that was the radio's first is now, if another took
+  // its place there, or null. The first one's chat goes by its place.
+  _movedFrom(channels: RadioChannel[]): number | null {
+    const at = (all: RadioChannel[]) => all.find((c) => c.index === 0 && c.role !== 0)
+    const was = at(this._channels)
+    const now = at(channels)
+    if (was === undefined || now === undefined || was.private === false) return null
+    const same = (c: RadioChannel) => c.name === was.name && c.private === was.private
+    if (same(now) || this.roomId(0) !== MESH) return null
+    return channels.find((c) => c.role !== 0 && same(c))?.index ?? null
+  }
+
+  _moveFirst(id: string): void {
+    const first = this.contacts.get(MESH)
+    const own = this.contacts.get(id)
+    if (first !== null && own !== null) {
+      own.notify ??= first.notify
+      own.alias ??= first.alias
+      first.notify = null
+      first.alias = null
+    }
+    if (!this._threads.has(MESH)) return
+    this._join(MESH, id)
+    this.emit('linked')
   }
 
   _pair(): void {

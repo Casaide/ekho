@@ -20,6 +20,7 @@ import {
 import style from './style.ts'
 import { server } from '../setup.ts'
 import { NOBODY } from './role.ts'
+import { needsCountry } from './radio-setup.ts'
 import type { Role } from './role.ts'
 import type { Status } from '../messenger.ts'
 import type { Found } from '../radio-choice.ts'
@@ -114,6 +115,17 @@ export class DeviceCard {
 
     clear(this._buttons)
     const busy = radio.state === 'connecting' || radio.state === 'waiting'
+    if (needsCountry(this.ui)) {
+      this._details.appendChild(
+        text(style.say("it can't send until you choose your country."), {
+          color: colors.text,
+          fontSize: 15,
+          lineHeight: 21
+        })
+      )
+      const setUp = () => this.ui.setUpRadio('country')
+      this._buttons.appendChild(button('set up', setUp, primary()))
+    }
     this._buttons.appendChild(
       on
         ? button('disconnect', () => this.ui.actions.disconnectRadio(), chip(colors.muted))

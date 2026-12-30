@@ -7,6 +7,9 @@ import { displayName, hasPrivateWay } from '../contacts.ts'
 import { isPrivate } from '../psk.ts'
 import { roomId } from '../radio-rooms.ts'
 import type { Code } from '../qr-image.ts'
+import type { RadioChange } from '../radio-settings.ts'
+import { isNothing, news } from '../radio-plan.ts'
+import { presetName, regionName } from '../radio-words.ts'
 import {
   colors,
   view,
@@ -36,7 +39,15 @@ const { Clipboard } = native
 // whether that's proven; or handing on the one of a conversation, by its id.
 // Null: making one.
 export type Channels =
-  { channels: ChannelKey[]; from: string | null; proven: boolean } | { of: string } | null
+  | {
+      channels: ChannelKey[]
+      from: string | null
+      proven: boolean
+      // The radio settings that came with them.
+      settings?: RadioChange | null
+    }
+  | { of: string }
+  | null
 
 // Private radio channels: making one on your radio, handing it to people, and
 // taking one you were handed. A linked device leaves it to the phone, which
@@ -208,7 +219,7 @@ export default class ChannelScreen {
   // a tap.
   _offered(
     content: Content,
-    { channels, from, proven }: Exclude<Channels, { of: string } | null>
+    { channels, from, proven, settings = null }: Exclude<Channels, { of: string } | null>
   ): void {
     const { messenger } = this.ui
     const sender = from === null ? null : messenger.contacts.get(from)
@@ -226,6 +237,7 @@ export default class ChannelScreen {
       )
     }
     const ready = this._ready(content)
+    if (ready && settings !== null) this._differs(content, settings, from, proven)
     for (const channel of channels) {
       content.appendChild(
         text(channel.name, { color: colors.text, fontSize: 18, fontWeight: '600' }, 1)
@@ -267,6 +279,20 @@ export default class ChannelScreen {
       }
     }
     this._progress(content)
+  }
+
+  // Radios set another way never hear each other, whatever channels they share.
+  _differs(content: Content, change: RadioChange, from: string | null, proven: boolean): void {
+    const now = this.ui.messenger.radio!.settings
+    if (!now || isNothing(news(now, [], change))) return
+    const { region, preset } = change
+    if (now.region !== region || now.preset !== preset) {
+      const theirs = regionName(region!) + ', ' + presetName(preset!)
+      const words = 'your radio is set another way, so it hears nobody on ' + theirs + '.'
+      content.appendChild(says(words, colors.text, [theirs]))
+    }
+    const see = () => this.ui.setUpRadio({ change, from, proven })
+    content.appendChild(button('radio settings', see, chip(colors.accent)))
   }
 
   _put(channel: ChannelKey, then: (contact: Contact | null) => void = () => {}): void {

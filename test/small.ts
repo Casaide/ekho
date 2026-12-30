@@ -1,10 +1,12 @@
 import tap from 'bare-tap'
+import b4a from 'b4a'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import RadioChoice from '../lib/radio-choice.ts'
 import Notes from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
+import { usesIn } from '../lib/radio-plan.ts'
 import Towns from '../lib/towns.ts'
 import Trimmer from '../lib/trimmer.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
@@ -17,6 +19,7 @@ import {
   FakeNostr,
   FakeRadio,
   FakeSpeaker,
+  SettableRadio,
   texts
 } from './helpers.ts'
 
@@ -129,6 +132,37 @@ for (const look of ['day', 'night']) {
       t.equal(ui.page, page)
       await fits(look + ': ' + page)
     }
+    // As long as its settings get: a private channel to move, and a link.
+    const settable = new SettableRadio(messenger, { name: 'Our valley', psk: b4a.alloc(32, 7) })
+    settable.settings.longName = 'Relay 🇧🇬 of Old Anna 🏔️ 42a'
+    messenger.setRadio(settable as never)
+    ui.radio.state = 'on'
+    await fits(look + ': a radio not set up')
+    ui.setUpRadio('country')
+    await fits(look + ': countries')
+    const { _radioSetup: screen } = ui
+    screen._pick('Bosnia and Herzegovina')
+    await fits(look + ': a country')
+    screen._pick('Bulgaria')
+    screen._use = usesIn('Bulgaria')[2]
+    settable.settings.region = 1
+    ;(screen as any)._all = (screen as any)._speeds = true
+    await fits(look + ': all that changes')
+    for (const what of ['speed', 'position', 'name', 'share'] as const) {
+      ui.setUpRadio(what)
+      await fits(look + ': ' + what)
+    }
+    for (const state of ['restarting', 'failed', 'done'] as const) {
+      ui.radioSetup._set(state, 'AWAY')
+      await fits(look + ': ' + state)
+    }
+    ui.radioSetup.clear()
+    ui.open('radio')
+    await fits(look + ': a radio set up')
+    messenger.setRadio(radio as never)
+    messenger.setRadioChannels([])
+    ui.radio.state = 'off'
+
     ui.select(kit)
     await until(() => (ui._thread as any)._laying === null)
     await fits(look + ': a chat')

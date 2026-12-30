@@ -1136,3 +1136,33 @@ test('someone gone from the phone’s list for a moment keeps their messages', (
 function copyOf<T>(value: T): T {
   return JSON.parse(JSON.stringify(value))
 }
+
+test('a private first channel that moves takes its chat along: the public one starts empty', (t) => {
+  const radio = new FakeRadio()
+  const messenger = new Messenger({ mesh: true })
+  messenger.setRadio(radio as never)
+  const family = { name: 'Family', private: true }
+  messenger.setRadioChannels([{ index: 0, role: 1, ...family }])
+  const first = messenger.channel!
+  first.notify = 'all'
+  messenger.send(first, 'dinner at eight')
+
+  const open = { index: 0, name: '', role: 1, private: false }
+  messenger.setRadioChannels([open, { index: 2, role: 2, ...family }])
+  const moved = messenger.contacts.get(messenger.roomId(2)!)!
+  t.deepStrictEqual(
+    messenger.thread(moved).map((m) => m.text),
+    ['dinner at eight']
+  )
+  t.equal(moved.notify, 'all')
+  t.equal(messenger.channel, first)
+  t.equal(first.notify, null)
+  t.equal(messenger.thread(first).length, 0)
+  messenger.send(moved, 'or nine')
+  t.equal(radio.sent.at(-1)!.opts.channel, 2)
+
+  // Taken off instead, its chat has nowhere to go.
+  messenger.send(first, 'hello all')
+  messenger.setRadioChannels([open])
+  t.equal(messenger.thread(first).length, 1)
+})
