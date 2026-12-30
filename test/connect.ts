@@ -514,7 +514,7 @@ test('in a list or a notification an ask is said in words, without its code', (t
 
 test('how a direct connection stands, in words', (t) => {
   const { toBo } = pair()
-  const now = { connected: false, failing: false }
+  const now = { connected: false, reach: null }
   t.ok(directly(toBo, 'bo', now).includes('bo has to agree too'))
   const said = { on: true, key: 0, by: ANA, at: 5, wish: 5 }
   toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, owed: false, has: 0, theirs: null }
@@ -525,7 +525,8 @@ test('how a direct connection stands, in words', (t) => {
   t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
   toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
   t.ok(directly(toBo, 'bo', now).endsWith('when you chat and both have ekho open.'))
-  t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
+  t.ok(directly(toBo, 'bo', { ...now, reach: 'blocked' }).startsWith("couldn't connect"))
+  t.ok(directly(toBo, 'bo', { ...now, reach: 'away' }).includes('once bo opens ekho'))
   t.ok(directly(toBo, 'bo', { ...now, connected: true }).startsWith('connected straight'))
 })
 

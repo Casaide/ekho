@@ -544,6 +544,11 @@ export default class Files extends EventEmitter {
     for (const r of this.records) if (goes(r) && r.said < before) this._tell(r)
   }
 
+  // Said again now, for their phone to connect too.
+  nudge(record: FileRecord): void {
+    this._tell(record)
+  }
+
   // From a saved contact, over a path that proves them.
   hear(contact: string, body: string): void {
     const said = read(body)

@@ -32,6 +32,7 @@ import { sharedWith } from './gallery.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
 import { toggleButton } from './toggle.ts'
+import type { Reach } from '../direct.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { SUGGESTED_RELAYS } from '../relays.ts'
@@ -1500,7 +1501,7 @@ export default class ContactScreen {
     const at = standing(contact)
     const on = contact.direct?.on === true
     const connected = messenger.across.has(contact.id)
-    const failing = direct?.failing(contact.id) ?? false
+    const reach = direct?.reach(contact.id) ?? null
     const seen = at === 'asked' ? 'asked' : on && connected ? 'connected now' : ''
     const set = () => messenger.setDirect(contact, !on)
     // Asked and not answered, it's neither on nor off: called back, or allowed.
@@ -1510,7 +1511,7 @@ export default class ContactScreen {
         : at === 'asks'
           ? link('allow', set, { color: colors.accent })
           : toggleButton(on, set)
-    const words = says(directly(contact, name, { connected, failing }), [name])
+    const words = says(directly(contact, name, { connected, reach }), [name])
     // With no way to ask them yet.
     const stuck = at === 'asked' && contact.direct!.sent === 0 && !this.ui.setup.nostr
     const under = stuck ? view({ gap: 10 }, [words, nostrFix(this.ui)]) : words
@@ -1870,7 +1871,7 @@ export const EACH =
 export function directly(
   contact: Contact,
   name: string,
-  now: { connected: boolean; failing: boolean }
+  now: { connected: boolean; reach: Reach | null }
 ): string {
   const at = standing(contact)
   if (at === 'asks') return name + ' wants to. ' + EACH
@@ -1883,7 +1884,10 @@ export function directly(
       : name + " hasn't got it yet. they need to open ekho and have you in their contacts."
   }
   if (now.connected) return 'connected straight to each other.'
-  return now.failing
-    ? "couldn't connect. " + name + ' may not have ekho open, or a network blocks it.'
+  if (now.reach === 'blocked') {
+    return "couldn't connect between your networks. try wi-fi on either phone."
+  }
+  return now.reach === 'away'
+    ? 'connects once ' + name + ' opens ekho.'
     : 'connects when you chat and both have ekho open.'
 }

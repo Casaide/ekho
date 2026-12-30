@@ -2972,6 +2972,7 @@ export default class Thread {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
       connect: () => attachments!.allow(contact),
+      retry: () => attachments!.retry(record!),
       open: () => this.ui.openFile(record!),
       look: () => this.ui.showPhoto(msg, photo!),
       more: () => this._toggle(msg),
@@ -3013,7 +3014,8 @@ export default class Thread {
       saving: record !== null && attachments!.files.saves(record),
       connects,
       asked: !near && standing(contact) === 'asked',
-      failing: direct?.failing(contact.id) === true
+      reach: near ? 'linked' : (direct?.reach(contact.id) ?? null),
+      offline: !near && this._toThem(contact).offline()
     }
   }
 

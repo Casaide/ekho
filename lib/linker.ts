@@ -87,6 +87,7 @@ export default class Linker extends EventEmitter {
   _save: (lasting: boolean) => boolean
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  _carried: Map<string, string | null>
   // Undoes what following each linked device set up, by its swarm key.
   _stops: Map<string, Stops>
   // As a linked device, before its outbox is open: what was done here, to
@@ -130,6 +131,7 @@ export default class Linker extends EventEmitter {
     this._copying = Promise.resolve()
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this._carried = new Map()
     this._stops = new Map()
     this._waiting = []
     this._histories = new Set()
@@ -278,6 +280,26 @@ export default class Linker extends EventEmitter {
       this._pushed.set(device.swarm, json)
       this.kept.push(device.swarm, setup)
     }
+  }
+
+  // As the hub: have every linked device that stays on carry this phone's
+  // connections, each by a secret of its own, or none do. Said when it changed. `ever`: whether one
+  // may have been given before, in an earlier run, that has to be taken back.
+  carry(secret: ((device: string) => string) | null, ever = false): void {
+    if (this.hub === null) return
+    for (const device of this.devices.saved.devices) {
+      if (!keepsIrc(device)) continue
+      const said = secret === null ? null : secret(device.swarm)
+      const last = this._carried.get(device.swarm)
+      if (last === said || (last === undefined && said === null && !ever)) continue
+      this._carried.set(device.swarm, said)
+      this.kept.relay(device.swarm, said)
+    }
+  }
+
+  // What each of them carries by.
+  carriers(): string[] {
+    return this.devices.saved.devices.flatMap((d) => this._carried.get(d.swarm) ?? [])
   }
 
   // How waking this phone goes, as the devices that stay on last said: the
@@ -456,6 +478,7 @@ export default class Linker extends EventEmitter {
     for (const stop of this._stops.get(swarm) ?? []) stop()
     this._stops.delete(swarm)
     this._pushed.delete(swarm)
+    this._carried.delete(swarm)
   }
 
   // A linked device's cores can't be read: its history forked (it no longer
