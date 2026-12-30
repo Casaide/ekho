@@ -47,6 +47,9 @@ const SMOOTH = 1 / 130
 const TIMES = 2
 const EDGE = 11
 
+// How finely lightness is told apart, so a layer's edge is smooth.
+const FINEST = 1023
+
 // What of a picture is drawn darkest and brightest, and the power that
 // brings its average to MOOD between them.
 export interface Tone {
@@ -76,25 +79,41 @@ export function toneOf(picture: Pixels): Tone {
   return { low, high, power: bend(light, low, high) }
 }
 
-// The picture printed in one filter; the one given is left as it was. By
+// How light each pixel comes out, from 0 to FINEST, before any colour.
+export interface Levels {
+  width: number
+  height: number
+  levels: Uint16Array
+  power: number
+}
+
+// What every filter of one picture begins with, and nearly all the work. By
 // another picture's `tone`, it comes out as light or dark as that one.
-export function filtered(picture: Pixels, filter: Filter, tone = toneOf(picture)): Pixels {
+export function levelled(picture: Pixels, tone = toneOf(picture)): Levels {
   const { width, height } = picture
-  const light = lightness(picture.data)
   const long = Math.max(width, height)
-  let calm = light
+  let calm = lightness(picture.data)
   for (let i = 0; i < TIMES; i++) {
     calm = smoothed(calm, width, height, Math.max(1, Math.round(long * SMOOTH)))
   }
   const soft = blurred(calm, width, height, Math.round(long * FINE))
   const { low, high, power } = tone
-  const table = layers(filter, power)
 
-  const data = new Uint8Array(picture.data.byteLength)
-  for (let i = 0; i < light.length; i++) {
+  const levels = new Uint16Array(calm.length)
+  for (let i = 0; i < calm.length; i++) {
     const sharp = calm[i] + (calm[i] - soft[i]) * DETAIL
     const level = Math.round(((sharp - low) / (high - low)) * FINEST)
-    const from = Math.min(FINEST, Math.max(0, level)) * 3
+    levels[i] = Math.min(FINEST, Math.max(0, level))
+  }
+  return { width, height, levels, power }
+}
+
+// A picture printed in one filter.
+export function filtered({ width, height, levels, power }: Levels, filter: Filter): Pixels {
+  const table = layers(filter, power)
+  const data = new Uint8Array(levels.length * 4)
+  for (let i = 0; i < levels.length; i++) {
+    const from = levels[i] * 3
     data[i * 4] = table[from]
     data[i * 4 + 1] = table[from + 1]
     data[i * 4 + 2] = table[from + 2]
@@ -215,9 +234,6 @@ function average(
     to[start + i * step] = sum / (last - first + 1)
   }
 }
-
-// How finely lightness is told apart, so a layer's edge is smooth.
-const FINEST = 1023
 
 // The colour for each lightness, bent by `power`, three bytes each.
 function layers({ ink, paper }: Filter, power: number): Uint8Array {

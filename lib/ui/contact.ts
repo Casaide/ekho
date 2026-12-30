@@ -295,10 +295,11 @@ export default class ContactScreen {
     this._pickError()
     if (!set && change === null) return
 
-    const face = avatar(seedOf(contact), SHOWN, {
-      picture: this.ui.picture(contact),
-      height: SHOWN
-    })
+    // A picture that can't be shown takes everything off its own box, so the
+    // pencil goes on one around it.
+    const face = view({ width: SHOWN, height: SHOWN }, [
+      avatar(seedOf(contact), SHOWN, { picture: this.ui.picture(contact), height: SHOWN })
+    ])
     const words = [
       ...(change === null
         ? []
@@ -1603,6 +1604,7 @@ export default class ContactScreen {
   // Off this page with it open for changes: a name typed is kept, and it's
   // closed next time.
   left(): void {
+    this.pick.error = null
     if (!this._editing) return
     this._editing = false
     // Gone, if removed or joined to someone else meanwhile.

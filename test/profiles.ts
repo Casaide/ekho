@@ -982,6 +982,14 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   t.equal(profiling.profiles.get(machineKey(NAS))!.picture, null)
   nas.saved = true
 
+  // Said there, and gone once the page is left.
+  ui.render()
+  t.ok(texts(ui.root).includes("This machine isn't in your contacts now"))
+  ui.open('chats')
+  ui.render()
+  t.equal(pick.error, null)
+  ui.showInfo(nas)
+
   // Linked, it's the phone's to set.
   ui.linking = { role: 'linked' } as never
   ui.render()

@@ -1,5 +1,5 @@
-import { filters, filtered, print, small, toneOf } from './filters.ts'
-import type { Filter, Pixels, Tone } from './filters.ts'
+import { filters, filtered, levelled, print, small, toneOf } from './filters.ts'
+import type { Filter, Levels, Pixels, Tone } from './filters.ts'
 import type { Paper } from './cards/traits.ts'
 
 // What the picture as it was picked is listed as.
@@ -35,6 +35,8 @@ export default class Filtering {
   // From the middle, which is what's kept unless the square is moved: a
   // picture's white edges don't darken it, and the small ones match it.
   _tone: Tone
+  // Worked out for the first filter tapped, so the next is there at once.
+  _levels: Levels | null
 
   // Throws if the picture can't be read.
   constructor(jpeg: Jpegs, picture: Uint8Array, card: Paper) {
@@ -47,20 +49,22 @@ export default class Filtering {
 
     const middle = small(this._pixels, THUMB)
     this._tone = toneOf(middle)
+    this._levels = null
+    const levels = levelled(middle, this._tone)
     this.choices = [
       { name: NONE, thumb: this._encode(middle) },
       ...this._filters.map((filter) => ({
         name: filter.name,
-        thumb: this._encode(filtered(middle, filter, this._tone))
+        thumb: this._encode(filtered(levels, filter))
       }))
     ]
   }
 
   whole(name: string): Uint8Array {
     const filter = this._filters.find((f) => f.name === name)
-    return filter === undefined
-      ? this._picture
-      : this._encode(filtered(this._pixels, filter, this._tone))
+    if (filter === undefined) return this._picture
+    this._levels ??= levelled(this._pixels, this._tone)
+    return this._encode(filtered(this._levels, filter))
   }
 
   _encode(pixels: Pixels): Uint8Array {

@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import jpeg from 'bare-jpeg'
-import { filters, filtered, print, small } from '../lib/filters.ts'
+import { filters, filtered, levelled, print, small } from '../lib/filters.ts'
 import type { Pixels } from '../lib/filters.ts'
 import { CARD, filtering, NONE } from '../lib/filtering.ts'
 
@@ -36,7 +36,7 @@ test('a filter prints a picture in flat layers, from its ink to its paper', (t) 
   const picture = shades(200, 20)
   const before = picture.data.slice()
   for (const filter of filters) {
-    const out = filtered(picture, filter)
+    const out = filtered(levelled(picture), filter)
     t.equal(out.width, 200)
     t.equal(out.height, 20)
     t.deepStrictEqual(at(out, 0, 10), [...filter.ink, 255], filter.name + ': dark is all ink')
@@ -58,15 +58,15 @@ test('a filter prints a picture in flat layers, from its ink to its paper', (t) 
 
 test('a dull photo uses every layer; a plain wall stays plain', (t) => {
   const { ink, paper } = named('blue')
-  const dull = filtered(shades(100, 20, 90, 170), named('blue'))
+  const dull = filtered(levelled(shades(100, 20, 90, 170)), named('blue'))
   t.deepStrictEqual(at(dull, 0, 10), [...ink, 255])
   t.deepStrictEqual(at(dull, 99, 10), [...paper, 255])
 
   for (const level of [0, 128, 255]) {
-    const wall = filtered(shades(40, 40, level, level), named('blue'))
+    const wall = filtered(levelled(shades(40, 40, level, level)), named('blue'))
     t.deepStrictEqual(at(wall, 0, 0), at(wall, 39, 39), 'one colour at ' + level)
   }
-  const noise = filtered(shades(100, 20, 126, 130), named('blue'))
+  const noise = filtered(levelled(shades(100, 20, 126, 130)), named('blue'))
   t.ok(sum(at(noise, 99, 10)) - sum(at(noise, 0, 10)) < 150, 'hardly told apart still')
 })
 
@@ -84,7 +84,11 @@ test('the small one is the middle square, up or down in size', (t) => {
       'all white at ' + size
     )
   }
-  t.equal(filtered(shades(1, 1), named('rose')).data.byteLength, 4, 'one pixel is a picture too')
+  t.equal(
+    filtered(levelled(shades(1, 1)), named('rose')).data.byteLength,
+    4,
+    'one pixel is a picture too'
+  )
 })
 
 test('a picked picture comes in every filter, small and whole', async (t) => {
