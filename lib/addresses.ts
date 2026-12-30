@@ -1,6 +1,8 @@
 import os from 'bare-os'
 import NoiseWrap from 'hyperdht/lib/noise-wrap.js'
-import { FIREWALL } from 'hyperdht/lib/constants.js'
+import constants from 'hyperdht/lib/constants.js'
+
+const { FIREWALL } = constants
 
 type Interfaces = () => Record<string, { address: string }[]>
 
@@ -15,8 +17,8 @@ interface Payload {
 }
 
 // Wi-Fi, a phone's own hotspot and a cable, as Android, macOS and Linux name
-// them. A VPN or a mobile network has another name, or one nobody can list.
-const NEAR = /^(wlan|swlan|wl|ap\d|en|eth|em\d)/
+// them. VPNs and mobile networks go by other names.
+const NEAR = /^(wlan|swlan|wl|softap|ap\d|ap_br_|en|eth|em\d)/
 
 // 100.64.0.0/10 isn't among them: it's Tailscale's.
 const PRIVATE = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/

@@ -1,10 +1,11 @@
 import tap from 'bare-tap'
 import crypto from 'hypercore-crypto'
 import NoiseWrap from 'hyperdht/lib/noise-wrap.js'
-import { FIREWALL } from 'hyperdht/lib/constants.js'
+import constants from 'hyperdht/lib/constants.js'
 import { handshake, shareable } from '../lib/addresses.ts'
 
 const { test } = tap
+const { FIREWALL } = constants
 
 const at = (address: string) => [{ address }]
 const list = (hosts: string[]) => hosts.map((host) => ({ host, port: 1 }))
@@ -17,10 +18,11 @@ test('a contact is told this Wi-Fi’s address, and no other network’s', (t) =
   const phone = {
     wlan0: at('192.168.1.5'),
     tun0: at('10.8.0.2'),
+    ap_br_wlan2: at('192.168.43.1'),
     rmnet_data1: at('10.45.3.2'),
     'v4-rmnet_data0': at('192.0.0.4')
   }
-  t.deepStrictEqual(told(phone), ['192.168.1.5'])
+  t.deepStrictEqual(told(phone), ['192.168.1.5', '192.168.43.1'])
   const computer = {
     en0: at('172.16.0.4'),
     utun3: at('10.9.0.2'),
