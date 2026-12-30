@@ -119,9 +119,13 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   let code = 'HOLEPUNCH_ABORTED'
   const dials: any[] = []
   const named: unknown[] = []
+  const answers: unknown[] = []
   const dht: any = Object.assign(new EventEmitter(), {
     suspended: false,
-    createServer: () => ({ listen: async () => {}, close: async () => {} }),
+    createServer: (opts: any) => {
+      answers.push(...Object.keys(opts))
+      return { listen: async () => {}, close: async () => {} }
+    },
     connect: (_key: unknown, opts: any) => {
       named.push(...Object.keys(opts))
       const conn: any = new EventEmitter()
@@ -176,6 +180,9 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   t.equal(dials.length, 1, 'and dialled at once')
   dials[0].emit('open')
   t.equal(direct.reach('bo'), 'linked')
+
+  await until(() => answers.length > 0)
+  t.deepStrictEqual([...new Set(answers)], ['firewall'], 'nor where we answer')
 })
 
 test('nobody agreed, so nothing is answered', { timeout: 30_000 }, async (t) => {
