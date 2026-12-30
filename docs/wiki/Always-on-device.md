@@ -80,6 +80,7 @@ They never share history or logins. Whoever runs the device can read what it kee
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** It still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
+- **It's on IRC from its own internet address,** often your home's. The IRC server sees it, and on a server that doesn't hide addresses, so can others there.
 - **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **Forget** it under **Settings** › **Devices**, then change your IRC password: forgetting it stops anything new reaching it, and its wake-ups reaching your phone, but can't take back what it has.
 
 If it doesn't start, see [[Troubleshooting]] and say what it printed.
