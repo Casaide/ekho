@@ -34,13 +34,6 @@ export interface Rect extends Size {
   y: number
 }
 
-// The areas marked off: how many letters of geohash they have, and the
-// bigger one they're all inside, or null for the whole world.
-export interface Grid {
-  length: number
-  within: string | null
-}
-
 // From the whole world to a few houses, for the smallest areas to show.
 const LEAST = 1
 const MOST = 400_000
@@ -128,7 +121,11 @@ export function carried(
 
 // Everything in `points` at once, with room around it, leaving `below` free
 // for what covers the bottom.
-export function fit(points: Point[], size: Size, opts: { below?: number } = {}): Look {
+export function fit(
+  points: Point[],
+  size: Size,
+  opts: { below?: number; near?: number } = {}
+): Look {
   const lat = points.map((p) => p.lat)
   const lons = points.map((p) => points[0].lon + turn(p.lon - points[0].lon))
   const [south, north] = [Math.min(...lat), Math.max(...lat)]
@@ -137,7 +134,7 @@ export function fit(points: Point[], size: Size, opts: { below?: number } = {}):
   const tall = size.height - (opts.below ?? 0)
   const wide = (narrowed: number) =>
     Math.min(
-      NEAR,
+      opts.near ?? NEAR,
       (size.width * 0.6) / Math.max(1e-9, (east - west) * narrowed),
       (tall * 0.7) / Math.max(1e-9, north - south)
     )
@@ -173,13 +170,6 @@ export function gridAt(look: Look): number | null {
   return LEVELS.find((length) => across(length) >= (length === 2 ? REGION : ROOM)) ?? null
 }
 
-// The bigger area that one of so many letters is in, or was before it was
-// cut up: null for a region, which is in none.
-export function holding(cell: string, length: number): string | null {
-  const up = LEVELS[LEVELS.indexOf(length) + 1]
-  return up === undefined ? null : cell.slice(0, up)
-}
-
 // The biggest town of each part of what's shown and half a screen around it,
 // which a drag brings in, biggest first: whatever the
 // zoom, a few names spread over it rather than a crowd round a city.
@@ -187,7 +177,7 @@ export function townsIn(
   look: Look,
   size: Size,
   towns: Towns
-): { name: string; cell: string; at: Point }[] {
+): { name: string; cell: string; population: number; at: Point }[] {
   const across = size.width / (narrow(look) * look.scale)
   const down = size.height / look.scale
   // The shortest cells that still split what's shown a few ways.
@@ -196,7 +186,12 @@ export function townsIn(
   // From far out a part of the world has tens of thousands: its biggest is
   // known already.
   if (length === 2) {
-    return TOWNS.map(([cell, , name]) => ({ name, cell, at: center(cell) })).filter(({ at }) => {
+    return TOWNS.map(([cell, population, name]) => ({
+      name,
+      cell,
+      population,
+      at: center(cell)
+    })).filter(({ at }) => {
       const { x, y } = toScreen(look, size, at)
       return (
         x > -size.width / 2 && x < size.width * 1.5 && y > -size.height / 2 && y < size.height * 1.5
@@ -207,7 +202,7 @@ export function townsIn(
     .map((cell) => towns.biggest(cell))
     .filter((town) => town !== null)
     .sort((a, b) => b.population - a.population)
-    .map((town) => ({ name: town.name, cell: town.cell, at: center(town.cell) }))
+    .map((town) => ({ ...town, at: center(town.cell) }))
 }
 
 // Where people live in what's shown and half a screen around it, from close
@@ -313,6 +308,24 @@ export function apart(a: Point, b: Point): number {
     Math.sin((to - from) / 2) ** 2 +
     Math.cos(from) * Math.cos(to) * Math.sin(((b.lon - a.lon) * RADIANS) / 2) ** 2
   return 2 * DEGREE * (180 / Math.PI) * Math.asin(Math.min(1, Math.sqrt(half)))
+}
+
+const WINDS = [
+  'north',
+  'north-east',
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west'
+]
+
+// Which way one is from another, in words.
+export function bearing(from: Point, to: Point): string {
+  const east = turn(to.lon - from.lon) * Math.cos(from.lat * RADIANS)
+  const angle = Math.atan2(east, to.lat - from.lat) / RADIANS
+  return WINDS[(Math.round(angle / 45) + 8) % 8]
 }
 
 // `400 m`, `2.4 km`, `31 km`.

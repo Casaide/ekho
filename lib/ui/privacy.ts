@@ -6,6 +6,9 @@ import { displayName, waysTo } from '../contacts.ts'
 import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
+// Before our radio has said whether it can lock a message.
+export const UNKNOWN = "can't tell yet"
+
 // Whether a message on a path is encrypted so only the people it's for can
 // read it: a lock on a message and one at the top of the chat, a word under it,
 // and who can read it in one plain sentence on tap.
@@ -161,7 +164,7 @@ function byRadio(name: string, lock: Lock): Privacy {
   if (lock === 'unknown') {
     return {
       locked: false,
-      word: "can't tell yet",
+      word: UNKNOWN,
       says: 'connect your radio to see who can read it.',
       who: 'connect your radio to see who can read it.',
       more: ''

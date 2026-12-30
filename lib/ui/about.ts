@@ -57,7 +57,7 @@ export default class About {
             'ekho ' +
               (this.ui.version ?? 'test build') +
               (this.ui.developer ? ' · developer options on' : ''),
-            { color: colors.muted, fontSize: 12 }
+            { color: colors.muted, fontSize: 14 }
           )
         ]),
         () => this.ui.tapName()

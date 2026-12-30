@@ -17,7 +17,7 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$out/icon.iconset" -o "$out/ekho.icns"
 
-npx bare-build app.ts \
+node scripts/build.cjs app.ts \
   --host darwin-arm64 \
   --runtime bare-native/runtime \
   --defer bare-navigation-android \

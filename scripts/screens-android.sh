@@ -102,6 +102,44 @@ shot() {
   echo "-----END $1"
 }
 
+# Your settings, off your own card at the top of chats.
+settings() {
+  tap 28 60
+}
+
+# Every page by day and by night: the bars of the phone's own, letters, cards.
+for theme in day night; do
+  start --theme=$theme
+  shot "chats-$theme"
+  press 'Find people'
+  shot "find-$theme"
+  press Cancel
+  press Map
+  sleep 3
+  shot "map-$theme"
+  adb shell input keyevent 4
+  press Notes
+  shot "notes-$theme"
+  adb shell input keyevent 4
+  settings
+  shot "settings-$theme"
+  start --theme=$theme '!a7c3e91f'
+  shot "person-$theme"
+  press Lena
+  shot "card-$theme"
+  start --theme=$theme '#hiking'
+  shot "room-$theme"
+  press '#hiking'
+  shot "room-card-$theme"
+  start --empty --theme=$theme
+  shot "start-$theme"
+done
+start --first-run
+shot welcome
+press 'Get started'
+sleep 2
+shot first-card
+
 # Long last messages, one line of each in the list: as it opens, after a
 # search, and back from a chat, with the keyboard up in both. Its coming and
 # going measures the rows of a list that fits the screen again without placing
@@ -109,52 +147,46 @@ shot() {
 adb shell settings put secure show_ime_with_hard_keyboard 1
 start --long
 shot chats-long
-press 'search people'
+press 'Find people'
 sleep 2
 shot chats-long-searching
-press cancel
+press Cancel
 shot chats-long-searched
 press Tomas
-press message
+press Message
 sleep 2
 tap 24 60
 shot chats-long-back
 adb shell settings put secure show_ime_with_hard_keyboard 0
 
-# Long messages open, in both looks: every line to the last, however tall
-# Android draws them.
+# Long messages open: every line to the last, however tall Android draws them.
 machine=machine:$(sed -n "s/^BOX = '\(.*\)'/\1/p" scripts/demo-state.py)
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
-for look in calm signal; do
-  start --long --look=$look "$machine"
-  shot "long-link-$look"
-  start --long --look=$look "$aiko"
-  shot "long-words-$look"
-done
+start --long "$machine"
+shot long-link
+start --long "$aiko"
+shot long-words
 
 # A message tapped, its details, every reaction, and one swiped to reply.
-for look in calm signal; do
-  start --look=$look '!a7c3e91f'
-  press 'on the train now'
-  shot "message-$look"
-  press +
-  shot "message-reactions-$look"
-  adb shell input keyevent 4
-  sleep 2
-  press 'back in range'
-  press 'details'
-  press 'Details'
-  shot "message-details-$look"
-  adb shell input keyevent 4
-  sleep 2
-  swipe 'back in range' "message-swiping-$look"
-  shot "message-swiped-$look"
-done
+start '!a7c3e91f'
+press 'on the train now'
+shot message
+press +
+shot message-reactions
+adb shell input keyevent 4
+sleep 2
+press 'back in range'
+press Details
+shot message-details
+adb shell input keyevent 4
+sleep 2
+swipe 'back in range' message-swiping
+shot message-swiped
 
 # One that failed, tapped while the keyboard's up, which goes; and answered,
 # which brings it back.
 adb shell settings put secure show_ime_with_hard_keyboard 1
-start --failed --look=calm --theme=lumen '!a7c3e91f'
+start --failed '!a7c3e91f'
 press Message
 shot message-typing
 press 'leaving at 9'
@@ -164,8 +196,8 @@ shot message-answering
 adb shell settings put secure show_ime_with_hard_keyboard 0
 
 start --no-places
-shot chats
-tap 313 56
+press Map
+sleep 3
 shot map-world
 tap 215 270
 shot map-closer
@@ -175,7 +207,8 @@ tap 200 230
 shot map-close
 
 start --map
-tap 313 56
+press Map
+sleep 3
 shot map-radios
 # Out, until they're one mark.
 tap 358 191
@@ -191,13 +224,13 @@ shot person
 # who can read it, on tapping the lock.
 start "nostr:$(printf 'c3%.0s' $(seq 32))"
 shot changes
-press message
+press Message
 adb shell input text see%syou%stonight
 sleep 2
 shot private-typed
 start 'irc:jules'
-press 'not private'
-press message
+tap 100 60
+press Message
 adb shell input text thanks
 sleep 2
 shot not-private-typed
@@ -206,7 +239,7 @@ start --asked 'irc:jules'
 shot asked
 start --direct 'irc:jules'
 shot direct
-press 'allow'
+press Allow
 press jules
 shot direct-details
 start 'irc:jules'
@@ -215,28 +248,28 @@ shot ask
 # A file to get, one waiting to be got, and sending one.
 start --files 'irc:jules'
 shot files
-press message 50
-press 'send a file'
+press Message 30
+press 'Send a file'
 shot file-send
 
 start 'radio:private:trail crew'
 shot private
-press 'Trail crew'
+press 'trail crew'
 shot private-details
 
 start '#hiking'
 shot thread
 # The options, left of the text.
-press message 50
+press Message 30
 shot options
-press 'translate to'
+press 'Translate to'
 shot menu
 # Down the list to it.
 adb shell input swipe 400 1300 400 1050 600
 sleep 2
 shot menu-scrolled
 press Bulgarian
-press message
+press Message
 adb shell input text see%syou%sat%sthe%shut%stomorrow
 sleep 5
 # The keyboard away, for the whole box to show.

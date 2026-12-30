@@ -1,9 +1,10 @@
 import type Ui from './index.ts'
 import Crop from '../crop.ts'
-import { filtering, NONE } from '../filtering.ts'
+import traits from '../cards/traits.ts'
+import { CARD, filtering, NONE } from '../filtering.ts'
 import type Filtering from '../filtering.ts'
 import { jpegSize } from '../jpeg.ts'
-import { colors, view, text, clear, link, button, primary, press, drag, fitOnApple } from './kit.ts'
+import { button, clear, colors, drag, fitOnApple, link, press, primary, text, view } from './kit.ts'
 import native from 'bare-native'
 import style from './style.ts'
 
@@ -12,7 +13,7 @@ const { Image } = native
 // The box the picture is shown in while choosing its square, and the zoom
 // slider's track, in points. Any bigger and the buttons are off the smallest
 // phone's screen.
-const STAGE = 240
+const STAGE = 216
 const TRACK = 240
 const KNOB = 22
 // A filter to tap, and its small picture: narrower on a small phone, so all
@@ -35,7 +36,7 @@ interface Picked {
 
 // Picking a picture and choosing its square, for a profile or a room: the
 // system's picker first, then the picture whole with a square to drag, a
-// slider to zoom and colour filters to tap. The screen using it shows `root` in place of its scroll
+// slider to zoom and filters to tap. The screen using it shows `root` in place of its scroll
 // view while `cropping`: inside one, a drag up or down would scroll instead.
 export default class PicturePick {
   ui: Ui
@@ -44,6 +45,10 @@ export default class PicturePick {
   error: string | null
   // Said while choosing, as who will see it.
   note: string | null
+  // Whose card it goes on, by what that's drawn from, and what its colours are
+  // called among the filters.
+  seed: string
+  whose: string
 
   // Called with the square, small enough to send; what it returns is said
   // as the error.
@@ -63,6 +68,8 @@ export default class PicturePick {
     this.root = view({ flex: 1, padding: 18, gap: 10, alignItems: 'center' })
     this.error = null
     this.note = null
+    this.seed = ''
+    this.whose = CARD
 
     this._used = used
     this._picked = null
@@ -107,7 +114,7 @@ export default class PicturePick {
       if (size === null) {
         this.error = "that picture couldn't be read"
       } else {
-        const filters = await filtering(picture)
+        const filters = await filtering(picture, traits(this.seed).paper)
         this._picked = {
           picture,
           file: this._file(picture, 'whole'),
@@ -174,7 +181,7 @@ export default class PicturePick {
       if (file !== null) image.source = file
       fitOnApple(image)
       const box = view({ borderWidth: 2, padding: 1 }, [image])
-      const label = text(name, { fontSize: 10 }, 1)
+      const label = text(style.say(name === CARD ? this.whose : name), { fontSize: 13 }, 1)
       this._boxes.set(name, { box, label })
       return press(
         view({ flex: 1, maxWidth: CHOICE, alignItems: 'center', gap: 3, cursor: 'pointer' }, [
@@ -279,7 +286,7 @@ export default class PicturePick {
     shown.appendChild(
       text(style.say('drag to choose what shows'), {
         color: colors.text,
-        fontSize: 12,
+        fontSize: 14,
         alignSelf: 'flex-start'
       })
     )
@@ -289,18 +296,18 @@ export default class PicturePick {
     if (most > 1) {
       shown.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          text('−', { color: colors.muted, fontSize: 14 }),
+          text('−', { color: colors.muted, fontSize: 16 }),
           track,
-          text('+', { color: colors.muted, fontSize: 14 })
+          text('+', { color: colors.muted, fontSize: 16 })
         ])
       )
     }
     if (this._picked!.thumbs.length > 0) shown.appendChild(this._choices())
     if (this.note !== null) {
-      shown.appendChild(text(style.say(this.note), { color: colors.muted, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.note), { color: colors.muted, fontSize: 13 }))
     }
     if (this.error !== null) {
-      shown.appendChild(text(style.say(this.error), { color: colors.failed, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.error), { color: colors.failed, fontSize: 13 }))
     }
     shown.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 20 }, [

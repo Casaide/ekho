@@ -47,8 +47,8 @@ export default class Devices {
         ),
         {
           color: linking.keeper === null ? colors.muted : colors.soft,
-          fontSize: 12,
-          lineHeight: 18
+          fontSize: 14,
+          lineHeight: 20
         }
       )
     )
@@ -73,7 +73,7 @@ export default class Devices {
     const actions = this.ui.actions
     const say = (value: string, color = colors.soft) =>
       content.appendChild(
-        text(style.say(value, [app, keeper]), { color, fontSize: 12, lineHeight: 18 })
+        text(style.say(value, [app, keeper]), { color, fontSize: 14, lineHeight: 20 })
       )
     const row = (items: any[]) =>
       content.appendChild(view({ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, items))

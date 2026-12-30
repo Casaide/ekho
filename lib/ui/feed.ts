@@ -2,11 +2,13 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { seedOf } from '../sigil.ts'
 import { heading, level, opens, pictureOf, saying, words } from '../alerts.ts'
-import { host, lines, links, site } from '../links.ts'
+import { lines, links, site } from '../links.ts'
 import type { Preview } from '../links.ts'
 import { icon } from './icons.ts'
 import { image } from './image.ts'
+import Banner from './banner.ts'
 import { meaning } from './thread.ts'
 import {
   colors,
@@ -19,14 +21,13 @@ import {
   press,
   clear,
   cover,
-  restyle,
+  covered,
   detach,
   whenUntouched,
   clock,
   dayLabel,
   dayIndex,
   back,
-  topBar,
   titled
 } from './kit.ts'
 import style from './style.ts'
@@ -42,7 +43,7 @@ export default class Feed {
 
   _back: any
   _title: any
-  _sub: any
+  _banner: Banner
   _face: any
   _faceKey: string
   _list: any
@@ -83,14 +84,13 @@ export default class Feed {
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
-    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
-    this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._title = text('', { color: colors.text, fontSize: 19, fontWeight: '600' }, 1)
     this._face = view({})
     this._faceKey = ''
     this._list = scroll({ padding: PADDING, gap: 10 })
     this._earlier = link('show earlier alerts', () => this._more(), {
       color: colors.accent,
-      fontSize: 12,
+      fontSize: 14,
       textAlign: 'center'
     })
     this._topic = null
@@ -122,20 +122,18 @@ export default class Feed {
     this._list.content.on('layout', () => this._settle())
     this._list.on('scroll', ({ y }: { y: number }) => this._scrolled(y))
 
-    this.root = view({ flex: 1 }, [
-      topBar([
-        this._back,
-        press(
-          view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-            this._face,
-            titled(this._title, this._sub)
-          ]),
-          () => this.ui.toggleInfo()
-        ),
-        icon('info', () => this.ui.toggleInfo())
-      ]),
-      view({ flex: 1 }, [this._list, this._cover])
+    this._banner = new Banner([
+      this._back,
+      press(
+        view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+          this._face,
+          titled(this._title)
+        ]),
+        () => this.ui.toggleInfo()
+      ),
+      icon('info', () => this.ui.toggleInfo())
     ])
+    this.root = view({ flex: 1 }, [this._banner.root, view({ flex: 1 }, [this._list, this._cover])])
   }
 
   // Opened anew: at the newest.
@@ -181,7 +179,7 @@ export default class Feed {
     this._opening = this._page < Math.min(FIRST, this.ui.messenger.thread(contact).length)
     this._renderAlerts(contact, true)
     if (this._opening) return this._layLater(0)
-    restyle(this._cover, { display: 'none' })
+    covered(this._cover, this._list, false)
     this._layLater()
   }
 
@@ -191,7 +189,7 @@ export default class Feed {
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
-    this._sub.text = host(contact.id)
+    this._banner.wear(seedOf(contact), this.ui.compact ? this.ui.width : 0)
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
@@ -206,7 +204,7 @@ export default class Feed {
       this._open = null
       this._stick = true
     }
-    restyle(this._cover, { display: this._opening ? 'flex' : 'none' })
+    covered(this._cover, this._list, this._opening)
     if (this._opening) return this._layLater(FRAME)
     if (fresh) this._layLater()
     else if (this._page < PAGE) {
@@ -255,7 +253,7 @@ export default class Feed {
         const said = style.say('── ' + dayLabel(msg.time, now) + ' ──')
         wanted.push(
           reuse('day\u0000' + day + said, () =>
-            text(said, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+            text(said, { color: colors.muted, fontSize: 13, textAlign: 'center' })
           )
         )
       }
@@ -266,7 +264,7 @@ export default class Feed {
         reuse('none', () =>
           text(style.say('no alerts yet.'), {
             color: colors.muted,
-            fontSize: 12
+            fontSize: 14
           })
         )
       )
@@ -457,21 +455,21 @@ export default class Feed {
         paddingVertical: 12,
         paddingHorizontal: INSIDE,
         borderWidth: 1,
+        borderRadius: style.corner.panel,
         borderColor: how === 'urgent' ? colors.failed : colors.line,
-        borderRadius: Math.max(8, style.corner.panel),
-        backgroundColor: colors.panel,
+        backgroundColor: colors.tint,
         cursor: 'pointer'
       },
       [
         view({ flexDirection: 'row', alignItems: 'baseline', gap: 10 }, [
           text(first, {
             color: how === 'low' ? colors.muted : colors.text,
-            fontSize: 14,
-            lineHeight: 20,
+            fontSize: 16,
+            lineHeight: 23,
             flex: 1,
-            ...(title === null ? {} : { fontWeight: 'bold' })
+            ...(title === null ? {} : { fontWeight: '600' })
           }),
-          text(when, { color: loud ? colors.failed : colors.muted, fontSize: 11 })
+          text(when, { color: loud ? colors.failed : colors.muted, fontSize: 13 })
         ])
       ]
     )
@@ -479,8 +477,8 @@ export default class Feed {
       card.appendChild(
         text(said, {
           color: how === 'low' ? colors.muted : colors.soft,
-          fontSize: 13,
-          lineHeight: 19
+          fontSize: 15,
+          lineHeight: 21
         })
       )
     }
@@ -499,14 +497,14 @@ export default class Feed {
       card.appendChild(
         press(
           view({ cursor: 'pointer', paddingVertical: 4 }, [
-            text(label + ' ›', { color: colors.accent, fontSize: 12 }, 1)
+            text(label + ' ›', { color: colors.accent, fontSize: 14 }, 1)
           ]),
           () => this.ui.openLink(to, contact, false)
         )
       )
     }
     if (msg.state === 'failed') {
-      card.appendChild(text(meaning(msg), { color: colors.failed, fontSize: 11 }))
+      card.appendChild(text(style.say(meaning(msg)), { color: colors.failed, fontSize: 13 }))
       card.appendChild(
         button('post again', () => this.ui.messenger.send(contact, msg.text), chip(colors.text))
       )
@@ -533,8 +531,8 @@ export default class Feed {
     const { alert } = msg
     const row = (name: string, value: string) =>
       view({ flexDirection: 'row', gap: 10 }, [
-        text(name, { color: colors.muted, fontSize: 12, width: 56 }),
-        text(value, { color: colors.text, fontSize: 12, flex: 1 })
+        text(name, { color: colors.muted, fontSize: 14, width: 56 }),
+        text(value, { color: colors.text, fontSize: 14, flex: 1 })
       ])
     const fits = Math.max(12, Math.floor((this._width - 2 * PADDING - 2 * INSIDE - 68) / 7.3) - 1)
     const address = (name: string, url: string) => row(name, lines(url, fits).join('\n'))

@@ -1,4 +1,4 @@
-import { colors, view, text, press } from './kit.ts'
+import { breathes, colors, drawn, view, text, press } from './kit.ts'
 import style from './style.ts'
 import type { Marked } from '../networks.ts'
 
@@ -39,6 +39,33 @@ export type Kind =
   | 'edit'
   | 'delete'
   | 'down'
+
+// What a room can wait for before anything comes or goes in it.
+export type Waited = 'radio' | 'irc' | 'internet'
+
+// It, small and breathing, by the room's name: said by nothing else.
+export function coming(what: Waited, color: string = colors.soft): any {
+  if (what !== 'radio') {
+    const mark = view({ alignSelf: 'center' }, [drawn(what, 15, color)])
+    mark.icon = what
+    return breathes(mark)
+  }
+  const mark = view({ width: 9, height: 16, alignSelf: 'center' }, [
+    view({ position: 'absolute', left: 6, top: 0, width: 1.5, height: 7, backgroundColor: color }),
+    view({
+      position: 'absolute',
+      left: 0,
+      top: 5,
+      width: 9,
+      height: 11,
+      borderRadius: 2,
+      borderWidth: 1.5,
+      borderColor: color
+    })
+  ])
+  mark.icon = 'radio'
+  return breathes(mark)
+}
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -189,7 +216,7 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         alignItems: 'center',
         justifyContent: 'center'
       },
-      [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
+      [text('i', { color, fontSize: 14, fontWeight: '600' })]
     )
   }
   if (kind === 'settings') {
@@ -676,7 +703,7 @@ export function labelled(
   return press(
     view({ ...size, ...LABELLED }, [
       view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
-      text(style.say(word), { color, fontSize: 11 })
+      text(style.say(word), { color, fontSize: 13 })
     ]),
     onpress
   )
@@ -698,4 +725,30 @@ export function ticks(two: boolean, color: string): any {
       transform: [{ rotate: turn + 'deg' }]
     })
   return view({ width: two ? 16 : 11, height: 11 }, [...tick(0), ...(two ? tick(5) : [])])
+}
+
+// The pencil on a picture that a tap changes.
+const PENCIL = 32
+
+// `node`, a picture that a tap changes, with a pencil on it to say so.
+export function changes(node: any, onpress: () => void): any {
+  node.appendChild(
+    view(
+      {
+        position: 'absolute',
+        right: 6,
+        bottom: 6,
+        width: PENCIL,
+        height: PENCIL,
+        borderRadius: PENCIL / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.panel
+      },
+      [glyph('edit', colors.text)]
+    )
+  )
+  node.style = { ...node.style, cursor: 'pointer' }
+  node.changes = true
+  return press(node, onpress)
 }

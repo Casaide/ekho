@@ -20,6 +20,8 @@ export interface Sizes {
   previews: number
   // Voice notes. Missing up to v0.95.
   voices?: number
+  // Streets of the map, kept as they're seen. Missing up to v0.96.
+  streets?: number
   // Each language's, by its pair: `bg-en`.
   languages: Record<string, number>
   // Shared with linked devices. Missing up to v0.91.
@@ -105,6 +107,7 @@ export default class Storage extends EventEmitter {
       pictured: new Set([...photos.keys()].map(photoOf).filter(Boolean)).size,
       previews: sum(previews),
       voices: sum(voices),
+      streets: sum(await this._files('streets')),
       languages: {},
       linked: this._linked(),
       files: sum(await this._files('files')),
@@ -133,6 +136,12 @@ export default class Storage extends EventEmitter {
     }
     this.sizes = sizes
     this.emit('change')
+  }
+
+  // Seen again, they're fetched again.
+  async clearStreets(): Promise<void> {
+    await fs.promises.rm(path.join(this.dir, 'streets'), { recursive: true, force: true })
+    await this._recount()
   }
 
   async clearPreviews(): Promise<void> {

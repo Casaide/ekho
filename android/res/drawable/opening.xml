@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/launch" />
+  <item android:drawable="@drawable/hills" android:gravity="bottom|fill_horizontal" android:height="150dp" />
+  <!-- As large as Android draws it before this, so it stays where it is. -->
+  <item android:drawable="@drawable/mark" android:gravity="center" android:width="288dp" android:height="288dp" />
+</layer-list>

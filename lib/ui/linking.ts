@@ -60,7 +60,7 @@ export class LinkCard {
           text(linking.code, {
             color: colors.accent,
             fontSize: 26,
-            fontWeight: 'bold',
+            fontWeight: '600',
             letterSpacing: 2
           }),
           text(
@@ -71,7 +71,7 @@ export class LinkCard {
             ),
             {
               color: colors.muted,
-              fontSize: 11
+              fontSize: 13
             }
           )
         ])
@@ -91,7 +91,7 @@ export class LinkCard {
     for (const name of linking.devices) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(name, { color: colors.text, fontSize: 13, flex: 1 }),
+          text(name, { color: colors.text, fontSize: 15, flex: 1 }),
           button('forget', () => this.ui.actions.forgetDevice(name), chip(colors.muted))
         ])
       )
@@ -118,7 +118,7 @@ export class LinkCard {
         : button('link', () => this._join(), primary())
     )
     if (linking.error !== null) {
-      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 14 }))
     }
   }
 
@@ -135,5 +135,5 @@ export class LinkCard {
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.soft, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value), { color: colors.soft, fontSize: 14, lineHeight: 20 })
 }

@@ -5,6 +5,7 @@ import type { Contact } from '../lib/types.ts'
 import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
 import { FakeBitchat, press, settle, texts } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -49,8 +50,8 @@ test('bitchat is a way to send in settings, off until turned on', async (t) => {
   ui.open('bitchat')
   const words = await shown()
   t.ok(words.includes('phones near you can see your name'))
-  t.notOk(words.includes('here now'), 'and nothing more until then')
-  await press(ui, 'chat with everyone close by')
+  t.notOk(low(words).includes('here now'), 'and nothing more until then')
+  await press(ui, 'Chat with everyone close by')
   t.deepStrictEqual(did, [true])
 })
 
@@ -64,18 +65,18 @@ test('on, its page says who is near, each a tap from a chat with them', async (t
   t.equal(ui.page, 'thread')
   t.deepStrictEqual((ui.selected as Contact).bitchat, [BORO])
   t.equal(messenger.routeFor(ui.selected!), 'bitchat')
-  t.ok((await shown()).includes('private'))
+  t.ok((await shown()).includes('only you and boro can read it.'))
 })
 
 test('its chat says anyone near can read it, and is live while someone is', async (t) => {
   const { ui, messenger, carrier, shown } = open(t)
   ui.open('bitchat')
   await shown()
-  await press(ui, 'open the chat')
+  await press(ui, 'Open the chat')
   t.equal(ui.page, 'thread')
   const chat = ui.selected!
   const words = await shown()
-  t.ok(words.includes('not private'))
+  t.ok(words.includes('anyone close by can read it.'))
   t.ok(words.includes('everyone close by'))
   t.ok(ui.isLive(chat))
 
@@ -96,7 +97,7 @@ test('a line that went to nobody can be tried again', async (t) => {
   t.ok((await shown()).includes('retry'))
   t.notOk((await shown()).includes('retry by radio'))
   carrier.near.add(BORO)
-  await press(ui, 'retry')
+  await press(ui, 'Retry')
   t.equal(messenger.thread(chat).at(-1)!.state, 'sent')
 })
 
@@ -104,7 +105,7 @@ test('turned off from its details', async (t) => {
   const { ui, messenger, did, shown } = open(t)
   ui.showInfo(messenger.openNear())
   await shown()
-  await press(ui, 'turn off')
+  await press(ui, 'Turn off')
   t.deepStrictEqual(did, [false])
 })
 
@@ -140,5 +141,5 @@ test('someone met there: how to go on once apart, and that they can', async (t) 
   messenger.contacts.setFar(boro, BORO, { told: '09'.repeat(32) })
   const words = await shown()
   t.ok(words.includes('to their bitchat, when apart'))
-  t.notOk(words.includes('make you a favourite'))
+  t.notOk(low(words).includes('make you a favourite'))
 })

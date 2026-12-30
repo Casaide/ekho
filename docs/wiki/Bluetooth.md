@@ -10,7 +10,7 @@ Talk to your contacts when you're in the same room, bus or plane, with no radio 
 
 Bluetooth reaches only the people you've added in person:
 
-1. Both of you open **Add in person**: from chats when you have none yet, from search on chats (**+ Add someone in person**), from the bluetooth screen, or at the end of the first run. Once you're added, your chat with them opens.
+1. Both of you open it: **Someone beside you** in **Find**, or on chats when you have none yet, or from the bluetooth screen. Once you're added, your chat with them opens.
 2. Keep the phones near each other. Each shows the other's name and three words.
 3. If both phones show the same three words, both tap **They match**. If they don't, tap **They don't**, and nothing is saved.
 
@@ -26,11 +26,11 @@ Each conversation is kept as a log on every device in it: one written by each ph
 
 ## Close by now
 
-Search on chats lists saved contacts whose phone is in range first, under **Close by now**. The bluetooth screen lists them too. While someone is close, they show **Online**, the bluetooth path in settings says who and shows **In use**, and the status line adds **Bluetooth** (for example **IRC · Bluetooth**). With nobody close it says **None of your contacts close by**, or what's stopping it, such as your phone's own Bluetooth being off.
+**Find** on chats lists saved contacts whose phone is in range first, under **Close by now**. The bluetooth screen lists them too. While someone is close, they show **Online**, the Bluetooth row in settings says who, and the Bluetooth icon shows at the top of chats. With nobody close it says **None of your contacts close by**, or what's stopping it, such as your phone's own Bluetooth being off.
 
 While Bluetooth is on, ekho keeps running when you leave it, with a notification, as it does for the radio and IRC. Otherwise Android pauses ekho and your contacts close by would see you go offline. Their messages notify you as any other does while ekho runs. Swiped away or closed, it hears nothing over Bluetooth until you open it; what they wrote waits on their phone and comes the next time you're close.
 
-Search also lists radios: under **Close by now** only those your radio heard directly and not from far off, and under **Also heard by your radio** the rest, with how many radios they came through, or that they came over the internet, and how far away they are where both of you share a position.
+It also lists radios: under **Close by now** only those your radio heard directly and not from far off, and under **Also heard by your radio** the rest, with how many radios they came through, or that they came over the internet, and how far away they are where both of you share a position.
 
 Range is roughly 10 to 30 metres, phone to phone. Nothing hops through a phone that isn't part of the conversation.
 

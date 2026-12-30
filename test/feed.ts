@@ -4,6 +4,7 @@ import EventEmitter from 'bare-events'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeNtfy } from './helpers.ts'
+import { low } from './low.ts'
 
 const { test } = tap
 const { Window } = native
@@ -82,7 +83,7 @@ function pictures(node: any): string[] {
 test('a topic is a feed: the newest at the end, titles apart, and no message box', (t) => {
   const { ntfy, messenger, ui, alerts } = setup(t)
   ui.select(alerts)
-  t.ok(texts(ui.root).some((s) => s.startsWith('no alerts yet')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('No alerts yet')))
 
   const now = Date.now()
   ntfy.hear(ALERTS, 'Backup: done', now - 3000, { title: 'Backup', body: 'done', priority: 2 })
@@ -101,9 +102,9 @@ test('a topic is a feed: the newest at the end, titles apart, and no message box
   t.ok(at('Backup') !== -1 && at('Backup') < at('from an older ekho'))
   t.ok(at('from an older ekho') < at('⚠️ Freezer'))
   t.ok(shown.includes('warm'), 'its words under its title')
-  t.ok(shown.some((s) => s.startsWith('urgent · ')))
-  t.notOk(shown.includes('SEND'))
-  t.notOk(shown.includes('message'))
+  t.ok(shown.some((s) => s.startsWith('Urgent · ')))
+  t.notOk(low(shown).includes('send'))
+  t.notOk(low(shown).includes('message'))
   t.equal(messenger.unread(alerts), 0, 'read by being open')
 })
 
@@ -131,14 +132,14 @@ test("an alert's links say where they go, and only a browser's open", async (t: 
   t.notOk(texts(ui.root).some((s) => s.includes('tel:') && s.endsWith('›')))
   t.equal(previews.asked.size, 0, 'nothing is fetched for being there')
 
-  t.notOk(texts(ui.root).includes('nas'))
+  t.notOk(low(texts(ui.root)).includes('nas'))
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
   t.ok(texts(ui.root).includes('nas'), 'its tags, once tapped')
   t.ok(texts(ui.root).some((s) => s.includes('not shown: they can act')))
   await touch(ui.root, 'see https://b.example/x')
   ui.render()
-  t.notOk(texts(ui.root).includes('nas'), 'and put away again')
+  t.notOk(low(texts(ui.root)).includes('nas'), 'and put away again')
 })
 
 test("a picture on the topic's server shows by itself, unless links aren't loaded", (t) => {
@@ -159,7 +160,7 @@ test("a picture on the topic's server shows by itself, unless links aren't loade
   previews.found.set(PHOTO, { image: '/tmp/front.jpg', bytes: 8_000_000 })
   ui.render()
   t.ok(pictures(ui.root).includes('/tmp/front.jpg'))
-  t.notOk(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'))
+  t.notOk(low(texts(ui.root)).includes('📎 ntfy.example.org · front.jpg ›'))
   t.ok(texts(ui.root).includes('📎 elsewhere.example · front.jpg ›'))
 })
 
@@ -169,24 +170,24 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   ui.toggleInfo()
   t.equal(ui.page, 'contact')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// post to this topic'))
+  t.ok(shown.includes('Post to this topic'))
   t.notOk(
     shown.some((s) => s.includes('tap to message')),
     'nobody is listed as in it'
   )
 
   const { _post } = (ui as any)._contact
-  await touch(ui.root, 'post')
+  await touch(ui.root, 'Post')
   t.equal(ntfy.sends.length, 0, 'nothing to post')
   _post.value = 'bins out'
   ui.render()
   t.equal(_post.value, 'bins out', 'kept across a redraw')
-  await touch(ui.root, 'post')
+  await touch(ui.root, 'Post')
   t.equal(ntfy.sends[0].out.text, 'bins out')
   t.equal(_post.value, '')
   t.equal(ui.page, 'thread')
   t.ok(texts(ui.root).includes('bins out'))
-  t.ok(texts(ui.root).some((s) => s.startsWith('from you · ')))
+  t.ok(texts(ui.root).some((s) => s.startsWith('From you · ')))
   t.equal(ui.goBack(), true)
   t.equal(ui.page, 'chats', 'one step back, not through its details')
 
@@ -194,8 +195,8 @@ test('posting to a topic is in its details, and shows in its feed', async (t: an
   msg.state = 'failed'
   msg.reason = 'NTFY_UNREACHABLE'
   ui.select(alerts)
-  t.ok(texts(ui.root).includes('not delivered: ntfy server unreachable'))
-  await touch(ui.root, 'post again')
+  t.ok(texts(ui.root).includes('Not delivered: ntfy server unreachable'))
+  await touch(ui.root, 'Post again')
   t.equal(ntfy.sends.length, 2)
 })
 
@@ -215,13 +216,13 @@ test('a topic is unfollowed from its details, and chats are as they were', async
   const lena = messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
   ui.select(alerts)
   ui.toggleInfo()
-  t.ok(await touch(ui.root, 'unfollow'))
+  t.ok(await touch(ui.root, 'Unfollow'))
   ui.render()
   t.deepStrictEqual(unfollowed, [ALERTS])
   t.equal(ui.page, 'chats')
 
   ui.select(lena)
-  t.ok(texts(ui.root).includes('SEND'), 'a person still has a message box')
+  t.ok(texts(ui.root).includes('Send'), 'a person still has a message box')
 })
 
 test('beside its details on a desktop, posting leaves both open', async (t: any) => {
@@ -230,7 +231,7 @@ test('beside its details on a desktop, posting leaves both open', async (t: any)
   ui.info = true
   ui.render()
   ;(ui as any)._side._post.value = 'from the desk'
-  await touch((ui as any)._side.root, 'post')
+  await touch((ui as any)._side.root, 'Post')
   t.equal(ntfy.sends[0].out.text, 'from the desk')
   t.equal(ui.page, 'thread')
   t.ok(texts((ui as any)._feed.root).includes('from the desk'))
@@ -242,11 +243,11 @@ test('many alerts show a page at a time', async (t: any) => {
   ui.select(alerts)
   ui.render()
   t.ok(texts(ui.root).includes('alert 49'))
-  t.notOk(texts(ui.root).includes('alert 9'))
-  await touch(ui.root, 'show earlier alerts')
+  t.notOk(low(texts(ui.root)).includes('alert 9'))
+  await touch(ui.root, 'Show earlier alerts')
   ui.render()
   t.ok(texts(ui.root).includes('alert 0'))
-  t.notOk(texts(ui.root).includes('show earlier alerts'))
+  t.notOk(low(texts(ui.root)).includes('show earlier alerts'))
 })
 
 test('it opens on as many as fill the screen, and the rest are laid above them', async (t: any) => {
@@ -321,7 +322,7 @@ test("an alert can't hide where its links go", async (t: any) => {
   ui.select(alerts)
   const links = texts(ui.root).filter((s) => s.endsWith('›'))
   t.ok(links.some((s) => s.startsWith('📎 evil.example · ')))
-  t.notOk(links.some((s) => s.includes('/login')))
+  t.notOk(links.some((s: string) => low(s).includes('/login')))
   t.equal(previews.asked.size, 0)
 })
 
@@ -408,7 +409,7 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   // Earlier ones go in above what's shown.
   await scrolled(_feed)
   const at = _feed._reading(300)
-  await touch(ui.root, 'show earlier alerts')
+  await touch(ui.root, 'Show earlier alerts')
   const from = () => _feed._cards.get(at.id).measure().y - _list.contentOffset.y
   await until(() => _list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
   t.ok(_list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
@@ -448,7 +449,7 @@ test('a whole page of earlier alerts leaves the reader where they were', async (
   await until(() => _feed._list.contentOffset.y === 0)
   const at = _feed._reading(0)
   const from = () => _feed._cards.get(at.id).measure().y - _feed._list.contentOffset.y
-  await touch(ui.root, 'show earlier alerts')
+  await touch(ui.root, 'Show earlier alerts')
   await until(() => _feed._list.contentOffset.y > 1000 && Math.abs(from() - at.from) < 1)
   t.ok(Math.abs(from() - at.from) < 1, 'the same alert where it was')
 })

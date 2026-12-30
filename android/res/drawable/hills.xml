@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the mark stands over while ekho opens. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="360dp" android:height="150dp" android:viewportWidth="360" android:viewportHeight="150">
+    <path android:pathData="M110,150 L212,44 L256,86 L304,30 L400,132 V150 Z" android:fillColor="@color/far" />
+    <path android:pathData="M0,132 Q180,136 360,104 V150 H0 Z" android:fillColor="@color/near" />
+</vector>

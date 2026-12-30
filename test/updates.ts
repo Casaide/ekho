@@ -11,8 +11,7 @@ import built from '../lib/release.json' with { type: 'json' }
 import { clean } from '../lib/saved.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
-import { looks, themes } from '../lib/theme.ts'
-import { wear } from '../lib/ui/style.ts'
+import { apply, themes } from '../lib/theme.ts'
 import { clock, press } from './helpers.ts'
 
 const { test } = tap
@@ -220,49 +219,43 @@ test('notes are read without their Markdown', (t) => {
   t.ok(JSON.parse(long.content).notes.length <= 4000)
 })
 
-test('the line over chats offers it in every look and theme', (t) => {
+test('the line over chats offers it by day and by night', (t) => {
   const messenger = new Messenger({ mesh: true })
-  const ui = new Ui(messenger, { update() {}, openUrl() {} } as any, { compact: true })
+  const ui = new Ui(messenger, { update() {}, openUrl() {}, wore() {} } as any, { compact: true })
   const window = new Window(320, 700)
   window.content(ui.root)
   const { updates: ekho } = updates()
   ui.setUpdates(ekho)
 
-  for (const look of looks) {
-    ui.setLook(look.name)
-    const calm = look.name === 'calm'
-    for (const theme of themes) {
-      ui.setTheme(theme.name)
-      ui.open('chats')
-      t.ok(!shows(ui, 'is out'))
-      ekho.take(told('0.83.0'))
-      ui.render()
-      t.ok(shows(ui, 'ekho 0.83.0 is out'))
-      t.ok(shows(ui, calm ? 'From GitHub' : 'from GitHub'), 'where it comes from, before the tap')
-      ekho.event = null
-      ;(ekho as any)._out = null
-      ui.render()
-    }
+  for (const theme of themes) {
+    ui.setTheme(theme.name)
+    ui.open('chats')
+    t.ok(!shows(ui, 'is out'))
+    ekho.take(told('0.83.0'))
+    ui.render()
+    t.ok(shows(ui, 'ekho 0.83.0 is out'))
+    t.ok(shows(ui, 'From GitHub'), 'where it comes from, before the tap')
+    ekho.event = null
+    ;(ekho as any)._out = null
+    ui.render()
   }
-  t.teardown(() => wear(null))
+  t.teardown(() => apply(null))
 })
 
 test('the line over chats opens what is new, and goes when put away', async (t) => {
   let got = 0
   const messenger = new Messenger({ mesh: true })
-  const ui = new Ui(messenger, { update: () => got++, openUrl() {} } as any, { compact: true })
+  const ui = new Ui(messenger, { update: () => got++, openUrl() {}, wore() {} } as any, {
+    compact: true
+  })
   const window = new Window(320, 700)
   window.content(ui.root)
   const { updates: ekho } = updates()
   ui.setUpdates(ekho)
-  t.teardown(() => wear(null))
-  ui.setLook('signal')
+  t.teardown(() => apply(null))
   ekho.take(told('0.83.0'))
   ui.render()
-  t.ok(shows(ui, 'from GitHub'))
-  ui.setLook('calm')
-  t.ok(shows(ui, 'From GitHub'), 'a line on screen changes with the look')
-  ui.setLook('signal')
+  t.ok(shows(ui, 'From GitHub'))
   ekho.event = null
   ;(ekho as any)._out = null
   ui.render()
@@ -271,13 +264,13 @@ test('the line over chats opens what is new, and goes when put away', async (t) 
   ekho.source = 'play'
   ekho.play(playing('available'))
   ui.render()
-  t.ok(!shows(ui, "what's new ›"))
-  t.ok(shows(ui, 'from Google Play'))
+  t.ok(!shows(ui, "What's new ›"))
+  t.ok(shows(ui, 'From Google Play'))
   ekho.take(told('0.83.0'))
   ui.render()
-  await press(ui, 'update')
+  await press(ui, 'Update')
   t.equal(got, 1)
-  await press(ui, "what's new ›")
+  await press(ui, "What's new ›")
   t.equal(ui.page, 'whats-new')
   t.ok(shows(ui, 'Pin chats.'))
   t.ok(shows(ui, 'Updates come from Google Play'), 'and what the button does')
@@ -295,7 +288,7 @@ test('the line over chats opens what is new, and goes when put away', async (t) 
   t.ok(shows(ui, 'ekho 0.83.0 is out'), 'still in settings')
   ui.open('about')
   t.ok(shows(ui, 'ekho 0.83.0 is out'), 'and on the screen it leads to')
-  await press(ui, "what's new")
+  await press(ui, "What's new")
   t.equal(ui.page, 'whats-new')
   ui.goBack()
   t.equal(ui.page, 'about')

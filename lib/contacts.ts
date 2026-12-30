@@ -101,6 +101,7 @@ export default class Contacts {
       places: entry.places ?? [],
       placeNames: entry.placeNames ?? {},
       saved: entry.saved ?? false,
+      savedAt: typeof entry.savedAt === 'number' ? entry.savedAt : null,
       room: entry.room ?? null,
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? [],
@@ -349,6 +350,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo' | 'b
   places?: string[]
   placeNames?: Record<string, string>
   saved?: boolean
+  savedAt?: number | null
   room?: string | null
   // Saved before proofs, none: see `migrate`.
   verified?: number | null
@@ -377,7 +379,11 @@ export interface Seen {
 
 // The name to show: the user's alias, else the name the network gave.
 export function displayName(contact: Contact): string {
-  return contact.alias ?? contact.name
+  if (contact.alias !== null) return contact.alias
+  // Everyone close by with Bitchat, and the radio's own public channel, have no
+  // name of their own.
+  if (contact.id === 'nearby') return 'Everyone close by'
+  return contact.id === 'mesh' && contact.name === 'mesh' ? 'In radio range' : contact.name
 }
 
 // What else they go by, beside the name shown and `but`, each with where, and
@@ -509,8 +515,13 @@ export function onlyRelay(contact: Contact): string | null {
 function isReads(r: any): r is ReadsState {
   if (typeof r !== 'object' || r === null) return false
   const { theirs, said, last } = r
-  const heard = typeof theirs?.on === 'boolean' && Number.isSafeInteger(theirs.at)
-  return (theirs === null || heard) && Number.isSafeInteger(said) && (last === null || isText(last))
+  const choice = (c: any) => typeof c?.on === 'boolean' && Number.isSafeInteger(c.at)
+  if (r.mine !== undefined && !choice(r.mine)) return false
+  return (
+    (theirs === null || choice(theirs)) &&
+    Number.isSafeInteger(said) &&
+    (last === null || isText(last))
+  )
 }
 
 // As saved, or from a phone's feed.

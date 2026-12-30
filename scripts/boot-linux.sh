@@ -10,7 +10,7 @@ set -e
 
 app=$1
 if [ -z "$app" ]; then
-  npx bare-build app.ts \
+  node scripts/build.cjs app.ts \
     --host linux-x64 \
     --runtime bare-native/runtime \
     --defer bare-navigation-android \

@@ -280,7 +280,7 @@ export function staleLine(ui: Ui, days: number): any {
   const words = 'no backup for ' + days + ' days ›'
   return press(
     view({ ...style.panel(), paddingVertical: 10, cursor: 'pointer' }, [
-      text(style.say(words), { color: colors.text, fontSize: 13 }, 1)
+      text(style.say(words), { color: colors.text, fontSize: 15 }, 1)
     ]),
     () => ui.open('backup')
   )

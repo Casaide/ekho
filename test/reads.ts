@@ -1,7 +1,7 @@
 import tap from 'bare-tap'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
-import Reads, { hear } from '../lib/reads.ts'
+import Reads, { hear, joinedReads } from '../lib/reads.ts'
 import { portable } from '../lib/restore.ts'
 import Ui from '../lib/ui/index.ts'
 import { FakeNostr, press, settle, texts } from './helpers.ts'
@@ -245,6 +245,66 @@ test('reads: a restored phone says anew that it is on, and is believed', (t) => 
   t.equal(last(ana).read, true)
 })
 
+test('reads: chosen for one person, whatever it is for everyone', (t) => {
+  const { ana, bo } = couple(false, true)
+  ana.reads.setWith(ana.contact, true)
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(ana.reads.on, false, 'off for everyone else')
+  t.equal(last(ana).read, true)
+
+  // Off for one, though on for everyone; and turning that off and on is not about them.
+  bo.reads.setWith(bo.contact, false)
+  talk(ana, bo)
+  t.equal(ana.contact.reads!.theirs!.on, false, 'they are told')
+  bo.reads.set(false)
+  bo.reads.set(true)
+  ana.messenger.send(ana.contact, 'more')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.notEqual(last(ana).read, true)
+
+  const state = JSON.parse(JSON.stringify([bo.messenger.toJSON(), bo.reads]))
+  const messenger = new Messenger({ nostr: new FakeNostr() as never, state: state[0] })
+  const again = new Reads(messenger, { state: state[1], gather: 0 })
+  t.equal(again.with(messenger.contacts.byNostr(ANA)!).on, false, 'kept')
+  t.equal(again.on, true)
+})
+
+test('reads: on for one person alone, it is said anew by a restored phone', (t) => {
+  const { ana, bo } = couple(true, false)
+  bo.reads.setWith(bo.contact, true)
+  ana.messenger.send(ana.contact, 'hi')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(last(ana).read, true)
+  const saved = { messenger: bo.messenger.toJSON(), reads: bo.reads.toJSON() }
+  const backup = portable(JSON.parse(JSON.stringify(saved)), bo.messenger.now())
+  bo.contact.reads = backup.messenger.contacts[0].reads
+  bo.reads = new Reads(bo.messenger, { state: backup.reads, gather: 0 })
+  t.ok(bo.contact.reads!.mine!.at > 0)
+  ana.messenger.send(ana.contact, 'back?')
+  talk(ana, bo)
+  bo.messenger.markRead(bo.contact)
+  talk(ana, bo)
+  t.equal(last(ana).read, true)
+})
+
+test('reads: two contacts made one keep a no said to either', (t) => {
+  const theirs = { on: true, at: 5 }
+  const one = { theirs, said: 7, last: 'a' }
+  const two = { theirs: null, said: 9, last: null, mine: { on: false, at: 8 } }
+  t.deepStrictEqual(joinedReads(one, two), { ...one, said: 9, mine: { on: false, at: 10 } })
+  t.deepStrictEqual(joinedReads(two, one)?.mine, { on: false, at: 10 })
+  t.deepStrictEqual(joinedReads(null, two)?.mine, { on: false, at: 10 })
+  t.deepStrictEqual(joinedReads(one, null), one)
+  t.equal(joinedReads(null, null), null)
+})
+
 test('ticks in place of words, for how far ours got', async (t) => {
   const { ana, bo } = couple()
   const ui = new Ui(ana.messenger, {} as never, { compact: true })
@@ -258,27 +318,34 @@ test('ticks in place of words, for how far ours got', async (t) => {
   ui.select(ana.contact)
   ui.render()
   const says = (word: string) => (ui.render(), texts(ui.root).includes(word))
-  t.ok(says('sent'))
+  t.ok(says('Sent'))
   bo.messenger.markRead(bo.contact)
   talk(ana, bo)
-  t.ok(says('read'))
+  t.ok(says('Read'))
 
   ui.open('messages')
   ui.render()
   await settle()
-  t.ok(texts(ui.root).includes('see what was read, once you both have this on') === false)
-  await press(ui, 'ticks')
+  t.ok(texts(ui.root).includes('See what was read, once you both have this on') === false)
+  await press(ui, 'Ticks')
   t.equal(ui.ticks, true)
-  await press(ui, 'read marks')
+  await press(ui, 'Read marks')
   t.equal(ana.reads.on, false)
   ui.select(ana.contact)
-  t.notOk(says('read'))
+  t.notOk(says('Read'))
   ana.nostr.relay(false)
   ana.messenger.send(ana.contact, 'later')
   t.ok(
     texts((ui.render(), ui.root)).some(
-      (s) => s.startsWith('waiting') || s === 'sending' || s.startsWith('failed')
+      (s) => s.startsWith('Waiting') || s === 'Sending' || s.startsWith('Failed')
     ),
     'what waits is still in words'
   )
+
+  ui.open('contact')
+  ui.render()
+  await settle()
+  await press(ui, 'Read marks')
+  t.equal(ana.reads.with(ana.contact).on, true, 'for one person, on their own page')
+  t.equal(ana.reads.on, false)
 })

@@ -4,9 +4,9 @@ import { used } from './drawn-file.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
-// Pictures ekho draws itself and draws again when they're needed: a signal for
-// a notification, a code to show.
-const DRAWN = /^(signal|code)-.*\.bmp(\.new)?$/
+// Pictures ekho draws itself and draws again when they're needed: cards, a
+// code to show, and signals from before there were cards.
+const DRAWN = /^(signal|code|card)-.*\.bmp(\.new)?$/
 
 // Copies put aside of what couldn't be read, with when (lib/store.ts,
 // lib/photos.ts). Only those named here: another file's may hold the only key to
@@ -14,13 +14,24 @@ const DRAWN = /^(signal|code)-.*\.bmp(\.new)?$/
 const ASIDE =
   /^(?:(?:state|profiles|rooms|files)\.json\.[\w-]+|(?:photos|voice)\.damaged)-(\d{13})$/
 
-// Drawn pictures older than a week, but those in use.
-export async function dropDrawn(dir: string, now = Date.now()): Promise<void> {
+// The most drawn pictures take together, those in use aside.
+const MOST = 64 * 1024 * 1024
+
+// Drawn pictures nothing has wanted for a week, and those wanted longest ago past
+// `most` bytes, but those in use.
+export async function dropDrawn(dir: string, now = Date.now(), most = MOST): Promise<void> {
+  const kept: { file: string; size: number; at: number }[] = []
   for (const name of await names(dir)) {
     if (!DRAWN.test(name) || used.has(name)) continue
     const file = path.join(dir, name)
-    const { mtimeMs } = await fs.promises.stat(file)
-    if (now - mtimeMs > 7 * DAY) await fs.promises.unlink(file)
+    const { mtimeMs, size } = await fs.promises.stat(file)
+    kept.push({ file, size, at: mtimeMs })
+  }
+  kept.sort((a, b) => b.at - a.at)
+  let total = 0
+  for (const { file, size, at } of kept) {
+    total += size
+    if (now - at > 7 * DAY || total > most) await fs.promises.unlink(file)
   }
 }
 

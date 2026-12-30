@@ -6,6 +6,7 @@ import { lasts } from '../voice.ts'
 import { view, text, press, drag, colors, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
+import { filled } from './composer.ts'
 
 // Let go sooner, it was a tap: it goes on without the finger.
 const TAP = 400
@@ -36,6 +37,7 @@ export default class RecordingBar {
   _time: any
   _hint: any
   _discard: any
+  _unhear: () => void
 
   constructor(ui: Ui, recorder: Recorder) {
     this.ui = ui
@@ -50,8 +52,8 @@ export default class RecordingBar {
     this.mic = view({ ...MIC, display: 'none' }, [glyph('mic', colors.ground)])
     this.mic.icon = 'mic'
     this._dot = view({ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.failed })
-    this._time = text('0:00', { color: colors.text, fontSize: 15 })
-    this._hint = text('', { color: colors.soft, fontSize: 13, flex: 1 }, 1)
+    this._time = text('0:00', { color: colors.text, fontSize: 17 })
+    this._hint = text('', { color: colors.soft, fontSize: 15, flex: 1 }, 1)
     this._discard = press(
       view({ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, [
         glyph('delete', colors.soft)
@@ -72,20 +74,43 @@ export default class RecordingBar {
       end: () => this._onend(Date.now() - this._down < TAP),
       cancel: () => this._onend(true)
     })
-    recorder.on('change', () => {
-      if (recorder.state === 'off' && !this._sending) this.to = null
-      this.paint()
-      ui.schedule()
-    })
-    recorder.on('level', (level: unknown) => this._onlevel(level as number))
-    // Whoever it's for joined into someone else, or gone.
-    ui.messenger.on('merged', (from: any, to: any) => {
-      if (this.to === from) this.to = to
-    })
-    ui.messenger.on('forgotten', (id: unknown) => {
-      if (this.to === id) recorder.cancel()
-    })
-    recorder.on('full', () => ui.say("that's as long as a voice note can be"))
+    const heard: [any, string, (...args: any[]) => void][] = [
+      [
+        recorder,
+        'change',
+        () => {
+          if (recorder.state === 'off' && !this._sending) this.to = null
+          this.paint()
+          ui.schedule()
+        }
+      ],
+      [recorder, 'level', (level: number) => this._onlevel(level)],
+      [recorder, 'full', () => ui.say("that's as long as a voice note can be")],
+      // Whoever it's for joined into someone else, or gone.
+      [
+        ui.messenger,
+        'merged',
+        (from: string, to: string) => {
+          if (this.to === from) this.to = to
+        }
+      ],
+      [
+        ui.messenger,
+        'forgotten',
+        (id: string) => {
+          if (this.to === id) recorder.cancel()
+        }
+      ]
+    ]
+    for (const [from, name, fn] of heard) from.on(name, fn)
+    this._unhear = () => {
+      for (const [from, name, fn] of heard) from.off(name, fn)
+    }
+  }
+
+  // Another takes its place, as the screens are built again.
+  close(): void {
+    this._unhear()
   }
 
   // Whether one is on its way, or waits for a yes, in this chat.
@@ -161,7 +186,7 @@ export default class RecordingBar {
   paint(): void {
     const on = this.on(this.ui.selected)
     const free = on && !this._held
-    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: colors.panel })
+    restyle(this.root, { display: on ? 'flex' : 'none', backgroundColor: filled() })
     restyle(this._discard, { display: free ? 'flex' : 'none' })
     if (!on) return
     const held = this.recorder.state === 'held'
@@ -245,6 +270,9 @@ export default class RecordingBar {
 }
 
 const MIC = {
+  // In the middle of a line, and off the edge of the screen.
+  marginRight: 10,
+  marginBottom: 9,
   width: 40,
   height: 40,
   borderRadius: 20,

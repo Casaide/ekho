@@ -5,7 +5,6 @@ import type { Contact, Message } from '../types.ts'
 import { lasts, levelsOf, LEVELS } from '../voice.ts'
 import { view, text, press, colors } from './kit.ts'
 import { glyph } from './icons.ts'
-import style from './style.ts'
 
 // How tall the loudest is, and one with nothing said or nothing known.
 const TALL = 26
@@ -155,8 +154,8 @@ export function voiceNote(msg: Message, sounds: Sounds, toggle: () => void, more
   const play = glyph('play', colors.ground)
   const pause = glyph('pause', colors.ground)
   const round = view({ ...ROUND, backgroundColor: color }, [play, pause])
-  const time = text(lasts(ms), { color: colors.soft, fontSize: 11 })
-  const speed = text('', { color: colors.text, fontSize: 12, fontWeight: 'bold' })
+  const time = text(lasts(ms), { color: colors.soft, fontSize: 13 })
+  const speed = text('', { color: colors.text, fontSize: 14, fontWeight: '600' })
   const faster = press(view({ ...SLOT, cursor: 'pointer' }, [speed]), () => sounds.player!.faster())
   const cross = press(
     view({ ...SLOT, transform: [{ scale: 0.7 }], cursor: 'pointer' }, [
@@ -228,18 +227,15 @@ export interface Taps {
   moves: any
 }
 
-// What its card stands on: as words said, where those have a bubble.
+// Where it stands: on the page, as words said do.
 export function voiceCard(mine: boolean): object {
-  const ground = style.message.quiet ? (mine ? colors.mine : colors.theirs) : colors.panel
   return {
     alignSelf: mine ? 'flex-end' : 'flex-start',
     maxWidth: '100%',
-    backgroundColor: ground,
-    borderColor: style.message.quiet ? ground : colors.edge,
-    borderRadius: style.message.quiet ? 18 : style.corner.panel,
-    paddingVertical: 8,
-    paddingLeft: 10,
-    paddingRight: 4
+    borderWidth: 0,
+    backgroundColor: undefined,
+    paddingVertical: 2,
+    paddingHorizontal: 0
   }
 }
 

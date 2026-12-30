@@ -77,7 +77,7 @@ export default class GalleryScreen {
 
   constructor(ui: Ui) {
     this.ui = ui
-    this._who = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._who = text('', { color: colors.muted, fontSize: 13 }, 1)
     this._tabs = view({ flexDirection: 'row' })
     this._list = scroll({ padding: PADDING, gap: GAP })
     this._more = link('show earlier', () => this._earlier(), {
@@ -95,7 +95,7 @@ export default class GalleryScreen {
       this.ui.schedule()
     })
 
-    const title = { color: colors.text, fontSize: 18, fontWeight: 'bold' }
+    const title = { color: colors.text, fontSize: 19, fontWeight: '600' }
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.back()),
@@ -233,7 +233,7 @@ export default class GalleryScreen {
                   ]),
                   text(
                     style.say((msg.state === 'received' ? '' : 'you · ') + clock(msg.time)),
-                    { color: colors.muted, fontSize: 11 },
+                    { color: colors.muted, fontSize: 13 },
                     1
                   )
                 ]),
@@ -301,7 +301,7 @@ export default class GalleryScreen {
           ? placeholder(LEAD)
           : picture !== null
             ? image(picture, preview!.turn, LEAD.width, LEAD.height, 'cover')
-            : lead(text('↗', { color: colors.soft, fontSize: 17 })),
+            : lead(text('↗', { color: colors.soft, fontSize: 18 })),
         title,
         about,
         msg,
@@ -314,8 +314,8 @@ export default class GalleryScreen {
   // that.
   _row(first: any, name: string, about: string, msg: Message, open: () => void): any {
     const words = view({ flex: 1, gap: 3 }, [
-      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-      text(style.say(about), { color: colors.muted, fontSize: 12 }, 1)
+      text(name, { color: colors.text, fontSize: 16, fontWeight: '600' }, 1),
+      text(style.say(about), { color: colors.muted, fontSize: 14 }, 1)
     ])
     const to = () => this.ui.showMessage(msg)
     return view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
@@ -345,8 +345,8 @@ type Row = (key: string, make: () => any) => void
 export function tab(label: string, on: boolean, onpress: () => void): any {
   const words = {
     color: on ? colors.text : colors.muted,
-    fontSize: 14,
-    fontWeight: on ? 'bold' : 'normal',
+    fontSize: 16,
+    fontWeight: on ? '600' : 'normal',
     textAlign: 'center'
   }
   return press(
@@ -363,16 +363,16 @@ const LEAD = { width: 44, height: 44, borderRadius: 4 }
 
 function lead(inside: any, side = LEAD.width): any {
   const box = { ...LEAD, width: side, height: side, alignItems: 'center', justifyContent: 'center' }
-  return view({ ...box, backgroundColor: colors.panel }, [inside])
+  return view({ ...box, backgroundColor: colors.tint }, [inside])
 }
 
 function note(words: string): any {
-  return text(style.say(words), { color: colors.muted, fontSize: 13 })
+  return text(style.say(words), { color: colors.muted, fontSize: 15 })
 }
 
 // Over the photos of a day.
 function dayHeading(words: string): any {
-  const look = { color: colors.soft, fontSize: 13, fontWeight: 'bold', paddingVertical: 8 }
+  const look = { color: colors.soft, fontSize: 15, fontWeight: '600', paddingVertical: 8 }
   return text(style.say(words), look)
 }
 

@@ -46,13 +46,13 @@ export function newsLine(ui: Ui, notice: Notice): any {
     ...(notes === '' ? [] : ["what's new ›"])
   ]
   const words = view({ gap: 2, ...(notes === '' ? {} : { cursor: 'pointer' }) }, [
-    text(style.say(says(notice)), { color: colors.text, fontSize: 13 }, 1),
+    text(style.say(says(notice)), { color: colors.text, fontSize: 15 }, 1),
     ...(small.length === 0
       ? []
       : [
           view(
             { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-            small.map((words) => text(style.say(words), { color: colors.muted, fontSize: 11 }))
+            small.map((words) => text(style.say(words), { color: colors.muted, fontSize: 13 }))
           )
         ])
   ])
@@ -79,7 +79,7 @@ export function newsLine(ui: Ui, notice: Notice): any {
 function away(ui: Ui): any {
   const box = { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }
   return press(
-    view({ ...box, cursor: 'pointer' }, [text('×', { color: colors.muted, fontSize: 18 })]),
+    view({ ...box, cursor: 'pointer' }, [text('×', { color: colors.muted, fontSize: 19 })]),
     () => ui.updates!.dismiss()
   )
 }
@@ -111,7 +111,7 @@ export default class WhatsNew {
     this._key = ''
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), titled(heading('~/', "what's new"))]),
+      topBar([back(() => this.ui.goBack()), titled(heading("what's new"))]),
       this._body
     ])
   }
@@ -132,7 +132,7 @@ export default class WhatsNew {
       content.appendChild(title(says({ ...out, percent: 0 })))
       if (out.kind !== 'downloading') {
         const how = out.kind === 'ready' ? RESTART : HOW[updates.source!]
-        content.appendChild(text(style.say(how), { color: colors.soft, fontSize: 13 }))
+        content.appendChild(text(style.say(how), { color: colors.soft, fontSize: 15 }))
       }
       if (out.kind !== 'downloading') content.appendChild(getIt(this.ui, out, primary()))
       for (const line of drawn(out.notes)) content.appendChild(line)
@@ -144,7 +144,7 @@ export default class WhatsNew {
     content.appendChild(
       link('every version ›', () => this.ui.actions.openUrl(RELEASES), {
         color: colors.muted,
-        fontSize: 12,
+        fontSize: 14,
         paddingVertical: 12
       })
     )
@@ -154,8 +154,8 @@ export default class WhatsNew {
 function title(value: string): any {
   return text(style.say(value), {
     color: colors.text,
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 17,
+    fontWeight: '600',
     paddingTop: 6
   })
 }
@@ -166,10 +166,8 @@ function drawn(notes: string): any[] {
   return lines.map(({ kind, lead, text: said }) => {
     if (kind === 'heading') return label(said.toLowerCase())
     return view({ gap: 2, paddingVertical: 4 }, [
-      ...(lead === ''
-        ? []
-        : [text(lead, { color: colors.text, fontSize: 14, fontWeight: 'bold' })]),
-      ...(said === '' ? [] : [text(said, { color: colors.soft, fontSize: 13 })])
+      ...(lead === '' ? [] : [text(lead, { color: colors.text, fontSize: 16, fontWeight: '600' })]),
+      ...(said === '' ? [] : [text(said, { color: colors.soft, fontSize: 15 })])
     ])
   })
 }

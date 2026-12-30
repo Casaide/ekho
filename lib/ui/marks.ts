@@ -1,6 +1,6 @@
 import type { Spot } from '../mentions.ts'
 import spans from '#spans'
-import { colors, view, text, clear, font } from './kit.ts'
+import { colors, view, text, clear } from './kit.ts'
 import style from './style.ts'
 
 // How long nothing's typed before a deleted name's colour is taken off (ms):
@@ -103,8 +103,8 @@ export default class Marks {
       const { row, before, name } = style.marks.over()
       this.root.appendChild(
         view(row, [
-          text(solid(value.slice(0, start)), { ...before, fontFamily: font() }, 1),
-          text(solid(value.slice(start, end)), { ...name, fontFamily: font() }, 1)
+          text(solid(value.slice(0, start)), before, 1),
+          text(solid(value.slice(start, end)), name, 1)
         ])
       )
     }

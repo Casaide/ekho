@@ -89,16 +89,16 @@ phone() {
   adb shell settings put system font_scale "$4"
   sleep 5
   adb_insets
-  for look in calm signal; do
-    start --look=$look
-    shot "$1-chats-$look"
+  for theme in day night; do
+    start --theme=$theme
+    shot "$1-chats-$theme"
     press Lena
-    shot "$1-chat-$look"
-    press "$([ $look = calm ] && echo Message || echo message)"
-    shot "$1-keyboard-$look"
-    start --look=$look '!a7c3e91f'
+    shot "$1-chat-$theme"
+    press Message
+    shot "$1-keyboard-$theme"
+    start --theme=$theme '!a7c3e91f'
     press Lena
-    shot "$1-person-$look"
+    shot "$1-person-$theme"
   done
   start --first-run
   shot "$1-first-run"

@@ -43,7 +43,8 @@ const parts: Record<string, Check> = {
   voiceSpeed: (v) => typeof v === 'number',
   loadLinks: boolean,
   networkIcons: boolean,
-  ticks: boolean,
+  nameColors: boolean,
+  words: boolean,
   offered: boolean,
   reads: (v) => object(v) && boolean(v.on) && Number.isSafeInteger(v.at),
   arrivals: (v) =>

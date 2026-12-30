@@ -27,7 +27,7 @@ export function calledLeft(left: Parted): string {
 export function leftRow(ui: Ui, left: Left): any {
   const words = style.say(leftWords(left, ui.messenger.now()), [calledLeft(left)])
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-    text(words, { color: colors.muted, fontSize: 12, flex: 1 }),
+    text(words, { color: colors.muted, fontSize: 14, flex: 1 }),
     link('undo', () => ui.rejoin(left.id))
   ])
 }

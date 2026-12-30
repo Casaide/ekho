@@ -29,7 +29,7 @@ export default class MutedScreen {
     this.ui = ui
     this._list = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.back()), titled(crumbs('~/', 'muted'))]),
+      topBar([back(() => this.ui.back()), titled(crumbs('muted'))]),
       this._list
     ])
   }
@@ -60,7 +60,7 @@ function row(sender: Sender, action: string, onpress: () => void): any {
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
     text(
       style.say(sender.name + '  ' + path(sender.key), [sender.name]),
-      { color: colors.text, fontSize: 13, flex: 1 },
+      { color: colors.text, fontSize: 15, flex: 1 },
       1
     ),
     button(action, onpress, chip(colors.muted))
@@ -68,7 +68,7 @@ function row(sender: Sender, action: string, onpress: () => void): any {
 }
 
 function note(value: string): any {
-  return text(style.say(value), { color: colors.muted, fontSize: 12 })
+  return text(style.say(value), { color: colors.muted, fontSize: 14 })
 }
 
 // Where they were muted: the path, in words.

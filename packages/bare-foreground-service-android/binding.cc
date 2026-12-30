@@ -207,6 +207,31 @@ bare_foreground_service_android_check(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// bars(dark): light icons in the phone's own bars, or dark ones
+static js_value_t *
+bare_foreground_service_android_bars(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  bool dark = false;
+  if (argc < 1 || js_get_value_bool(env, argv[0], &dark) != 0) {
+    js_throw_error(env, NULL, "bars: expected a boolean");
+    return NULL;
+  }
+
+  WITH_JNI
+
+  jmethodID bars = jni->GetStaticMethodID(bridge_class_ref, "bars", "(Z)V");
+  if (bars != NULL) jni->CallStaticVoidMethod(bridge_class_ref, bars, (jboolean) dark);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
 // lastStop(): the JSON the bridge keeps, or ""
 static js_value_t *
 bare_foreground_service_android_last_stop(js_env_t *env, js_callback_info_t *info) {
@@ -346,6 +371,7 @@ bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
   V("background", bare_foreground_service_android_background)
   V("unrestricted", bare_foreground_service_android_unrestricted)
   V("askUnrestricted", bare_foreground_service_android_ask_unrestricted)
+  V("bars", bare_foreground_service_android_bars)
   V("check", bare_foreground_service_android_check)
   V("lastStop", bare_foreground_service_android_last_stop)
   V("exits", bare_foreground_service_android_exits)

@@ -182,8 +182,8 @@ export function attachment(
   const { name, size: bytes } = msg.file!
   const lines = [
     view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
-      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
+      text(name, { color: colors.text, fontSize: 16, fontWeight: '600', flex: 1 }),
+      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 14 })] : [])
     ])
   ]
   const words = r === null ? (linked ? style.say('the file is on your phone') : '') : says(r, now)
@@ -220,7 +220,8 @@ function voiceLine(
   const itself = note(root)
   root.appendChild(itself)
   if (speaks) {
-    root.appendChild(said)
+    // By its time already, where that's all there is to say.
+    if (r!.way === 'in' || r!.state !== 'stopped') root.appendChild(said)
     const actions = choices(r, now, doing)
     if (actions.length > 0) root.appendChild(row(actions))
   }
@@ -253,7 +254,7 @@ function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, 
     left: 8,
     right: 8,
     bottom: 8,
-    borderRadius: 3,
+    borderRadius: 0,
     overflow: 'hidden'
   }
   body.appendChild(bar.node)
@@ -296,8 +297,8 @@ function panel(): object {
   return {
     borderRadius: style.corner.panel,
     borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.panel
+    borderColor: colors.line,
+    backgroundColor: colors.tint
   }
 }
 
@@ -307,7 +308,7 @@ function row(children: any[]): any {
 
 function line(words: string, r: FileRecord | null): any {
   const bad = r !== null && (r.problem !== null || r.state === 'failed')
-  return text(words, { color: bad ? colors.failed : colors.muted, fontSize: 12, lineHeight: 17 })
+  return text(words, { color: bad ? colors.failed : colors.muted, fontSize: 14, lineHeight: 20 })
 }
 
 // How much is across, and what's left of it.

@@ -1,72 +1,87 @@
 import tap from 'bare-tap'
-import theme, { themes, looks, find, findLook, mix, starting } from '../lib/theme.ts'
-import style, { wear } from '../lib/ui/style.ts'
-import { sentence } from '../lib/ui/looks/calm.ts'
+import theme, { apply, find, followSystem, mix, nameColor } from '../lib/theme.ts'
+import { sentence } from '../lib/ui/style.ts'
+import { PAPERS } from '../lib/cards/traits.ts'
+import { ground } from '../lib/cards/colour.ts'
 import { thumb, offsetAt } from '../lib/ui/kit.ts'
 
 const { test } = tap
 
-test('every colour has the same names in every look, and the first is the default', (t) => {
-  const keys = Object.keys(themes[0].looks.signal).sort()
-  for (const each of themes) {
-    for (const look of looks) {
-      const colors = each.looks[look.name]
-      t.deepStrictEqual(Object.keys(colors).sort(), keys, each.name + ' in ' + look.name)
-    }
-  }
-  t.equal(find(null).name, 'phosphor')
-  t.equal(find('from a later version').name, 'phosphor', 'an unknown name gets the default')
-  t.equal(find('lumen').name, 'lumen')
-  t.equal(findLook(null).name, 'signal')
-  t.equal(findLook('from a later version').name, 'signal')
+test('as the phone, by day or by night; a colour from before is as the phone', (t) => {
+  t.equal(find(null).name, 'auto')
+  t.equal(find('phosphor').name, 'auto')
+  t.equal(find('night').name, 'night')
 })
 
-test('ekho opens in what was chosen, or else calm in blue', async (t) => {
-  const calm = { look: 'calm', theme: 'lumen', before: null }
-  t.deepStrictEqual(starting(null), calm)
-  t.deepStrictEqual(starting({ onboarded: false }), calm, 'the first run not finished')
-
-  const chosen = { look: 'signal', theme: 'pink' }
-  t.deepStrictEqual(starting({ onboarded: false, ...chosen }), { ...chosen, before: null })
-  t.deepStrictEqual(starting({ onboarded: true, ...chosen }), { ...chosen, before: null })
-})
-
-test('one in use before there were looks is moved once, and keeps what it had until told', async (t) => {
-  const before = { look: 'signal', theme: 'phosphor' }
-  const moved = { look: 'calm', theme: 'lumen', before }
-  t.deepStrictEqual(starting({ onboarded: true }), moved)
-  t.deepStrictEqual(starting({ onboarded: true, ...moved }), moved, 'closed before they answered')
-  t.deepStrictEqual(starting({ onboarded: true, ...moved, before: null }), {
-    ...moved,
-    before: null
+test('the one set of colours every screen reads turns with the day', (t) => {
+  const { colors, current } = theme
+  let night = false
+  followSystem(() => night)
+  t.teardown(() => {
+    followSystem(() => false)
+    apply(null)
   })
 
-  const pink = starting({ onboarded: true, theme: 'pink' })
-  t.deepStrictEqual(pink.before, { look: 'signal', theme: 'pink' }, 'with the colour they chose')
-  t.deepStrictEqual(starting({ ...pink, onboarded: true, look: null }), pink, 'a damaged look')
-  t.deepStrictEqual(starting({ onboarded: true, ...before }), { ...before, before: null }, 'undone')
+  apply('auto')
+  const day = { ...colors }
+  t.equal(current.night, false)
+  night = true
+  t.equal(colors.ground, day.ground, 'not before it is asked for')
+  apply('auto')
+  t.equal(current.night, true)
+  t.notEqual(colors.ground, day.ground)
+  apply('day')
+  t.deepStrictEqual({ ...colors }, day, 'by day whatever the phone is')
 })
 
-test('a colour and a look change the one set every screen reads', (t) => {
-  const { colors, current } = theme
-  t.teardown(() => wear(null))
-
-  wear('lumen')
-  t.equal(colors.ground, find('lumen').looks.signal.ground)
-  t.equal(current.look.glow, true, 'signal glows')
-  t.equal(style.say('turn on irc'), 'turn on irc')
-
-  wear('lumen', 'calm')
-  t.equal(colors.ground, find('lumen').looks.calm.ground)
-  t.equal(current.look.glow, false)
-  t.equal(style.say('turn on irc'), 'Turn on IRC')
-
-  wear('phosphor')
-  t.equal(colors.ground, '#0A0D0C', 'back to the first look')
-  t.equal(style.name, 'signal')
+test('words can be read on the paper of any card, by day and by night', (t) => {
+  t.teardown(() => apply(null))
+  for (const of of PAPERS) {
+    for (const name of ['day', 'night']) {
+      apply(name, of)
+      const { ground, text, soft, muted, hint, mine } = theme.colors
+      // On the page, and in the boxes that are a tone of it.
+      for (const under of [ground, mix(text, ground, 0.06)]) {
+        for (const words of [text, soft, muted]) t.ok(contrast(words, under) >= 4.5, name)
+        t.ok(contrast(hint, under) >= 3, name)
+      }
+      // Names in a room, a contact's and anyone's.
+      const names = Array.from({ length: 40 }, (_, i) => nameColor('name:' + i))
+      t.equal(new Set(names).size, 7)
+      for (const words of [theme.colors.known, ...names]) {
+        t.ok(contrast(words, ground) >= 4.5, words + ' ' + name)
+      }
+      for (const words of [text, soft]) t.ok(contrast(words, mine) >= 4.5, name)
+    }
+  }
 })
 
-test("the calm look writes the app's words as sentences", (t) => {
+test('no page is much more coloured than another by day, and each has its own by night', (t) => {
+  const from = (c: string) =>
+    [1, 3, 5].reduce((n, i) => n + 255 - parseInt(c.slice(i, i + 2), 16), 0)
+  const days = PAPERS.map((paper) => ground(paper, false))
+  t.ok(Math.max(...days.map(from)) <= 40, 'none stands out')
+  const nights = PAPERS.map((paper) => ground(paper, true))
+  t.ok(new Set(nights).size > 6, 'told apart in the dark')
+  const lights = nights.map(light)
+  t.ok(Math.max(...lights) / Math.min(...lights) < 1.4, 'and as dark as each other')
+})
+
+// WCAG's, 1 to 21.
+function contrast(a: string, b: string): number {
+  const [low, high] = [a, b].map(light).sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+function light(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = parseInt(color.slice(at, at + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+test("the app's own words are written as sentences", (t) => {
   t.equal(sentence('no radio, irc off'), 'No radio, IRC off')
   t.equal(sentence('failed. tap to retry'), 'Failed. Tap to retry')
   t.equal(sentence('lora radio'), 'LoRa radio')
@@ -110,21 +125,6 @@ test('dragging the bar to a place scrolls to what it stands for', (t) => {
   t.equal(Math.round(offsetAt(400, 1600, at.top, at.length)), 600, 'the inverse of placing it')
   t.equal(offsetAt(400, 1600, -100, at.length), 0, 'dragged above the top: the top')
   t.equal(offsetAt(400, 1600, 1000, at.length), 1200, 'dragged below the end: the end')
-})
-
-test('in calm, people have soft colours, none of them one that means something', (t) => {
-  t.teardown(() => wear(null))
-  for (const { name, looks } of themes) {
-    wear(name, 'calm')
-    const tones = style.message.tones()
-    t.equal(new Set(tones).size, 6)
-    const { accent, failed, irc, lora, nostr, ntfy, geo, ble } = looks.calm
-    for (const taken of [accent, failed, irc, lora, nostr, ntfy, geo, ble]) {
-      t.notOk(tones.includes(taken))
-    }
-  }
-  wear('lumen')
-  t.deepStrictEqual(style.message.tones(), [], 'none in signal')
 })
 
 test('one colour laid on another', (t) => {

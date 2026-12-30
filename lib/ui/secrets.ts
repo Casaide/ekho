@@ -28,7 +28,7 @@ import {
 
 const { Keyboard } = native
 
-const quiet = () => ({ color: colors.accent, fontSize: 14 })
+const quiet = () => ({ color: colors.accent, fontSize: 16 })
 
 // The two halves of the notes page: one looks like a chat, the other doesn't.
 export function halves(ui: Ui, now: 'notes' | 'secrets'): any {
@@ -83,7 +83,7 @@ export default class SecretsScreen {
     this._top = view({ gap: 12 })
     this._finding = view({ display: 'none' }, [this._find])
     this._list = view({ gap: 12 })
-    this._wrong = text('', { color: colors.failed, fontSize: 12 })
+    this._wrong = text('', { color: colors.failed, fontSize: 14 })
     this._phrase = phrase('the words you wrote down')
     this._phrased = view({ display: 'none' }, [this._phrase])
     this._form = view({ display: 'none' }, [
@@ -121,10 +121,10 @@ export default class SecretsScreen {
       topBar([
         back(() => this.ui.goBack()),
         titled(
-          heading('~/', 'notes'),
+          heading('notes'),
           text(
             style.say('secrets, behind your screen lock'),
-            { color: colors.muted, fontSize: 11 },
+            { color: colors.muted, fontSize: 13 },
             1
           )
         ),
@@ -228,11 +228,19 @@ export default class SecretsScreen {
     }
   }
 
+  _locks(why: string): any[] {
+    const open = this.ui.actions.phoneSettings
+    return [
+      words(why),
+      ...(open ? [button('set a screen lock', () => open('lock'), primary())] : [])
+    ]
+  }
+
   // What's left to do before there can be any.
   _first(standing: string): any[] {
     const { secrets, backups } = this.ui
     if (standing === 'lockless') {
-      return [words('set a screen lock on your ' + device() + ' first.')]
+      return this._locks('set a screen lock on your ' + device() + ' first.')
     }
     if (standing === 'new') {
       return [
@@ -264,7 +272,7 @@ export default class SecretsScreen {
                 : " no backup has it, so these can't be recovered.")
       ),
       ...(!secrets!.lockable
-        ? [words('set a screen lock again first.')]
+        ? this._locks('set a screen lock again first.')
         : [
             ...(maybe && backups?.picks
               ? [button('get it from a backup', () => this._pick(), primary())]
@@ -338,7 +346,7 @@ export default class SecretsScreen {
     return view({ ...style.group.box(), padding: 14, gap: 10 }, [
       press(
         view({ gap: 3, cursor: can ? 'pointer' : 'default' }, [
-          text(secret.name, { color: colors.text, fontSize: 15, fontWeight: 'bold' }, 1),
+          text(secret.name, { color: colors.text, fontSize: 17, fontWeight: '600' }, 1),
           text(
             open !== null
               ? open.words
@@ -346,8 +354,8 @@ export default class SecretsScreen {
                 ? style.say('tap to open')
                 : style.say(secret.opens ? 'locked' : 'locked with a key from before'),
             open !== null
-              ? { color: colors.text, fontSize: 16, lineHeight: 22 }
-              : { color: colors.muted, fontSize: 12 }
+              ? { color: colors.text, fontSize: 17, lineHeight: 24 }
+              : { color: colors.muted, fontSize: 14 }
           )
         ]),
         () => {
@@ -509,7 +517,7 @@ export default class SecretsScreen {
   _saidLine(): any {
     const undo = this._undo
     return view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-      text(style.say(this._said!), { color: colors.soft, fontSize: 13, flex: 1 }),
+      text(style.say(this._said!), { color: colors.soft, fontSize: 15, flex: 1 }),
       ...(undo === null
         ? []
         : [
@@ -520,7 +528,7 @@ export default class SecretsScreen {
                 undo()
                 this.render()
               },
-              { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
+              { color: colors.accent, fontWeight: '600', fontSize: 16 }
             )
           ])
     ])
@@ -528,7 +536,7 @@ export default class SecretsScreen {
 }
 
 function words(value: string): any {
-  return text(style.say(value), { color: colors.soft, fontSize: 14, lineHeight: 20 })
+  return text(style.say(value), { color: colors.soft, fontSize: 16, lineHeight: 23 })
 }
 
 // Why it didn't work, in words.
