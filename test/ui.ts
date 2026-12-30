@@ -7119,6 +7119,8 @@ test('the lock at the top says private or not, before it goes', (t) => {
   const { ui, thread, tomas, type, relays } = twoWays(t)
   type('hi')
   t.equal(thread._reads.root.locked, true)
+  t.equal(told(thread)[0], 'Over the internet')
+  t.notOk(told(thread).includes('Offline'), 'relays can’t tell who is there')
   relays(false)
   t.equal(thread._reads.root.locked, false)
   relays(true)

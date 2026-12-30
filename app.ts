@@ -74,7 +74,7 @@ import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc, { ircLower } from './lib/irc.ts'
-import { onNetwork } from './lib/internet.ts'
+import { onNetwork, whichNetwork } from './lib/internet.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
@@ -149,6 +149,7 @@ import Streets from './lib/streets.ts'
 import { background, stopNotice } from './lib/background.ts'
 import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
+import Checks from './lib/checks.ts'
 import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
@@ -408,7 +409,7 @@ const updates = starts.run(
   null
 )
 // The WebSockets open now (Nostr relays, ntfy servers), checked when the
-// phone wakes from sleep: one may have dropped with no word meanwhile, and
+// phone wakes from sleep, changes network, and now and then: one may have dropped with no word meanwhile, and
 // would wait forever for messages that never come (lib/probe.ts).
 const sockets = new Set<any>()
 // Places' own, checked only when ekho is opened again: public chat, not
@@ -440,6 +441,9 @@ function takeUpTopics(): void {
 const slept = new Slept({ every: 5_000 })
 slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
 slept.start()
+const checks = new Checks(whichNetwork)
+checks.on('due', (why: string) => probeSockets(why))
+checks.start()
 
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.

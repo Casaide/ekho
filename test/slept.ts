@@ -1,5 +1,7 @@
 import tap from 'bare-tap'
 import Slept from '../lib/slept.ts'
+import Checks from '../lib/checks.ts'
+import { whichNetwork } from '../lib/internet.ts'
 import { probe } from '../lib/probe.ts'
 import EventEmitter from 'bare-events'
 
@@ -14,6 +16,37 @@ test('notices a sleep: a tick that came long after the last', (t) => {
   t.equal(slept.tick(31_000 + 10 * 60_000), true)
   t.deepStrictEqual(woke, [10 * 60_000])
   t.equal(slept.tick(31_000 + 10 * 60_000 + 15_000), false, 'and awake after')
+})
+
+test('connections are checked now and then while the phone is awake', (t) => {
+  const checks = new Checks(() => 'wlan0', { most: 300_000, now: 0 })
+  const due: string[] = []
+  checks.on('due', (why: string) => due.push(why))
+  for (let now = 5_000; now < 300_000; now += 5_000) checks.tick(now)
+  t.deepStrictEqual(due, [])
+  checks.tick(300_000)
+  t.deepStrictEqual(due, ['a while'])
+  checks.tick(305_000)
+  t.equal(due.length, 1, 'and not again until later')
+})
+
+test('and at once when it changes network', (t) => {
+  let wifi = true
+  const read = () => {
+    const address = { address: '192.168.1.5', internal: false }
+    const mobile = { address: '10.40.0.9', internal: false }
+    return wifi ? { wlan0: [address], rmnet0: [mobile] } : { rmnet0: [mobile] }
+  }
+  const checks = new Checks(() => whichNetwork(read), { now: 0 })
+  const due: string[] = []
+  checks.on('due', (why: string) => due.push(why))
+  checks.tick(5_000)
+  t.deepStrictEqual(due, [])
+  wifi = false
+  checks.tick(10_000)
+  t.deepStrictEqual(due, ['a change of network'])
+  checks.tick(15_000)
+  t.equal(due.length, 1)
 })
 
 class FakeSocket extends EventEmitter {
