@@ -102,6 +102,7 @@ test('where people agreed on more, how it is used is asked, and a private first 
   await tap('Bulgaria')
   await tap('I carry it')
   t.ok(has('Your radio is ready for Bulgaria'))
+  t.ok(has('868 MHz · Short Fast'))
   t.notOk(has('change my radio'))
   t.notOk(has('433 MHz'), 'a frequency it is not made for is not offered')
   await tap('Done')
@@ -131,6 +132,31 @@ test('a radio made for another frequency can say so, and keeps it after', async 
   ui.setUpRadio('country')
   await tap('Germany')
   t.ok(has('Your radio is ready for Germany'), 'not sent back to 868')
+
+  await tap('Change')
+  await tap('Ukraine')
+  await tap('Change my radio')
+  t.equal(radio.settings.region, 14, 'nor where the same frequency goes by another name')
+})
+
+test('a country with one frequency asks only for the speed', async (t) => {
+  const { ui, has, tap } = open(t)
+  ui.setUpRadio('country')
+  await tap('United States')
+  t.notOk(has('Frequency and speed'))
+  await tap('Use another speed')
+  t.notOk(has('only if your radio or its box says so'))
+})
+
+test('settings from a link that it has already say so, and lead back to the chat', async (t) => {
+  const { ui, messenger, radio, has, tap } = open(t)
+  Object.assign(radio.settings, { region: EU_868, preset: SHORT_FAST })
+  const ana = messenger.addContact({ name: 'Ana', nostr: ['a'.repeat(64)] })
+  ui.select(ana)
+  ui.openLink(settingsLink(radio.settings, [...radio.channels.values()]), ana, true)
+  t.ok(has('Your radio has these already'))
+  await tap('Done')
+  t.equal(ui.page, 'thread')
 })
 
 test('another speed says who will not be heard any more', async (t) => {

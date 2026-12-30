@@ -233,9 +233,11 @@ export default class RadioSetupScreen {
       if (this._use === null) return
     }
     const others = COUNTRIES.find((c) => c.name === name)?.regions ?? []
-    // One already on another of its frequencies was made for it.
-    const own = others.includes(settings.region) ? settings.region : others[0]
-    const region = this._region ?? own
+    // One already on another of its frequencies was made for it, whatever
+    // the country it was last set for calls it.
+    const made = regionName(settings.region)
+    const own = settings.region === 0 ? undefined : others.find((o) => regionName(o) === made)
+    const region = this._region ?? own ?? others[0]
     const opts = { use: this._use, region, preset: this._preset ?? undefined }
     const change = name === null ? forRegion(region, this._preset ?? 0) : forCountry(name, opts)
     this._review(content, change, name === null ? undefined : 'your radio is ready for ' + name)
@@ -269,7 +271,9 @@ export default class RadioSetupScreen {
   _speed(content: Content, settings: RadioSettings): void {
     content.appendChild(says('radios only hear others with the same speed.'))
     this._presets(content, settings.region, this._preset ?? settings.preset)
-    if (this._preset !== null) this._review(content, { preset: this._preset, slot: 0 })
+    if (this._preset === null) return
+    const change = { preset: this._preset, slot: 0 }
+    this._review(content, change, 'your radio has this speed already')
   }
 
   _presets(content: Content, region: number, now: number | null): void {
@@ -415,6 +419,7 @@ export default class RadioSetupScreen {
     const what = news(now!, slots, change)
     if (isNothing(what)) {
       content.appendChild(says(ready + '.', colors.accent, this._country ? [this._country] : []))
+      content.appendChild(this._facts(now!))
       content.appendChild(button('done', () => this.ui.back(), primary()))
       return
     }
