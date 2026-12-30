@@ -203,7 +203,9 @@ export default class FileRelay {
     else if (type === 'OK') {
       const reason = typeof b === 'string' ? b : ''
       const no = FINAL.some((prefix) => reason.startsWith(prefix))
-      if (a === true || reason.startsWith('duplicate:')) settle(relay, id, null)
+      // It has a newer one of that piece: the same, by another clock.
+      const has = reason.startsWith('duplicate:') || reason.startsWith('replaced:')
+      if (a === true || has) settle(relay, id, null)
       else settle(relay, id, new Error(no ? 'RELAY_REFUSED' : 'RELAY_BUSY'))
     }
   }
