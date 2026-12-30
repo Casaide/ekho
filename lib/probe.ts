@@ -12,7 +12,7 @@ export interface Pingable {
 // again and asks for what it missed. A connection can drop with no word
 // (a phone asleep, a network changed, a router forgetting it), and then
 // waits forever for messages that never come.
-export function probe(socket: Pingable, timeout = 5_000): Promise<boolean | null> {
+export function probe(socket: Pingable, timeout = 10_000): Promise<boolean | null> {
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | null = null
     const done = (alive: boolean | null) => {

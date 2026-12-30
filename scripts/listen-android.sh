@@ -10,7 +10,7 @@
 #               and a saved contact's message is told with their name
 #   conversation  as ekho itself tells it: its channel, their conversation
 #   file        a photo a contact offers is told, in their conversation
-#   stranger    someone not saved: told apart, with no words of theirs
+#   stranger    someone not added: nothing told
 #   reopened    opening ekho clears it
 #   replayed    a relay drops and sends its 70 stored again: nothing told
 #   reconnected then a new one is
@@ -22,8 +22,8 @@
 #   tapped      ekho off screen, left on another chat: a tap on its message's
 #               notification opens the one who wrote, as Android didn't fold
 #               it with the lasting one (its tap would only open ekho)
-#   hung        ekho off screen on a phone that's awake, its connection dead
-#               with no word: it finds out, and tells of what it missed
+#   back        ekho off screen, the phone without a network for a while: once
+#               it's back, what was sent meanwhile is told soon after
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
@@ -142,8 +142,8 @@ tapped() {
   at=$(shows Friend)
   [ -z "$at" ] || adb shell input tap $at
   sleep 20
-  # At the top of the chat: only an open chat says who can read it.
-  if [ -n "$at" ] && [ -n "$(shows "$2")" ] && [ -n "$(shows private)" ]; then
+  # Only a page within ekho has the arrow back.
+  if [ -n "$at" ] && [ -n "$(shows "$2")" ] && [ -n "$(shows ‹)" ]; then
     echo "ok   $1 (opened the chat)"
   else
     echo "FAIL $1: the chat isn't open (notification at '$at', ekho pid '$(main_pid)')"
@@ -273,7 +273,7 @@ else
 fi
 curl -s -X POST $relay/stranger > /dev/null
 sleep 10
-check stranger 1 $stranger_id
+check stranger 0 $stranger_id
 if adb shell dumpsys notification --noredact | grep -A40 "id=$stranger_id" | grep -q "hello"; then
   echo "FAIL stranger: their words were shown"
   failed=1
@@ -345,17 +345,24 @@ curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
 sleep 8
 tapped tapped 'See you at seven'
 
-# Sent once: only a new connection has it.
+# Long enough without one that ekho waits a minute between its tries, and back
+# early in that minute.
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_HOME
 sleep 5
-curl -s -X POST $relay/hang > /dev/null
-curl -s -X POST $relay/wrap > /dev/null
-for _ in $(seq 42); do
-  sleep 10
+check before-back 0
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 35
+curl -s -X POST $relay/drop > /dev/null
+curl -s -X POST $relay/missed > /dev/null
+adb shell svc wifi enable
+adb shell svc data enable
+for _ in $(seq 10); do
+  sleep 2
   [ "$(told)" -gt 0 ] && break
 done
-check hung 1
+check back 1
 
 adb shell am force-stop $app
 sleep 3

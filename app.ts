@@ -409,8 +409,9 @@ const updates = starts.run(
   null
 )
 // The WebSockets open now (Nostr relays, ntfy servers), checked when the
-// phone wakes from sleep, changes network, and now and then: one may have dropped with no word meanwhile, and
-// would wait forever for messages that never come (lib/probe.ts).
+// phone wakes from sleep, changes network, and now and then: one may have
+// dropped with no word meanwhile, and would wait for messages that never come
+// (lib/probe.ts).
 const sockets = new Set<any>()
 // Places' own, checked only when ekho is opened again: public chat, not
 // worth waking for, but who's there is counted from them.
@@ -437,12 +438,23 @@ function takeUpTopics(): void {
     for (const url of setup.ntfy) ntfy.reconnect(url)
   })
 }
+// Relays that couldn't be reached try now rather than when their wait is over:
+// asleep, a minute's wait takes many.
+function retryRelays(): void {
+  guard('nostr: again', () => {
+    for (const link of relayLinks.values()) if (link.state === 'waiting') link.start()
+  })
+}
 // Ticks often, so a short wake has time left to connect again.
 const slept = new Slept({ every: 5_000 })
-slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
+slept.on('woke', (ms: number) => {
+  probeSockets(Math.round(ms / 60_000) + ' min asleep')
+  retryRelays()
+})
 slept.start()
 const checks = new Checks(whichNetwork)
 checks.on('due', (why: string) => probeSockets(why))
+checks.on('moved', () => retryRelays())
 checks.start()
 
 // ntfy: topics the user follows, subscribed over WebSocket and published
@@ -3925,6 +3937,7 @@ if (service !== null) {
     listened = null
     keepRunning()
     probeSockets('a while off screen', true)
+    retryRelays()
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.

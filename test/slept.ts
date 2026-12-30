@@ -28,6 +28,8 @@ test('connections are checked now and then while the phone is awake', (t) => {
   t.deepStrictEqual(due, ['a while'])
   checks.tick(305_000)
   t.equal(due.length, 1, 'and not again until later')
+  checks.tick(-600_000)
+  t.equal(due.length, 2, 'nor held up by a clock set back')
 })
 
 test('and at once when it changes network', (t) => {
@@ -39,12 +41,15 @@ test('and at once when it changes network', (t) => {
   }
   const checks = new Checks(() => whichNetwork(read), { now: 0 })
   const due: string[] = []
+  let moved = 0
   checks.on('due', (why: string) => due.push(why))
+  checks.on('moved', () => moved++)
   checks.tick(5_000)
   t.deepStrictEqual(due, [])
   wifi = false
   checks.tick(10_000)
   t.deepStrictEqual(due, ['a change of network'])
+  t.equal(moved, 1)
   checks.tick(15_000)
   t.equal(due.length, 1)
 })

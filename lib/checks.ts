@@ -1,10 +1,11 @@
 import EventEmitter from 'bare-events'
 
-// Says when connections are worth checking while the phone is awake: one can
-// drop with no word then too, as when it changes network or a router forgets
-// it, and nothing would notice. Asleep, no timer runs: lib/slept.ts has that.
+// Says when connections are worth checking: at once when this device changes
+// network, and now and then. A socket's own timers count only time awake, so on
+// a phone that sleeps in short stretches, too short for lib/slept.ts, one that
+// dropped with no word could go unnoticed for long.
 //
-// Events: due (why).
+// Events: moved, on another network or back on one; due (why), then too.
 export default class Checks extends EventEmitter {
   every: number
   most: number
@@ -33,8 +34,9 @@ export default class Checks extends EventEmitter {
     const on = this._network()
     const moved = on !== this._on
     this._on = on
-    if (!moved && now - this.last < this.most) return
+    if (!moved && Math.abs(now - this.last) < this.most) return
     this.last = now
+    if (moved) this.emit('moved')
     this.emit('due', moved ? 'a change of network' : 'a while')
   }
 }

@@ -25,8 +25,8 @@ export function onNetwork(read: () => Record<string, Address[]> = os.networkInte
   )
 }
 
-// Which networks this device is on, by its addresses there: other words once it
-// moves to another.
+// Which networks this device is on, by its addresses there, to tell that it
+// moved.
 export function whichNetwork(read: () => Record<string, Address[]> = os.networkInterfaces): string {
   try {
     return Object.entries(read())
