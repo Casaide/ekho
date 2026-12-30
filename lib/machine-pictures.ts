@@ -133,7 +133,9 @@ export default class MachinePictures {
   }
 
   _limit(from: string): void {
-    const theirs = [...this._all()].filter(([, c]) => c.from === from && c.state === 'coming')
+    const theirs = [...this._all()].filter(
+      ([, c]) => c.from === from && c.state === 'coming' && c.parts.includes(null)
+    )
     let bytes = theirs.reduce((sum, [, c]) => sum + size(c), 0)
     let count = theirs.length
     for (const [name, c] of theirs) {
