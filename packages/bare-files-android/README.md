@@ -74,10 +74,20 @@ files.release(folder)
 // many couldn't be opened.
 const shared = files.shared() // { text, files: [{ fd, name, size }], left, to }
 
-// Chats offered by name in the share menu, in place of those before. One
-// picked there is `to` in what was shared.
+// Chats offered by name in the share menu, in place of those before. Android
+// shows a few of every app's, by who was shared to before, their order and,
+// on some phones, how lately each was used: say so with `used` each time one is
+// written in. One picked there is `to` in what was shared.
 files.offer([
-  { id: 'ana', name: 'Ana', picture: null, person: true, files: true, link: 'app://chat/ana' }
+  {
+    id: 'ana',
+    name: 'Ana',
+    picture: null,
+    person: true,
+    files: true,
+    link: 'app://chat/ana',
+    used: true
+  }
 ])
 ```
 

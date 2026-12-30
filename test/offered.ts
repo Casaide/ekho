@@ -19,31 +19,73 @@ function fixture(t: any, opts: OfferedOptions = {}) {
     return contact
   }
   const names = () => given.at(-1)?.map((o) => o.name) ?? null
-  return { messenger, offered, given, person, names }
+  const used = () => given.at(-1)?.flatMap((o) => (o.used ? [o.name] : [])) ?? null
+  return { messenger, offered, given, person, names, used }
 }
+
+// As someone else's message comes in.
+const theirs = (text: string) =>
+  ({ text, from: 'someone', via: 'irc', state: 'received', time: 1_790_000_001_000 }) as never
 
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-test('the share menu offers the chats last written in, pinned ones first', (t: any) => {
+test('the share menu offers the latest chats, and pinned ones whatever their place', (t: any) => {
   const pinned = new Set<string>()
   const { messenger, offered, person, names } = fixture(t, { pinned: (c) => pinned.has(c.id) })
-  const [ana, bo, cy, di, ed] = ['Ana', 'Bo', 'Cy', 'Di', 'Ed'].map((name, i) =>
-    person(String(i + 1), name)
-  )
-  person('6', 'Never written to')
-  for (const contact of [ana, bo, cy, di, ed]) messenger.send(contact, 'hello')
+  const all = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jo']
+  const people = all.map((name, i) => person('123456789a'[i], name))
+  person('b', 'Never written to')
+  for (const contact of people) messenger.send(contact, 'hello')
   offered.update()
-  t.deepStrictEqual(names(), ['Ed', 'Di', 'Cy', 'Bo'], 'four at most')
-  pinned.add(ana.id)
+  t.deepStrictEqual(names(), ['Jo', 'Ivy', 'Hal', 'Gus', 'Fay', 'Ed', 'Di', 'Cy'], 'eight at most')
+  pinned.add(people[0].id)
   offered.update()
-  t.deepStrictEqual(names(), ['Ana', 'Ed', 'Di', 'Cy'])
+  t.deepStrictEqual(names(), ['Jo', 'Ivy', 'Hal', 'Gus', 'Fay', 'Ed', 'Di', 'Ana'])
+  for (const contact of people) pinned.add(contact.id)
+  for (const contact of people.slice(0, 4)) pinned.delete(contact.id)
+  messenger.send(people[1], 'hello again')
+  offered.update()
+  t.equal(names()![0], 'Bo', 'the latest is there however many are pinned')
+})
+
+test('someone who answers counts as talked to, and a channel only by what you say', (t: any) => {
+  const { messenger, offered, person, names, used } = fixture(t)
+  const ana = person('1', 'Ana')
+  const bo = person('2', 'Bo')
+  const trail = messenger.addChannel('#trail')
+  messenger.send(trail, 'anyone up there?')
+  messenger.send(ana, 'hello')
+  messenger.send(bo, 'hello')
+  offered.update()
+  t.deepStrictEqual(names(), ['Bo', 'Ana', '#trail'])
+  messenger.receive(ana, theirs('hi'))
+  messenger.receive(trail, theirs('hi all'))
+  offered.update()
+  t.deepStrictEqual(names(), ['Ana', 'Bo', '#trail'])
+  t.deepStrictEqual(used(), ['Ana'])
+})
+
+test("neither a machine's messages nor ekho's own lines count as talking", (t: any) => {
+  const { messenger, offered, given, person, names } = fixture(t)
+  const ana = person('1', 'Ana')
+  const server = person('2', 'Server')
+  server.machine = { key: '2'.repeat(64) } as never
+  const bo = person('3', 'Bo')
+  for (const contact of [ana, server, bo]) messenger.send(contact, 'hello')
+  offered.update()
+  const times = given.length
+  messenger.receive(server, theirs('disk is full'))
+  messenger.receive(ana, { ...(theirs('Ana added you') as object), notice: true } as never)
+  offered.update()
+  t.equal(given.length, times)
+  t.deepStrictEqual(names(), ['Bo', 'Server', 'Ana'])
 })
 
 test('one only others write in is not offered, nor one with its notifications off', (t: any) => {
   const { messenger, offered, names } = fixture(t)
   const trail = messenger.addChannel('#trail')
   const busy = messenger.addChannel('#busy')
-  messenger.receive(busy, { text: 'hi all', from: 'someone', via: 'irc' } as never)
+  messenger.receive(busy, theirs('hi all'))
   messenger.send(trail, 'anyone up there?')
   offered.update()
   t.deepStrictEqual(names(), ['#trail'])
@@ -63,13 +105,20 @@ test('it says who takes files, and whether it is a person', (t: any) => {
   messenger.send(ana, 'hello')
   offered.update()
   t.deepStrictEqual(given.at(-1), [
-    { id: ana.id, name: 'Ana', picture: '/pictures/ana.png', person: true, files: true },
-    { id: trail.id, name: '#trail', picture: null, person: false, files: false }
+    {
+      id: ana.id,
+      name: 'Ana',
+      picture: '/pictures/ana.png',
+      person: true,
+      files: true,
+      used: true
+    },
+    { id: trail.id, name: '#trail', picture: null, person: false, files: false, used: true }
   ])
 })
 
-test('it follows what is written by itself, and the same is not given again', async (t: any) => {
-  const { messenger, given, person, names } = fixture(t)
+test('it follows what is written by itself, and says each time a chat is used', async (t: any) => {
+  const { messenger, offered, given, person, names, used } = fixture(t)
   const ana = person('1', 'Ana')
   messenger.send(ana, 'hello')
   await later(40)
@@ -77,7 +126,14 @@ test('it follows what is written by itself, and the same is not given again', as
   const times = given.length
   messenger.send(ana, 'again')
   await later(40)
-  t.equal(given.length, times)
+  t.equal(given.length, times + 1)
+  t.deepStrictEqual(used(), ['Ana'])
+  offered.update()
+  t.equal(given.length, times + 1, 'the same is not given again')
+  messenger.send(person('2', 'Bo'), 'hello')
+  await later(40)
+  t.deepStrictEqual(names(), ['Bo', 'Ana'])
+  t.deepStrictEqual(used(), ['Bo'], 'only the one written to')
 })
 
 test('turned off, no chat is left there', (t: any) => {
