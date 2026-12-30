@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: holepunchto/actions/node-base@v1
       - run: npm run lint
+      # The app joined as it's built still means what it did.
+      - run: npm run test:build
       # How the listener opens messages while ekho is closed, on a JVM.
       - run: sh packages/bare-foreground-service-android/test/check.sh
       - run: sh packages/bare-files-android/test/check.sh

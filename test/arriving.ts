@@ -123,3 +123,52 @@ test('dark or light by itself: what is being written stays, and it changes once 
   ui.render()
   t.equal(look.current.night, true)
 })
+
+test('ekho opens on the chats alone: finding people is made after, or when it’s asked for', (t) => {
+  const { ui } = open(t, OURS)
+  const chats = (ui as any)._chats
+  t.equal(chats._begins, null, 'no first page, with a chat there')
+  t.equal(chats._found, null)
+
+  ui._chats.search(true)
+  t.equal(chats._found.root.style.display, 'flex')
+  t.equal(chats._list.style.display, 'none')
+  ui._chats.search(false)
+  t.equal(chats._found.root.style.display, 'none')
+
+  const other = open(t, OURS).ui
+  other._chats.warm()
+  t.equal((other as any)._chats._found.root.style.display, 'none', 'made, and not shown')
+})
+
+test('held as ekho starts, it draws once with all it was given, or by itself after', async (t) => {
+  const make = () => {
+    const messenger = new Messenger({ mesh: true })
+    const setup = { ...fresh(), lora: true, mesh: true }
+    const choice = new RadioChoice(OURS)
+    const opts = { compact: true, onboarded: true, setup, choice, held: true }
+    return new Ui(messenger, { wore() {} } as never, opts)
+  }
+  const ui = make()
+  show(t, ui)
+  let drawn = 0
+  const chats = ui._chats as any
+  const list = chats._renderList
+  chats._renderList = function () {
+    drawn++
+    list.call(this)
+  }
+  ui.setWidth(390)
+  ui.render()
+  t.equal(drawn, 0)
+  ui.release()
+  t.equal(drawn, 1)
+  ui.release()
+  t.equal(drawn, 1, 'only what was held')
+
+  const left = make()
+  show(t, left)
+  t.equal((left._chats as any)._rows.size, 0)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.ok((left._chats as any)._rows.size > 0, 'never left undrawn')
+})

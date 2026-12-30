@@ -21,18 +21,26 @@ const SCENE_SHARP = 2
 // Raised when any of them is drawn another way, so none from before is shown.
 const DRAWN = 7
 
+// Whether a file of this name is one of them.
+export function isDrawn(name: string): boolean {
+  return name.startsWith('card-')
+}
+
 // Cards, and what goes with them, as files in `dir`: all an image view takes.
 // Each is drawn the first time it's wanted and kept. Null when one can't be
 // written: a full disk costs the picture, not the page.
 export default class Pictures {
   dir: string
   letters: Letters
+  version: string
   _warned: boolean
 
-  // `letters`: their outlines (letters.bin).
-  constructor(dir: string, letters: Uint8Array) {
+  // `letters`: their outlines (letters.bin). `version`: ekho's, as another may
+  // draw them another way, and they're kept from one start to the next.
+  constructor(dir: string, letters: Uint8Array, version = '') {
     this.dir = dir
     this.letters = new Letters(letters)
+    this.version = version
     this._warned = false
   }
 
@@ -133,7 +141,10 @@ export default class Pictures {
   }
 
   _name(what: unknown[]): string {
-    const hash = b4a.toString(sha256(b4a.from(JSON.stringify([DRAWN, ...what]))), 'hex')
+    const hash = b4a.toString(
+      sha256(b4a.from(JSON.stringify([DRAWN, this.version, ...what]))),
+      'hex'
+    )
     return 'card-' + hash.slice(0, 32) + '.bmp'
   }
 

@@ -21,7 +21,7 @@
 set -e
 
 if [ -z "$WORKER" ]; then
-  npx bare-build app.ts \
+  node scripts/build.cjs app.ts \
     --host linux-x64 \
     --runtime bare-native/runtime \
     --defer bare-navigation-android \

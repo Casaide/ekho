@@ -12,6 +12,7 @@ import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
   breathes,
+  restyle,
   colors,
   lock,
   view,
@@ -73,7 +74,10 @@ export default class Chats {
   _searching: any
   _cancel: any
   _list: any
-  _find: Find
+  // Search results, and what shows with no chats yet: made when first asked for,
+  // as ekho opens on neither.
+  _found: Find | null
+  _begins: Start | null
   // Showing search results instead of conversations: the search field was
   // tapped, until cancelled.
   searching: boolean
@@ -88,8 +92,7 @@ export default class Chats {
   _removed: any
   _forget: ReturnType<typeof setTimeout> | null
   _empty: any
-  _start: Start
-  // Whether that's what shows, with no chats yet.
+  // Whether there are no chats yet, and the start page shows instead.
   starting: boolean
   _field: any
   // Showing message requests instead of chats.
@@ -111,7 +114,8 @@ export default class Chats {
     this._search.style = { ...style.search().field, flex: 1 }
     this._search.focusRing = false
     this.searching = false
-    this._find = new Find(ui)
+    this._found = null
+    this._begins = null
     // Tapping the field shows who's close by; typing searches once it pauses.
     this._typing = null
     this._search.on('change', () => {
@@ -153,7 +157,6 @@ export default class Chats {
     this._requestsRow = view({})
     this._requestsKey = ''
     this._empty = text('', { color: colors.muted, fontSize: 14, padding: 18 })
-    this._start = new Start(ui)
     this.starting = false
     this._list = scroll({})
     this._top = 0
@@ -214,9 +217,27 @@ export default class Chats {
       this._tap,
       this._news,
       this._list,
-      this._removed,
-      this._find.root
+      this._removed
     ])
+  }
+
+  get _find(): Find {
+    if (this._found === null) {
+      this._found = new Find(this.ui)
+      restyle(this._found.root, { display: this.searching ? 'flex' : 'none' })
+      this.root.appendChild(this._found.root)
+    }
+    return this._found
+  }
+
+  get _start(): Start {
+    this._begins ??= new Start(this.ui)
+    return this._begins
+  }
+
+  // What a tap here shows next, made before it.
+  warm(): void {
+    void this._find
   }
 
   _title(): any {
@@ -271,9 +292,8 @@ export default class Chats {
     this._field.style = { ...this._field.style, display: this.searching ? 'flex' : 'none' }
     this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
-    this._find.root.style = {
-      ...this._find.root.style,
-      display: this.searching ? 'flex' : 'none'
+    if (this.searching || this._found !== null) {
+      restyle(this._find.root, { display: this.searching ? 'flex' : 'none' })
     }
     if (this.searching) this._find.render(this._search.value)
     else this._renderList()
@@ -283,7 +303,7 @@ export default class Chats {
   // the conversations.
   search(on: boolean): void {
     this.searching = on
-    this._find.reset()
+    this._found?.reset()
     if (!on) {
       this._search.value = ''
       this._search.blur()
@@ -365,7 +385,7 @@ export default class Chats {
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._empty || child === this._start.root || child === this._requestsRow) {
+      if (child === this._empty || child === this._begins?.root || child === this._requestsRow) {
         detach(child)
       } else child.destroy()
     }

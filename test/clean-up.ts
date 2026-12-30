@@ -383,6 +383,22 @@ test('drawn pictures go after a week, copies put aside after a month, and nothin
   t.deepStrictEqual(left.sort(), [face, 'mine.bmp', 'signal-c.bmp'].sort())
 })
 
+test('a drawn picture still wanted stays however old, and an empty one is drawn again', async (t) => {
+  const root = dir(t)
+  const now = Date.now()
+  const draw = () => new Uint8Array(3)
+  const old = (now - 9 * DAY) / 1000
+  for (const name of ['card-a.bmp', 'card-b.bmp']) {
+    fs.utimesSync(drawnFile(root, name, draw, false), old, old)
+  }
+  drawnFile(root, 'card-a.bmp', draw, false)
+  await dropDrawn(root, now)
+  t.deepStrictEqual(fs.readdirSync(root), ['card-a.bmp'])
+
+  fs.writeFileSync(path.join(root, 'card-a.bmp'), '')
+  t.equal(fs.statSync(drawnFile(root, 'card-a.bmp', draw, false)).size, 3)
+})
+
 test('a copy put aside of your notes is never let go', async (t) => {
   const root = dir(t)
   const now = Date.now()

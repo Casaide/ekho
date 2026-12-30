@@ -105,7 +105,7 @@ jobs:
         run: mkdir -p ~/.android && cp android/debug.keystore ~/.android/debug.keystore
       - name: Build
         run: >
-          npx bare-build app.ts
+          node scripts/build.cjs app.ts
           --host android-arm64
           --runtime bare-native/runtime
           --name ekho
@@ -132,7 +132,7 @@ jobs:
       # a change that breaks it shows before a release.
       - name: App bundle
         run: >
-          npx bare-build app.ts
+          node scripts/build.cjs app.ts
           --package
           --host android-arm64
           --runtime bare-native/runtime

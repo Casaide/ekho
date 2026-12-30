@@ -103,6 +103,7 @@ import { rulesFor } from './lib/wake.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import appMenu from '#app-menu'
+import nightPhone from '#night'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Storage from './lib/storage.ts'
@@ -588,7 +589,7 @@ let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
 // The cards drawn for everyone, and the landscapes (lib/cards/).
-const cards = new Cards(path.join(DATA, 'pictures'), letters)
+const cards = new Cards(path.join(DATA, 'pictures'), letters, pkg.version)
 setPictures(cards)
 const lands = starts.run('card pictures', () => new Lands(relief, towns), null)
 if (lands !== null) setLies((seed) => lands.of(seed))
@@ -639,9 +640,11 @@ const where = part(
 // By day, by night or as the phone is (lib/theme.ts): a device's own choice,
 // never sent to linked devices.
 let theme: string | undefined = saved?.theme
-// Before the window has anything in it, there's no telling.
+// Before the window has anything in it, only a phone can tell: found out after,
+// every page would be drawn twice as ekho opens.
 let windowed = false
-followSystem(() => windowed && Appearance.getColorScheme() === 'dark')
+const darkPhone = starts.run('dark or light', () => nightPhone(), false)
+followSystem(() => (windowed ? Appearance.getColorScheme() === 'dark' : darkPhone))
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false
@@ -2120,7 +2123,8 @@ const ui = new Ui(
     theme,
     developer,
     version: pkg.version,
-    previews
+    previews,
+    held: true
   }
 )
 ui.onNetwork = onNetwork
@@ -2708,9 +2712,10 @@ function makePhotos(): Photos {
 }
 
 // In its chat before the first pause here, so before anything shows, with its
-// photos to draw.
+// photos to draw. Only now is anything drawn: once, with all it has.
 const first = startsIn()
 if (first !== null) ui.arrive(first)
+ui.release()
 
 // Everything saved, in one locked file, and one brought back: it waits in
 // ekho's folder and takes over at the next start (lib/restore.ts).
