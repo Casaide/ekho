@@ -61,6 +61,8 @@ export default class RelayMachines extends EventEmitter {
   _wrote: Map<string, number>
   // When each was last told something, by the date on it (ms).
   _dated: Map<string, number>
+  // When one was last to be told again that pictures are off, up or not.
+  _corrected: Map<string, number>
   _tried: Map<string, { address: string; at: number }>
   // Those a relay took nothing for: tried again then, longer each time.
   _refused: Map<string, { until: number; wait: number }>
@@ -76,6 +78,7 @@ export default class RelayMachines extends EventEmitter {
     this._telling = new Map()
     this._wrote = new Map()
     this._dated = new Map()
+    this._corrected = new Map()
     this._tried = new Map()
     this._refused = new Map()
     this._timer = null
@@ -91,8 +94,11 @@ export default class RelayMachines extends EventEmitter {
     messenger.on('machine', ((contact: Contact) => this._forget(contact.machine!.key)) as never)
     messenger.on('machine-pictures', ((contact: Contact) => this._again(contact)) as never)
     messenger.on('machine-pictures-off', ((contact: Contact) => {
-      const at = this._dated.get(contact.machine!.key) ?? -Infinity
-      if (this._opts.now() - at < OFF) return
+      const { key } = contact.machine!
+      const now = this._opts.now()
+      const at = Math.max(this._dated.get(key) ?? 0, this._corrected.get(key) ?? 0)
+      if (now - at < OFF) return
+      this._corrected.set(key, now)
       this._again(contact)
       this.sync()
     }) as never)
