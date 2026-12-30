@@ -22,9 +22,10 @@ export const TYPE = 'ekho/picture'
 export const PARTS = 32
 export const PART = 11 * 1024
 // From one machine, unfinished: past this many bytes or pictures, the ones
-// that got nothing for longest go.
+// that got nothing for longest go. What's left of those is passed over when it
+// comes: begun again they'd never be whole, and would push out ones that can be.
 const HELD = 16 * 1024 * 1024
-const OPEN = 64
+const OPEN = 1000
 // One with nothing new for this long is forgotten.
 const WAIT = 7 * 24 * 60 * 60_000
 // A whole one's parts stay until its line in the chat is surely saved: if
@@ -32,6 +33,8 @@ const WAIT = 7 * 24 * 60 * 60_000
 const SETTLED = 10 * 60_000
 const TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const INFO = 'info.json'
+const GIVEN = 'given'
+const OVER = 'over'
 
 export interface Picture {
   name: string
@@ -52,10 +55,12 @@ interface Coming {
   from: string
   type: string
   name: string
-  parts: (Uint8Array | null)[]
-  // When its newest part came, or it was whole.
+  // How big each is once it's in the folder, else the part itself; null for
+  // one that hasn't come.
+  parts: (Uint8Array | number | null)[]
+  // When its newest part came, it was whole, or it was one too many.
   at: number
-  given: boolean
+  state: 'coming' | 'given' | 'over'
 }
 
 export interface MachinePicturesOptions {
@@ -90,15 +95,15 @@ export default class MachinePictures {
     let coming = all.get(name)
     if (coming === undefined) {
       const { type, name: called } = part
-      coming = { from, type, name: called, parts: empty(part.n), at: 0, given: false }
+      coming = { from, type, name: called, parts: empty(part.n), at: 0, state: 'coming' }
       this._write(name, INFO, JSON.stringify({ from, type, name: called, n: part.n }))
     }
     const same =
       coming.parts.length === part.n && coming.type === part.type && coming.name === part.name
-    if (!same || coming.given) return null
+    if (!same || coming.state !== 'coming') return null
     if (coming.parts[part.i] === null) {
-      coming.parts[part.i] = part.data
-      this._write(name, String(part.i), part.data)
+      const kept = this._write(name, String(part.i), part.data)
+      coming.parts[part.i] = kept ? part.data.byteLength : part.data
     }
     coming.at = this._now()
     all.delete(name)
@@ -108,10 +113,9 @@ export default class MachinePictures {
       return null
     }
 
-    const data = b4a.concat(coming.parts as Uint8Array[])
-    if (this.dir === null) all.delete(name)
-    coming.given = true
-    coming.parts = empty(part.n)
+    const data = this._whole(name, coming)
+    if (data === null) return null
+    this._close(name, coming, 'given')
     return { name: coming.name, type: coming.type, data }
   }
 
@@ -119,7 +123,7 @@ export default class MachinePictures {
   tidy(): void {
     const now = this._now()
     for (const [name, c] of this._all()) {
-      if (now - c.at > (c.given ? SETTLED : WAIT)) this._drop(name)
+      if (now - c.at > (c.state === 'given' ? SETTLED : WAIT)) this._drop(name)
     }
   }
 
@@ -129,19 +133,51 @@ export default class MachinePictures {
   }
 
   _limit(from: string): void {
-    const theirs = [...this._all()].filter(([, c]) => c.from === from && !c.given)
+    const theirs = [...this._all()].filter(([, c]) => c.from === from && c.state === 'coming')
     let bytes = theirs.reduce((sum, [, c]) => sum + size(c), 0)
     let count = theirs.length
     for (const [name, c] of theirs) {
       if (bytes <= HELD && count <= OPEN) return
       bytes -= size(c)
       count--
-      this._drop(name)
+      this._close(name, c, 'over')
     }
+  }
+
+  // Its parts together, or null when one can't be read: it may come again.
+  _whole(name: string, coming: Coming): Uint8Array | null {
+    const { parts } = coming
+    const read = (part: Uint8Array | number | null, i: number) =>
+      typeof part === 'number' ? fs.readFileSync(path.join(this.dir!, name, String(i))) : part
+    try {
+      return b4a.concat(parts.map(read) as Uint8Array[])
+    } catch (err) {
+      this._warn(err as Error)
+      this._drop(name)
+      return null
+    }
+  }
+
+  // Takes no more parts. Those of one given stay in the folder a while; those of
+  // one too many go.
+  _close(name: string, coming: Coming, state: 'given' | 'over'): void {
+    if (state === 'over') {
+      this._remove(name)
+      const { from, type, name: called, parts } = coming
+      this._write(name, INFO, JSON.stringify({ from, type, name: called, n: parts.length }))
+    }
+    coming.state = state
+    coming.at = this._now()
+    coming.parts = empty(coming.parts.length)
+    this._write(name, state === 'given' ? GIVEN : OVER, '')
   }
 
   _drop(name: string): void {
     this._all().delete(name)
+    this._remove(name)
+  }
+
+  _remove(name: string): void {
     if (this.dir === null) return
     try {
       fs.rmSync(path.join(this.dir, name), { recursive: true, force: true })
@@ -151,15 +187,17 @@ export default class MachinePictures {
   }
 
   // Whole or not at all: one cut short would spoil the picture.
-  _write(name: string, file: string, data: string | Uint8Array): void {
-    if (this.dir === null) return
+  _write(name: string, file: string, data: string | Uint8Array): boolean {
+    if (this.dir === null) return false
     try {
       const folder = path.join(this.dir, name)
       fs.mkdirSync(folder, { recursive: true })
       fs.writeFileSync(path.join(folder, file + '.new'), data)
       fs.renameSync(path.join(folder, file + '.new'), path.join(folder, file))
+      return true
     } catch (err) {
       this._warn(err as Error)
+      return false
     }
   }
 
@@ -168,12 +206,14 @@ export default class MachinePictures {
     this._coming = new Map()
     if (this.dir === null || !fs.existsSync(this.dir)) return this._coming
     const kept: [string, Coming][] = []
-    for (const name of fs.readdirSync(this.dir) as string[]) {
+    for (const name of this._names()) {
       try {
-        kept.push([name, this._read(path.join(this.dir, name))])
+        const coming = this._read(path.join(this.dir, name))
+        if (coming === null) this._remove(name)
+        else kept.push([name, coming])
       } catch (err) {
         this._warn(err as Error)
-        this._drop(name)
+        this._remove(name)
       }
     }
     kept.sort((a, b) => a[1].at - b[1].at)
@@ -181,19 +221,35 @@ export default class MachinePictures {
     return this._coming
   }
 
-  _read(folder: string): Coming {
+  _names(): string[] {
+    try {
+      return fs.readdirSync(this.dir!) as string[]
+    } catch (err) {
+      this._warn(err as Error)
+      return []
+    }
+  }
+
+  // As it was kept. One given lately may be given again, as ekho may have ended
+  // before that was saved; null for one given longer ago.
+  _read(folder: string): Coming | null {
+    const given = path.join(folder, GIVEN)
+    if (fs.existsSync(given) && this._now() - fs.statSync(given).mtimeMs > SETTLED) return null
     const { from, type, name, n } = JSON.parse(
       b4a.toString(fs.readFileSync(path.join(folder, INFO)) as Uint8Array)
     )
     const parts = empty(n)
+    const state = fs.existsSync(path.join(folder, OVER)) ? 'over' : 'coming'
     let at = fs.statSync(path.join(folder, INFO)).mtimeMs
     for (let i = 0; i < n; i++) {
       const file = path.join(folder, String(i))
       if (!fs.existsSync(file)) continue
-      parts[i] = fs.readFileSync(file) as Uint8Array
-      at = Math.max(at, fs.statSync(file).mtimeMs)
+      const { size, mtimeMs } = fs.statSync(file)
+      // Cut short by the phone going off: it didn't come.
+      if (size > 0) parts[i] = size
+      at = Math.max(at, mtimeMs)
     }
-    return { from, type, name, parts, at, given: false }
+    return { from, type, name, parts, at, state }
   }
 }
 
@@ -221,10 +277,11 @@ export function readPart(body: string): Part | null {
   return { id: p.id, i: p.i, n: p.n, type: p.type, name: p.name, data }
 }
 
-function empty(n: number): (Uint8Array | null)[] {
+function empty(n: number): (Uint8Array | number | null)[] {
   return new Array(n).fill(null)
 }
 
 function size(c: Coming): number {
-  return c.parts.reduce((sum, part) => sum + (part?.byteLength ?? 0), 0)
+  const bytes = c.parts.map((part) => (typeof part === 'number' ? part : (part?.byteLength ?? 0)))
+  return bytes.reduce((sum, n) => sum + n, 0)
 }

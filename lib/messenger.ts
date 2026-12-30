@@ -4957,11 +4957,15 @@ export default class Messenger extends EventEmitter {
     if (part === null) return
     // One here already, or deleted: a relay may give its parts again.
     const id = pictureName(m.from, part.id)
-    if (this._gone.has(id) || this.thread(machine).some((o) => o.rumor === id)) return
+    // Its file has the same name, by which a line was made again if ekho ended
+    // before this one was saved.
+    const named = id.slice(0, 32)
+    const here = (o: Message) => o.rumor === id || o.file?.id === named
+    if (this._gone.has(id) || this.thread(machine).some(here)) return
     const file = this.pictures.take(m.from, part)
     if (file === null) return
     const whole = { ...m, id, text: '', data: undefined, file }
-    const said = fileIn(whole)
+    const said = fileIn(whole, named)
     this._takeNostr(machine, whole, said)
     this.emit('file', machine, said.file, file.data, { from: m.from, saved: true })
     this.emit('machine-wrote', machine)
@@ -6043,10 +6047,12 @@ function fileLine(file: SentFile): string {
 }
 
 // One that came whole in a message, under an id of its own here.
-function fileIn(m: Incoming): { text?: string; file?: SentFile } {
+function fileIn(
+  m: Incoming,
+  id = b4a.toString(crypto.randomBytes(16), 'hex')
+): { text?: string; file?: SentFile } {
   if (m.file === undefined) return {}
   const { name, type, data } = m.file
-  const id = b4a.toString(crypto.randomBytes(16), 'hex')
   const called = clean(name && name !== 'file' ? name : unnamed(type ?? undefined))
   // Every sound there is a voice note: what Bitchat's apps play in the chat.
   const ms = type === 'audio/mp4' ? soundLength(data) : null

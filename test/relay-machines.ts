@@ -236,7 +236,7 @@ function inParts(id: string, picture: Uint8Array, n = 3): string[] {
   )
 }
 
-const id = (i: number) => 'ab12cd' + String(i).padStart(2, '0')
+const id = (i: number) => 'ab12cd' + String(i).padStart(4, '0')
 
 test('many pictures sent while ekho was closed all come, their parts in any order', async (t) => {
   const s = setup()
@@ -306,6 +306,27 @@ test('a picture whose parts came before and after ekho closed is whole', async (
   for (const { machines } of [later, again]) machines.close()
 })
 
+test('a line made again from its file, as ekho ended before it was saved, is not doubled', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(PUBLIC, RELAY)
+  const files: any[] = []
+  s.messenger.on('file', (_: any, file: any) => files.push(file))
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const parts = inParts(id(1), b4a.alloc(3000, 1))
+  const send = async () => {
+    for (const body of parts) s.server.send(to, { text: '', data: { type: PICTURE, body } })
+    await settle()
+  }
+  await send()
+  const [msg] = s.messenger.thread(contact)
+  delete msg.rumor
+  await send()
+  t.equal(s.messenger.thread(contact).length, 1)
+  t.equal(files.length, 1)
+  s.machines.close()
+})
+
 test('a picture whose parts come again shows once', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
@@ -338,11 +359,14 @@ test('unfinished pictures past what is kept go, the oldest first', (t) => {
     name: 'a.png',
     data: b4a.alloc(10, n)
   })
-  for (let n = 0; n < 65; n++) t.equal(pictures.take('ab', part(n, 0)), null)
-  t.equal(pictures.take('ab', part(0, 1)), null, 'the oldest is gone')
-  t.equal(pictures.take('ab', part(64, 1))!.data.byteLength, 20)
+  let whole = 0
+  for (let n = 0; n < 1200; n++) if (pictures.take('ab', part(n, 0)) !== null) whole++
+  t.equal(whole, 0)
+  for (let n = 0; n < 1200; n++) if (pictures.take('ab', part(n, 1)) !== null) whole++
+  t.equal(whole, 1000, 'only the extra ones are lost')
+  pictures.take('ab', part(2000, 0))
   time.tick(8 * 24 * 60 * 60_000)
-  t.equal(pictures.take('ab', part(63, 1)), null, 'and what waited over a week')
+  t.equal(pictures.take('ab', part(2000, 1)), null, 'and what waited over a week')
 })
 
 test('one step: added, told where to write, and it writes', async (t) => {

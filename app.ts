@@ -571,12 +571,12 @@ const messengerOpts = {
     : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
-  // Sealing a message holds the screen for longer than a tap should take
-  // (some 100 ms on a phone), so what you wrote is drawn first.
   pictures: new MachinePictures({
     dir: path.join(DATA, 'machine-pictures'),
     warn: (err) => log.warn('machine pictures: ' + err.message)
   }),
+  // Sealing a message holds the screen for longer than a tap should take
+  // (some 100 ms on a phone), so what you wrote is drawn first.
   later: (fn: () => void) => {
     // Counted from the end of this turn, once it's drawn, however long that
     // takes.

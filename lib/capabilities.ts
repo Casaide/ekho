@@ -107,7 +107,9 @@ export function answer(
       const cell = places(source).find((c) => same(c, wanted) || same(source.placeName(c), wanted))
       const chat = cell === undefined ? null : source.placeChat(cell)
       if (chat === null) throw new Refused('failed', 'not following ' + wanted)
-      const lines = open(source.thread(chat)).map((m) => line(m, source.placeName(cell!)))
+      // One linked into a channel is that channel's, where both are one chat.
+      const where = chat.id.startsWith(PLACE) ? source.placeName(cell!) : chat.nicks[0]
+      const lines = open(source.thread(chat)).map((m) => line(m, where))
       return { messages: newest(lines, count(params.limit, LIMIT, 200)) }
     }
     default:

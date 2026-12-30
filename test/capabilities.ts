@@ -131,7 +131,11 @@ test('a place, by its name', (t) => {
   t.equal(ask('place.recent', { place: 'Bansko' }).messages[0].text, 'snow today')
   t.equal(ask('place.recent', { place: 'sx8d' }).messages[0].text, 'snow today', 'or its code')
   const [first] = ask('place.recent', { place: 'razlog' }).messages
-  t.deepStrictEqual([first.text, first.where], ['здрасти', 'razlog'], 'one linked into a channel')
+  t.deepStrictEqual(
+    [first.text, first.where],
+    ['здрасти', '#bulgaria'],
+    'one linked into a channel'
+  )
   t.throws(() => ask('place.recent', { place: 'sofia' }), /not following sofia/)
 })
 
