@@ -188,13 +188,13 @@ before=$(records)
 camera
 check 'back: the camera opened' "$(opened)"
 for _ in 1 2 3; do
-  [ -n "$(middle text '^SEND$')" ] && break
+  [ -n "$(middle text '^[Mm]essage$')" ] && break
   adb shell input keyevent KEYCODE_BACK
   sleep 3
 done
 sleep 3
 check 'back: nothing sent' "$([ "$(records)" = "$before" ] && echo 1 || echo 0)"
-check 'back: in the chat' "$(shows '^SEND$')"
+check 'back: in the chat' "$(shows '^[Mm]essage$')"
 
 camera
 check 'ended: the camera opened' "$(opened)"

@@ -271,11 +271,11 @@ test('notes: written, changed, deleted and put back on the screen', async (t) =>
   ui.showNotes()
   t.ok(/only you see your notes/i.test(shown(ui)))
   type(ui, '  Ask Lena about the solar controller \n')
-  await press(ui, 'Save')
+  await press(ui, 'read')
   t.deepStrictEqual(said(notes), ['Ask Lena about the solar controller'])
   t.equal(ui._notes._input.value, '')
   t.notOk(/only you see your notes/i.test(shown(ui)))
-  await press(ui, 'Save')
+  await press(ui, 'read')
   t.equal(notes.list().length, 1, 'nothing typed, nothing saved')
 
   ui._notes._open = notes.list()[0].id
@@ -283,7 +283,7 @@ test('notes: written, changed, deleted and put back on the screen', async (t) =>
   await press(ui, 'Edit')
   t.equal(ui._notes._input.value, 'Ask Lena about the solar controller')
   type(ui, 'Ask Lena')
-  await press(ui, 'Save')
+  await press(ui, 'read')
   t.deepStrictEqual(said(notes), ['Ask Lena'])
   t.ok(/edited/i.test(shown(ui)))
 
@@ -310,7 +310,7 @@ test('notes: back closes what is open on them first, and what is typed stays', (
   t.equal(ui._notes._input.value, 'half a')
   ui.setTheme('night')
   t.equal(ui._notes._input.value, 'half a', 'and by night')
-  t.ok(shown(ui).includes('Save'))
+  t.equal(ui._notes._composer._send.icon, 'read')
 })
 
 test('notes: too long for one is said, and not saved', (t) => {

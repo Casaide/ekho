@@ -121,7 +121,7 @@ granted() {
 # The microphone has no words: it's right of the message box's own.
 find_mic() {
   for _ in $(seq 10); do
-    at=$(middle text '^message$')
+    at=$(middle text '^[Mm]essage$')
     [ -n "$at" ] && y=${at#* } && return 0
     sleep 1
   done
@@ -198,7 +198,7 @@ find_mic
 adb shell input tap 998 "$y"
 sleep 3
 shot voice-tapped
-# What's on screen can't be read while it counts: SEND is where the microphone was.
+# What's on screen can't be read while it counts: send is where the microphone was.
 check 'tapped: recording' "$(fresh)"
 adb shell input tap 998 "$y"
 sleep 3
@@ -215,7 +215,7 @@ adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.L
   "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
 sleep 4
 shot voice-left
-check 'left: it waits, not sent' "$(shows '^SEND|^Send$')"
+check 'left: it waits, not sent' "$(fresh)"
 
 # Play is left of a note's length.
 at=$(middle text '^0:0[2-4]$')

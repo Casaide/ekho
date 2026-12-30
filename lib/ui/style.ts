@@ -3,6 +3,10 @@ import type { Paper } from '../cards/traits.ts'
 
 const { colors } = theme
 
+// Send, across, and what's round it under and beside the words.
+const DISC = 40
+const AROUND = 9
+
 // Names in the app's own words that have capitals of their own.
 const NAMES: Record<string, string> = {
   irc: 'IRC',
@@ -428,12 +432,21 @@ const style = {
     // stays a line.
     end(beside: boolean) {
       return beside
-        ? { flexDirection: 'row', alignItems: 'center', gap: 8 }
-        : { alignItems: 'flex-end' }
+        ? { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }
+        : { alignSelf: 'stretch', justifyContent: 'flex-end' }
     },
-    // The count and the cross.
-    corner(on: boolean) {
-      return { display: on ? 'flex' : 'none', flexDirection: 'row', alignItems: 'center' }
+    // The count and the cross: the cross in the box's corner, straight over
+    // send.
+    corner(on: boolean, beside: boolean) {
+      return beside
+        ? {
+            display: on ? 'flex' : 'none',
+            flexDirection: 'row',
+            alignItems: 'center',
+            height: DISC,
+            marginBottom: AROUND
+          }
+        : { display: on ? 'flex' : 'none', flexGrow: 1, width: DISC, alignItems: 'center' }
     },
     // The cross: small to look at, with room around it for a thumb.
     clear(on: boolean) {
@@ -507,20 +520,23 @@ const style = {
         }
       }
     },
-    // Send fills the end of the line once there's something to send.
-    send(ready: boolean, word = 'send') {
-      const [paper, ink] = theme.current.paper
+    // Send, as large as the microphone and where that is, with room round it for
+    // a thumb.
+    send() {
+      return { height: DISC + AROUND, paddingRight: 10, cursor: 'pointer' }
+    },
+    // What's seen of it: filled once there's something to send.
+    disc(ready: boolean, color: string) {
       return {
-        word: sentence(word),
-        box: {
-          height: 58,
-          paddingHorizontal: 20,
+        disc: {
+          width: DISC,
+          height: DISC,
+          borderRadius: DISC / 2,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: ready ? ink : undefined,
-          cursor: 'pointer'
+          backgroundColor: ready ? color : undefined
         },
-        label: { color: ready ? paper : colors.muted, fontSize: 17, fontWeight: '600' }
+        ink: ready ? colors.ground : colors.muted
       }
     },
     meter(color: string) {

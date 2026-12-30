@@ -1,5 +1,6 @@
 import { colors, view, text, press, clear, fromEdge, restyle } from './kit.ts'
 import { glyph } from './icons.ts'
+import type { Kind } from './icons.ts'
 import style from './style.ts'
 import Marks from './marks.ts'
 import theme, { mix } from '../theme.ts'
@@ -8,12 +9,16 @@ import theme, { mix } from '../theme.ts'
 // covers the words.
 export const filled = (): string => mix(colors.text, theme.current.page ?? colors.ground, 0.06)
 
+// How much of the limit is used before it's worth saying.
+const NEAR = 0.75
+
 // Where a message is written: anything to show before sending (`above`), then
-// one line: the way to its options, the input and send. It grows only as more
-// is typed, and once it's taller there's room over send for the count and a
-// small cross to clear it all. How much of the limit is used runs along the
-// bottom edge. It lays out and lights its parts; what they say, and what send,
-// the options and the cross do, are the screen's.
+// one line: the way to its options, the input and send, round as the microphone
+// it takes the place of, so the words keep their width. It grows only as more
+// is typed, and once it's taller there's room over send for a small cross to
+// clear it all. Close to the limit it says how much is left, and a line fills
+// under it. It lays out and lights its parts; what send, the options and the
+// cross do, is the screen's.
 export default class Composer {
   root: any
   input: any
@@ -32,39 +37,40 @@ export default class Composer {
   _mic: any
   _options: any
   _optionsColor: string
-  _label: any
-  _ready: boolean
-  _meterColor: string
-  _word: string
+  _disc: any
+  _icon: Kind
+  // What send was last drawn as.
+  _drawn: string
 
-  // `word`: what the button says, where nothing is sent.
+  // `icon`: what the button shows, where nothing is sent.
   constructor(
     input: any,
     onsend: () => void,
     onclear: () => void,
     onoptions: () => void,
-    word = 'send'
+    icon: Kind = 'send'
   ) {
     const look = style.composer
     this.input = input
     this.marks = new Marks(input)
     this.above = view({ paddingHorizontal: 18, gap: 6 })
-    this._count = text('', look.count(false))
+    this._count = text('', look.count(false), 1)
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
-    this._word = word
-    const send = look.send(false, word)
-    this._label = text(send.word, send.label)
-    this._send = press(view({}, [this._label]), onsend)
+    this._icon = icon
+    this._drawn = ''
+    this._disc = view({})
+    this._send = press(view(look.send(), [this._disc]), onsend)
+    this._send.icon = icon
     this._options = press(view({ display: 'none' }), onoptions)
     this._options.icon = 'attach'
     this._optionsColor = ''
-    this._ready = false
-    this._meterColor = colors.accent
 
-    this._corner = view(look.corner(false), [this._count, this._clear])
-    this._words = view({ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, [
+    this._corner = view(look.corner(false, !input.multiline), [
+      ...(input.multiline ? [this._clear, this._count] : [this._count, this._clear])
+    ])
+    this._words = view({ flex: 1, flexDirection: 'row', alignItems: 'flex-end' }, [
       this._options,
       // A tap anywhere by the text is a tap on the input.
       press(view({ flex: 1 }, [view({}, [this.input, this.marks.root])]), () => this.input.focus())
@@ -78,13 +84,13 @@ export default class Composer {
       this._line,
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
-    this._paint()
+    this.setSend(false, colors.accent)
   }
 
   // Whether there's room for the count and the cross: over send once the input
   // is taller than a line, beside it on a computer.
   setRoom(on: boolean): void {
-    this._corner.style = style.composer.corner(on)
+    this._corner.style = style.composer.corner(on, !this.input.multiline)
   }
 
   // Voice notes: the microphone, by send, and what covers the text meanwhile.
@@ -103,17 +109,22 @@ export default class Composer {
     if (on) fromEdge(this._mic, 40, 40)
   }
 
-  // `9/150`, red once it's too long; empty says nothing.
-  setCount(value: string, over: boolean): void {
-    this._count.text = value
-    this._count.style = style.composer.count(over)
-  }
-
-  // How much of `limit` is used, along the bottom edge, in `color`.
-  setMeter(used: number, limit: number, color: string): void {
-    this._meterColor = color
-    this._used.style = { ...style.composer.meter(color).used, flex: Math.min(used, limit) }
-    this._rest.style = { flex: Math.max(0, limit - used) }
+  // How much of `limit` is used: on a phone what's left, once that's little, and
+  // how full it is under the box, in `color`; `9/150` on a computer, where
+  // there's room beside the words. Red once it's too long.
+  setUsed(used: number, limit: number, color: string): void {
+    const near = used > limit * NEAR
+    const left = near ? String(limit - used) : ''
+    this._count.text = this.input.multiline ? left : used > 0 ? used + '/' + limit : ''
+    this._count.style = {
+      ...style.composer.count(used > limit),
+      display: this._count.text === '' ? 'none' : 'flex'
+    }
+    this._used.style = {
+      ...style.composer.meter(color).used,
+      flex: near ? Math.min(used, limit) : 0
+    }
+    this._rest.style = { flex: near ? Math.max(0, limit - used) : 1 }
   }
 
   // The cross that clears what's typed, shown while there's something to.
@@ -121,10 +132,15 @@ export default class Composer {
     this._clear.style = style.composer.clear(on)
   }
 
-  // Send, lit while there's something to send.
-  setSend(ready: boolean): void {
-    this._ready = ready
-    this._paint()
+  // Send, lit in the colour of who can read it while there's something to send.
+  setSend(ready: boolean, color: string): void {
+    const drawn = ready ? color : ''
+    if (drawn === this._drawn && this._disc.children.length > 0) return
+    this._drawn = drawn
+    const { disc, ink } = style.composer.disc(ready, color)
+    this._disc.style = disc
+    clear(this._disc)
+    this._disc.appendChild(glyph(this._icon, ink))
   }
 
   // The way to the options for what's written, lit while one is on; null
@@ -137,12 +153,5 @@ export default class Composer {
     this._optionsColor = color
     clear(this._options)
     this._options.appendChild(glyph('attach', color))
-  }
-
-  _paint(): void {
-    const look = style.composer
-    const send = look.send(this._ready, this._word)
-    this._send.style = { ...send.box, display: this._send.style.display ?? 'flex' }
-    this._label.style = send.label
   }
 }

@@ -8,7 +8,7 @@ import type { Marked } from '../networks.ts'
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
 // `copy` two pages, `share` one dot leading to two, `edit` a pencil, `delete` a bin, `message` a bubble, `note` a page with its corner folded,
-// `mic` a microphone, `play` and `pause` as on any player,
+// `mic` a microphone, `send` an arrow up, `play` and `pause` as on any player,
 // `down` an arrow head, `search` a glass, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
@@ -22,6 +22,7 @@ export type Kind =
   | 'people'
   | 'camera'
   | 'mic'
+  | 'send'
   | 'play'
   | 'pause'
   | 'photos'
@@ -399,6 +400,24 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       ]),
       at({ left: 9.1, top: 14.5, width: 1.8, height: 3.5, backgroundColor: color }),
       at({ left: 6, top: 17.5, width: 8, height: 1.75, borderRadius: 1, backgroundColor: color })
+    ])
+  }
+  if (kind === 'send') {
+    const bar = (left: number, top: number, width: number, turn: number) =>
+      view({
+        position: 'absolute',
+        left,
+        top,
+        width,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: color,
+        transform: [{ rotate: turn + 'deg' }]
+      })
+    return view({ width: 20, height: 20 }, [
+      bar(2.5, 9.5, 15, 90),
+      bar(2.6, 5.3, 9.5, -45),
+      bar(7.9, 5.3, 9.5, 45)
     ])
   }
   // The right half of a square stood on its corner, drawn out a little.

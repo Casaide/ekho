@@ -28,7 +28,7 @@ The plus at the start of the message box opens the options for what you send. **
 
 1. Tap the plus, then **Translate to**, and pick a language. The first time, its model downloads (about 30 MB), once.
 2. Type in English. The plus lights up while it's on, and what will go out shows above the box, under **Goes out in Bulgarian**.
-3. Tap **Send** to send it. Nothing goes until you've seen it.
+3. Tap the arrow to send it. Nothing goes until you've seen it.
 
 To stop, pick **Don't translate**. The menu lists every language Mozilla has a model for.
 

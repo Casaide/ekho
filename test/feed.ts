@@ -222,7 +222,7 @@ test('a topic is unfollowed from its details, and chats are as they were', async
   t.equal(ui.page, 'chats')
 
   ui.select(lena)
-  t.ok(texts(ui.root).includes('Send'), 'a person still has a message box')
+  t.equal(ui._thread._composer.root.style.display, 'flex', 'a person still has a message box')
 })
 
 test('beside its details on a desktop, posting leaves both open', async (t: any) => {

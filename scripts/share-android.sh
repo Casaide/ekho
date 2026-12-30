@@ -97,6 +97,7 @@ on_screen() {
   adb shell cat /sdcard/ui.xml | grep -ci -- "$1" || true
 }
 
+# press <words> [right]: what says that, or what's right of it, as send has none.
 press() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
   at=$(adb shell cat /sdcard/ui.xml | python3 -c '
@@ -104,9 +105,9 @@ import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
     if text.startswith(sys.argv[1]):
         a, b, c, d = map(int, re.findall(r"\d+", box))
-        print((a + c) // 2, (b + d) // 2)
+        print(c + 60 if len(sys.argv) > 2 else (a + c) // 2, (b + d) // 2)
         break
-' "$1")
+' "$@")
   if [ -z "$at" ]; then
     echo "nothing says $1" && return
   fi
@@ -174,7 +175,7 @@ before=$(uses)
 press jules
 check 'photo: by the message box' "$(on_screen 'straight to jules')"
 shot share-photo-chat
-press Send
+press Message right
 sleep 6
 check 'photo: offered' "$(adb shell cat "$files/files/files.json" | grep -c 'trip.jpg' || true)"
 check 'offered: told it was written in' "$(($(uses) - before))"

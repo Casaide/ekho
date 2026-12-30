@@ -2719,10 +2719,19 @@ export default class Thread {
           view({ flexDirection: 'row' }, [wrote])
         )
       }
-      said = view({ flexDirection: 'row', flexShrink: 1, gap: 10 }, [
-        view({ width: 2, borderRadius: 1, backgroundColor: coming ? colors.line : colors.edge }),
-        view({ flexShrink: 1, gap: 8 }, parts)
-      ])
+      // The line is in the room the words leave for it, not a column beside
+      // them: words in a column are measured as if it weren't there, and run
+      // that far past the side.
+      const line = {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: 2,
+        borderRadius: 1,
+        backgroundColor: coming ? colors.line : colors.edge
+      }
+      said = view({ flexShrink: 1, gap: 8, paddingLeft: 12 }, [view(line), ...parts])
     }
     // Nothing but links with cards: the cards are the message.
     const children = shownText === '' ? [] : [view({ flexDirection: 'row' }, [said])]
@@ -2854,6 +2863,8 @@ export default class Thread {
       width: who === null ? '85%' : '100%',
       minHeight: who === null || goesOn ? 0 : cardHeight(faceWidth(contact)) + 4,
       paddingLeft: who === null ? 0 : faceWidth(contact) + FACE_GAP,
+      // Clear of the scrollbar, and never up against the side.
+      paddingRight: who === null ? 0 : FACE_GAP,
       marginTop: goesOn ? CLOSER : 0
     }
     if (who !== null && !goesOn) above.unshift(this._drawFace(contact, msg, who))
@@ -3105,7 +3116,7 @@ export default class Thread {
   // and gap, with one to spare.
   _linkWidth(): number {
     const room = this._width - 32
-    const width = Math.min(room * 0.85, room - 40 - FACE_GAP) - 2 * style.message.inside
+    const width = Math.min(room * 0.85, room - 40 - 2 * FACE_GAP) - 2 * style.message.inside
     return Math.max(12, Math.floor(width / style.message.letter) - 1)
   }
 
@@ -4005,11 +4016,8 @@ export default class Thread {
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
     this._askedAt = messenger.now()
-    const { word } = style.composer.send(true)
     this.say(
-      'not private any more: ' +
-        word +
-        ' again to send it over ' +
+      'not private any more: tap again to send it over ' +
         (this._via(contact) === 'lora' ? 'the radio' : pathName(this._via(contact)))
     )
     this.render()
@@ -4218,15 +4226,14 @@ export default class Thread {
     )
     const limit = this._limit()
     const over = used > limit
-    // Only once there's something typed: an empty counter is noise.
-    this._composer.setCount(this._input.value === '' ? '' : used + '/' + limit, over)
     const contact = this.ui.selected
     const color = over
       ? colors.failed
       : contact === null
         ? colors.accent
         : lockColor(this._locked(contact))
-    this._composer.setMeter(this._input.value === '' ? 0 : used, limit, color)
+    // Only once there's something typed: an empty counter is noise.
+    this._composer.setUsed(this._input.value === '' ? 0 : used, limit, color)
     this._composer.setClear(this._input.value !== '')
   }
 
@@ -4240,9 +4247,11 @@ export default class Thread {
     const waits = bar?.waits(contact) === true
     const free = !typed && this._adding.length === 0 && this._replyTo === null
     const mic = contact !== null && !waits && free && this.ui.canRecord(contact)
-    // It goes as a file does.
+    // It goes as a file does, and so do files with no words.
     const open = contact?.channel === true
-    this._composer.setSend(ready || waits)
+    const alone = waits || (!typed && this._adding.length > 0)
+    const locked = contact === null || (alone ? !open : this._locked(contact))
+    this._composer.setSend(ready || waits, lockColor(locked))
     this._composer.setMic(mic, lockColor(!open))
     bar?.paint()
   }
@@ -4654,7 +4663,7 @@ const UNSEEN = 700
 const INPUT_SIZE = 17
 const INPUT_LINE = 23
 const INPUT_PAD = 17
-const INPUT_LEFT = 8
+const INPUT_LEFT = 4
 const INPUT_RIGHT = 4
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.
