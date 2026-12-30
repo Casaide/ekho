@@ -36,6 +36,7 @@ import { PIN, parsePosition, saysShared } from '../position.ts'
 import type { Position } from '../position.ts'
 import { parseReport, reportLine, reportSignal } from '../signal-report.ts'
 import type { Spot } from '../where.ts'
+import { withoutTags } from '../bridge-tags.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
@@ -81,6 +82,7 @@ import type { Now } from './attachment.ts'
 import type RecordingBar from './recording.ts'
 import { voiceNote } from './voice.ts'
 import type { Sounds } from './voice.ts'
+import { biggest } from '../files.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
@@ -1953,7 +1955,7 @@ export default class Thread {
       ])
     const lit = ways.map((way) => way.up)
     return view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-      rings(lit, 34, colors.accent),
+      rings(lit, 56, colors.accent),
       view({ flex: 1, gap: 2 }, ways.map(line))
     ])
   }
@@ -2235,6 +2237,7 @@ export default class Thread {
     if (this.ui.messenger.askStands(contact, msg) !== null) {
       rows.push(row(mine ? 'sent' : 'wrote', msg.text))
     }
+    if (!mine && withoutTags(msg.text) !== msg.text) rows.push(row('wrote', msg.text))
     if (report !== null) {
       rows.push(row('signal', reportSignal(report)))
       // Every radio it came through too, as they sent it.
@@ -2751,10 +2754,14 @@ export default class Thread {
         )
       )
     } else if (msg.reply !== undefined) {
-      children.unshift(answers(msg.reply.name, msg.reply.text, true))
+      children.unshift(answers(msg.reply.name, withoutTags(msg.reply.text), true))
     } else if (quoted !== null) {
       children.unshift(
-        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, true)
+        answers(
+          !mine && quoted.name === 'me' ? 'them' : bare(quoted.name),
+          withoutTags(quoted.words),
+          true
+        )
       )
     }
     const on = this._reactions(msg)
@@ -2877,8 +2884,10 @@ export default class Thread {
   }
 
   // A machine's question without the answers it lists: they're its buttons.
+  // Theirs without what they wrote for a bridge.
   _question(msg: Message): string {
-    const { text, choices, source } = msg
+    const { choices, source } = msg
+    const text = msg.state === 'received' ? withoutTags(msg.text) : msg.text
     const alone = source === undefined ? text : withoutSource(text, source)
     return choices === undefined ? alone : question(alone, choices)
   }
@@ -2971,7 +2980,7 @@ export default class Thread {
     const doing = {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
-      connect: () => attachments!.allow(contact),
+      connect: () => attachments!.allow(contact, record),
       retry: () => attachments!.retry(record!),
       open: () => this.ui.openFile(record!),
       look: () => this.ui.showPhoto(msg, photo!),
@@ -3005,8 +3014,9 @@ export default class Thread {
   }
 
   _fileNow(contact: Contact, record: FileRecord | null): Now {
-    const { attachments, direct } = this.ui
-    const connects = record?.near !== true && attachments?.connects(contact) === true
+    const { attachments, direct, messenger } = this.ui
+    const connects = record?.near !== true && attachments?.connects(contact, record) === true
+    const by = record === null ? null : (attachments?.files.relayed(record) ?? null)
     const near = this.ui.closeBy().includes(contact)
     return {
       name: this.ui.called(contact).name,
@@ -3015,6 +3025,7 @@ export default class Thread {
       connects,
       asked: !near && standing(contact) === 'asked',
       reach: near ? 'linked' : (direct?.reach(contact.id) ?? null),
+      relay: by === null || near ? null : messenger.nostr?.up(by) === true ? 'up' : 'down',
       offline: !near && this._toThem(contact).offline()
     }
   }
@@ -3753,11 +3764,15 @@ export default class Thread {
   // Files waiting for SEND, how they go, and a way to leave them out.
   _renderAdded(contact: Contact): void {
     const files = this._adding
-    const connects = this.ui.attachments?.connects(contact) === true
+    const most = biggest(files)
+    const connects = this.ui.attachments?.connects(contact, null, most) === true
+    const by = files.length > 0 && this.ui.attachments!.byRelay(contact, most)
+    // Some go by it, and the biggest can't.
+    const parts = files.length > 1 && !by && this.ui.attachments!.byRelay(contact, least(files))
     const key =
       files.length === 0
         ? ''
-        : [filesLine(files), this.ui.called(contact).name, connects].join('\u0000')
+        : [filesLine(files), this.ui.called(contact).name, connects, by, parts].join('\u0000')
     if (key === this._addedKey) return
     this._addedKey = key
     clear(this._added)
@@ -3766,10 +3781,13 @@ export default class Thread {
     const how =
       this.ui.attachments?.goesNear(contact) === true
         ? 'over bluetooth, with bitchat.'
-        : 'goes straight to ' +
-          this.ui.called(contact).name +
-          "'s phone once they accept." +
-          (connects ? " you'll see each other's internet address." : '')
+        : by
+          ? 'goes through your relay, encrypted. it waits there until they download it.'
+          : (parts ? 'up to 25 MB goes through your relay, encrypted. bigger ' : '') +
+            'goes straight to ' +
+            this.ui.called(contact).name +
+            "'s phone once they accept." +
+            (connects ? " you'll see each other's internet address." : '')
     const remove = link('remove', () => {
       drop(this._adding)
       this._adding = []
@@ -4750,4 +4768,9 @@ function gaps(): any {
   )
   line.waits = true
   return line
+}
+
+// The size of the smallest. One that doesn't say may be any.
+function least(files: Picked[]): number {
+  return Math.min(...files.map((f) => f.size ?? Infinity))
 }

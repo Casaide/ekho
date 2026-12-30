@@ -122,6 +122,7 @@ import type Backups from '../backups.ts'
 import type Trimmer from '../trimmer.ts'
 import type BackupFolder from '../backup-folder.ts'
 import type Storage from '../storage.ts'
+import { biggest } from '../files.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
@@ -1122,7 +1123,7 @@ export default class Ui extends EventEmitter {
     this.actions.wore(theme.current.night)
     const old = [...this._made.values()]
     const setup = this._if('_setup')
-    const requests = this._chats.requests
+    const { requests, connected } = this._chats
     const drafts = this._if('_thread')?.drafts()
     const settings = this._if('_settings')?.at
     const past = this._if('_backup')?.kept()
@@ -1154,6 +1155,7 @@ export default class Ui extends EventEmitter {
       this._setup.joined = setup.joined
     }
     this._chats.requests = requests
+    this._chats.connected = connected
     if (first !== undefined) this._onboarding.restore(first)
     if (login !== undefined) this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
@@ -1200,6 +1202,7 @@ export default class Ui extends EventEmitter {
   // as seeing them: `requests` tells whoever notified of them.
   showRequests(on: boolean): void {
     this._chats.requests = on
+    this._chats.connected = false
     if (on) this.emit('requests')
     if (this.page !== 'chats') this.open('chats')
     else this.render()
@@ -1221,6 +1224,10 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'chats' && this._chats.searching) {
       this._chats.search(false)
+      return true
+    }
+    if (this.page === 'chats' && this._chats.connected) {
+      this._chats.connect(false)
       return true
     }
     if (this.page === 'chats' && this._chats.requests) {
@@ -1424,10 +1431,11 @@ export default class Ui extends EventEmitter {
   // Have them choose photos they have: each is offered as it's copied.
   async sendPhotos(contact: Contact): Promise<void> {
     this.say(null)
+    const told = this.attachments!.connects(contact)
     try {
       const { to, files, left } = await this.attachments!.choose(contact)
       if (left > 0) this.say((left === 1 ? 'one photo' : left + ' photos') + " couldn't be opened")
-      if (to !== null) await this.sendFiles(to, files)
+      if (to !== null) await this.sendFiles(to, files, told)
     } catch (err) {
       this.unsent(err as Error)
     }
@@ -1440,8 +1448,13 @@ export default class Ui extends EventEmitter {
   }
 
   // Files the user chose in another app, one after another: each is copied
-  // first, and needs the room.
-  async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
+  // first, and needs the room. `told`: that it means connecting directly was on
+  // screen, as it is over the message box.
+  async sendFiles(
+    contact: Contact,
+    files: Picked[],
+    told = this.attachments!.connects(contact, null, biggest(files))
+  ): Promise<void> {
     const { messenger } = this
     let id = contact.id
     // Joined with someone while one is copied: the rest are theirs.
@@ -1459,7 +1472,7 @@ export default class Ui extends EventEmitter {
         continue
       }
       try {
-        await this.attachments!.offer(now, file)
+        await this.attachments!.offer(now, file, told)
       } catch (err) {
         this.unsent(err as Error)
       }
@@ -2869,6 +2882,8 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._if('_contact')?.left()
+    // Beside the others it stays as it is.
+    if (this.page !== 'chats' && this.compact) this._if('_chats')?.away()
     if (this.page !== 'map') {
       if (this.page !== 'chats' || !this._chats.starting) this.watching?.stop()
       this._if('_map')?.left()

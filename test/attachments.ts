@@ -10,6 +10,7 @@ import type { Chosen } from '../lib/attachments.ts'
 import type { Reach } from '../lib/direct.ts'
 import Agreements, { standing } from '../lib/agreements.ts'
 import Files, { TYPE } from '../lib/files.ts'
+import { LARGEST } from '../lib/file-relay.ts'
 import { Folder } from '../lib/downloads.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
@@ -647,6 +648,98 @@ test('a photo that waits says for what, and can be tried again', async (t: any) 
   ana.files.runs = () => true
   t.ok(shows(ana).includes('Sending'))
   t.deepStrictEqual(card(), [])
+})
+
+test('by the relay two keep to, a photo asks for no connection and says how it stands', async (t: any) => {
+  const { ana, bo } = couple(t)
+  const url = 'wss://ours.test'
+  let up = true
+  const held = new Map<string, Uint8Array>()
+  const put = (_url: string, _key: string, i: number, data: Uint8Array) => {
+    held.set(String(i), data)
+    return Promise.resolve()
+  }
+  const relay = {
+    up: () => up,
+    put,
+    get: async () => [held.get('0')!],
+    drop: async () => held.clear()
+  }
+  for (const p of [ana, bo]) {
+    p.files._relay = relay as never
+    p.files._through = () => url
+    p.messenger.nostr!.up = () => up
+  }
+  const card = (p: Person) => texts(p.ui._thread._files.get(p.messenger.thread(p.contact)[0]))
+  up = false
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const record = ana.files.records[0]
+  await until(() => ana.photos.get('out', record.id) !== null)
+  t.equal(ana.contact.direct, null, 'nobody agrees to show an address')
+  t.ok(shows(ana).includes('Waiting'))
+  t.deepStrictEqual(card(ana), ["Can't reach your relay"])
+
+  up = true
+  ana.files.go()
+  await until(() => ana.files.runs(record) === false && held.size === 1)
+  t.ok(shows(ana).includes('Not downloaded yet'))
+  t.deepStrictEqual(card(ana), [])
+
+  talk(ana, bo)
+  t.notOk(shows(bo).some((words) => words.includes('internet address')))
+  await press(bo.ui, 'Download')
+  await until(() => bo.files.records[0].state === 'done')
+  t.equal(bo.contact.direct, null)
+  talk(ana, bo)
+  t.ok(shows(ana).includes('Delivered'))
+  t.equal(held.size, 0)
+})
+
+test('a relay that turns files down never has anyone agree to connect', async (t: any) => {
+  const { ana } = couple(t)
+  const relay = {
+    up: () => true,
+    put: () => Promise.reject(new Error('RELAY_REFUSED')),
+    get: async () => [],
+    drop: async () => {}
+  }
+  ana.files._relay = relay as never
+  ana.files._through = () => 'wss://ours.test'
+  t.equal(ana.attachments.connects(ana.contact), false)
+  t.equal(ana.attachments.connects(ana.contact, null, LARGEST + 1), true, 'too big for it')
+  const picked = [1, 2, 3].map((n) => fromPicker(n + '.jpg', plainJpeg(400, 300)))
+  await ana.ui.sendFiles(ana.contact, picked)
+  await until(() => ana.attachments.connects(ana.contact))
+  t.equal(ana.files.records.length, 3)
+  t.equal(ana.contact.direct, null)
+})
+
+test('trying one again agrees to nothing that was not on screen', async (t: any) => {
+  const { ana, bo } = couple(t)
+  let url: string | null = 'wss://ours.test'
+  for (const p of [ana, bo]) {
+    p.files._relay = { up: () => false, drop: async () => {} } as never
+    p.files._through = () => url
+  }
+  await ana.ui.sendFiles(ana.contact, [fromPicker('1.jpg', plainJpeg(400, 300))])
+  talk(ana, bo)
+  const [record] = bo.files.records
+  bo.attachments.get(record)
+  t.equal(bo.contact.direct, null)
+  record.problem = 'space'
+  url = null
+  bo.files.emit('update')
+  bo.ui.render()
+  await press(bo.ui, 'Try again')
+  t.equal(record.problem, null)
+  t.equal(bo.contact.direct, null)
+  t.ok(
+    shows(bo).some((s) => s.includes('internet address')),
+    'said with the way to agree'
+  )
+  await press(bo.ui, 'Connect')
+  t.equal(bo.contact.direct?.on, true)
 })
 
 test('a photo of ours is stopped from its corner', async (t: any) => {

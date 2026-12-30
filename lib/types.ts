@@ -178,6 +178,9 @@ export interface Contact {
   // A server, a script or a home that writes to you over ntfy
   // (lib/machines.ts), or null for anyone else.
   machine: MachineAddress | null
+  // The relay a machine's pictures come through, as you picked it, or null for
+  // none: it's off until then.
+  pictures: string | null
   // A room with things to control (lib/fleets.ts): the key of its Master
   // Control, hex, or null for anyone else.
   fleet: string | null

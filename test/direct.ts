@@ -6,11 +6,11 @@ import b4a from 'b4a'
 import Corestore from 'corestore'
 import crypto from 'hypercore-crypto'
 import createTestnet from 'hyperdht/testnet'
+import NoiseWrap from 'hyperdht/lib/noise-wrap.js'
 import LogCarrier from 'anypath/log'
 import Direct, { FAILING, SURE } from '../lib/direct.ts'
 import Profiles from '../lib/profiles.ts'
 import ProfileLinks from '../lib/profile-link.ts'
-import { relayed } from '../lib/relay.ts'
 import { linkKeyPair } from '../lib/agreements.ts'
 import type { Person } from '../lib/agreements.ts'
 
@@ -119,12 +119,16 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   // A DHT where each try ends as told.
   let code = 'HOLEPUNCH_ABORTED'
   const dials: any[] = []
-  const through: boolean[] = []
+  const named: unknown[] = []
+  const answers: unknown[] = []
   const dht: any = Object.assign(new EventEmitter(), {
     suspended: false,
-    createServer: () => ({ listen: async () => {}, close: async () => {} }),
-    connect: (_key: unknown, { relayThrough }: any) => {
-      through.push(relayThrough !== null)
+    createServer: (opts: any) => {
+      answers.push(...Object.keys(opts))
+      return { listen: async () => {}, close: async () => {} }
+    },
+    connect: (_key: unknown, opts: any) => {
+      named.push(...Object.keys(opts))
       const conn: any = new EventEmitter()
       conn.destroy = () => {}
       dials.push(conn)
@@ -132,7 +136,6 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
     }
   })
   let now = 1000
-  const relay = relayed('ab'.repeat(32))
   const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
   const people: Person[] = []
   const direct = new Direct(
@@ -140,7 +143,6 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
     {
       people: () => ({ people, pair }),
       wanted: () => ['bo'],
-      relays: () => [relay],
       now: () => now,
       every: 1e6
     }
@@ -168,10 +170,10 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   t.equal(direct.reach('bo'), 'away')
   t.deepStrictEqual(stuck, [['bo', 'HOLEPUNCH_ABORTED']], 'said once')
 
-  t.deepStrictEqual(
-    through,
-    [false, true, true, true],
-    'carried once their phone answered and it came to nothing'
+  // Naming one would show them whatever carries it.
+  t.ok(
+    named.every((name) => name === 'keyPair' || name === 'createHandshake'),
+    'nobody is named to carry it'
   )
 
   direct.wake()
@@ -179,98 +181,13 @@ test('why someone cannot be reached is said once it is sure, and tried anew when
   t.equal(dials.length, 1, 'and dialled at once')
   dials[0].emit('open')
   t.equal(direct.reach('bo'), 'linked')
-})
 
-test('once it takes a relay, it goes on naming it', async (t: any) => {
-  let now = 1000
-  const dials: any[] = []
-  let answer: any = null
-  const connection = (isInitiator: boolean) => {
-    const conn: any = new EventEmitter()
-    conn.destroyed = false
-    conn.destroy = () => (conn.destroyed = true)
-    conn.isInitiator = isInitiator
-    conn.publicKey = b4a.alloc(32, 9)
-    conn.remotePublicKey = b4a.alloc(32, 1)
-    return conn
-  }
-  const dht: any = Object.assign(new EventEmitter(), {
-    suspended: false,
-    createServer: (_opts: unknown, onconnection: unknown) => {
-      answer = onconnection
-      return { listen: async () => {}, close: async () => {} }
-    },
-    connect: (_key: unknown, { relayThrough }: any) => {
-      const conn = connection(true)
-      dials.push({ conn, through: relayThrough !== null })
-      return conn
-    }
-  })
-  const relay = relayed('ab'.repeat(32))
-  const relays = [relay]
-  const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
-  const people = [{ contact: 'bo', by: 'bo', key: '01'.repeat(32), pair }]
-  const direct = new Direct(
-    { dht, need() {}, done() {} },
-    {
-      people: () => ({ people, pair }),
-      wanted: () => ['bo'],
-      relays: () => relays,
-      now: () => now,
-      every: 1e6
-    }
+  await until(() => answers.length > 0)
+  t.deepStrictEqual(
+    [...new Set(answers)].sort(),
+    ['createHandshake', 'firewall'],
+    'nor where we answer'
   )
-  t.teardown(() => direct.close())
-  const fail = (code: string) => {
-    const { conn } = dials.at(-1)
-    conn.emit('error', Object.assign(new Error(code), { code }))
-    conn.emit('close')
-    now += 60_000
-    direct.check()
-    return dials.at(-1).through
-  }
-  direct.check()
-  await until(() => direct._turning === null)
-  t.notOk(dials[0].through)
-  t.ok(fail('HOLEPUNCH_ABORTED'))
-  t.ok(fail('RELAY_ABORTED'), 'the relay failed: their phone had answered')
-  t.ok(fail('CHANNEL_CLOSED'))
-  t.equal(direct.reach('bo'), 'blocked')
-  t.ok(fail('ETIMEDOUT'), 'which says neither')
-
-  // Both carried: the keys decide, the same at both ends. Ours stands.
-  const crossed = connection(false)
-  answer(crossed)
-  t.ok(crossed.destroyed)
-  t.notOk(dials.at(-1).conn.destroyed)
-
-  // Ours goes straight, and may never open. Theirs has.
-  dials.at(-1).conn.emit('close')
-  now += 60_000
-  relays.length = 0
-  direct.check()
-  t.notOk(dials.at(-1).through)
-  const theirs = connection(false)
-  answer(theirs)
-  t.deepStrictEqual(direct.linked(), ['bo'])
-  t.ok(dials.at(-1).conn.destroyed)
-  relays.push(relay)
-  theirs.emit('close')
-  direct.check()
-  t.ok(dials.at(-1).through, 'gone again at once, it still takes it')
-
-  fail('RELAY_ABORTED')
-  const before = dials.length
-  dials.at(-1).conn.emit('close')
-  direct.wake()
-  t.equal(dials.length, before + 1, 'tried at once')
-  t.ok(dials.at(-1).through, 'by the relay')
-  t.equal(direct.reach('bo'), 'connecting')
-
-  t.notOk(fail('PEER_NOT_FOUND'), 'they no longer answer')
-  t.ok(fail('HOLEPUNCH_ABORTED'))
-  dht.emit('network-change')
-  t.notOk(fail(''), 'another network: straight first')
 })
 
 test('nobody agreed, so nothing is answered', { timeout: 30_000 }, async (t) => {
@@ -461,4 +378,47 @@ test('the network is needed only while someone agreed and ekho is on screen', as
   people.pop()
   direct.check()
   t.equal(said.at(-1), 'done', 'they changed their mind')
+})
+
+// HyperDHT would tell the other end every address this device has.
+test('neither end tells a contact a private network’s address', { timeout: 60_000 }, async (t) => {
+  const [ana, bo] = await phones(t, 'ana', 'bo')
+  const said: string[] = []
+  const watch = (opts: any) => {
+    const make = opts.createHandshake
+    const createHandshake = (...args: unknown[]) => {
+      const noise = make(...args)
+      const { send } = noise
+      noise.send = (payload: any) => {
+        const private4 = { host: '100.64.0.2', port: 1 }
+        const sent = send({ ...payload, addresses4: [...payload.addresses4, private4] })
+        said.push(args[1] === null ? 'answer' : 'dial')
+        return sent
+      }
+      return noise
+    }
+    return { ...opts, createHandshake }
+  }
+  const heard: string[] = []
+  for (const { dht } of [ana, bo]) {
+    const { createServer, connect } = dht
+    dht.createServer = (opts: any, on: any) => createServer.call(dht, watch(opts), on)
+    dht.connect = (key: any, opts: any) => connect.call(dht, key, watch(opts))
+  }
+  const { recv } = NoiseWrap.prototype
+  NoiseWrap.prototype.recv = function (data: Uint8Array) {
+    const payload = recv.call(this, data)
+    heard.push(...payload.addresses4.map((a: any) => a.host))
+    return payload
+  }
+  t.teardown(() => (NoiseWrap.prototype.recv = recv))
+
+  agree(ana, bo)
+  agree(bo, ana)
+  await answering(ana)
+  bo.wanted.push('ana')
+  await until(() => ana.direct.links().length > 0 && bo.direct.links().length > 0)
+  t.ok(said.includes('dial') && said.includes('answer'))
+  t.ok(heard.length > 0, 'told how to connect')
+  t.notOk(heard.includes('100.64.0.2'))
 })

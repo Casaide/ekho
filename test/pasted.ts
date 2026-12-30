@@ -276,3 +276,26 @@ test('a stranger pasting the same block again is folded, a rule in it kept', (t)
   for (const line of block) say(line, { to: '#hills', nick: 'seller' })
   t.equal(messenger.thread(hills).length, 1)
 })
+
+test('a wake-up stands for a line of a paste, also one naming networks for a bridge', (t) => {
+  const { c, messenger, hills, say, texts, notifier, shown } = setup()
+  notifier.foreground = false
+  messenger.setNotify(hills, 'all')
+  say('!mc!mt! good day', { nick: 'maria', to: '#hills' })
+  c.tick(100)
+  say('soup is on', { nick: 'maria', to: '#hills' })
+  t.deepStrictEqual(texts(hills), ['!mc!mt! good day\nsoup is on'], 'one message')
+  const before = shown.length
+  notifier.wake({
+    v: 1,
+    id: 'abcd:1',
+    conversation: 'irc:#hills',
+    from: 'maria',
+    text: 'good day',
+    channel: true,
+    quiet: false,
+    count: 1,
+    at: c.now()
+  })
+  t.equal(shown.length, before, 'not shown again')
+})

@@ -63,15 +63,6 @@ The wake-up is encrypted to your phone: the push app and its server see only tha
 
 Some phones (Xiaomi, Huawei and a few others) block apps you swipe away from receiving anything. If notifications stop after that, open ekho once.
 
-## Photos between two phones on mobile data
-
-Two phones both on mobile data often can't connect to each other. If you agreed to connect directly with someone (see [[People]]), your always-on device then passes the connection on, so photos, files and voice notes still go, at full size. It works by itself, and only one of you needs such a device.
-
-- **It can't open what it passes on**, and keeps none of it.
-- **Those you connect to directly can see its internet address**, which may be your home's. To keep it from that, start it with `--no-relay`.
-- It carries only your own phone's connections. Update it to at least the same ekho as your phone.
-- Connecting this way takes up to half a minute.
-
 ## Sharing one with someone
 
 Two people can share one always-on device: each runs their own keeper, with its own folder and name, and links it with their own phone's code:
@@ -81,8 +72,6 @@ bare keeper.ts --name alex --data ~/.ekho-keeper-alex <code>
 bare keeper.ts --name sam --data ~/.ekho-keeper-sam <code>
 ```
 
-Contacts someone connects to directly can see the device's internet address, so if it's in your home and that someone isn't you, start theirs with `--no-relay`.
-
 They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, direct messages there included. Your chats over Nostr, Bluetooth or the radio aren't sent to it. With notifications on, it's also told your radio's name, your contacts' IRC nicks, the IRC nicks you muted and which channels you want more or less from, to know what should wake you.
 
 ## What changes
@@ -91,6 +80,7 @@ They never share history or logins. Whoever runs the device can read what it kee
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** It still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
+- **It's on IRC from its own internet address,** often your home's. The IRC server sees it, and on a server that doesn't hide addresses, so can others there.
 - **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **Forget** it under **Settings** › **Devices**, then change your IRC password: forgetting it stops anything new reaching it, and its wake-ups reaching your phone, but can't take back what it has.
 
 If it doesn't start, see [[Troubleshooting]] and say what it printed.

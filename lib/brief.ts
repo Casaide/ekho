@@ -1,4 +1,5 @@
 import { withoutKeys } from './channel-link.ts'
+import { withoutTags } from './bridge-tags.ts'
 import { invited } from './connect.ts'
 import { withoutPositions } from './position.ts'
 import { withNames } from './nicks.ts'
@@ -21,7 +22,7 @@ export function briefQuoted(text: string): string {
 }
 
 function tidy(text: string, nodeName: NodeName): string {
-  return withNames(withoutPositions(withoutKeys(text)), nodeName)
+  return withNames(withoutPositions(withoutKeys(withoutTags(text))), nodeName)
 }
 
 type NodeName = (node: string) => string | null

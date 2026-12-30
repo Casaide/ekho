@@ -165,13 +165,13 @@ With your radio connected, open **Settings › Radio** and tap **Share your radi
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-direct.png" width="230" alt="A contact asking to connect directly, with allow and not now">
 
-Your phone and a saved contact's can connect straight to each other over the internet. In their info, find **Direct** in the list of how ekho reaches them and turn its switch on. ekho asks them, and they see **wants to send photos and files directly** in their chat with you. It works once you both say yes.
+Your phone and a saved contact's can connect straight to each other over the internet, with no relay in between. In their info, find **Direct** in the list of how ekho reaches them and turn its switch on. ekho asks them, and they see **wants to send photos and files directly** in their chat with you. It works once you both say yes.
 
 - **You'll see each other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. **Direct** says **Connected now** meanwhile.
 - With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr. With anyone else it's for photos and files.
 - Turn it off any time: the connection ends at once.
-- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. If one of you has an [[Always-on device]], it passes the connection on by itself, and the other can see its internet address too. Everything else still works.
+- Some networks, such as some offices, hotels and mobile operators, block direct connections, and two phones both on mobile data often can't connect. ekho says so: try Wi-Fi on either phone. Everything else still works.
 
 ## Use only one relay
 
@@ -185,6 +185,7 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 - **Nothing changes until it works for both.** Your messages use every relay until each phone has heard the other through yours.
 - **Messages wait.** While your phone can't reach the relay, a message says **Waiting**, or **Waiting for internet** if you're offline. While theirs can't, the relay holds it for them for as long as it's set to keep messages, so set yours to keep them a good while.
+- **Photos, files and voice notes go through it too**, up to 25 MB each, if the relay is on a private network: Tailscale, or your home's. ekho can't tell whether any other relay is public, so files don't go there. They're encrypted, wait there until the other downloads them, and ekho then asks the relay to delete them. Any that are never downloaded carry a date, a week on, for the relay to delete them by itself. A relay you've stopped using is asked again only if you use it again. You don't both need ekho open, or a direct connection. Your relay needs to take app data (event kind 30078) of up to 64 KB, as most do. Bigger files need a direct connection.
 - It's about relays only: messages still go by radio or Bluetooth when those reach them. They never go over IRC by themselves.
 - Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting, or they may not have seen yet, goes over all your relays.
 - Whoever runs the relay sees both your internet addresses and when you write.

@@ -78,5 +78,12 @@
         <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
       </intent-filter>
     </service>
+    <!-- What Boldly can ask: lib/capabilities.ts, packages/bare-capabilities-android. -->
+    <service android:name="bare.capabilities.android.CapabilitiesService" android:exported="true">
+      <intent-filter>
+        <action android:name="casa.cassidy.boldly.CAPABILITIES" />
+      </intent-filter>
+      <meta-data android:name="casa.cassidy.boldly.capabilities" android:resource="@raw/boldly" />
+    </service>
   </application>
 </manifest>

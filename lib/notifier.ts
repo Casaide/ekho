@@ -360,7 +360,9 @@ function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
     text === told || (long && told.endsWith('…') && text.startsWith(told.slice(0, -1)))
   // A line of a paste has a wake-up of its own.
   const lines = msg.via === 'irc' ? msg.text.split('\n') : []
-  const forms = [brief(msg.text), briefQuoted(msg.text), withoutKeys(msg.text), msg.text, ...lines]
+  const each = [msg.text, ...lines]
+  const forms = [...each.map((line) => brief(line)), briefQuoted(msg.text), withoutKeys(msg.text)]
+  forms.push(...each)
   // The radio has a reply's words alone; the bridge's copy says who they're to.
   const bare = msg.reply === undefined ? null : answer(wake.text)
   if (!forms.some((text) => is(wake.text, text) || (bare !== null && is(bare, text)))) return false

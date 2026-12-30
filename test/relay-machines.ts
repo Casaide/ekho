@@ -1,10 +1,14 @@
 import tap from 'bare-tap'
+import fs from 'bare-fs'
+import os from 'bare-os'
+import path from 'bare-path'
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import NostrCarrier from 'anypath/nostr'
 import { keys } from 'anypath/keys'
 import { invite, parseHello, type Way } from 'anypath/ways'
 import Machines, { type MachinesState } from '../lib/machines.ts'
+import MachinePictures, { TYPE as PICTURE } from '../lib/machine-pictures.ts'
 import Messenger, { isWaiting } from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
@@ -71,18 +75,27 @@ function setup(
     nostr?: () => boolean
     linked?: () => boolean
     load?: (() => Promise<any>) | null
+    pictures?: MachinePictures
+    seen?: any
+    net?: Map<string, Relay>
   } = {}
 ) {
   const time = clock(START)
-  const net = new Map([RELAY, OTHER, PUBLIC].map((url) => [url, new Relay()]))
+  const net = opts.net ?? new Map([RELAY, OTHER, PUBLIC].map((url) => [url, new Relay()]))
   const phone = keys(opts.phone)
   // What everyone but machines is written to by.
   const relays = opts.relays ?? [PUBLIC]
   const nostr = new NostrCarrier(phone.secret, {
     now: time.now,
+    state: opts.seen,
     aside: (url) => !relays.includes(url)
   })
-  const messenger = new Messenger({ now: time.now, nostr: nostr as never, state: opts.messenger })
+  const messenger = new Messenger({
+    now: time.now,
+    nostr: nostr as never,
+    state: opts.messenger,
+    pictures: opts.pictures
+  })
   const machines = new Machines(messenger, {
     secret: phone.secret,
     secretHex: b4a.toString(phone.secret, 'hex'),
@@ -93,6 +106,7 @@ function setup(
     notificationId: () => 1,
     save: () => true,
     nostr: opts.nostr,
+    ownRelays: () => relays,
     linked: opts.linked,
     state: opts.state,
     now: time.now
@@ -102,6 +116,7 @@ function setup(
   const server = new NostrCarrier(nas.secret, { now: time.now, known: () => true })
   let way: Way | null = null
   let hellos = 0
+  let pictures: string | null = null
   const heard: string[] = []
   const named: (string | undefined)[] = []
   server.on('message', (m: any) => {
@@ -111,6 +126,7 @@ function setup(
       return heard.push(m.text)
     }
     way = said.way
+    pictures = said.pictures ?? null
     hellos++
   })
   server.attach(RELAY, net.get(RELAY)!.socket())
@@ -137,6 +153,7 @@ function setup(
       return sent.ref!
     },
     way: () => way,
+    told: () => pictures,
     hellos: () => hellos
   }
 }
@@ -162,6 +179,259 @@ test('what on a machine a message is from comes with it, and only from a machine
   const stranger = s.messenger.contacts.all().find((c) => c.nostr.length > 0)!
   t.notOk('source' in s.messenger.thread(stranger)[0])
   s.machines.close()
+})
+
+test('a picture from it comes in parts, and only from it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
+  await s.connect(PUBLIC, RELAY)
+  const files: any[] = []
+  s.messenger.on('file', (c: any, file: any, data: any, by: any) =>
+    files.push({ c, file, data, by })
+  )
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const picture = b4a.alloc(25_000, 7)
+  const parts = [0, 1, 2].map((i) => ({
+    id: 'ab12cd34',
+    i,
+    n: 3,
+    type: 'image/jpeg',
+    name: 'calm-night.jpg',
+    data: b4a.toString(picture.subarray(i * 10_000, (i + 1) * 10_000), 'base64')
+  }))
+  for (const part of [parts[2], parts[0]]) {
+    s.server.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(part) } })
+  }
+  await settle()
+  t.equal(s.messenger.thread(contact).length, 0, 'nothing until it is whole')
+
+  const person = keys()
+  s.messenger.addContact({ nostr: person.key, saved: true })
+  const ana = new NostrCarrier(person.secret, { now: s.time.now })
+  ana.attach(RELAY, s.net.get(RELAY)!.socket())
+  await settle()
+  ana.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(parts[1]) } })
+  await settle()
+  t.equal(s.messenger.thread(contact).length, 0, 'a part from anyone else is no part of it')
+
+  s.server.send(to, { text: '', data: { type: PICTURE, body: JSON.stringify(parts[1]) } })
+  await settle()
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.file!.name, 'calm-night.jpg')
+  t.equal(msg.file!.size, 25_000)
+  t.equal(files.length, 1)
+  t.ok(b4a.equals(files[0].data, picture), 'the picture as it was sent')
+  t.equal(files[0].by.saved, true)
+  s.machines.close()
+})
+
+// A picture in parts, as a machine sends one.
+function inParts(id: string, picture: Uint8Array, n = 3): string[] {
+  const each = Math.ceil(picture.byteLength / n)
+  return Array.from({ length: n }, (_, i) =>
+    JSON.stringify({
+      id,
+      i,
+      n,
+      type: 'image/jpeg',
+      name: id + '.jpg',
+      data: b4a.toString(picture.subarray(i * each, (i + 1) * each), 'base64')
+    })
+  )
+}
+
+const id = (i: number) => 'ab12cd' + String(i).padStart(4, '0')
+
+test('its pictures are off until you pick the relay they come through, and it is told', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  t.equal(contact.pictures, null)
+  await s.connect(PUBLIC, RELAY)
+  await s.say('hi')
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const send = async (n: number) => {
+    for (const body of inParts(id(n), b4a.alloc(3000, n))) {
+      s.server.send(to, { text: '', data: { type: PICTURE, body } })
+    }
+    await settle()
+    return s.messenger.thread(contact).length - 1
+  }
+  t.equal(await send(1), 0, 'one sent all the same is dropped')
+  t.equal(s.told(), null)
+  t.equal(s.hellos(), 1)
+
+  // One of yours, that the machine isn't on itself.
+  s.messenger.setPictures(contact, PUBLIC)
+  await settle()
+  t.equal(s.told(), PUBLIC)
+  t.equal(s.machines.status(contact), 'on', 'it knows us as it did')
+  t.equal(await send(2), 1)
+  const kept = { messenger: s.messenger.toJSON(), machines: s.machines.toJSON() }
+  t.deepStrictEqual(clean(JSON.parse(JSON.stringify(kept))).state.machines, kept.machines)
+  t.equal(new Messenger({ state: kept.messenger }).contacts.get(contact.id)!.pictures, PUBLIC)
+
+  // On and off again at once: the last is what it ends with.
+  s.messenger.setPictures(contact, RELAY)
+  s.messenger.setPictures(contact, null)
+  await settle()
+  t.equal(s.told(), null)
+  t.equal(await send(3), 1)
+
+  s.messenger.setPictures(contact, 'wss://gone.example.org')
+  await settle()
+  t.equal(s.told(), null, 'nor one of neither yours nor its own')
+
+  s.messenger.setPictures(contact, PUBLIC)
+  await settle()
+  t.equal(s.told(), PUBLIC)
+  s.messenger.dropPictures(PUBLIC)
+  await settle()
+  t.equal(contact.pictures, null, 'off with its relay gone')
+  t.equal(s.told(), null)
+
+  // It sends them all the same: told once more, not each time.
+  const before = s.hellos()
+  await send(4)
+  t.equal(s.hellos(), before)
+  s.time.tick(6 * 60_000)
+  t.equal(await send(5), 1)
+  t.equal(s.hellos(), before + 1)
+  s.machines.close()
+})
+
+test('many pictures sent while ekho was closed all come, their parts in any order', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
+  await settle()
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const all = Array.from({ length: 10 }, (_, i) => inParts(id(i), b4a.alloc(3000, i)))
+  for (const i of [1, 0, 2]) {
+    for (const parts of all) {
+      s.server.send(to, { text: '', data: { type: PICTURE, body: parts[i] } })
+    }
+  }
+  while (s.net.get(RELAY)!.events.length < 30) await settle()
+  t.equal(s.messenger.thread(contact).length, 0)
+  await s.connect(PUBLIC, RELAY)
+  for (let i = 0; i < 500 && s.messenger.thread(contact).length < 10; i++) await settle()
+  t.equal(s.messenger.thread(contact).length, 10)
+  s.machines.close()
+})
+
+test('a picture whose parts came before and after ekho closed is whole', async (t) => {
+  const dir = path.join(os.tmpdir(), 'ekho-machine-pictures-' + Date.now())
+  const kept = () => new MachinePictures({ now: Date.now, dir })
+  const s = setup({ pictures: kept() })
+  s.messenger.setPictures(s.messenger.addMachine(s.address), RELAY)
+  await s.connect(PUBLIC, RELAY)
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const picture = b4a.alloc(30_000, 7)
+  const [first, second, third] = inParts(id(1), picture)
+  for (const body of [third, first]) s.server.send(to, { text: '', data: { type: PICTURE, body } })
+  await settle()
+  const saved = { messenger: s.messenger.toJSON(), seen: s.nostr.toJSON() }
+  s.machines.close()
+
+  const later = setup({
+    phone: s.phone.secret,
+    net: s.net,
+    pictures: kept(),
+    messenger: saved.messenger,
+    seen: saved.seen
+  })
+  const files: any[] = []
+  later.messenger.on('file', (...args: any[]) => files.push(args[2]))
+  await later.connect(PUBLIC, RELAY)
+  t.equal(files.length, 0)
+  s.server.send(to, { text: '', data: { type: PICTURE, body: second } })
+  await settle()
+  t.equal(files.length, 1)
+  t.ok(b4a.equals(files[0], picture))
+  const contact = later.messenger.contacts.byMachine(s.nas.key)!
+  t.equal(later.messenger.thread(contact).length, 1)
+
+  // Ended before that was saved: its last part comes again, and is enough.
+  const again = setup({
+    phone: s.phone.secret,
+    net: s.net,
+    pictures: kept(),
+    messenger: saved.messenger,
+    seen: saved.seen
+  })
+  await again.connect(PUBLIC, RELAY)
+  t.equal(again.messenger.thread(again.messenger.contacts.byMachine(s.nas.key)!).length, 1)
+
+  again.messenger.forget(again.messenger.contacts.byMachine(s.nas.key)!)
+  t.deepStrictEqual(fs.readdirSync(dir), [], 'nothing left of a machine you removed')
+  fs.rmSync(dir, { recursive: true, force: true })
+  for (const { machines } of [later, again]) machines.close()
+})
+
+test('a line made again from its file, as ekho ended before it was saved, is not doubled', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
+  await s.connect(PUBLIC, RELAY)
+  const files: any[] = []
+  s.messenger.on('file', (_: any, file: any) => files.push(file))
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const parts = inParts(id(1), b4a.alloc(3000, 1))
+  const send = async () => {
+    for (const body of parts) s.server.send(to, { text: '', data: { type: PICTURE, body } })
+    await settle()
+  }
+  await send()
+  const [msg] = s.messenger.thread(contact)
+  delete msg.rumor
+  await send()
+  t.equal(s.messenger.thread(contact).length, 1)
+  t.equal(files.length, 1)
+  s.machines.close()
+})
+
+test('a picture whose parts come again shows once', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  s.messenger.setPictures(contact, RELAY)
+  await s.connect(PUBLIC, RELAY)
+  let files = 0
+  s.messenger.on('file', () => files++)
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  const parts = inParts(id(1), b4a.alloc(3000, 1))
+  const send = async (...order: number[]) => {
+    for (const i of order) {
+      s.server.send(to, { text: '', data: { type: PICTURE, body: parts[i] } })
+    }
+    await settle()
+  }
+  await send(0, 1, 2)
+  await send(2, 1, 0)
+  t.equal(s.messenger.thread(contact).length, 1)
+  t.equal(files, 1)
+  s.machines.close()
+})
+
+test('unfinished pictures past what is kept go, the oldest first', (t) => {
+  const time = clock(START)
+  const pictures = new MachinePictures({ now: time.now })
+  const part = (n: number, i: number) => ({
+    id: id(n),
+    i,
+    n: 2,
+    type: 'image/png',
+    name: 'a.png',
+    data: b4a.alloc(10, n)
+  })
+  let whole = 0
+  for (let n = 0; n < 1200; n++) if (pictures.take('ab', part(n, 0)) !== null) whole++
+  t.equal(whole, 0)
+  for (let n = 0; n < 1200; n++) if (pictures.take('ab', part(n, 1)) !== null) whole++
+  t.equal(whole, 1000, 'only the extra ones are lost')
+  pictures.take('ab', part(2000, 0))
+  time.tick(8 * 24 * 60 * 60_000)
+  t.equal(pictures.take('ab', part(2000, 1)), null, 'and what waited over a week')
 })
 
 test('one step: added, told where to write, and it writes', async (t) => {

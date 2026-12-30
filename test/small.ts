@@ -95,6 +95,11 @@ for (const look of ['day', 'night']) {
     ui.setTheme(look)
     ui.trimmer = new Trimmer(messenger)
     noor.kept = 'all'
+    // As long as what's said there gets.
+    setup.server = { host: 'irc.a-long-name.example.net', port: 6697, tls: true } as never
+    ;(ui as any)._chats.connected = true
+    await fits('connections')
+    ;(ui as any)._chats.connected = false
     for (const page of [
       'chats',
       'settings',
@@ -164,6 +169,13 @@ for (const look of ['day', 'night']) {
     await fits(look + ': about someone added in person')
     ui.showInfo(messenger.addByKey('5'.repeat(64), 'Marguerite from the winter course'))
     await fits(look + ': about someone who has to add you back')
+    const relays = ['wss://a-long-name-for-a-relay-at-home.example.org', 'wss://nos.lol']
+    const nas = messenger.addMachine({ key: '8'.repeat(64), name: 'nas', relays })
+    ui.setup.nostr = true
+    ui.showInfo(nas)
+    ui._contact._choosing = true
+    await fits(look + ': picking the relay for its pictures')
+    t.ok(texts(ui.root).some((s) => s.includes('at-home')))
     ui.attachments = {
       photo: () => photo,
       coming: () => false,
@@ -191,6 +203,7 @@ for (const look of ['day', 'night']) {
     const voices = {
       on() {},
       connects: () => false,
+      byRelay: () => false,
       why: () => null,
       longest: () => 60_000,
       voice: () => null,

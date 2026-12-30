@@ -102,8 +102,13 @@ shot() {
   echo "-----END $1"
 }
 
-# Your settings, off your own card at the top of chats.
+# By their icon at the right, over chats.
 settings() {
+  tap 365 60
+}
+
+# How each way stands, behind the icons at the left; the same tap shuts it.
+connections() {
   tap 28 60
 }
 
@@ -111,6 +116,9 @@ settings() {
 for theme in day night; do
   start --theme=$theme
   shot "chats-$theme"
+  connections
+  shot "connections-$theme"
+  connections
   press 'Find people'
   shot "find-$theme"
   press Cancel
