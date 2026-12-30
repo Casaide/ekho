@@ -24,6 +24,10 @@ When someone asks "do you hear me?", radio apps and test bots answer with a line
 
 On Android, the Boldly launcher and Boldly's terminal can show what ekho hears: whether your radio is connected, who's in range, and what's said in the public radio channels, IRC channels and places you're in. Boldly asks you first, and you turn it off there. No other app can ask, and private messages and channels with their own key are never given.
 
+## Lines that start with !mc!mt!
+
+Some people on IRC start a line with **!mc!mt!**, the short names of MeshCore and Meshtastic. It looks meant for a gateway rather than for you, so ekho leaves it out. Tap the message, then **Details**, to see the line as it was written.
+
 ## Mute
 
 Tap a message, then **Details**, then **Mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **Settings** › **Messages** › **Muted** lists who you muted, with **Unmute**.

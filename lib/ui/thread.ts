@@ -36,6 +36,7 @@ import { PIN, parsePosition, saysShared } from '../position.ts'
 import type { Position } from '../position.ts'
 import { parseReport, reportLine, reportSignal } from '../signal-report.ts'
 import type { Spot } from '../where.ts'
+import { withoutTags } from '../bridge-tags.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
@@ -2236,6 +2237,7 @@ export default class Thread {
     if (this.ui.messenger.askStands(contact, msg) !== null) {
       rows.push(row(mine ? 'sent' : 'wrote', msg.text))
     }
+    if (!mine && withoutTags(msg.text) !== msg.text) rows.push(row('wrote', msg.text))
     if (report !== null) {
       rows.push(row('signal', reportSignal(report)))
       // Every radio it came through too, as they sent it.
@@ -2752,10 +2754,14 @@ export default class Thread {
         )
       )
     } else if (msg.reply !== undefined) {
-      children.unshift(answers(msg.reply.name, msg.reply.text, true))
+      children.unshift(answers(msg.reply.name, withoutTags(msg.reply.text), true))
     } else if (quoted !== null) {
       children.unshift(
-        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, true)
+        answers(
+          !mine && quoted.name === 'me' ? 'them' : bare(quoted.name),
+          withoutTags(quoted.words),
+          true
+        )
       )
     }
     const on = this._reactions(msg)
@@ -2878,8 +2884,10 @@ export default class Thread {
   }
 
   // A machine's question without the answers it lists: they're its buttons.
+  // Theirs without what they wrote for a bridge.
   _question(msg: Message): string {
-    const { text, choices, source } = msg
+    const { choices, source } = msg
+    const text = msg.state === 'received' ? withoutTags(msg.text) : msg.text
     const alone = source === undefined ? text : withoutSource(text, source)
     return choices === undefined ? alone : question(alone, choices)
   }

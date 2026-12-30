@@ -1,6 +1,7 @@
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
 import { read } from 'anypath/replies'
+import { withoutTags } from './bridge-tags.ts'
 import { links } from './links.ts'
 import { pictureOf, saying } from './alerts.ts'
 import type { Message } from './types.ts'
@@ -38,7 +39,7 @@ function said(msg: Message): string[] {
   const { text, choices, source, wrote, alert } = msg
   const alone = source === undefined ? text : withoutSource(text, source)
   const asked = choices === undefined ? alone : question(alone, choices)
-  const all = [text, alone, asked, read(text)?.answer, wrote]
+  const all = [text, alone, asked, withoutTags(asked), read(text)?.answer, wrote]
   if (alert !== undefined) all.push(saying(alert))
   return all.filter((words) => words !== undefined && words !== null) as string[]
 }

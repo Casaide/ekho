@@ -461,3 +461,12 @@ test('it runs a while after start, then again and again until closed', async (t)
   await new Promise((resolve) => setTimeout(resolve, 50))
   t.equal(runs, then)
 })
+
+test('the words of a line without what it names for a bridge stay wanted', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n:dom!u@h JOIN #hills\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #hills :!mc!mt! добър ден\r\n')
+  t.ok((await wanted(messenger.everything())).words.has('добър ден'), 'translated as that')
+})
