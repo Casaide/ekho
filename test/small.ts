@@ -146,7 +146,7 @@ for (const look of ['day', 'night']) {
     screen._pick('Bulgaria')
     screen._use = usesIn('Bulgaria')[2]
     settable.settings.region = 1
-    ;(screen as any)._all = (screen as any)._speeds = true
+    ;(screen as any)._all = (screen as any)._more = true
     await fits(look + ': all that changes')
     for (const what of ['speed', 'position', 'name', 'share'] as const) {
       ui.setUpRadio(what)

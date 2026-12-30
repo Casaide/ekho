@@ -101,8 +101,12 @@ test('where people agreed on more, how it is used is asked, and a private first 
   ui.setUpRadio('country')
   await tap('Bulgaria')
   await tap('I carry it')
-  t.ok(has('your radio is set up like this'))
+  t.ok(has('Your radio is ready for Bulgaria'))
+  t.ok(has('868 MHz · Short Fast'))
   t.notOk(has('change my radio'))
+  t.notOk(has('433 MHz'), 'a frequency it is not made for is not offered')
+  await tap('Done')
+  t.ok(ui.page !== 'radio-setup', 'and there is a way on')
 })
 
 test('a country not listed: its frequency by hand', async (t) => {
@@ -113,14 +117,46 @@ test('a country not listed: its frequency by hand', async (t) => {
   t.equal(radio.settings.region, 8)
 })
 
-test('a radio made for another frequency is a tap away', async (t) => {
+test('a radio made for another frequency can say so, and keeps it after', async (t) => {
   const { ui, radio, has, tap } = open(t)
   ui.setUpRadio('country')
   await tap('Germany')
-  await tap('Mine says 433 MHz')
+  await tap('Frequency and speed')
+  t.ok(has('only if your radio or its box says so'))
+  await tap('433 MHz')
   t.ok(has('433 MHz (EU_433)'))
   await tap('Change my radio')
   t.equal(radio.settings.region, 2)
+  await radio.back(ui)
+  await tap('Ok')
+  ui.setUpRadio('country')
+  await tap('Germany')
+  t.ok(has('Your radio is ready for Germany'), 'not sent back to 868')
+
+  await tap('Change')
+  await tap('Ukraine')
+  await tap('Change my radio')
+  t.equal(radio.settings.region, 14, 'nor where the same frequency goes by another name')
+})
+
+test('a country with one frequency asks only for the speed', async (t) => {
+  const { ui, has, tap } = open(t)
+  ui.setUpRadio('country')
+  await tap('United States')
+  t.notOk(has('Frequency and speed'))
+  await tap('Use another speed')
+  t.notOk(has('only if your radio or its box says so'))
+})
+
+test('settings from a link that it has already say so, and lead back to the chat', async (t) => {
+  const { ui, messenger, radio, has, tap } = open(t)
+  Object.assign(radio.settings, { region: EU_868, preset: SHORT_FAST })
+  const ana = messenger.addContact({ name: 'Ana', nostr: ['a'.repeat(64)] })
+  ui.select(ana)
+  ui.openLink(settingsLink(radio.settings, [...radio.channels.values()]), ana, true)
+  t.ok(has('Your radio has these already'))
+  await tap('Done')
+  t.equal(ui.page, 'thread')
 })
 
 test('another speed says who will not be heard any more', async (t) => {
