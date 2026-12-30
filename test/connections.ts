@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
+import { connections } from '../lib/ui/connections.ts'
 import Link from '../lib/link.ts'
 import { fresh } from '../lib/setup.ts'
 import { FakeRadio, press, texts } from './helpers.ts'
@@ -97,4 +98,49 @@ test('on a linked device they are the phone’s', async (t) => {
   t.ok(said.includes('Your phone'))
   t.ok(said.includes("Can't be reached"))
   t.notOk(said.includes('Internet'))
+})
+
+test('a ring is whole where the way works, with nobody in range too', async (t) => {
+  const { ui, messenger, setup } = open(t)
+  const radio = () => connections(ui).find(({ name }) => name === 'radio')!
+  t.notOk(radio().up)
+  messenger.setRadio(new FakeRadio() as never)
+  t.ok(radio().up)
+  const bluetooth = () => connections(ui).find(({ name }) => name === 'bluetooth')
+  t.equal(bluetooth(), undefined, 'none on a device without it')
+  ui.nearby = { radio: 'on', bt: { state: 'on' }, looking: false, linked: () => [] } as never
+  t.ok(bluetooth()!.up)
+  setup.bluetooth = false
+  t.notOk(bluetooth()!.up)
+  t.equal(bluetooth()!.says, 'off')
+})
+
+test('a linked device knows nothing until its phone has said', async (t) => {
+  const { ui, messenger } = open(t)
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  t.deepStrictEqual(
+    connections(ui).map(({ name, says }) => [name, says]),
+    [['your phone', 'syncing']]
+  )
+  messenger.remote = { route: 'lora', heard: 2, radio: true, irc: false } as never
+  const up = connections(ui)
+    .filter((one) => one.up)
+    .map(({ name }) => name)
+  t.deepStrictEqual(up, ['radio'], 'an older phone, which lists no ways')
+})
+
+test('search and requests shut it, and turning dark does not', async (t) => {
+  const { ui, chats, tap } = open(t)
+  await hit(tap())
+  chats.search(true)
+  chats.search(false)
+  t.notOk(texts(ui.root).includes('Internet'))
+  await hit(tap())
+  ui.showRequests(true)
+  t.notOk(texts(ui.root).includes('Internet'))
+  ui.showRequests(false)
+  await hit(tap())
+  ui.setTheme('night')
+  t.ok(texts(ui.root).includes('Internet'))
+  ui.setTheme('day')
 })

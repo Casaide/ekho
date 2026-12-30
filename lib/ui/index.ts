@@ -1122,7 +1122,7 @@ export default class Ui extends EventEmitter {
     this.actions.wore(theme.current.night)
     const old = [...this._made.values()]
     const setup = this._if('_setup')
-    const requests = this._chats.requests
+    const { requests, connected } = this._chats
     const drafts = this._if('_thread')?.drafts()
     const settings = this._if('_settings')?.at
     const past = this._if('_backup')?.kept()
@@ -1154,6 +1154,7 @@ export default class Ui extends EventEmitter {
       this._setup.joined = setup.joined
     }
     this._chats.requests = requests
+    this._chats.connected = connected
     if (first !== undefined) this._onboarding.restore(first)
     if (login !== undefined) this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
@@ -1200,6 +1201,7 @@ export default class Ui extends EventEmitter {
   // as seeing them: `requests` tells whoever notified of them.
   showRequests(on: boolean): void {
     this._chats.requests = on
+    this._chats.connected = false
     if (on) this.emit('requests')
     if (this.page !== 'chats') this.open('chats')
     else this.render()

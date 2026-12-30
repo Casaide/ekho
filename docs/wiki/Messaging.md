@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: how messages go out on top, a mark on channels that are only on IRC, unread counts">
 
-The icons by the name at the top of **Chats** are what you're connected to besides the internet: your radio, Bluetooth, IRC. Tap them to see how each way stands: a ring for each, whole when it's connected and faint when it isn't. Tap one there for its own screen. **Settings** lists every way in the order ekho tries them, with how each is now; tap one for its own screen.
+The icons by the name at the top of **Chats** are what you're connected to besides the internet: your radio, Bluetooth, IRC. Tap them to see how each way stands: a ring for each, dark when it works on your phone and faint when it doesn't. Tap one there for its own screen. **Settings** lists every way in the order ekho tries them, with how each is now; tap one for its own screen.
 
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
 2. **Radio** (LoRa), while your radio has heard any other in the last 15 minutes and knows theirs.

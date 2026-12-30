@@ -336,6 +336,7 @@ export default class Chats {
   // the conversations.
   search(on: boolean): void {
     this.searching = on
+    this.connected = false
     this._found?.reset()
     if (!on) {
       this._search.value = ''

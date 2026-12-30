@@ -2,6 +2,7 @@ import type Ui from './index.ts'
 import type { Page } from './index.ts'
 import { displayName } from '../contacts.ts'
 import { bitchatSays, directly, ircSays, linkedSays, nostrSays, radioSays } from './paths.ts'
+import { LOADING } from './role.ts'
 import { chevron } from './icons.ts'
 import { rings } from './echo.ts'
 import { colors, drawn, press, text, view } from './kit.ts'
@@ -10,8 +11,9 @@ import type { Drawn } from '../cards/icons.ts'
 import style from './style.ts'
 
 // What's behind the icons at the top of chats: you, a ring for each way your
-// messages can go, the nearest first, lit where it's connected, and by each how
-// it stands. A tap on one opens its page, where it's changed.
+// messages can go, the nearest first, whole where it works on this device, as
+// under a message that waits, and by each how it stands: a radio that works may
+// still have nobody in range. A tap on one opens its page, where it's changed.
 
 export interface Connection {
   name: string
@@ -31,51 +33,71 @@ const NAMES: Record<string, { name: string; icon: Drawn; page: Page }> = {
 }
 
 export function connections(ui: Ui): Connection[] {
-  const { linking, messenger, nearby, setup } = ui
-  // All of them are the phone's, and changed there.
-  if (linking.role === 'linked') {
-    if (ui.phoneAway) {
-      const says = "can't be reached"
-      return [{ name: 'your phone', icon: 'devices', up: false, says, page: 'devices', names: [] }]
-    }
-    return Object.entries(NAMES).map(([way, { name, icon }]) => {
-      const up = ui.wayUp(way) || (way === 'log' && ui.wayUp('bitchat'))
-      const says = up ? 'on, through your phone' : 'not connected on your phone'
-      return { name, icon, up, says, page: 'devices', names: [] }
-    })
-  }
-  const all: Connection[] = []
-  const add = (way: string, on: boolean, says: string, names: string[] = [], up = ui.wayUp(way)) =>
-    all.push({ ...NAMES[way], up, says: on ? says : 'off', names })
+  if (ui.linking.role === 'linked') return linked(ui)
+  const near = bluetooth(ui)
+  return [...(near === null ? [] : [near]), radio(ui), internet(ui), ...irc(ui)]
+}
 
-  // Bitchat's own chat goes over Bluetooth as well.
+// All of them are the phone's, and changed there.
+function linked(ui: Ui): Connection[] {
+  const { on, state } = ui.proxied()!
+  const to = { page: 'devices' as Page, names: [] }
+  if (!on) {
+    const says = ui.phoneAway ? "can't be reached" : state
+    return [{ name: 'your phone', icon: 'devices', up: false, says, ...to }]
+  }
+  // An older phone says only these two.
+  const said = state.split(' + ')
+  return Object.entries(NAMES)
+    .map(([way, { name, icon }]) => {
+      const up = said.includes(name) || ui.wayUp(way) || (way === 'log' && ui.wayUp('bitchat'))
+      return { name, icon, up, says: up ? 'through your phone' : 'not connected', ...to }
+    })
+    .filter(({ name, up }) => up || name !== 'irc')
+}
+
+function bluetooth(ui: Ui): Connection | null {
+  const { nearby, setup } = ui
+  const close = ui.closeBy()
   const direct = directly(ui)
-  const people = [...ui.closeBy(), ...direct].map(displayName)
+  const names = [...close, ...direct].map(displayName)
   if (nearby === null && direct.length > 0) {
     const says = linkedSays(ui)
-    all.push({ name: 'direct', icon: 'direct', up: true, says, page: 'bluetooth', names: people })
-  } else if (nearby !== null && (setup.bluetooth || direct.length > 0 || !setup.bitchat)) {
-    const up = ui.wayUp('log') || ui.wayUp('bitchat')
-    add('log', setup.bluetooth || direct.length > 0, linkedSays(ui), people, up)
-  } else if (ui.bitchat !== null && setup.bitchat) {
-    all.push({
-      name: 'bluetooth',
-      icon: 'bluetooth',
-      up: ui.wayUp('bitchat'),
-      says: bitchatSays(ui),
-      page: 'bitchat',
-      names: []
-    })
+    return { name: 'direct', icon: 'direct', up: true, says, page: 'bluetooth', names }
   }
-  add('lora', true, radioSays(ui), [ui.radioInfo.longName ?? ''])
-  add('nostr', setup.nostr, nostrSays(ui))
-  // Nobody needs a server: without one it's nothing that's missing.
-  if (setup.server.host !== '' || linking.keeper !== null) {
-    const nick = messenger.irc?.nick ?? setup.nick
-    const names = [linking.keeper ?? '', setup.server.host, nick]
-    add('irc', true, ircSays(ui, linking.keeper), names)
+  // Bitchat's own chat goes over Bluetooth as well: said where it's all there is.
+  const others = setup.bitchat && names.length === 0 && ui.wayUp('bitchat')
+  if (ui.bitchat !== null && (others || (setup.bitchat && !setup.bluetooth))) {
+    const up = others || ui.bitchat.state === 'on'
+    return { ...NAMES.log, up, says: bitchatSays(ui), page: 'bitchat', names: [] }
   }
-  return all
+  if (nearby === null) return null
+  const up = (setup.bluetooth && nearby.radio === 'on') || direct.length > 0
+  const says = setup.bluetooth || direct.length > 0 ? linkedSays(ui) : 'off'
+  return { ...NAMES.log, up, says, names }
+}
+
+function radio(ui: Ui): Connection {
+  const names = [ui.radioInfo.longName ?? '']
+  return { ...NAMES.lora, up: ui.messenger.radio !== null, says: radioSays(ui), names }
+}
+
+function internet(ui: Ui): Connection {
+  const up = ui.wayUp('nostr')
+  const coming = !up && ui.role('nostr') === LOADING
+  const says = !ui.setup.nostr ? 'off' : coming ? 'connecting' : nostrSays(ui)
+  return { ...NAMES.nostr, up, says, names: [] }
+}
+
+// Nobody needs a server: without one it's nothing that's missing.
+function irc(ui: Ui): Connection[] {
+  const { linking, messenger, setup } = ui
+  const { keeper } = linking
+  if (setup.server.host === '' && keeper === null) return []
+  const up = ui.wayUp('irc')
+  const says = !up && keeper !== null ? 'not connected · via ' + keeper : ircSays(ui, keeper)
+  const names = [keeper ?? '', setup.server.host, messenger.irc?.nick ?? setup.nick]
+  return [{ ...NAMES.irc, up, says, names }]
 }
 
 export default function drawConnections(ui: Ui, all: Connection[], onopen: () => void): any {
@@ -85,6 +107,7 @@ export default function drawConnections(ui: Ui, all: Connection[], onopen: () =>
       view(
         {
           minHeight: 46,
+          paddingVertical: 3,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 10,
@@ -94,7 +117,7 @@ export default function drawConnections(ui: Ui, all: Connection[], onopen: () =>
           drawn(icon, 18, up ? colors.text : colors.muted, under),
           view({ flex: 1, gap: 1 }, [
             text(style.say(name), { color: up ? colors.text : colors.soft, fontSize: 15 }, 1),
-            text(style.say(says, names), { color: colors.muted, fontSize: 14 }, 1)
+            text(style.say(says, names), { color: colors.muted, fontSize: 14 }, 2)
           ]),
           chevron(colors.muted)
         ]
@@ -117,6 +140,6 @@ export default function drawConnections(ui: Ui, all: Connection[], onopen: () =>
       borderRadius: 20,
       backgroundColor: colors.tint
     },
-    [rings(lit, 84, colors.accent), view({ flex: 1 }, all.map(row))]
+    [rings(lit, 72, colors.accent), view({ flex: 1 }, all.map(row))]
   )
 }
