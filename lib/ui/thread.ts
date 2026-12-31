@@ -4413,16 +4413,17 @@ export default class Thread {
       if (asked.name === 'part' && isRadioRoom(contact) && channel === contact.id) {
         return this.say('a radio channel: hide it in settings, radio')
       }
+      if (asked.name === 'join') {
+        done()
+        return this.ui.openChannel(channel)
+      }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
         return this.say(channel + ' is the mesh channel: hide it in settings, radio')
       }
-      const joined = messenger.contacts.get(channel) !== null
-      if (joined === (asked.name === 'join')) {
-        return this.say((joined ? 'already in ' : 'not in ') + channel)
-      }
+      if (messenger.contacts.get(channel) === null) return this.say('not in ' + channel)
       this.ui.actions.toggleChannel(channel)
-      this.say((asked.name === 'join' ? 'joining ' : 'leaving ') + channel)
+      this.say('leaving ' + channel)
       return done()
     }
 

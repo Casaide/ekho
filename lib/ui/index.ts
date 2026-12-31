@@ -388,6 +388,8 @@ const MAKING: Page[] = [
   'kept',
   'chat-kept'
 ]
+// How long a channel joined through the phone may take, and still open.
+const JOINS = 15_000
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
 // And until it's asked again who somebody on IRC is.
@@ -475,6 +477,8 @@ export default class Ui extends EventEmitter {
   // is on its way (lib/server-channels.ts).
   serverList: Listed[] | null
   listing: Listing
+  // A channel being joined through the phone, to open once it is.
+  _opening: { id: string; page: Page; selected: Contact | null; until: number } | null
   // Link previews, where links can be fetched; null in tests and offline.
   previews: Previews | null
   translator: Translator | null
@@ -773,6 +777,7 @@ export default class Ui extends EventEmitter {
     this.irc = opts.irc ?? new Link('irc', () => new Promise(() => {}))
     this.presence = opts.presence ?? new Presence(messenger.heard)
     this.serverList = null
+    this._opening = null
     this.listing = 'none'
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
@@ -2905,8 +2910,32 @@ export default class Ui extends EventEmitter {
   openChannel(name: string): void {
     const id = this.inChannel(name) ?? name
     if (this.messenger.contacts.get(id) === null) this.actions.toggleChannel(id)
+    this._openOnce(id)
+  }
+
+  // Join a channel on IRC, if you're not in it there, and open it.
+  joinChannel(name: string): void {
+    if (this.inChannel(name) === null) this.actions.toggleChannel(name)
+    this._openOnce(this.inChannel(name) ?? name)
+  }
+
+  // Now, or once the phone says it's joined, on a linked device: unless you
+  // went elsewhere meanwhile.
+  _openOnce(id: string): void {
     const contact = this.messenger.contacts.get(id)
-    if (contact !== null) this.select(contact)
+    this._opening = null
+    if (contact !== null) return this.select(contact)
+    const { page, selected } = this
+    this._opening = { id, page, selected, until: Date.now() + JOINS }
+  }
+
+  _openJoined(): void {
+    const { id, page, selected, until } = this._opening!
+    const contact = this.messenger.contacts.get(id)
+    const stayed = page === this.page && selected === this.selected && Date.now() < until
+    if (contact === null && stayed) return
+    this._opening = null
+    if (contact !== null && stayed) this.select(contact)
   }
 
   online(nick: string): boolean {
@@ -2952,6 +2981,7 @@ export default class Ui extends EventEmitter {
 
   render(): void {
     if (this._held) return
+    if (this._opening !== null) this._openJoined()
     // Your keys came, or changed, and your card with them.
     if (this.ownSeed() !== this._worn && !this._making()) {
       if (whenUntouched(this._redraw)) return

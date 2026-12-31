@@ -24,18 +24,18 @@ import style from './style.ts'
 // Rows shown at first, and added by each "show more".
 const PAGE = 30
 
-// The IRC server's channels, busiest first, joined with a tap: on their own
-// page, and on the first run.
+// The IRC server's channels, busiest first: on their own page, where a tap
+// joins one and opens it, and on the first run, where it joins or leaves.
 export class ChannelList {
   ui: Ui
   limit: number
-  // What a tap on one you're in does.
-  joined: (name: string) => void
+  // What a tap on one does.
+  tapped: (name: string) => void
 
-  constructor(ui: Ui, joined: (name: string) => void) {
+  constructor(ui: Ui, tapped: (name: string) => void) {
     this.ui = ui
     this.limit = PAGE
-    this.joined = joined
+    this.tapped = tapped
   }
 
   // What it shows, to draw it again only when that changed.
@@ -89,7 +89,7 @@ export class ChannelList {
         style.say(about.filter(Boolean).join(' · '), [topic]),
         { end }
       ),
-      () => (mine === null ? this.ui.actions.toggleChannel(name) : this.joined(mine))
+      () => this.tapped(mine ?? name)
     )
   }
 }
@@ -106,7 +106,7 @@ export default class FindChannels {
 
   constructor(ui: Ui) {
     this.ui = ui
-    this.list = new ChannelList(ui, (name) => this.ui.openChannel(name))
+    this.list = new ChannelList(ui, (name) => this.ui.joinChannel(name))
     this._key = ''
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 14 })

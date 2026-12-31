@@ -145,12 +145,9 @@ export default class Setup {
     if (this._name.value.trim() === '') return
     const name = channelName(this._name.value)
     if (name === null) return this._say('a name is one word, such as #hiking', ['#hiking'])
-    const mine = this.ui.inChannel(name)
-    if (mine !== null) return this._say("you're in " + mine + ' already', [mine])
     this._name.value = ''
     this._say('')
-    this.ui.actions.toggleChannel(name)
-    this.ui.render()
+    this.ui.joinChannel(name)
   }
 
   _say(value: string, names: string[] = []): void {

@@ -77,7 +77,6 @@ export default class Onboarding {
     this._profile = new ProfileForm(ui, { short: true })
     this._restore = new RestoreForm(ui, { first: true })
     this._shown = null
-    // Joined by mistake: tapped again, left.
     this._list = new ChannelList(ui, (name) => this.ui.actions.toggleChannel(name))
     this._code = input('code from your other device: xxxxx-xxxxx')
     this._code.returnKeyType = 'go'

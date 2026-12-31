@@ -9486,13 +9486,17 @@ test('irc settings: a channel is joined by typing its name, whoever holds the ni
   type('town')
   t.deepStrictEqual(setup.channels, ['#hills', '#town'])
   t.equal(page._name.value, '')
+  t.equal(ui.selected.id, '#town', 'and opens')
+  ui.goBack()
+  t.equal(ui.page, 'setup')
   t.ok(texts(ui.root).includes('#town'))
 
   type('two words')
   t.ok(texts(ui.root).includes('A name is one word, such as #hiking'))
   t.equal(page._name.value, 'two words', 'what was typed stays, to put right')
   type('#Hills')
-  t.ok(texts(ui.root).includes("You're in #hills already"))
+  t.equal(ui.selected.id, '#hills', 'one you are in only opens')
+  ui.goBack()
   t.equal(setup.channels.length, 2)
 
   await tapped(pressable(ui.root, 'Leave')!)
@@ -9558,9 +9562,10 @@ test('find channels: the busiest first, joined with a tap, and never a dead end'
   t.ok(texts(ui.root).includes('#c39'))
 
   await tapped(pressable(ui.root, '#c1')!)
-  ui.render()
   t.deepStrictEqual(setup.channels, ['#c1'])
-  t.equal(ui.page, 'channels', 'more can be joined')
+  t.equal(ui.selected.id, '#c1', 'joined, and open')
+  ui.goBack()
+  t.equal(ui.page, 'channels', 'back to the list')
   t.ok(texts(ui.root).includes('Joined'))
   await tapped(pressable(ui.root, '#c1')!)
   t.deepStrictEqual(setup.channels, ['#c1'])
@@ -9596,9 +9601,46 @@ test('a linked device joins and finds channels through the phone', async (t) => 
   t.deepStrictEqual(toggled, ['#town'])
   await tapped(pressable(ui.root, 'Find channels')!)
   t.equal(asked, 1)
+  ui.setServerChannels([{ name: '#lake', users: 4, topic: '' }])
+  ui.render()
+  await tapped(pressable(ui.root, '#lake')!)
+  t.equal(ui.page, 'channels', 'the phone is asked')
+  messenger.addChannel('#lake')
+  ui.render()
+  t.equal(ui.selected.id, '#lake', 'opened once the phone says so')
 
-  ui.setServerChannels([{ name: '#town', users: 4, topic: '' }])
+  ui.open('setup')
+  ui._setup._name.emit('submit', { value: (ui._setup._name.value = '#town') })
+  ui.open('settings')
+  ui.render()
+  ui.open('setup')
   messenger.addChannel('#town')
   ui.render()
-  t.ok(texts(ui.root).includes('Joined'), 'as soon as the phone says so')
+  t.equal(ui.page, 'setup', 'not opened over where you went since')
+  t.ok(texts(ui.root).includes('#town'))
+})
+
+test('/join opens the channel', async (t) => {
+  const messenger = new Messenger()
+  messenger.addChannel('#hills')
+  const ui: any = new Ui(
+    messenger,
+    actions({ toggleChannel: (name: string) => messenger.addChannel(name) }),
+    { compact: true }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (const [typed, opened] of [
+    ['/join #town', '#town'],
+    ['/join #hills', '#hills']
+  ]) {
+    ui.select(messenger.contacts.get('#hills')!)
+    ui._thread._input.value = typed
+    ui._thread._send()
+    t.equal(ui.selected.id, opened, typed)
+    t.equal(ui._thread._input.value, '')
+  }
 })
