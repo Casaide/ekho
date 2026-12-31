@@ -45,17 +45,21 @@ f 0 -1; f 1 -1; sendevent $d 0 0 0
 PINCH
 adb push "$out/pinch.sh" /data/local/tmp/pinch.sh > /dev/null
 
-tap() {
-  at=$(adb shell 'uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; cat /sdcard/ui.xml' | python3 -c '
+# at <words>: the middle of what starts with it. Asked again while something
+# still moves, when there's nothing to read.
+at() {
+  adb shell rm -f /sdcard/ui.xml
+  for _ in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q 'dumped to' && break
+  done
+  adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
     if text.startswith(sys.argv[1]):
         a, b, c, d = map(int, re.findall(r"\d+", box))
         print((a + c) // 2, (b + d) // 2)
         break
-' "$1")
-  [ -n "$at" ] || { echo "nothing says $1"; return 0; }
-  adb shell input tap $at
+' "$1"
 }
 
 shot() {
@@ -103,15 +107,19 @@ moves() {
   adb shell mkdir -p "$files"
   adb push "$out/state.json" "$files/state.json" > /dev/null
   adb shell chown -R "$uid:$uid" "$files"
-  adb shell restorecon -R "$files" 2> /dev/null || true
+  # As the app's own are: installed anew, it's another app to the system.
+  adb shell chcon -R "$(adb shell stat -c %C "/data/data/$app" | tr -d '\r')" "$files"
   adb logcat -c
   adb logcat -b crash -c
   adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
   sleep 25
   pid=$(adb shell pidof $app | tr -d '\r')
   held chats || return 1
-  tap Map
+  map=$(at Map)
+  [ -n "$map" ] || { echo "$name: no way to the map"; shot "$name-lost"; exit 1; }
+  adb shell input tap $map
   sleep 8
+  [ -n "$(at 'You')" ] || { echo "$name: the map didn't open"; shot "$name-lost"; exit 1; }
   held 'map opened' || return 1
   for round in 1 2 3 4 5; do
     drags 12
