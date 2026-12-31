@@ -23,8 +23,8 @@ import { parsePosition } from '../position.ts'
 import type { Position } from '../position.ts'
 import type { NodeUser } from '../radio-link.ts'
 import { parseChannels, same } from '../channel-link.ts'
-import { isWhois } from '../irc.ts'
-import type { Whois } from '../irc.ts'
+import { askWhois, answerTo, LINKED_TIMEOUT } from '../whois.ts'
+import type { Told } from '../whois.ts'
 import { fresh } from '../setup.ts'
 import theme, { turned } from '../theme.ts'
 import style, { wear } from './style.ts'
@@ -478,7 +478,7 @@ export default class Ui extends EventEmitter {
   serverList: Listed[] | null
   listing: Listing
   // A channel being joined through the phone, to open once it is.
-  _opening: { id: string; page: Page; selected: Contact | null; until: number } | null
+  _opening: { id: string; page: Page; selected: string | null; until: number } | null
   // Link previews, where links can be fetched; null in tests and offline.
   previews: Previews | null
   translator: Translator | null
@@ -2364,39 +2364,19 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Who a nick is, asked of IRC: this device's, the phone's when linked, or
-  // that of the device holding the nick (a Pi). False when there's no IRC
-  // to ask; `then` gets the answer, null when there was none.
-  whois(nick: string, then: (info: Whois | null) => void): boolean {
-    const done = (info: Whois | null) => {
+  // Who a nick is, asked of IRC: this device's, that of the device holding the
+  // nick (a Pi), or the phone's when linked. False when there's no IRC to ask.
+  whois(nick: string, then: Told): boolean {
+    const done: Told = (info, answered) => {
       // Only of someone around: who has the nick later isn't known.
       if (info !== null && this.online(nick)) this.publics?.seen(nick, info.realname)
       if (info !== null) this._radios.set(nick.toLowerCase(), whoisRadio(info))
-      then(info)
+      then(info, answered)
     }
     const { messenger } = this
-    const irc = messenger.irc
-    const linked = messenger.relay !== null
-    if (!linked && (irc === null || !irc.ready)) {
-      const remote: any = messenger.paths.carriers.find((c) => this._remote(c) && c.live())
-      if (remote === undefined) return false
-      remote
-        .query('whois', nick)
-        .then((answer: { ok: boolean; value?: unknown }) =>
-          done(answer.ok && isWhois(answer.value) ? answer.value : null)
-        )
-      return true
-    }
-    const from: any = linked ? this : irc
-    const wanted = nick.toLowerCase()
-    const answer = (got: string, info: Whois | null) => {
-      if (got.toLowerCase() !== wanted) return
-      from.off('whois', answer)
-      done(info)
-    }
-    from.on('whois', answer)
-    if (linked) messenger.relay!({ type: 'whois', nick })
-    else irc!.whois(nick)
+    if (messenger.relay === null) return askWhois(messenger, nick, done)
+    answerTo(this, nick, LINKED_TIMEOUT, done)
+    messenger.relay({ type: 'whois', nick })
     return true
   }
 
@@ -2908,15 +2888,26 @@ export default class Ui extends EventEmitter {
 
   // Open a channel's conversation, joining it first if need be.
   openChannel(name: string): void {
-    const id = this.inChannel(name) ?? name
+    const id = this._spelled(name)
     if (this.messenger.contacts.get(id) === null) this.actions.toggleChannel(id)
     this._openOnce(id)
   }
 
   // Join a channel on IRC, if you're not in it there, and open it.
   joinChannel(name: string): void {
-    if (this.inChannel(name) === null) this.actions.toggleChannel(name)
-    this._openOnce(this.inChannel(name) ?? name)
+    const id = this._spelled(name)
+    if (this.inChannel(id) === null) this.actions.toggleChannel(id)
+    this._openOnce(id)
+  }
+
+  // A channel's name as its chat has it: one may be there that you're not in
+  // on IRC, as the radio's.
+  _spelled(name: string): string {
+    const lower = name.toLowerCase()
+    const chat = this.messenger.contacts
+      .all()
+      .find((c) => c.channel && c.id.toLowerCase() === lower)
+    return this.inChannel(name) ?? chat?.id ?? name
   }
 
   // Now, or once the phone says it's joined, on a linked device: unless you
@@ -2925,14 +2916,16 @@ export default class Ui extends EventEmitter {
     const contact = this.messenger.contacts.get(id)
     this._opening = null
     if (contact !== null) return this.select(contact)
-    const { page, selected } = this
-    this._opening = { id, page, selected, until: Date.now() + JOINS }
+    const selected = this.selected?.id ?? null
+    this._opening = { id, page: this.page, selected, until: Date.now() + JOINS }
   }
 
   _openJoined(): void {
     const { id, page, selected, until } = this._opening!
     const contact = this.messenger.contacts.get(id)
-    const stayed = page === this.page && selected === this.selected && Date.now() < until
+    // By id: each update from the phone makes the contacts anew.
+    const here = page === this.page && selected === (this.selected?.id ?? null)
+    const stayed = here && Date.now() < until
     if (contact === null && stayed) return
     this._opening = null
     if (contact !== null && stayed) this.select(contact)

@@ -344,6 +344,35 @@ test('a linked device asks the phone who a nick is, and hears back', async (t) =
   t.deepStrictEqual(answers, [['mirco', 'Mirco R']])
 })
 
+test('a linked device asks who a nick is through the device holding IRC for the phone', async (t) => {
+  const { stream, messenger, outbox, mirror } = await linked()
+  const answers: unknown[] = []
+  mirror.on('whois', (...answer: unknown[]) => answers.push(answer))
+  stream.emit('close')
+  await settle()
+
+  const ask = async () => {
+    await outbox.append({ type: 'whois', nick: 'lena' })
+    await settle()
+    await mirror.update()
+  }
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'no IRC anywhere')
+
+  let answer: unknown = { ok: true, value: null }
+  const pi: any = new FakeNostr()
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.query = async () => answer
+  pi.relay(true)
+  messenger.paths.add(pi)
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, true], 'nobody by that nick')
+  answer = { ok: false, reason: 'TIMEOUT' }
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'no answer')
+})
+
 test('contacts saved, renamed or deleted on a linked device stay so on the phone', async (t) => {
   const { stream, messenger, mac } = await linked()
   stream.serve(':maria!u@h PRIVMSG dom :new here\r\n')

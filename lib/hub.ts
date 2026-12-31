@@ -6,6 +6,7 @@ import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log, Outbox } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
+import { askWhois } from './whois.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
 import type { Unlocked } from './radio-lock.ts'
@@ -125,7 +126,8 @@ export type Entry = { format?: number; next?: number } & (
     }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
-  | { type: 'whois'; nick: string; info: Whois | null }
+  // `answered`: false when no answer came, so it isn't known.
+  | { type: 'whois'; nick: string; info: Whois | null; answered?: boolean }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
   // A public chat's hidden lines, all of them.
@@ -818,18 +820,14 @@ export default class Hub extends EventEmitter {
     this._append({ type: 'status', status })
   }
 
-  // Asked of our IRC, the answer into the feed; nothing without IRC.
+  // Asked of our IRC, or of the device holding the nick for us, the answer
+  // into the feed.
   _whois(nick: string): void {
-    const irc = this.messenger.irc
-    if (irc === null || !irc.ready) return this._append({ type: 'whois', nick, info: null })
-    const wanted = nick.toLowerCase()
-    const answer = (got: string, info: Whois | null) => {
-      if (got.toLowerCase() !== wanted) return
-      irc.off('whois', answer)
-      this._append({ type: 'whois', nick, info })
-    }
-    irc.on('whois', answer)
-    irc.whois(nick)
+    const tell = (info: Whois | null, answered: boolean) =>
+      this._append(
+        answered ? { type: 'whois', nick, info } : { type: 'whois', nick, info, answered }
+      )
+    if (!askWhois(this.messenger, nick, tell)) tell(null, false)
   }
 
   // A chat's hidden lines changed: written now, or once `every` has passed

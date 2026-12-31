@@ -1211,7 +1211,7 @@ test('what people call themselves, and what they wrote, stays as it was', (t) =>
   ui._thread._input.value = '/whois kuku'
   ui._thread._send()
   answer!(null)
-  shows('kuku: no such nick, or no IRC to ask')
+  shows("kuku isn't on IRC now")
 
   ui.showInfo(kuku)
   shows('How ekho reaches kuku')
@@ -4442,8 +4442,12 @@ test('whois goes through the always-on device while it holds the nick', async (t
   t.deepStrictEqual(asked, ['whois ana'])
   t.deepStrictEqual(info, ANA)
 
+  const told = () =>
+    new Promise((resolve) => ui.whois('ana', (info, answered) => resolve([info, answered])))
+  pi.query = async () => ({ ok: true, value: null })
+  t.deepStrictEqual(await told(), [null, true], 'nobody by that nick')
   pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
-  t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')
+  t.deepStrictEqual(await told(), [null, false], 'no answer is told apart')
 })
 
 test('the message box: send lights once there is something to send, the cross clears it, the line fills', async (t) => {
@@ -9605,6 +9609,9 @@ test('a linked device joins and finds channels through the phone', async (t) => 
   ui.render()
   await tapped(pressable(ui.root, '#lake')!)
   t.equal(ui.page, 'channels', 'the phone is asked')
+  // Each update from the phone makes the contacts anew.
+  messenger.setContacts(messenger.contacts.toJSON())
+  ui.render()
   messenger.addChannel('#lake')
   ui.render()
   t.equal(ui.selected.id, '#lake', 'opened once the phone says so')
@@ -9635,7 +9642,8 @@ test('/join opens the channel', async (t) => {
 
   for (const [typed, opened] of [
     ['/join #town', '#town'],
-    ['/join #hills', '#hills']
+    ['/join #hills', '#hills'],
+    ['/join #Hills', '#hills']
   ]) {
     ui.select(messenger.contacts.get('#hills')!)
     ui._thread._input.value = typed

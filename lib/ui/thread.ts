@@ -4415,7 +4415,9 @@ export default class Thread {
       }
       if (asked.name === 'join') {
         done()
-        return this.ui.openChannel(channel)
+        // Shown until it opens: a linked device waits for the phone.
+        this.say('joining ' + channel, [channel])
+        return this.ui.joinChannel(channel)
       }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
@@ -4427,9 +4429,9 @@ export default class Thread {
       return done()
     }
 
-    const asking = this.ui.whois(asked.nick, (info) => {
+    const asking = this.ui.whois(asked.nick, (info, answered) => {
       // What someone says of themselves, word for word.
-      const said = whoisText(asked.nick, info)
+      const said = whoisText(asked.nick, info, answered)
       this.say(said, [said])
     })
     if (!asking) return this.say("whois needs IRC, which isn't connected")

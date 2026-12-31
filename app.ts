@@ -3186,7 +3186,7 @@ messenger.paths.on('update', () => {
   settled()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
-linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
+linker.on('whois', (...answer: unknown[]) => ui.emit('whois', ...answer))
 // As the phone: a linked Mac joined or left a channel.
 linker.on('channel', (name: string, join: boolean) => {
   if (setup.channels.includes(name) === join) return
