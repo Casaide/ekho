@@ -37,7 +37,9 @@ test('the message box on a phone: send keeps its place as it grows, and says wha
     input.style = { height: lines * 23 + 34 }
     composer.setRoom(lines > 1)
     composer.setClear(lines > 1)
-    await new Promise((r) => setTimeout(r, 100))
+    // A slow machine may not have laid the window out by then.
+    do await new Promise((r) => setTimeout(r, 100))
+    while (Number.isNaN(input.measure().width))
     return { box: composer._line.measure().height, words: input.measure().width }
   }
   composer.setSend(true, '#123456')
