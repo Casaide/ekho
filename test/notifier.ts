@@ -273,6 +273,36 @@ test('a tap finds its conversation after a restart, and a stranger’s wake-up i
   t.equal(shown.at(-1)?.title, 'message request')
 })
 
+test('a quiet wake-up from someone answered but not saved is their chat, not a request', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  const wake = (text: string) =>
+    notifier.wake({
+      v: 1,
+      id: 'abcd:' + text,
+      conversation: 'irc:ana|mt',
+      from: 'ana|mt',
+      text,
+      channel: false,
+      quiet: true,
+      count: 1,
+      at: Date.now()
+    })
+  stream.serve(':ana|mt!u@h PRIVMSG dom :is this on?\r\n')
+  notifier.foreground = false
+  wake('hello?')
+  t.equal(shown.at(-1)?.title, 'message request', 'not answered yet')
+
+  const ana = messenger.contacts.byNick('ana|mt')!
+  messenger.send(ana, 'loud and clear')
+  wake('👌')
+  t.deepStrictEqual(shown.at(-1), {
+    id: notifier.id(ana),
+    title: 'ana|mt',
+    body: '👌',
+    quiet: false
+  })
+})
+
 test('a channel notifies as chosen: every message, only your name, or nothing', (t) => {
   const { stream, messenger, notifier, shown } = setup()
   notifier.foreground = false

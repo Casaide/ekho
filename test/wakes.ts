@@ -79,6 +79,21 @@ test('what wakes a phone follows what is chosen for each channel, and who is mut
   })
 })
 
+test('someone answered but not saved wakes a phone as a chat, not a request', (t) => {
+  const messenger = new Messenger()
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'kai' }))
+  stream.serve(':srv 001 kai :Welcome\r\n')
+  stream.serve(':ana|mt!u@h PRIVMSG kai :is this on?\r\n')
+  t.deepStrictEqual(rulesFor(messenger, ['kai']).saved, [], 'a request until answered')
+
+  // As the app tells its always-on device: whenever contacts change.
+  let told: string[] = []
+  messenger.on('contacts', () => (told = rulesFor(messenger, ['kai']).saved))
+  messenger.send(messenger.contacts.byNick('ana|mt')!, 'loud and clear')
+  t.deepStrictEqual(told, ['ana|mt'])
+})
+
 // An always-on device's IRC, recorded into its history core, with wake-ups
 // going out to one phone through a fake push server.
 function keeper(

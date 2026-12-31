@@ -9,8 +9,9 @@ import { isPacketText } from './packet-text.ts'
 
 // What a phone tells its always-on device about notifying it: the names
 // that count as naming it in a channel (its nick, its radio's names), and
-// the IRC nicks of its saved contacts, so someone who isn't one writing
-// first makes a quiet message request rather than a loud notification. And the
+// the IRC nicks of its saved contacts and of anyone else it has a chat with
+// (`saved`), so someone new writing first makes a quiet message request
+// rather than a loud notification. And the
 // IRC channels the user chose more or less for than their name, with the nicks
 // they muted; an older ekho sends neither.
 export interface Rules {
@@ -35,7 +36,7 @@ export function rulesFor(messenger: Messenger, names: string[]): Rules {
   }
   return {
     names,
-    saved: contacts.filter((c) => c.saved && !c.channel).flatMap((c) => c.nicks),
+    saved: contacts.filter((c) => !c.channel && !messenger.wouldAsk(c)).flatMap((c) => c.nicks),
     channels,
     muted: messenger
       .muted()
@@ -73,7 +74,7 @@ export function names(text: string, ours: string[]): boolean {
   })
 }
 
-// Direct messages always wake, quietly if from someone not saved; channel
+// Direct messages always wake, quietly if they're a message request; channel
 // lines when they name us (`named`), or as the user chose for that channel,
 // never a radio packet written out as text, nor from someone muted
 // or our own radio's, copied onto IRC by a bridge.

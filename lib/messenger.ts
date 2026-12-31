@@ -3023,9 +3023,14 @@ export default class Messenger extends EventEmitter {
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
+    return this.thread(contact).length > 0 && this.wouldAsk(contact)
+  }
+
+  // Whether what they write next is a request, though nothing of it is here
+  // yet, as when only its wake-up is.
+  wouldAsk(contact: Contact): boolean {
     if (contact.channel || contact.saved || contact.room !== null || contact.answered) return false
-    const thread = this.thread(contact)
-    return thread.length > 0 && thread.every((m) => m.state === 'received')
+    return this.thread(contact).every((m) => m.state === 'received')
   }
 
   requests(): Contact[] {
@@ -5775,8 +5780,11 @@ export default class Messenger extends EventEmitter {
       const mark = thread.findIndex((m) => m.id === read)
       if (mark >= at) msg.unseen = true
     }
+    // The first thing said to someone: who may write to you loudly changed.
+    const opens = msg.state !== 'received' && this.wouldAsk(contact)
     thread.splice(at, 0, msg)
     this.emit('message', msg, contact)
+    if (opens) this.emit('contacts')
   }
 }
 
