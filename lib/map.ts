@@ -40,9 +40,9 @@ const MOST = 400_000
 // The letters of the areas Bitchat has a chat for: region, province, city,
 // neighborhood, block and building. It has none of 1 or 3.
 const LEVELS = [8, 7, 6, 5, 4, 2]
-// How wide an area has to be to show areas that size: any narrower and
-// they'd be a mesh. A region or a province
-// shows sooner, as the next one up is far bigger.
+// How wide an area has to be to show areas that size: any narrower and they'd
+// be a mesh. A region or a province shows sooner, as the next one up is far
+// bigger.
 const ROOM = 60
 const PROVINCE = 40
 const REGION = 44

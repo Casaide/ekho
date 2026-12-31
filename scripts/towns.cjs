@@ -25,12 +25,22 @@ const COUNTIES = new Set(['GB', 'IE', 'FR', 'IT', 'ES', 'US'])
 // What GeoNames puts round some of their names, but not others'.
 const BEFORE =
   /^((provincia|prov[ií]ncia|province)( autonoma)?|citt[àa] metropolitana|metropolitan city|d[ée]partement|((metropolitan|royal|city and) )?borough|city and county|county|city|(urban )?municipality) (of|di|de|da|du) /i
-const AFTER = / (county borough|city and county council|capitale|council)$/i
+const AFTER =
+  / (county borough|city and county council|capitale|council|planning region|census area|divisional secretariat)$/i
 const RENAMED = {
   'Provincia Verbano-Cusio-Ossola': 'Verbano-Cusio-Ossola',
   "Provincia dell' Aquila": "L'Aquila",
   'District of Rutland': 'Rutland',
   'Sir Powys': 'Powys',
+  México: 'State of Mexico',
+  Takao: 'Kaohsiung',
+  'Città metropolitana di Roma Capitale': 'Rome',
+  'Città metropolitana di Milano': 'Milan',
+  'Provincia di Venezia': 'Venice',
+  'Provincia di Genova': 'Genoa',
+  Napoli: 'Naples',
+  'Ho Chi Minh City (HCMC)': 'Ho Chi Minh City',
+  Torino: 'Turin',
   'Mayo County': 'County Mayo',
   'Uíbh Fhailí': 'Offaly',
   'An Longfort': 'Longford',
@@ -82,10 +92,13 @@ function plain(name) {
 // The two lists have the same towns, under the same names, but only one has
 // how many live there and only the other their county.
 const at = (name, lat, lon) => [name, Number(lat).toFixed(2), Number(lon).toFixed(2)].join()
-const counties = new Map(
-  placed
-    .filter((c) => COUNTIES.has(c.country) && c.admin2 !== '')
-    .map((c) => [at(c.name, c.lat, c.lng), [c.country, c.admin1, c.admin2].join('.')])
+// The province's from there too: the other's are older, and some countries have
+// since given those numbers to other provinces.
+const known = new Map(
+  placed.map((c) => [
+    [c.country, at(c.name, c.lat, c.lng)].join(),
+    [c.country + '.' + c.admin1, [c.country, c.admin1, c.admin2].join('.')]
+  ])
 )
 const used = new Set()
 const towns = []
@@ -94,10 +107,10 @@ for (const c of cities) {
   const [lon, lat] = c.loc.coordinates
   const name = clean(c.name)
   if (name === '') continue
-  const code = c.country + '.' + c.adminCode
-  const county = counties.get(at(c.name, lat, lon)) ?? ''
-  const province = provinces.has(code) ? code : c.country
-  const full = county.startsWith(code + '.') && provinces.has(county) ? county : province
+  const older = c.country + '.' + c.adminCode
+  const [code, county] = known.get([c.country, at(c.name, lat, lon)].join()) ?? [older, '']
+  const province = [code, older].find((code) => provinces.has(code)) ?? c.country
+  const full = COUNTIES.has(c.country) && provinces.has(county) ? county : province
   used.add(province)
   used.add(full)
   named.add(c.country + '.' + name)

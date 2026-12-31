@@ -175,6 +175,9 @@ test('a place, by its name', (t) => {
     'one linked into a channel'
   )
   t.throws(() => ask('place.recent', { place: 'sofia' }), /not following sofia/)
+  // Another in the same county.
+  const twin = [contact('geo:sx8g', [], 'razlog')]
+  t.throws(() => ask('place.recent', { place: 'razlog' }, {}, twin), /which one: #sx8g, #sx8f\?/)
 })
 
 test('by radio, only what is known to have gone under a published key, and went out', (t) => {

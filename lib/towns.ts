@@ -81,28 +81,34 @@ export default class Towns {
     return this._areas.get(cell)!
   }
 
-  // The province or county of most people in a cell.
+  // What a cell with towns in it shares.
   _shared(cell: string): string | null {
-    const people = new Map<string, number>()
-    for (const { province, population } of this.in(cell)) {
-      people.set(province, (people.get(province) ?? 0) + population)
-    }
-    let most: string | null = null
-    for (const [code, count] of people) {
-      if (most === null || count > people.get(most)!) most = code
-    }
-    const province = most === null ? null : this._province(most)
+    const town = this._biggest(cell)
+    const province = town === null ? null : this._province(this._most(cell, town))
     if (province === null) return null
     // Not taken for the town it shares its name with.
     return province.town && !KIND.test(province.name) ? province.name + ' region' : province.name
   }
 
-  // Where that town is: `Blagoevgrad region, BG`. The biggest areas' names say
-  // it already.
+  // The province or county of most people in a cell, or that of `town`, by it,
+  // when nobody's known to live there.
+  _most(cell: string, town: Town): string {
+    const people = new Map<string, number>()
+    for (const { province, population } of this.in(cell)) {
+      people.set(province, (people.get(province) ?? 0) + population)
+    }
+    let most = town.province
+    for (const [code, count] of people) if (count > (people.get(most) ?? 0)) most = code
+    return most
+  }
+
+  // Where that town is: `Blagoevgrad region, BG`. A bigger area's name
+  // says its region already, so only its country, and the biggest say that too.
   where(cell: string): string | null {
     if (cell.length < 3) return null
     const town = this._town(cell)
-    return town === null ? null : this._where(town)
+    if (town === null) return null
+    return cell.length < 5 ? this._most(cell, town).split('.')[0] : this._where(town)
   }
 
   _where(town: Town): string {

@@ -276,8 +276,8 @@ ${names.map(([name, ...at]) => `  [${quote(name)}, ${at.map(short).join(', ')}]`
 )
 console.log(names.length + ' countries')
 
-// The two countries with most of each area of two letters, as Bitchat has it:
-// or one, where that's nearly all of it. Areas a big country has to itself go
+// The two countries with most of each area of two letters, by its land and by
+// who lives there alike, or one where that's nearly all of it. Areas a big country has to itself go
 // by the two provinces its towns there are most spread over, or a dozen areas
 // would have one name.
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
@@ -289,6 +289,9 @@ const BIG = ['Russia', 'Canada', 'United States', 'Australia', 'Brazil', 'China'
 const SHORT = {
   'United Kingdom': 'UK',
   'United States': 'US',
+  'United Arab Emirates': 'UAE',
+  'Northern Territory': 'NT',
+  'New South Wales': 'NSW',
   'Bosnia and Herzegovina': 'Bosnia',
   'Central African Republic': 'Central Africa',
   'Newfoundland and Labrador': 'Newfoundland',
@@ -296,8 +299,15 @@ const SHORT = {
   Arkhangelskaya: 'Arkhangelsk'
 }
 const brief = (name) => SHORT[name] ?? name.replace(/(?<!Dominican) (Republic|Oblast|Krai)$/, '')
-// Where neither says it: France is a long way off.
+// Said the same way whoever holds what: as the UN has it.
+const WITHIN = { Somaliland: 'Somalia', 'Northern Cyprus': 'Cyprus' }
+// Where counting doesn't say it: France is a long way off, and Natural Earth
+// has most of Western Sahara in Morocco.
 const CALLED = {
+  es: 'Western Sahara and Mauritania',
+  mx: 'Maldives',
+  ry: 'Tuvalu',
+  ws: 'China and Taiwan',
   db: 'Brazil and French Guiana',
   dd: 'Guadeloupe and Martinique',
   y9: 'Transbaikal'
@@ -318,25 +328,53 @@ for (const { name, polygons } of coarse.countries) {
         if (has === 0) continue
         const cell = letters(((x % 32) + 32) % 32, y)
         const share = shares.get(cell) ?? new Map()
-        const full = whose(name)
+        const full = WITHIN[whose(name)] ?? whose(name)
         shares.set(cell, share.set(full, (share.get(full) ?? 0) + has))
       }
     }
   }
 }
 
-// How much of each area each province's towns are spread over.
+// The names GeoNames' countries have here.
+const SPOKEN = {
+  CC: 'Cocos Islands',
+  CD: 'DR Congo',
+  CG: 'Congo',
+  CI: "Côte d'Ivoire",
+  CV: 'Cabo Verde',
+  GS: 'South Georgia',
+  HK: 'Hong Kong',
+  MM: 'Myanmar',
+  MO: 'Macao',
+  PS: 'Palestine',
+  SH: 'Saint Helena',
+  SJ: 'Norway',
+  SZ: 'eSwatini',
+  TF: 'Kerguelen',
+  TR: 'Turkey'
+}
+const regional = new Intl.DisplayNames('en', { type: 'region' })
+const spoken = (code) => SPOKEN[code] ?? regional.of(code).replace(' & ', ' and ')
+
+// How much of each area each province's towns are spread over, and how many
+// live there in each country.
+const lived = new Map()
 const lines = fs.readFileSync(path.join(__dirname, '..', 'lib', 'towns.txt'), 'utf8').split('\n')
 const gap = lines.indexOf('')
 const provinces = new Map(lines.slice(0, gap).map((line) => line.split('\t')))
 const spread = new Map()
 for (const line of lines.slice(gap + 1)) {
-  const [cell, , , code] = line.split('\t')
-  if (cell === '' || !code.includes('.')) continue
+  const [cell, people, , code] = line.split('\t')
+  if (cell === '') continue
+  const there = lived.get(cell.slice(0, 2)) ?? new Map()
+  const of = spoken(code.slice(0, 2))
+  lived.set(cell.slice(0, 2), there.set(of, (there.get(of) ?? 0) + Number(people)))
+  if (!code.includes('.')) continue
   const [country, province] = code.split('.')
-  const within = spread.get(cell.slice(0, 2)) ?? new Map()
+  const key = cell.slice(0, 2) + spoken(country)
+  const within = spread.get(key) ?? new Map()
   const name = provinces.get(country + '.' + province)
-  spread.set(cell.slice(0, 2), within)
+  spread.set(key, within)
   within.set(name, (within.get(name) ?? new Set()).add(cell.slice(0, 4)))
 }
 
@@ -344,9 +382,18 @@ const most = (shares) => {
   const [first, second] = [...shares].sort((a, b) => b[1] - a[1])
   return second !== undefined && second[1] >= first[1] * SOME ? [first[0], second[0]] : [first[0]]
 }
-const found = [...shares].map(([cell, share]) => [cell, most(share)]).sort()
+const parts = (share = new Map()) => {
+  const all = [...share.values()].reduce((sum, n) => sum + n, 0)
+  return [...share].map(([name, n]) => [name, all === 0 ? 0 : n / all])
+}
+const cells = [...new Set([...shares.keys(), ...lived.keys()])].sort()
+const found = cells.map((cell) => {
+  const both = new Map(parts(shares.get(cell)))
+  for (const [name, part] of parts(lived.get(cell))) both.set(name, (both.get(name) ?? 0) + part)
+  return [cell, most(both)]
+})
 const regions = found.map(([cell, names]) => {
-  const within = spread.get(cell)
+  const within = spread.get(cell + names[0])
   if (names.length === 1 && BIG.includes(names[0]) && within !== undefined) {
     names = most([...within].map(([name, cells]) => [name, cells.size]))
   }

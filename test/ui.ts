@@ -3457,7 +3457,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('About 5 km across'), 'its size, as a distance')
+  t.ok(screen.includes('About 3.6 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -3522,13 +3522,13 @@ test('a place shows by its town and its code', (t) => {
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
     roomOf(messenger, place).info,
-    'Blagoevgrad region, BG · about 5 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
+    'Blagoevgrad region, BG · about 3.6 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
   )
 
   ui.open('places')
   const listed = texts(ui._places.root)
   t.ok(listed.includes('near Bansko'))
-  t.ok(listed.includes('About 5 km across · #sx2ty in Bitchat'))
+  t.ok(listed.includes('About 3.6 km across · #sx2ty in Bitchat'))
   t.ok(listed.includes('Town names adapted from geonames.org (cc by 4.0)'))
 })
 
@@ -6103,6 +6103,16 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
   at(2000)
   t.equal(lines(), 0)
   map.choosing = null
+
+  // The longest name there is still fits a small phone.
+  map._size = { width: 320, height: 500 }
+  map.picked = { kind: 'place', cell: '7h' }
+  map.look = { lat: -14, lon: -39, scale: 12 }
+  ui.render()
+  t.ok(texts(map._ground).includes('Minas Gerais and Espírito Santo'))
+  t.ok(map._bubbles[0].rect.width < 320)
+  map._size = { width: 380, height: 700 }
+  map.picked = null
 
   // One you're in goes by its town, and is tapped before the grid under it.
   ui.setup.places = ['u24q4']

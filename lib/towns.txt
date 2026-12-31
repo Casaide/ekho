@@ -106,6 +106,7 @@ AO.17	Luanda Norte
 AO.18	Lunda Sul
 AO.19	Bengo
 AO.20	Luanda	town
+AO.CBG	Cubango
 AR.01	Buenos Aires	town
 AR.02	Catamarca
 AR.03	Chaco
@@ -492,6 +493,9 @@ CF.15	Nana-Grébizi
 CF.16	Sangha-Mbaéré
 CF.17	Ombella-M'Poko
 CF.18	Bangui	town
+CF.19	Mambéré
+CF.20	Ouham-Fafa
+CF.21	Lim-Pendé
 CG.01	Bouenza
 CG.04	Kouilou
 CG.05	Lékoumou
@@ -817,6 +821,9 @@ DZ.53	Tamanrasset	town
 DZ.54	Tindouf	town
 DZ.55	Tipaza
 DZ.56	Tissemsilt	town
+DZ.MG	El Mghair
+DZ.OD	Ouled Djellal
+DZ.TG	Touggourt	town
 EC.01	Galápagos
 EC.02	Azuay
 EC.03	Bolívar
@@ -970,6 +977,10 @@ ET.50	Harari
 ET.51	Oromiya
 ET.52	Somali
 ET.53	Tigray
+ET.55	Central Ethiopia Regional State
+ET.56	South Ethiopia Regional State
+ET.SI	Sidama Region
+ET.SW	South West Ethiopia Peoples' Region
 FI.01	Uusimaa
 FI.02	Southwest Finland
 FI.04	Satakunta
@@ -1570,6 +1581,10 @@ ID.39	West Papua
 ID.40	Riau Islands
 ID.41	West Sulawesi
 ID.42	North Kalimantan
+ID.PD	Southwest Papua
+ID.PE	Highland Papua
+ID.PS	South Papua
+ID.PT	Central Papua
 IE.C	Connacht
 IE.C.10	County Galway
 IE.C.14	County Leitrim
@@ -1666,6 +1681,7 @@ IN.38	Jharkhand
 IN.39	Uttarakhand
 IN.40	Telangana
 IN.41	Ladakh
+IN.52	Dadra and Nagar Haveli and Daman and Diu
 IQ.01	Anbar
 IQ.02	Basra
 IQ.03	Muthanna
@@ -1741,7 +1757,7 @@ IT.04	Campania
 IT.04.AV	Avellino	town
 IT.04.BN	Benevento	town
 IT.04.CE	Caserta	town
-IT.04.NA	Napoli
+IT.04.NA	Naples	town
 IT.04.SA	Salerno	town
 IT.05	Emilia-Romagna
 IT.05.BO	Bologna	town
@@ -1762,10 +1778,10 @@ IT.07	Lazio
 IT.07.FR	Frosinone	town
 IT.07.LT	Latina	town
 IT.07.RI	Rieti	town
-IT.07.RM	Roma
+IT.07.RM	Rome	town
 IT.07.VT	Viterbo	town
 IT.08	Liguria
-IT.08.GE	Genova
+IT.08.GE	Genoa	town
 IT.08.IM	Imperia	town
 IT.08.SP	La Spezia	town
 IT.08.SV	Savona	town
@@ -1777,7 +1793,7 @@ IT.09.CR	Cremona	town
 IT.09.LC	Lecco	town
 IT.09.LO	Lodi	town
 IT.09.MB	Monza e della Brianza
-IT.09.MI	Milano
+IT.09.MI	Milan	town
 IT.09.MN	Mantova	town
 IT.09.PV	Pavia	town
 IT.09.SO	Sondrio	town
@@ -1797,7 +1813,7 @@ IT.12.AT	Asti	town
 IT.12.BI	Biella	town
 IT.12.CN	Cuneo	town
 IT.12.NO	Novara	town
-IT.12.TO	Torino
+IT.12.TO	Turin	town
 IT.12.VB	Verbano-Cusio-Ossola
 IT.12.VC	Vercelli	town
 IT.13	Apulia
@@ -1850,7 +1866,7 @@ IT.20.BL	Belluno	town
 IT.20.PD	Padova	town
 IT.20.RO	Rovigo	town
 IT.20.TV	Treviso	town
-IT.20.VE	Venezia
+IT.20.VE	Venice	town
 IT.20.VI	Vicenza	town
 IT.20.VR	Verona	town
 JE.3237072	St Clement
@@ -2035,9 +2051,11 @@ KP.09	Kangwŏn-do
 KP.11	P'yŏngan-bukto
 KP.12	Pyongyang	town
 KP.13	Yanggang-do
+KP.14	Nampo
 KP.15	South Pyongan
 KP.17	North Hamgyong
 KP.18	Rason
+KP.19	Kaesong
 KR.01	Jeju-do
 KR.03	Jeollabuk-do
 KR.05	North Chungcheong
@@ -2079,6 +2097,9 @@ KZ.09	Mangystau
 KZ.10	Turkistan
 KZ.11	Pavlodar Region
 KZ.12	Karaganda
+KZ.12510143	Abai Region
+KZ.12510144	Zhetysu Region
+KZ.12510145	Ulytau Region
 KZ.13	Kostanay	town
 KZ.14	Kyzylorda	town
 KZ.15	East Kazakhstan
@@ -2191,6 +2212,7 @@ LV.02	Alūksne Municipality
 LV.03	Balvi Municipality
 LV.04	Bauska Municipality
 LV.05	Cēsis Municipality
+LV.06	Daugavpils	town
 LV.08	Dobele Municipality
 LV.09	Gulbene Municipality
 LV.10	Jēkabpils Municipality
@@ -2206,6 +2228,7 @@ LV.20	Madonas novads
 LV.21	Ogre	town
 LV.22	Preiļu novads
 LV.23	Rēzekne	town
+LV.24	Rēzekne Municipality
 LV.25	Riga	town
 LV.27	Saldus Rajons
 LV.28	Talsu novads
@@ -2219,11 +2242,13 @@ LV.80	Ķekava	town
 LV.90	Līvāni	town
 LV.95	Mārupe	town
 LV.A2	Olaine	town
+LV.AN	Augšdaugava Municipality
 LV.B5	Ropaži Municipality
 LV.C3	Salaspils Municipality
 LV.C5	Saulkrasti Municipality
 LV.C7	Sigulda Municipality
 LV.D1	Smiltene Municipality
+LV.DN	South Kurzeme Municipality
 LV.E1	Varakļāni Municipality
 LY.63	Al Jabal al Akhdar
 LY.64	Al Jufrah
@@ -2321,6 +2346,7 @@ ME.21	Opština Žabljak
 ME.22	Gusinje Municipality
 ME.23	Petnjica Municipality
 ME.24	Tuzi Municipality
+ME.25	Zeta
 MG.11	Analamanga
 MG.12	Vakinankaratra
 MG.13	Itasy
@@ -2329,6 +2355,8 @@ MG.21	Upper Matsiatra
 MG.22	Amoron'i Mania
 MG.24	Ihorombe
 MG.25	Atsimo-Atsinanana
+MG.26	Fitovinany Region
+MG.27	Vatovavy Region
 MG.31	Atsinanana
 MG.32	Analanjirofo
 MG.33	Alaotra Mangoro
@@ -2619,7 +2647,7 @@ MX.11	Guanajuato	town
 MX.12	Guerrero	town
 MX.13	Hidalgo	town
 MX.14	Jalisco	town
-MX.15	México
+MX.15	State of Mexico
 MX.16	Michoacán
 MX.17	Morelos	town
 MX.18	Nayarit
@@ -2755,10 +2783,17 @@ NL.10	Zeeland	town
 NL.11	South Holland
 NL.15	Overijssel
 NL.16	Flevoland
+NO.01	Akershus
+NO.04	Buskerud
+NO.05	Finnmark
 NO.08	Møre og Romsdal
 NO.09	Nordland
 NO.12	Oslo	town
+NO.13	Østfold
 NO.14	Rogaland
+NO.17	Telemark
+NO.18	Troms
+NO.20	Vestfold
 NO.21	Trøndelag
 NO.34	Innlandet
 NO.42	Agder
@@ -3540,6 +3575,16 @@ SR.15	Para District
 SR.16	Paramaribo District
 SR.17	Saramacca District
 SR.19	Wanica District
+SS.01	Central Equatoria
+SS.02	Eastern Equatoria
+SS.03	Jonglei
+SS.04	Lakes
+SS.05	Northern Bahr al Ghazal
+SS.06	Unity
+SS.07	Upper Nile
+SS.08	Warrap
+SS.09	Western Bahr al Ghazal
+SS.10	Western Equatoria
 ST.01	Príncipe
 ST.02	São Tomé Island
 SV.01	Ahuachapan
@@ -3839,7 +3884,7 @@ TV.NMG	Nanumanga
 TV.NUI	Nui
 TV.VAI	Vaitupu
 TW.01	Fujian
-TW.02	Takao
+TW.02	Kaohsiung	town
 TW.03	Taipei	town
 TW.04	Taiwan
 TZ.02	Pwani
@@ -3906,27 +3951,27 @@ UG.N	Northern Region
 UG.W	Western Region
 US.AK	Alaska
 US.AK.013	Aleutians East Borough
-US.AK.016	Aleutians West Census Area
+US.AK.016	Aleutians West
 US.AK.020	Anchorage Municipality
-US.AK.050	Bethel Census Area
-US.AK.063	Chugach Census Area
+US.AK.050	Bethel	town
+US.AK.063	Chugach
 US.AK.068	Denali Borough
-US.AK.070	Dillingham Census Area
+US.AK.070	Dillingham	town
 US.AK.090	Fairbanks North Star Borough
 US.AK.100	Haines Borough
 US.AK.110	Juneau City and Borough
 US.AK.122	Kenai Peninsula Borough
 US.AK.130	Ketchikan Gateway Borough
 US.AK.150	Kodiak Island Borough
-US.AK.158	Kusilvak Census Area
+US.AK.158	Kusilvak
 US.AK.170	Matanuska-Susitna Borough
-US.AK.180	Nome Census Area
+US.AK.180	Nome	town
 US.AK.185	North Slope Borough
 US.AK.188	Northwest Arctic Borough
 US.AK.195	Petersburg Borough
-US.AK.198	Prince of Wales-Hyder Census Area
+US.AK.198	Prince of Wales-Hyder
 US.AK.220	Sitka City and Borough
-US.AK.240	Southeast Fairbanks Census Area
+US.AK.240	Southeast Fairbanks
 US.AK.275	Wrangell	town
 US.AL	Alabama	town
 US.AL.001	Autauga County
@@ -4212,15 +4257,15 @@ US.CO.121	Washington County
 US.CO.123	Weld County
 US.CO.125	Yuma County
 US.CT	Connecticut
-US.CT.110	Capitol Planning Region
-US.CT.120	Greater Bridgeport Planning Region
-US.CT.130	Lower Connecticut River Valley Planning Region
-US.CT.140	Naugatuck Valley Planning Region
-US.CT.150	Northeastern Connecticut Planning Region
-US.CT.160	Northwest Hills Planning Region
-US.CT.170	South Central Connecticut Planning Region
-US.CT.180	Southeastern Connecticut Planning Region
-US.CT.190	Western Connecticut Planning Region
+US.CT.110	Capitol
+US.CT.120	Greater Bridgeport
+US.CT.130	Lower Connecticut River Valley
+US.CT.140	Naugatuck Valley
+US.CT.150	Northeastern Connecticut
+US.CT.160	Northwest Hills
+US.CT.170	South Central Connecticut
+US.CT.180	Southeastern Connecticut
+US.CT.190	Western Connecticut
 US.DC	District of Columbia
 US.DE	Delaware	town
 US.DE.001	Kent County
@@ -7151,23 +7196,39 @@ VI.010	Saint Croix Island
 VI.020	Saint John Island
 VI.030	Saint Thomas Island
 VN.01	Hanoi	town
+VN.04	Cao Bằng Province
+VN.08	Tuyen Quang
+VN.11	Điện Biên Province
+VN.12	Lai Châu Province
+VN.14	Sơn La Province
 VN.15	Lao Cai
+VN.19	Thai Nguyen
 VN.20	Lạng Sơn Province
+VN.22	Quảng Ninh
 VN.24	Bac Ninh
+VN.25	Phu Tho
+VN.31	Hai Phong
 VN.33	Hưng Yên Province
 VN.37	Ninh Binh
+VN.38	Thanh Hóa Province
+VN.40	Nghệ An Province
+VN.42	Hà Tĩnh Province
 VN.44	Quang Tri
 VN.46	Thừa Thiên Huế Province
+VN.48	Da Nang City
+VN.51	Quang Ngai
 VN.52	Gia Lai
+VN.56	Khanh Hoa
 VN.66	Dak Lak
 VN.68	Lam Dong
 VN.75	Dong Nai
-VN.79	Ho Chi Minh City (HCMC)
+VN.79	Ho Chi Minh City	town
 VN.80	Tay Ninh
 VN.82	Dong Thap
 VN.86	Vinh Long
 VN.91	An Giang
 VN.92	Can Tho City
+VN.96	Ca Mau
 VU.07	Torba
 VU.13	Sanma
 VU.15	Tafea
@@ -7306,7 +7367,7 @@ ZW.10	Harare	town
 2jtbnj9	1308	Matavai	WS.07
 2jtbzrv	1346	Falefa	WS.03
 2jtc3x8	2189	Malie	WS.10
-2jtc4r8	2226	Siusega	WS
+2jtc4r8	2226	Siusega	WS.10
 2jtc5kp	1462	Vailima	WS.10
 2jtc6dz	2043	Vaiusu	WS.10
 2jtc73e	40407	Apia	WS.10
@@ -7330,7 +7391,7 @@ ZW.10	Harare	town
 2svfffx	2423	Vairao	PF.01
 2svffnw	2842	Tohautu	PF.01
 2svg126	4131	Taunoa	PF.01
-2svg41c	5186	Afaahiti	PF
+2svg41c	5186	Afaahiti	PF.01
 2svg6rk	1747	Faone	PF.01
 2svgfs5	1826	Hitiaa	PF
 2svgh6f	1968	Pueu	PF.01
@@ -7346,11 +7407,11 @@ ZW.10	Harare	town
 2svsq51	9458	Arue	PF.01
 2svsqm1	14369	Mahina	PF.01
 2svu3b4	2795	Tiarei	PF
-2th22z1	1851	Tevaitoa	PF
+2th22z1	1851	Tevaitoa	PF.02
 2th2cf9	3668	Uturoa	PF.02
 2th44fg	4927	Vaitape	PF.02
 2th457z	1412	Anau	PF.02
-2th45n9	2061	Faanui	PF
+2th45n9	2061	Faanui	PF.02
 2th8g1m	1154	Fitii	PF.02
 2th8gjg	1540	Fare	PF.02
 2uwyywq	0	Tapuarava	PF.03
@@ -12470,9 +12531,9 @@ ZW.10	Harare	town
 9epgvy4	6830	San Jeronimito	MX.12
 9epgyhk	1644	Palos Blancos	MX.12
 9epgz8d	21659	Petatlán	MX.12
-9epnqqn	1691	El Habillal	MX.15
-9epnr12	3139	Playa Azul	MX.15
-9epnx0n	1770	Acalpican de Morelos	MX.15
+9epnqqn	1691	El Habillal	MX.16
+9epnr12	3139	Playa Azul	MX.16
+9epnx0n	1770	Acalpican de Morelos	MX.16
 9epnxdb	13415	La Mira	MX.16
 9epq1zk	79200	Ciudad Lázaro Cárdenas	MX.16
 9epq3u0	20126	La Orilla	MX.16
@@ -12746,8 +12807,8 @@ ZW.10	Harare	town
 9etn8xk	2262	Sayulita	MX.18
 9etncm0	1823	San Francisco	MX.18
 9etnhcp	14324	San Vicente	MX.18
-9etnj4j	6046	El Porvenir	MX.14
-9etnj7z	22541	San José del Valle	MX.14
+9etnj4j	6046	El Porvenir	MX.18
+9etnj7z	22541	San José del Valle	MX.18
 9etnm5b	7666	Valle de Banderas	MX.18
 9etnpj5	1023	El Colorado	MX.14
 9etnqm1	10442	San Juan de Abajo	MX.18
@@ -12926,7 +12987,7 @@ ZW.10	Harare	town
 9ewc5ux	1361	Lázaro Cárdenas	MX.14
 9ewc75d	1551	Quitupan	MX.14
 9ewcwxc	24233	Jiquílpan de Juárez	MX.16
-9ewcxkz	1854	Los Remedios	MX.15
+9ewcxkz	1854	Los Remedios	MX.16
 9ewcxqn	1662	San Martín Totolán	MX.16
 9ewcyhj	1152	Fraccionamiento Colinas Universidad	MX.16
 9ewcyyw	2056	Francisco Sarabia (Cerrito Pelón)	MX.16
@@ -13127,28 +13188,28 @@ ZW.10	Harare	town
 9ex0p0f	3064	Pamatácuaro	MX.16
 9ex0pee	1175	San Benito	MX.16
 9ex0uk7	8863	Tarécuato	MX.15
-9ex0z57	1028	Tengüecho	MX.15
-9ex15we	1144	Los Hucuares	MX.15
-9ex16r1	1608	San Antonio Guaracha	MX.15
+9ex0z57	1028	Tengüecho	MX.16
+9ex15we	1144	Los Hucuares	MX.16
+9ex16r1	1608	San Antonio Guaracha	MX.16
 9ex18zt	3687	Emiliano Zapata	MX.15
 9ex1cke	3095	Villamar	MX.16
-9ex1j8h	4024	La Cantera	MX.15
-9ex1kzd	0	El Guayabito	MX.15
+9ex1j8h	4024	La Cantera	MX.16
+9ex1kzd	0	El Guayabito	MX.16
 9ex1t0b	10463	Santiago Tangamandapio	MX.16
 9ex1u6n	6246	Chavinda	MX.16
 9ex1xbj	56934	Jacona de Plancarte	MX.15
 9ex1zj8	8464	Ario de Rayón	MX.16
 9ex221m	1513	San Isidro	MX.16
 9ex249k	2838	Cocucho	MX.16
-9ex29gu	3438	Ocumicho	MX.15
-9ex2gqu	1360	Los Nogales	MX.15
+9ex29gu	3438	Ocumicho	MX.16
+9ex2gqu	1360	Los Nogales	MX.16
 9ex2m16	2947	Tanaco	MX.16
 9ex2nd6	2386	Cherán Atzicuirín (Cheranástico)	MX.16
-9ex2ukb	7673	Chilchota	MX.15
-9ex2usc	1387	Urén	MX.15
-9ex2usy	1398	Tanaquillo	MX.15
-9ex2uux	1386	Santo Tomás	MX.15
-9ex2uv4	2460	Acachuén	MX.15
+9ex2ukb	7673	Chilchota	MX.16
+9ex2usc	1387	Urén	MX.16
+9ex2usy	1398	Tanaquillo	MX.16
+9ex2uux	1386	Santo Tomás	MX.16
+9ex2uv4	2460	Acachuén	MX.16
 9ex2v5z	2642	Zopoco	MX.15
 9ex2vmk	3722	Huancito	MX.15
 9ex2vxn	3883	Ichán	MX.16
@@ -13157,9 +13218,9 @@ ZW.10	Harare	town
 9ex31f9	2397	Colonia las Malvinas (Colonia Antorcha)	MX.16
 9ex32rw	1469	Tamándaro	MX.15
 9ex33pg	2620	Fraccionamiento Ex-Hacienda el Refugio	MX.16
-9ex34hr	15068	Tangancícuaro de Arista	MX.15
-9ex35vr	1263	Etúcuaro	MX.15
-9ex38cx	2808	Chaparaco	MX.15
+9ex34hr	15068	Tangancícuaro de Arista	MX.16
+9ex35vr	1263	Etúcuaro	MX.16
+9ex38cx	2808	Chaparaco	MX.16
 9ex38qp	141627	Zamora	MX.16
 9ex39np	1942	Fraccionamiento Monte Olivo	MX.16
 9ex3c65	1437	La Estancia de Amezcua	MX.16
@@ -13167,7 +13228,7 @@ ZW.10	Harare	town
 9ex3cn3	1177	Romero de Guzmán	MX.16
 9ex3f18	1498	Aquiles Serdán	MX.16
 9ex3qb9	13856	Purépero de Echáiz	MX.16
-9ex3tee	3228	Tlazazalca	MX.15
+9ex3tee	3228	Tlazazalca	MX.16
 9ex41u1	2282	El Platanal	MX.16
 9ex42jc	11987	Venustiano Carranza	MX.16
 9ex46n9	10014	Pajacuarán	MX.16
@@ -13241,7 +13302,7 @@ ZW.10	Harare	town
 9ex9sq5	5565	Panindícuaro	MX.16
 9ex9vue	1143	Curimeo	MX.16
 9ex9wyz	1598	San Lorenzo	MX.16
-9exb957	2562	Zipiajo	MX.15
+9exb957	2562	Zipiajo	MX.16
 9exbb2k	3865	Coeneo de la Libertad	MX.16
 9exbdcb	1366	Teremendo	MX.15
 9exbjzy	1019	Cuto de la Esperanza	MX.16
@@ -13249,9 +13310,9 @@ ZW.10	Harare	town
 9exbnb7	4336	Villas de la Loma	MX.16
 9exbxgw	1436	Chiquimitío	MX.16
 9exc4nn	2566	Huaniqueo de Morales	MX.16
-9excbxm	2962	Galeana	MX.15
+9excbxm	2962	Galeana	MX.16
 9excnnd	1609	Chucándiro	MX.16
-9excu32	2446	Villa Morelos	MX.15
+9excu32	2446	Villa Morelos	MX.16
 9excxrk	6736	Huandacareo	MX.16
 9excxyy	1463	San José Cuaro	MX.16
 9exd1kj	1823	Ziquítaro	MX.16
@@ -13263,22 +13324,22 @@ ZW.10	Harare	town
 9exdhuz	1042	Agua Caliente	MX.16
 9exdts0	5030	Angamacutiro de la Unión	MX.16
 9exdw74	1892	El Maluco	MX.16
-9exdx5z	3986	Villachuato	MX.15
+9exdx5z	3986	Villachuato	MX.16
 9exe0p6	4944	Numarán	MX.16
 9exe3rh	1191	Mezquite de Luna	MX.11
 9exebxz	2389	La Estrella	MX.11
 9exec5z	1102	Colonia Morelos	MX.11
 9execuu	1368	Buenavista de Cortés	MX.11
-9exenxp	1547	Potreros	MX.15
+9exenxp	1547	Potreros	MX.11
 9exepb0	2249	San Martín	MX.15
-9exer2t	1966	Tres Mezquites	MX.15
-9exerjn	1580	La Calle	MX.15
+9exer2t	1966	Tres Mezquites	MX.16
+9exerjn	1580	La Calle	MX.11
 9exevv0	1069	Zapote de Barajas	MX.11
 9exf275	1992	Janamuato	MX.15
 9exf3cn	30571	Puruándiro	MX.16
-9exfcwq	1245	Janambo	MX.15
-9exffyc	1047	Las Ranas	MX.15
-9exfgc6	2633	Santa Clara	MX.11
+9exfcwq	1245	Janambo	MX.16
+9exffyc	1047	Las Ranas	MX.16
+9exfgc6	2633	Santa Clara	MX.16
 9exfkus	6530	Cerano	MX.11
 9exftvx	1849	La Calera	MX.11
 9exfu9s	1510	Tejocote de Calera	MX.11
@@ -13297,7 +13358,7 @@ ZW.10	Harare	town
 9exgd38	1651	Héroes de Chapultepec (Rodeo de San Antonio)	MX.16
 9exgf7f	5505	Huanímaro	MX.11
 9exggxk	1415	San José de Ayala	MX.11
-9exghsc	1061	El Pilar	MX.15
+9exghsc	1061	El Pilar	MX.16
 9exgknt	1093	Las Cañas	MX.11
 9exgme0	1623	Jícamas	MX.11
 9exgvxu	1777	Charco de Pantoja	MX.11
@@ -14134,14 +14195,14 @@ ZW.10	Harare	town
 9fvgx2m	1953	Independencia	MX.05
 9fvgxd2	2592	El Ámbar (El Ámbar de Echeverría)	MX.05
 9fvh52r	3353	Emiliano Zapata	MX.05
-9fvh5qc	1104	Los Corazones	MX.05
+9fvh5qc	1104	Los Corazones	MX.20
 9fvh8t1	10763	Chahuites	MX.20
 9fvh8z3	9837	Chahuite	MX.20
 9fvhq0q	1829	Azteca	MX.05
 9fvhr78	24447	Arriaga	MX.05
 9fvhtmp	1172	Lázaro Cárdenas	MX.05
 9fvj0s6	7441	San Pedro Tapanatepec	MX.20
-9fvj4eg	7616	El Espinal	MX.05
+9fvj4eg	7616	El Espinal	MX.20
 9fvjepk	1640	Nueva Tenochtitlán (Rizo de Oro)	MX.05
 9fvjrbq	2007	Tiltepec	MX.05
 9fvjy85	1677	Villamorelos	MX.05
@@ -15054,7 +15115,7 @@ ZW.10	Harare	town
 9g1wd70	6910	Copalillo	MX.12
 9g1xwn2	1135	Xochitepec	MX.21
 9g1y43j	1144	Zumpango	MX.12
-9g1yd1g	1354	Ixcamilpa	MX.12
+9g1yd1g	1354	Ixcamilpa	MX.21
 9g1ymxv	1707	Acaxtlahuacán de Albino Zertuche	MX.21
 9g1ywp8	706	Xicotlán	MX.21
 9g1yxuv	5249	Tulcingo de Valle	MX.21
@@ -15478,7 +15539,7 @@ ZW.10	Harare	town
 9g3c04p	1502	Teotlalco	MX.21
 9g3c2b3	17508	Axochiapan	MX.17
 9g3c3r5	3330	Atlacahualoya	MX.17
-9g3c52w	1359	Buenavista de Benito Juárez	MX.16
+9g3c52w	1359	Buenavista de Benito Juárez	MX.21
 9g3c86c	4554	Telixtac	MX.17
 9g3c9n1	1868	Marcelino Rodríguez (San Ignacio)	MX.17
 9g3cbk7	3182	Tetelilla	MX.17
@@ -15620,35 +15681,35 @@ ZW.10	Harare	town
 9g3h5u8	2378	San Bartolomé	MX.15
 9g3hh11	1571	San Miguel	MX.15
 9g3hh2s	2633	Santa María Aranzazú (Santa María)	MX.15
-9g3hhh7	2013	San José	MX.17
+9g3hhh7	2013	San José	MX.15
 9g3hhk3	1463	San Diego	MX.17
-9g3hkq5	5307	San Pedro Tlanixco	MX.30
+9g3hkq5	5307	San Pedro Tlanixco	MX.15
 9g3hmfh	1058	La Herradura	MX.15
 9g3hmrd	6293	San Bartolomé Atlatlahuca	MX.15
 9g3hn1z	2865	San Martín Coapaxtongo	MX.15
 9g3hncm	2028	San Simonito	MX.15
 9g3hnth	2263	San Gabriel Zepayautla	MX.15
-9g3hnvm	3536	San Juan Xochiaca	MX.17
+9g3hnvm	3536	San Juan Xochiaca	MX.15
 9g3hpdp	2643	San Simón el Alto	MX.15
-9g3hq19	5571	San Pedro Zictepec	MX.17
+9g3hq19	5571	San Pedro Zictepec	MX.15
 9g3hq80	1124	Maxtleca de Galeana	MX.15
 9g3hqtz	3175	San Francisco Tepexoxica	MX.15
 9g3hrh1	4033	Joquicingo	MX.15
 9g3hs34	1619	Colonia Azteca	MX.15
 9g3hsjp	1634	Santa Cruz Pueblo Nuevo (Pueblo Nuevo)	MX.15
-9g3hskc	1634	Santa Cruz Pueblo Nuevo	MX.17
-9g3hsqg	4866	San Miguel Balderas	MX.17
+9g3hskc	1634	Santa Cruz Pueblo Nuevo	MX.15
+9g3hsqg	4866	San Miguel Balderas	MX.15
 9g3htse	1324	El Coloso	MX.15
 9g3httu	1811	Monte Calvario	MX.15
 9g3htvb	21765	Tenango de Arista	MX.15
 9g3hudp	3433	San Francisco Putla	MX.15
 9g3hutc	5393	Zaragoza de Guadalupe	MX.17
 9g3huv1	2540	San Diego la Huerta	MX.15
-9g3hv80	2275	San Francisco Tetetla	MX.17
+9g3hv80	2275	San Francisco Tetetla	MX.15
 9g3hvcr	1348	Colonia Emiliano Zapata	MX.15
 9g3hxp0	6755	Santa María Jajalpa	MX.15
 9g3hxr8	4713	San Pedro Techuchulco	MX.17
-9g3hy4w	2244	San Juan la Isla	MX.17
+9g3hy4w	2244	San Juan la Isla	MX.15
 9g3hyjb	8590	Santa María Rayón	MX.15
 9g3hzfc	4623	Texcalyacac	MX.15
 9g3j0s5	3740	Cerro La Calera	MX.15
@@ -15688,17 +15749,17 @@ ZW.10	Harare	town
 9g3jfw3	6192	Conjunto Urbano la Loma I	MX.15
 9g3jgtx	5917	San Marcos Yachihuacaltepec	MX.15
 9g3jgz9	1117	La Planada (El Arenal)	MX.15
-9g3jhkc	1121	San Marcos de la Cruz	MX.17
-9g3jhy6	3220	San Lorenzo Cuauhtenco	MX.17
+9g3jhkc	1121	San Marcos de la Cruz	MX.15
+9g3jhy6	3220	San Lorenzo Cuauhtenco	MX.15
 9g3jj0s	11165	Calimaya	MX.15
 9g3jj78	1685	Villas del Campo	MX.15
-9g3jjvg	5388	San Andrés Ocotlán	MX.17
+9g3jjvg	5388	San Andrés Ocotlán	MX.15
 9g3jjzx	1219	Colonia Arboledas (San Andrés)	MX.15
-9g3jk4v	8420	San Juan Tilapa	MX.17
+9g3jk4v	8420	San Juan Tilapa	MX.15
 9g3jkck	6258	Santa María Nativitas	MX.15
-9g3jku5	11141	San Bartolomé Tlaltelulco	MX.17
+9g3jku5	11141	San Bartolomé Tlaltelulco	MX.15
 9g3jkw6	9512	San Felipe Tlalmimilolpan	MX.15
-9g3jkyp	6547	Santa María Magdalena Ocotitlán	MX.17
+9g3jkyp	6547	Santa María Magdalena Ocotitlán	MX.15
 9g3jmck	9693	Mexicaltzingo	MX.15
 9g3jmst	8207	San Miguel Totocuitlapilco	MX.15
 9g3jn2c	12525	San Antonio la Isla	MX.15
@@ -15707,11 +15768,11 @@ ZW.10	Harare	town
 9g3jnmt	1514	San Bartolito Tlaltelolco	MX.15
 9g3jnrt	6004	Chapultepec	MX.15
 9g3jpu8	1356	Colonia la Libertad	MX.15
-9g3jpz4	11472	San Pedro Tlaltizapan	MX.17
+9g3jpz4	11472	San Pedro Tlaltizapan	MX.15
 9g3jqdh	2602	Unidad Habitacional Santa Teresa	MX.15
 9g3jqs3	1922	Colonia Agrícola Álvaro Obregón	MX.15
 9g3jqv1	2017	San Sebastián	MX.17
-9g3jqz1	8456	San Gaspar Tlahuelilpan	MX.17
+9g3jqz1	8456	San Gaspar Tlahuelilpan	MX.15
 9g3jscj	23107	San Jorge Pueblo Nuevo	MX.15
 9g3jsr4	489333	Toluca	MX.15
 9g3jt5e	24900	San Francisco Cuaxusco	MX.15
@@ -15719,14 +15780,14 @@ ZW.10	Harare	town
 9g3jtf0	61367	San Salvador Tizatlalli	MX.15
 9g3jtwq	26281	San Jerónimo	MX.17
 9g3jvdw	18779	Santa María Totoltepec	MX.15
-9g3jvrq	22656	San Mateo Otzacatipan	MX.17
+9g3jvrq	22656	San Mateo Otzacatipan	MX.15
 9g3jw8m	7243	Atizapán	MX.15
 9g3jwes	4200	Santa María la Asunción	MX.15
 9g3jx5d	67890	San Mateo Atenco	MX.15
-9g3jxe5	13634	San Pedro Tultepec	MX.17
+9g3jxe5	13634	San Pedro Tultepec	MX.15
 9g3jxvm	1102	San Antonio el Llanito	MX.15
 9g3jxx3	22713	Lerma de Villada	MX.15
-9g3jy5m	21076	San Pedro Totoltepec	MX.17
+9g3jy5m	21076	San Pedro Totoltepec	MX.15
 9g3jygs	3094	Colonia los Cedros	MX.15
 9g3jyjc	5471	San Miguel Totoltepec	MX.17
 9g3jyve	8699	El Cerrillo Vista Hermosa	MX.15
@@ -15737,12 +15798,12 @@ ZW.10	Harare	town
 9g3k1b9	1647	Santa Ana	MX.15
 9g3k4jj	1077	Colonia Doctor Gustavo Baz	MX.15
 9g3k4ru	1669	Santa Lucía	MX.15
-9g3k6t8	1630	Santa Martha	MX.17
+9g3k6t8	1630	Santa Martha	MX.15
 9g3kb5r	2100	San Lorenzo Huehuetitlán	MX.15
 9g3kc0b	1814	Tlacomulco	MX.15
 9g3kc5w	1007	Tlaminca	MX.15
 9g3kc7v	7604	San Nicolás Coatepec	MX.17
-9g3kc9p	2234	Tlacuitlapa	MX.17
+9g3kc9p	2234	Tlacuitlapa	MX.15
 9g3kckr	1013	Pueblo Nuevo	MX.15
 9g3kdj2	1076	San Bartolo del Progreso	MX.15
 9g3km07	4568	Huitzilac	MX.17
@@ -15759,13 +15820,13 @@ ZW.10	Harare	town
 9g3m1d4	1091	Techichili	MX.15
 9g3m1ng	1782	Coamilpa de Juárez	MX.15
 9g3m1sj	15043	Xalatlaco	MX.15
-9g3m1t7	10087	Santiago Tílapa	MX.17
+9g3m1t7	10087	Santiago Tílapa	MX.15
 9g3m1v7	1423	La Magdalena de los Reyes (La Magdalena)	MX.15
 9g3m1xe	1792	San Felipe el Mirasol	MX.15
 9g3m26z	1092	Agua Blanca	MX.15
 9g3m2qw	1144	Colonia el Pirame	MX.15
 9g3m2sh	4578	San Nicolás Tlazala	MX.17
-9g3m31h	4941	San Miguel Almaya	MX.17
+9g3m31h	4941	San Miguel Almaya	MX.15
 9g3m440	1315	San Juan Tomasquillo Herradura	MX.15
 9g3m6pq	4288	San Pedro Atlapulco	MX.17
 9g3m831	1174	El Llano del Compromiso	MX.15
@@ -15777,12 +15838,12 @@ ZW.10	Harare	town
 9g3m8wf	1300	Colonia Juárez	MX.15
 9g3m94b	1146	Loma Bonita	MX.15
 9g3m9ep	4827	San Jerónimo Acazulco	MX.17
-9g3mb61	1333	San José el Llanito	MX.17
-9g3mbf8	5387	San Miguel Ameyalco	MX.17
+9g3mb61	1333	San José el Llanito	MX.15
+9g3mbf8	5387	San Miguel Ameyalco	MX.15
 9g3mbtw	5273	San Mateo Atarasquíllo	MX.17
 9g3mbw8	13769	Santa María Atarasquillo	MX.17
-9g3mbzj	3446	Santiago Analco	MX.17
-9g3mf6g	1515	Salazar	MX.17
+9g3mbzj	3446	Santiago Analco	MX.15
+9g3mf6g	1515	Salazar	MX.15
 9g3mgyb	23037	San Lorenzo Acopilco	MX.09
 9g3mmy2	1392	Lomas de Tepemecatl	MX.09
 9g3mpzx	34603	San Miguel Topilejo	MX.09
@@ -15818,7 +15879,7 @@ ZW.10	Harare	town
 9g3nfsm	2768	San Antonio Bonixi	MX.15
 9g3ngfn	1448	San José las Lomas	MX.15
 9g3nh4g	3757	Barrio Santa Cruz	MX.15
-9g3nh5x	35141	San Pablo Autopan	MX.17
+9g3nh5x	35141	San Pablo Autopan	MX.15
 9g3nhwe	5228	Jicaltepec Autopan	MX.15
 9g3nhyv	4318	Jicaltepec Cuexcontitlán	MX.15
 9g3nj9x	31299	San José Guadalupe Otzacatipan	MX.15
@@ -15831,8 +15892,8 @@ ZW.10	Harare	town
 9g3nk9n	2914	San Diego Linares	MX.17
 9g3nmg2	1612	La Y	MX.15
 9g3nmhj	2554	Llano de la Y	MX.15
-9g3nmnu	1017	San Antonio del Puente	MX.17
-9g3nmvp	2279	San José Buenavista el Grande	MX.17
+9g3nmnu	1017	San Antonio del Puente	MX.15
+9g3nmvp	2279	San José Buenavista el Grande	MX.15
 9g3nn67	1755	Guadalupe Totoltepec	MX.15
 9g3nndq	6402	La Constitución Toltepec	MX.15
 9g3nnhn	6798	San Nicolás Tolentino	MX.15
@@ -15842,23 +15903,23 @@ ZW.10	Harare	town
 9g3nqyp	1520	Barrio de San Juan	MX.15
 9g3nr4p	3213	Colonia Emiliano Zapata	MX.15
 9g3nrf1	1848	Pueblo Nuevo Tlalmimilolpan	MX.15
-9g3nrgy	2009	Santa Catarina	MX.17
+9g3nrgy	2009	Santa Catarina	MX.15
 9g3nrht	20680	Xonacatlán	MX.15
 9g3nryz	10656	Santa María Zolotepec	MX.15
 9g3nsf4	1455	San José Pathé	MX.15
-9g3nshk	3563	Tlachaloya	MX.17
+9g3nshk	3563	Tlachaloya	MX.15
 9g3nt32	2419	Ejido de Dolores	MX.15
-9g3nthf	3766	San Diego Alcalá	MX.17
+9g3nthf	3766	San Diego Alcalá	MX.15
 9g3ntkx	4330	Molino Abajo	MX.15
 9g3ntxv	3301	Temoaya	MX.15
 9g3ntz1	1278	La Magdalena Tenexpan	MX.15
-9g3nubw	1955	San José Comalco	MX.17
+9g3nubw	1955	San José Comalco	MX.15
 9g3nv3p	1656	Pothé	MX.15
-9g3nv5z	1368	Calle Real	MX.17
+9g3nv5z	1368	Calle Real	MX.15
 9g3nve6	1512	La Cañada	MX.15
-9g3nvvt	1168	Tlaltenanguito	MX.17
+9g3nvvt	1168	Tlaltenanguito	MX.15
 9g3nvzj	1366	Tierra Blanca	MX.15
-9g3nw1c	5753	San Lorenzo Oyamel	MX.17
+9g3nw1c	5753	San Lorenzo Oyamel	MX.15
 9g3nw6p	1547	Barrio de la Barranca	MX.15
 9g3nw9f	4381	San Mateo Mozoquilpan	MX.15
 9g3nwsc	3977	San Agustín Mimbres	MX.15
@@ -15925,28 +15986,28 @@ ZW.10	Harare	town
 9g3q4cx	2525	Ignacio Allende	MX.15
 9g3q4wu	1505	Barrio de Canales	MX.15
 9g3q54f	1268	El Palacio	MX.15
-9g3q56q	4374	San Juan Yautepec	MX.17
+9g3q56q	4374	San Juan Yautepec	MX.15
 9g3q578	1701	El Cerrito	MX.15
 9g3q5et	7097	Zacamulpa	MX.15
 9g3q5hr	124846	Huixquilucan	MX.15
 9g3q5hr	9554	Huixquilucan de Degollado	MX.15
 9g3q5j6	3459	San Francisco Ayotuzco	MX.15
 9g3q5nq	1518	Cerro de San Francisco	MX.15
-9g3q5rh	4249	Dos Ríos	MX.17
+9g3q5rh	4249	Dos Ríos	MX.15
 9g3q5ug	2252	San Jacinto	MX.15
 9g3q5wv	1031	Barrio de San Ramón	MX.15
 9g3q68x	4952	Santa Cruz Ayotuxco	MX.17
 9g3q6mv	1279	La Glorieta	MX.15
-9g3q6ps	1132	La Unidad Huitzizilapan	MX.17
+9g3q6ps	1132	La Unidad Huitzizilapan	MX.15
 9g3q725	1442	Paraje la Pera	MX.15
 9g3q7g8	2633	Paraje el Mirador	MX.15
 9g3q7vc	12193	La Magdalena Chichicaspa	MX.15
 9g3q8ct	2372	Santiago Tejocotillos	MX.15
-9g3q8jf	6625	Santa Ana Jilotzingo	MX.17
+9g3q8jf	6625	Santa Ana Jilotzingo	MX.15
 9g3q8sm	4949	San Miguel Mimlapan	MX.15
 9g3qe07	3020	El Hielo	MX.15
 9g3qe13	2578	San José Tejamanil	MX.15
-9g3qe77	8953	San Francisco Chimalpa	MX.17
+9g3qe77	8953	San Francisco Chimalpa	MX.15
 9g3qef5	1039	Llano de las Flores (Barrio del Hueso)	MX.15
 9g3qeke	1140	Chimalpa Viejo	MX.15
 9g3qekh	1649	Barrio San Miguel Dorami	MX.15
@@ -16248,11 +16309,11 @@ ZW.10	Harare	town
 9g3z17m	1467	San Juan Totolapan	MX.15
 9g3z24b	2636	San Pedro Chiautzingo	MX.15
 9g3z5uu	1107	La Soledad	MX.29
-9g3z7xu	1788	San Marcos Guaquilpan	MX.13
+9g3z7xu	1788	San Marcos Guaquilpan	MX.29
 9g3z7yq	1117	San Felipe Sultepec	MX.29
 9g3zb6d	2095	San Francisco Tlaltica	MX.15
 9g3zcqu	1651	San Martín Ahuatepec	MX.15
-9g3ze0m	2614	Santiago Cuaula	MX.13
+9g3ze0m	2614	Santiago Cuaula	MX.29
 9g3zjm3	1972	Mazapa	MX.29
 9g3zkyp	33263	Calpulalpan	MX.29
 9g3znc9	1265	Francisco I. Madero	MX.29
@@ -16269,7 +16330,7 @@ ZW.10	Harare	town
 9g40uue	1087	Rancho Viejo (Rancho Nuevo de la Democracia)	MX.12
 9g41bdn	3586	Metlatónoc	MX.12
 9g41ktf	1397	Jicayán de Tovar	MX.12
-9g41mmx	1089	El Jicaral	MX.12
+9g41mmx	1089	El Jicaral	MX.20
 9g41pks	1274	Santa Cruz Yucucani	MX.12
 9g42ew3	1446	San Juan Lagunas	MX.20
 9g42ged	10925	Putla Villa de Guerrero	MX.20
@@ -16996,7 +17057,7 @@ ZW.10	Harare	town
 9g6j45z	1482	San Miguel Analco	MX.21
 9g6j4cq	11269	San Miguel Xoxtla	MX.21
 9g6j64z	3533	Santiago Michac	MX.29
-9g6j6qg	1117	San Miguel del Milagro	MX.21
+9g6j6qg	1117	San Miguel del Milagro	MX.29
 9g6j6st	2798	Santo Tomás la Concordia	MX.29
 9g6j6u9	1035	Jesús Tepactepec	MX.29
 9g6j6v3	1421	Natívitas	MX.29
@@ -17004,18 +17065,18 @@ ZW.10	Harare	town
 9g6j7jp	4218	Tetlatlahuca	MX.29
 9g6j7w3	3896	Santa Cruz Aquiahuac	MX.29
 9g6j88p	27137	Moyotzingo	MX.21
-9g6j8vx	3366	San Mateo Ayecac	MX.21
+9g6j8vx	3366	San Mateo Ayecac	MX.29
 9g6j97h	8316	Tepetitla	MX.29
 9g6j9be	1672	San José Atoyatenco	MX.29
 9g6jbb4	5974	Villa Alta	MX.29
 9g6jc7j	3628	Xocoyucan	MX.29
 9g6jcgk	4616	Santa Justina Ecatepec	MX.29
-9g6jcq7	6527	Villa Mariano Matamoros	MX.21
+9g6jcq7	6527	Villa Mariano Matamoros	MX.29
 9g6je2f	1807	San Bartolomé Tenango	MX.29
 9g6jemw	5033	San Damián Texoloc	MX.29
 9g6jf03	3041	Santa Inés Tecuexcomac	MX.21
 9g6jf35	6848	Santa Ana Nopalucan	MX.29
-9g6jfp1	1368	Santa Cruz el Porvenir	MX.21
+9g6jfp1	1368	Santa Cruz el Porvenir	MX.29
 9g6jfv6	4438	San Jorge Tezoquipan	MX.29
 9g6jgtx	1518	Fraccionamiento la Virgen	MX.29
 9g6jgu3	7356	Panotla	MX.29
@@ -17293,7 +17354,7 @@ ZW.10	Harare	town
 9g6xngx	1519	Guadalupe Sarabia	MX.21
 9g6y0y9	1787	Quechulac	MX.21
 9g6y491	2041	González Ortega	MX.21
-9g6y66c	2510	La Gloria	MX.21
+9g6y66c	2510	La Gloria	MX.30
 9g6y7xw	1935	El Triunfo	MX.30
 9g6yehe	1418	Tlalconteno	MX.30
 9g6yhby	1415	San Antonio Xoquitla	MX.30
@@ -17342,7 +17403,7 @@ ZW.10	Harare	town
 9g72pdf	2193	Nuevo Paso Nazareno (Chichicazapa)	MX.20
 9g72rt0	1009	Rancho Grande	MX.20
 9g72zq3	47824	Tierra Blanca	MX.30
-9g730w0	1014	La Junta	MX.30
+9g730w0	1014	La Junta	MX.20
 9g733xj	6040	Acatlán de Pérez Figueroa	MX.20
 9g735p2	1541	Arroyo de Enmedio	MX.20
 9g736j9	1676	Zona Urbana Ejidal	MX.20
@@ -17743,7 +17804,7 @@ ZW.10	Harare	town
 9g88gph	1893	Santa Elena	MX.16
 9g88k2k	2707	Senguio	MX.16
 9g88ry9	1126	San Isidro	MX.16
-9g88tqz	1581	Tupátaro	MX.15
+9g88tqz	1581	Tupátaro	MX.16
 9g88xcv	1694	Santa María de los Ángeles	MX.16
 9g88xmf	1353	San Pedro Tarímbaro	MX.15
 9g894m4	34381	Maravatío de Ocampo	MX.16
@@ -17753,7 +17814,7 @@ ZW.10	Harare	town
 9g89hsm	1897	Apeo	MX.16
 9g89k05	4597	Tungareo	MX.16
 9g89q4u	1102	La Higuerilla (Los Lirios)	MX.16
-9g89r1n	2536	Buenavista	MX.15
+9g89r1n	2536	Buenavista	MX.16
 9g89rq5	1401	Atotonilco	MX.16
 9g89xr3	1836	Tepuxtepec	MX.16
 9g8b0bx	1209	Concepción la Venta	MX.15
@@ -17767,7 +17828,7 @@ ZW.10	Harare	town
 9g8b9ky	5776	El Oro de Hidalgo	MX.15
 9g8b9v8	1435	San Nicolás el Oro	MX.15
 9g8bd3b	1533	Santa Rosa de Lima	MX.15
-9g8bekw	1291	Buenavista	MX.17
+9g8bekw	1291	Buenavista	MX.15
 9g8bgnt	1758	Santa María Canchesdá	MX.15
 9g8bgxv	3746	Santiago Coachochitlan	MX.15
 9g8bh2s	2676	Purísima Concepción Mayorazgo	MX.15
@@ -17782,7 +17843,7 @@ ZW.10	Harare	town
 9g8bqd2	1941	Ejido del Tunal Nenaxi	MX.15
 9g8bqjn	5805	San Miguel Tenochtitlán	MX.15
 9g8bqx2	1102	Concepción Caro	MX.15
-9g8bskt	1316	Adolfo López Mateos	MX.17
+9g8bskt	1316	Adolfo López Mateos	MX.15
 9g8btss	1473	Cuendo	MX.15
 9g8budq	6954	San Francisco Tepeolulco	MX.15
 9g8bw11	5414	Santiago Citendejé	MX.15
@@ -17797,14 +17858,14 @@ ZW.10	Harare	town
 9g8byrg	2411	San Juan de los Jarros	MX.15
 9g8byst	1178	Santo Domingo Shomege (Shomege)	MX.15
 9g8byyn	2190	La Mesa de Chosto	MX.15
-9g8c080	1576	Venta de Bravo	MX.15
-9g8c0w9	1081	Agua Caliente	MX.15
+9g8c080	1576	Venta de Bravo	MX.16
+9g8c0w9	1081	Agua Caliente	MX.16
 9g8c172	1217	El Césped	MX.16
 9g8c1cb	1383	Zaragoza (Puerto de Medina)	MX.16
-9g8c32k	1426	Tepetongo	MX.15
+9g8c32k	1426	Tepetongo	MX.16
 9g8c7kj	1100	San Francisco Solis	MX.15
 9g8c88w	4184	Contepec	MX.15
-9g8cegm	1099	Cerritos de Cárdenas	MX.17
+9g8cegm	1099	Cerritos de Cárdenas	MX.15
 9g8cez7	1063	San Nicolás Solís	MX.17
 9g8cf2z	1447	San Antonio Solís	MX.15
 9g8cg2d	1197	San Jose Solís	MX.17
@@ -17843,7 +17904,7 @@ ZW.10	Harare	town
 9g8etgn	1152	San Pedro	MX.22
 9g8eyhs	1542	Huimilpan	MX.22
 9g8eyqj	1940	La Ceja	MX.22
-9g8f25k	1625	Chitejé de Garabato	MX.16
+9g8f25k	1625	Chitejé de Garabato	MX.22
 9g8f4ph	1058	San Nicolás de la Torre	MX.22
 9g8f4uk	1186	Santiago Mexquititlán Barrio 4to.	MX.22
 9g8f8pe	1236	La Soledad	MX.22
@@ -18152,13 +18213,13 @@ ZW.10	Harare	town
 9g8w774	1020	Las Lajitas	MX.22
 9g8w7nm	1972	La Estacada	MX.22
 9g8w947	1159	La Monja	MX.22
-9g8wb4y	1305	Puerto de Nieto	MX.22
+9g8wb4y	1305	Puerto de Nieto	MX.11
 9g8wdrn	1659	La Luz	MX.22
 9g8wdvt	1729	Jofrito	MX.22
 9g8weqe	1402	Palo Alto	MX.22
 9g8weyh	3536	La Gotera	MX.22
 9g8wezf	1903	La Versolilla	MX.22
-9g8wgh6	1260	Puerto de Carroza	MX.22
+9g8wgh6	1260	Puerto de Carroza	MX.11
 9g8whu1	4169	Chichimequillas	MX.22
 9g8wj0y	2017	Santa María Begoña	MX.22
 9g8wjcy	1914	San Rafael	MX.22
@@ -18273,11 +18334,11 @@ ZW.10	Harare	town
 9g92vus	36845	Santa Teresa	MX.15
 9g92w27	35677	Coyotepec	MX.15
 9g92x11	2554	La Planada	MX.15
-9g92xys	19600	San Juan Zitlaltepec	MX.17
+9g92xys	19600	San Juan Zitlaltepec	MX.15
 9g92y3c	6231	Salitrillo	MX.13
 9g92y6t	1578	Casa Nueva	MX.15
 9g92y9d	11948	Huehuetoca	MX.15
-9g92ycr	4168	San Pedro Xalpa	MX.17
+9g92ycr	4168	San Pedro Xalpa	MX.15
 9g92yf6	7951	San Bartolo	MX.15
 9g92z03	9105	Ex-hacienda de Xalpa	MX.15
 9g934y5	3705	Tinajas	MX.13
@@ -18315,10 +18376,10 @@ ZW.10	Harare	town
 9g93wxj	4056	Vito	MX.13
 9g93xk3	13836	Apaxco de Ocampo	MX.15
 9g93xmr	1279	Colonia 3 de Mayo (La Cruz)	MX.15
-9g93xvp	1844	Pérez de Galeana	MX.17
+9g93xvp	1844	Pérez de Galeana	MX.15
 9g93y4r	8154	Atotonilco de Tula	MX.13
 9g93ycv	1830	El Refugio	MX.13
-9g93z8g	3084	Coyotillos	MX.13
+9g93z8g	3084	Coyotillos	MX.15
 9g93zb1	1345	Colonia Juárez	MX.15
 9g9423x	1787	La Soledad Barrio	MX.15
 9g9426g	1823	Aculco de Espinoza	MX.15
@@ -18331,7 +18392,7 @@ ZW.10	Harare	town
 9g94k3z	1942	San Martín Tuchicuitlapilco	MX.15
 9g94qy4	1124	Santiago Oxthoc	MX.17
 9g94r4z	1089	San Juan Daxthi	MX.15
-9g94s9v	2008	San Lorenzo Nenamicoyan	MX.17
+9g94s9v	2008	San Lorenzo Nenamicoyan	MX.15
 9g9509u	2881	Polotitlán de la Ilustración	MX.15
 9g953z8	2191	Llano Largo	MX.13
 9g957eb	2155	San Sebastián Tenochtitlán	MX.13
@@ -18419,14 +18480,14 @@ ZW.10	Harare	town
 9g987eh	3639	Sanata Lucía	MX.15
 9g988gv	50742	Zumpango	MX.15
 9g9891x	1685	El Llano Santa María	MX.15
-9g989ct	5904	San Sebastián	MX.17
+9g989ct	5904	San Sebastián	MX.15
 9g98b23	4213	Santa María de Guadalupe	MX.15
 9g98b3e	1248	Colonia Wenceslao Labra	MX.15
 9g98bsu	5681	Miguel Bocanegra	MX.17
 9g98c3f	10230	Fraccionamiento la Trinidad	MX.15
 9g98c5h	4024	Villas de la Laguna	MX.15
 9g98crd	1995	Barrio de España	MX.15
-9g98db0	2186	San Juan Pueblo Nuevo	MX.17
+9g98db0	2186	San Juan Pueblo Nuevo	MX.15
 9g98dc1	10050	Paseos de San Juan	MX.15
 9g98dpq	5190	Arbolada los Sauces	MX.15
 9g98dzn	10989	San Bartolo Cuautlalpan	MX.15
@@ -18435,7 +18496,7 @@ ZW.10	Harare	town
 9g98ger	43250	Tizayuca	MX.13
 9g98hf6	2546	Santiago Zacualuca	MX.15
 9g98ken	2088	San Miguel Atlamajac	MX.15
-9g98kju	17784	Santa María Ajoloapan	MX.17
+9g98kju	17784	Santa María Ajoloapan	MX.15
 9g98mqb	5781	Santa Ana Tlachiahualpa	MX.13
 9g98mwx	5694	San Luis Tecuhautitlán	MX.13
 9g98n25	22541	Teotihuacán	MX.15
@@ -18451,20 +18512,20 @@ ZW.10	Harare	town
 9g98u7u	4119	Tepojaco	MX.13
 9g98v3t	6314	Temascalapa	MX.15
 9g98wtd	2970	Teacalco	MX.13
-9g9900u	2754	San Miguel	MX.17
+9g9900u	2754	San Miguel	MX.15
 9g99089	2196	Loma Larga (Barrio de Loma Larga)	MX.15
 9g990bw	3398	Santa María Cuevas	MX.15
 9g991c1	8523	Jilotzingo	MX.15
 9g99390	3989	Hueypoxtla	MX.15
 9g993j2	6466	Tlapanaloya	MX.17
 9g99709	2207	Emiliano Zapata (San José Bata)	MX.15
-9g997ef	7420	San Francisco Zacacalco	MX.17
+9g997ef	7420	San Francisco Zacacalco	MX.15
 9g99dht	9185	Santa María Ajoloapan	MX.15
 9g99dqp	1004	Oriental de Zapata	MX.13
 9g99f64	2047	Tianguistongo	MX.17
 9g99hbe	2578	El Cid	MX.13
 9g99hdj	17736	Don Antonio	MX.13
-9g99hhm	1238	El Carmen	MX.17
+9g99hhm	1238	El Carmen	MX.15
 9g99hyh	3776	General Felipe Ángeles (Los Ángeles)	MX.13
 9g99jy0	1020	Las Pintas	MX.15
 9g99mry	1105	Vicente Guerrero (San Javier)	MX.13
@@ -18474,7 +18535,7 @@ ZW.10	Harare	town
 9g99psg	2792	Colonia Benito Juárez	MX.13
 9g99t13	6836	Tolcayuca	MX.13
 9g99wk9	4961	Zapotlán de Juárez	MX.13
-9g99wny	4459	San Pedro Huaquilpan	MX.17
+9g99wny	4459	San Pedro Huaquilpan	MX.13
 9g99yvd	8470	Acayuca	MX.13
 9g99zv9	2180	Lindavista	MX.13
 9g99zw2	1846	El Mirador	MX.13
@@ -18483,11 +18544,11 @@ ZW.10	Harare	town
 9g9b0dp	10097	Otumba	MX.15
 9g9b0ww	3324	Axapusco	MX.15
 9g9b347	1231	San Miguel Atepoxco	MX.17
-9g9b5x8	5001	Jaltepec	MX.17
-9g9b83p	3012	Santo Domingo Aztacameca	MX.17
+9g9b5x8	5001	Jaltepec	MX.15
+9g9b83p	3012	Santo Domingo Aztacameca	MX.15
 9g9b9b9	3467	Nopaltepec	MX.15
-9g9bbyx	3592	Santa María Actipac	MX.13
-9g9bdj2	3974	San Felipe Teotitlán	MX.17
+9g9bbyx	3592	Santa María Actipac	MX.15
+9g9bdj2	3974	San Felipe Teotitlán	MX.15
 9g9bftq	2580	Santiago Tepeyahualco	MX.13
 9g9bhf1	1571	Santa Clara	MX.13
 9g9bk2s	1759	Irolo	MX.13
@@ -18839,7 +18900,7 @@ ZW.10	Harare	town
 9gc8pht	1717	Cuatolol	MX.13
 9gc8qxw	2478	Tlalnepantla	MX.24
 9gc8rfb	1502	Zacualtipanito	MX.13
-9gc8rqw	2912	Tezapotla	MX.13
+9gc8rqw	2912	Tezapotla	MX.24
 9gc8vcn	1195	Tamán	MX.24
 9gc8wk3	1101	Santiago Centro	MX.24
 9gc8x4f	1187	Pemucho	MX.24
@@ -18865,7 +18926,7 @@ ZW.10	Harare	town
 9gcb5sy	1212	Talol	MX.13
 9gcb6uc	3710	Ahuatitla	MX.13
 9gcb7n2	3898	Huitzitzilingo	MX.13
-9gcbdtn	3445	Chapulhuacanito	MX.13
+9gcbdtn	3445	Chapulhuacanito	MX.24
 9gcbh9g	3689	Coacuilco	MX.13
 9gcbjrh	1129	Cuapaxtitla	MX.13
 9gcbjxn	6201	Jaltocan	MX.13
@@ -18928,7 +18989,7 @@ ZW.10	Harare	town
 9gcugjt	1380	Ejido los Huastecos	MX.24
 9gcup89	1150	El Pueblito	MX.30
 9gcv0jy	16318	Tamuín	MX.24
-9gcvr7s	1596	Plan de Iguala	MX.30
+9gcvr7s	1596	Plan de Iguala	MX.24
 9gcvt06	3321	Nuevo Tampaón	MX.24
 9gcw7kz	2036	Laguna del Mante	MX.24
 9gcyg1k	2245	Aurelio Manrique	MX.24
@@ -18952,8 +19013,8 @@ ZW.10	Harare	town
 9gd1gpz	2878	Santa María Nativitas	MX.13
 9gd1gw3	1343	San Juan Hueyapan	MX.13
 9gd1gzd	2194	Guadalupe Victoria	MX.13
-9gd1h0w	2413	El Paredón	MX.13
-9gd1mbk	1099	San José Corral Blanco	MX.13
+9gd1h0w	2413	El Paredón	MX.21
+9gd1mbk	1099	San José Corral Blanco	MX.21
 9gd1u2w	2553	Santa Elena Paliseca	MX.13
 9gd22h6	1217	San Antonio Matlahuacales	MX.21
 9gd22tx	1016	Matlahuacales Aquiles Serdán	MX.21
@@ -19021,7 +19082,7 @@ ZW.10	Harare	town
 9gd4xhw	1932	Tlacomulco	MX.13
 9gd4y74	2008	Chimalapa	MX.13
 9gd4ys2	1573	San Francisco Atotonilco	MX.13
-9gd4yvw	1140	Chachahuantla	MX.13
+9gd4yvw	1140	Chachahuantla	MX.21
 9gd54sh	2090	Metepec	MX.13
 9gd55xw	1568	La Magdalena	MX.21
 9gd56hc	1438	Estación de Apulco	MX.13
@@ -19265,7 +19326,7 @@ ZW.10	Harare	town
 9gdfpdb	15297	Villa Independencia	MX.30
 9gdfpmf	60074	Martínez de la Torre	MX.30
 9gdfx5r	1367	Arroyo del Potrero	MX.30
-9gdfy0q	1070	Manantiales	MX.21
+9gdfy0q	1070	Manantiales	MX.30
 9gdfz1t	1392	La Palma	MX.30
 9gdg347	1193	Paso de Valencia	MX.30
 9gdg4zh	2409	Pueblillo	MX.30
@@ -19336,7 +19397,7 @@ ZW.10	Harare	town
 9gdre1p	1353	El Mirador	MX.30
 9gdrfze	2328	Tlacolula	MX.30
 9gdrjub	1258	Vegas de la Soledad y Soledad Dos	MX.30
-9gds2ub	12253	Villa Lázaro Cárdenas	MX.30
+9gds2ub	12253	Villa Lázaro Cárdenas	MX.21
 9gds9t0	6263	Venustiano Carranza	MX.21
 9gdsk1m	1689	Calichar Palma Sola	MX.30
 9gdsmdn	2235	Manuel María Contreras	MX.30
@@ -19450,7 +19511,7 @@ ZW.10	Harare	town
 9gf02ec	1474	El Pintor	MX.13
 9gf034t	1728	Parque de Poblamiento Solidaridad	MX.13
 9gf03dm	1341	Chalahuiyapa	MX.13
-9gf0801	1315	Tancazahuela	MX.13
+9gf0801	1315	Tancazahuela	MX.30
 9gf08pt	1123	San Pedro Coyutla	MX.30
 9gf08uu	2646	Chalma	MX.30
 9gf0hrf	1441	Chapopote Chico	MX.30
@@ -19735,7 +19796,7 @@ ZW.10	Harare	town
 9gjtere	1025	El Dorado	MX.27
 9gjtvtu	1133	Rafael Pascacio Gamboa	MX.05
 9gjtzbz	2182	El Carmen (El Limón)	MX.05
-9gju5jd	3501	Juan Aldama	MX.05
+9gju5jd	3501	Juan Aldama	MX.27
 9gju646	1346	Nuevo Nicapa	MX.05
 9gjuerx	1066	Andrés Quintana Roo	MX.27
 9gjupeq	8071	Tacotalpa	MX.27
@@ -20089,7 +20150,7 @@ ZW.10	Harare	town
 9gnqzm5	6899	Jonuta	MX.27
 9gnscns	1365	Punta Arena	MX.05
 9gnsf4w	2973	Catazajá	MX.05
-9gnszv9	20030	Emiliano Zapata	MX.05
+9gnszv9	20030	Emiliano Zapata	MX.27
 9gnt0wp	1071	Loma Bonita	MX.05
 9gntx7n	3377	Chablé	MX.27
 9gnu8gg	2032	La Libertad	MX.05
@@ -22357,7 +22418,7 @@ ZW.10	Harare	town
 9swdswz	1097	Veinte de Noviembre (Santa Lucía)	MX.07
 9swdtt0	7858	Concordia	MX.07
 9swdvjy	1806	El Retiro	MX.07
-9swe070	1511	Huitrón	MX.07
+9swe070	1511	Huitrón	MX.10
 9swe0j9	1072	Banco Nacional	MX.10
 9swe1c6	1914	El Lequeitio	MX.07
 9swe597	1183	La Fe	MX.07
@@ -22445,7 +22506,7 @@ ZW.10	Harare	town
 9t3y387	1090	Bacoachi	MX.26
 9t41gt4	361	Onavas	MX.26
 9t459hq	130	Soyopa	MX.26
-9t493kc	2920	Yécora	MX.06
+9t493kc	2920	Yécora	MX.26
 9t4b4kr	1799	Moris	MX.06
 9t4bqh9	527	Ocampo	MX.06
 9t4hyec	547	Bacanora	MX.26
@@ -22712,7 +22773,7 @@ ZW.10	Harare	town
 9tsngjt	1153	San Miguel	US.NM.013
 9tsnmy2	1441	Berino	US.NM.013
 9tsnn1k	5517	Anthony	US.TX.141
-9tsnn4h	9293	Anthony	US.NM
+9tsnn4h	9293	Anthony	US.TX.141
 9tsnsvf	3194	Vado	US.NM.013
 9tsnup3	1112	Mesquite	US.NM.013
 9tsp9dw	1874	Mesilla	US.NM.013
@@ -28403,7 +28464,7 @@ d1myvfm	885	Veladero	PA.02
 d1myvs0	2794	Tolé	PA.02
 d1myvwp	1042	Pueblo Viejo	PA.02
 d1mywtv	0	Bella Vista	PA.02
-d1myz9z	0	Cerro Venado	PA.02
+d1myz9z	0	Cerro Venado	PA.12
 d1myzwt	253	Cerro Viejo	PA.02
 d1mz1j6	1051	San Félix	PA.02
 d1mz4sk	0	Cerro Iglesias	PA.12
@@ -28415,7 +28476,7 @@ d1mz984	0	Hato Juli	PA.12
 d1mzc0g	0	Hato Pilón	PA.12
 d1mzd81	535	Oma	PA.12
 d1mzfzp	3061	Quebrada Canoa	PA.12
-d1mzhvu	0	Potrero de Caña	PA.02
+d1mzhvu	0	Potrero de Caña	PA.12
 d1mzjmp	0	Alto Caballero	PA.12
 d1mzrfq	0	Cerro Iglesias	PA.02
 d1mzshr	0	Maraca	PA.12
@@ -28503,10 +28564,10 @@ d1qmt4g	1214	La Colorada	PA.10
 d1qmxuv	251	La Montañuela	PA.10
 d1qmy80	2686	Atalaya	PA.10
 d1qmyme	0	San Antonio	PA.10
-d1qn2tb	0	Cerro Pelado	PA.10
+d1qn2tb	0	Cerro Pelado	PA.12
 d1qn416	364	Lolá	PA.10
 d1qn63j	1291	Las Palmas	PA.10
-d1qn8y3	0	El Piro	PA.10
+d1qn8y3	0	El Piro	PA.12
 d1qnc7d	0	El Prado	PA.10
 d1qnczc	361	Alto de Jesús	PA.10
 d1qndcy	300	El Rincón	PA.10
@@ -28735,7 +28796,7 @@ d1t6350	1568	Cerro Punta	PA.02
 d1t63jv	1019	Barrio Guadalupe	PA.02
 d1t65bs	452	Los Naranjos	PA.02
 d1t6h3s	0	Jaramillo Arriba	PA.02
-d1t7nyu	0	Norteño	PA
+d1t7nyu	0	Norteño	PA.12
 d1t83rx	250	Los Ángeles	PA.02
 d1t84km	490	Plan de Chorcha	PA.12
 d1t8j7d	487	Cerro Banco	PA.12
@@ -31584,7 +31645,7 @@ d70rcjs	3000	Negril	JM.16
 d70rwh9	16553	Savanna-la-Mar	JM.16
 d70rzkq	2255	Petersfield	JM.16
 d70vb8k	2695	Southfield	JM.11
-d70vdvh	1793	Alligator Pond	JM.11
+d70vdvh	1793	Alligator Pond	JM.04
 d70vf2h	6962	Bull Savanna	JM.11
 d70wpys	3291	Malvern	JM.11
 d70ws98	4229	Black River	JM.11
@@ -31693,7 +31754,7 @@ d7785gq	1023	Cavaillon	HT.12
 d779hk9	1666	Baradères	HT.15
 d779rk2	2130	Petit Trou de Nippes	HT.15
 d77c6bp	1731	Anse-à-Veau	HT.14
-d77cj7r	1794	Petite Rivière de Nippes	HT.14
+d77cj7r	1794	Petite Rivière de Nippes	HT.15
 d77zxmd	1539	Petite Anse	HT.03
 d77zy5d	1660	Baie de Henne	HT.03
 d78f497	18771	Niquero	CU.09
@@ -35747,7 +35808,7 @@ dnt62gq	3119	Wise	US.VA.195
 dnt65mr	1999	Coeburn	US.VA.195
 dnt77dv	1325	Clintwood	US.VA.051
 dnt801q	2394	Walnut Hill	US.TN.163
-dnt81tz	26666	Bristol	US.TN
+dnt81tz	26666	Bristol	US.VA.520
 dnt81y0	17141	Bristol	US.VA.520
 dnt84hh	2600	Fairmount	US.TN.163
 dnt8ydc	8119	Abingdon	US.VA.191
@@ -43138,15 +43199,15 @@ echmmcf	39005	Toumodi	CI.81
 echnzct	194530	Yamoussoukro	CI.81
 echqe9h	0	Attiégouakro	CI.98
 echtufj	67349	Dimbokro	CI.81
-echuuf4	0	M’Batto	CI.81
+echuuf4	0	M’Batto	CI.94
 ecj18ph	81770	Agboville	CI.82
 ecj5yn9	29909	Affery	CI.82
 ecj68pe	61884	Adzopé	CI.82
 ecj7hvm	0	Yakassé-Attobrou	CI.82
 ecjdd6n	0	Béttié	CI.94
 ecjhrd1	35970	Akoupé	CI.82
-ecjjb6f	34405	Bongouanou	CI.81
-ecjjvwv	37432	Arrah	CI.81
+ecjjb6f	34405	Bongouanou	CI.94
+ecjjvwv	37432	Arrah	CI.94
 ecjw23n	104020	Abengourou	CI.94
 eck29p5	0	Tiébissou	CI.81
 eck4rt4	15068	Sakassou	CI.90
@@ -43207,7 +43268,7 @@ ecqs00u	31411	Wankyi	GH.13
 ecqvbde	47185	Kintampo	GH.14
 ecr00js	42037	Mampong	GH.02
 ecr410s	70807	Ejura	GH.02
-ecruqfg	11000	Kete Krachi	GH.08
+ecruqfg	11000	Kete Krachi	GH.16
 ecs1r85	0	Niakaramandougou	CI.90
 ecsnt2w	0	Sinématiali	CI.87
 ecsq9f3	62008	Ferkessédougou	CI.87
@@ -43223,7 +43284,7 @@ ecvbjxh	6483	Batié	BF.13
 ecvwq59	12732	Diébougou	BF.13
 ecvz6mj	11153	Dano	BF.13
 ecwewte	0	Damongo	GH.17
-ecx8shw	25472	Salaga	GH.06
+ecx8shw	25472	Salaga	GH.17
 ecxbptx	8652	Kpandae	GH.06
 ecxmkzk	360579	Tamale	GH.06
 ecxqv0p	29310	Savelugu	GH.06
@@ -43367,7 +43428,7 @@ eds45br	10853	Tiadiaye	SN.07
 eds7nxg	100289	Tiébo	SN.03
 eds7q6e	0	Diourbel	SN.03
 eds8d22	172305	Kaolack	SN.10
-eds9jj1	15395	Guinguinéo	SN.09
+eds9jj1	15395	Guinguinéo	SN.10
 edsbnpu	28396	Kaffrine	SN.16
 edsh5bp	12061	Khombole	SN.07
 edsjvy8	19242	Mékhé	SN.07
@@ -43522,7 +43583,7 @@ efxemx8	0	Oursi	BF.12
 efxf4tj	6691	Gorom-Gorom	BF.12
 efxvhk3	0	Tin-Akoff	BF.12
 efzuwfp	87000	Gao	ML.09
-egm7xc8	4026	Araouane	ML.08
+egm7xc8	4026	Araouane	ML.12070575
 egn8h0x	0	Gourma Rharous	ML.08
 egpb2nd	0	Bourem	ML.09
 eqge4gt	5198	Ribeira Grande	PT.23
@@ -43780,7 +43841,7 @@ evd1sdv	0	Amizmiz	MA.07
 evd3fxv	0	Moulay Brahim	MA.07
 evd3t0g	4440	Oukaïmedene	MA.07
 evd7cyy	839296	Marrakesh	MA.07
-evd7mf8	0	Sidi Abdallah Ghiat	MA
+evd7mf8	0	Sidi Abdallah Ghiat	MA.07
 evd99k3	22283	Setti Fatma	MA.07
 evdbegm	0	Amerzgane	MA.08
 evddzu3	0	Zerkten	MA.07
@@ -44584,7 +44645,7 @@ eynhwzx	35196	El Aïoun	MA.02
 eynmb18	0	Rislane	MA.02
 eynncc1	30008	Zaïo	MA.02
 eynp9rp	0	Kariat Arkmane	MA.02
-eynq106	3150	Mosquée	MA
+eynq106	3150	Mosquée	MA.02
 eynqehy	80721	Berkane	MA.02
 eynr4v6	0	Madagh	MA.02
 eynrt62	3871	Saidia	MA.02
@@ -45960,7 +46021,7 @@ ez4b5ns	6129	Valencia de Alcántara	ES.57.CC
 ez4c74j	0	Santiago de Alcántara	ES.57.CC
 ez4ck38	248	Carbajo	ES.57.CC
 ez4dt93	33479	Castelo Branco	PT.06
-ez4en6d	5030	Alcains	PT.11
+ez4en6d	5030	Alcains	PT.06
 ez4g55z	0	Idanha-a-Nova	PT.06
 ez4h2ns	5302	Assafarge	PT.07
 ez4h46s	7857	Miranda do Corvo	PT.07
@@ -51194,7 +51255,7 @@ f2455x0	10412	Cantley	CA.10
 f245f3k	2000	Wakefield	CA.10
 f245wnm	9539	Val-des-Monts	CA.10
 f2469vd	12000	Queenswood Heights	CA.08
-f246dqd	25000	Fallingbrook	CA.09
+f246dqd	25000	Fallingbrook	CA.08
 f2477f8	16685	Buckingham	CA.10
 f247nsn	20790	Clarence-Rockland	CA.08
 f247rtj	2476	Thurso	CA.10
@@ -58027,7 +58088,7 @@ keq1mvz	4557	Lobamba	SZ.01
 keq2dbr	1746	Sidvokodvo	SZ.03
 keq334b	3395	Kwaluseni	SZ.03
 keq3604	110537	Manzini	SZ.03
-keq4f0m	1281	Darkton	SZ
+keq4f0m	1281	Darkton	SZ.01
 keq4k3n	76218	Mbabane	SZ.01
 keq9wbr	6152	Siteki	SZ.02
 keqetm7	4155	Vuvulane	SZ.02
@@ -58131,7 +58192,7 @@ kmenfh6	21205	Caála	AO.08
 kmepq4h	226145	Huambo	AO.08
 kmffp0q	5811	Chela	AO.08
 kmfz2h8	10970	Uacu Cungo	AO.06
-kmksded	32203	Menongue	AO
+kmksded	32203	Menongue	AO.CBG
 kmu193d	113624	Cuito	AO.02
 kmu6ck1	18855	Catabola	AO.02
 kmu6f3j	7677	Chissamba	AO.02
@@ -58519,8 +58580,8 @@ kw5182w	422414	Likasi	CD.14
 kw67sk6	38770	Bukama	CD.15
 kwb8jsj	189177	Mwene-Ditu	CD.21
 kwbv0fc	874761	Mbuji-Mayi	CD.04
-kwc19h4	154425	Gandajika	CD.04
-kwcmj4e	59004	Kabinda	CD.04
+kwc19h4	154425	Gandajika	CD.21
+kwcmj4e	59004	Kabinda	CD.21
 kwgjs6n	29833	Kabalo	CD.29
 kwh8390	42277	Mansa	ZM.04
 kwhkvj9	4378	Mwense	ZM.04
@@ -58585,7 +58646,7 @@ kxm1d15	19740	Bururi	BI.10
 kxm3dkz	20893	Rutana	BI.20
 kxmew0f	14140	Mabamba	TZ.05
 kxmge51	28666	Kibondo	TZ.05
-kxmh5bv	4924	Mwaro	BI
+kxmh5bv	4924	Mwaro	BI.13
 kxmj3tp	18041	Muramvya	BI.22
 kxmk8bn	41000	Gitega	BI.13
 kxmp6hp	19443	Kayanza	BI.15
@@ -58996,25 +59057,25 @@ mh0b99e	16990	Ihosy	MG.24
 mh0hez9	18632	Beroroha	MG.51
 mh17gcr	28027	Ambalavao	MG.21
 mh1b8d0	7000	Manato	MG.25
-mh1bwd4	15000	Ifatsy	MG
-mh1ex27	32374	Ikongo	MG
+mh1bwd4	15000	Ifatsy	MG.26
+mh1ex27	32374	Ikongo	MG.26
 mh1mzqw	167227	Fianarantsoa	MG.21
 mh1psjb	15601	Ikalamavony	MG.21
 mh1te5n	9000	Fandrandava	MG.21
-mh1ut3w	6000	Vohimanitra	MG
-mh1ygfm	17543	Ifanadiana	MG
+mh1ut3w	6000	Vohimanitra	MG.26
+mh1ygfm	17543	Ifanadiana	MG.27
 mh37143	25997	Ambatofinandrahana	MG.22
 mh3e5n9	30353	Ambositra	MG.22
 mh3qyr8	186253	Antsirabe	MG.12
 mh3r4j7	29785	Betafo	MG.12
 mh3syhx	31437	Fandriana	MG.22
 mh3wfc6	21000	Soanindrariny	MG.12
-mh409vp	4000	Savana	MG
-mh41uxb	35499	Manakara	MG
-mh44bg5	17000	Amboanjo	MG
-mh4rhp1	27686	Mananjary	MG
-mh66gcg	28000	Sahavato	MG
-mh6dbku	37152	Nosy Varika	MG
+mh409vp	4000	Savana	MG.26
+mh41uxb	35499	Manakara	MG.26
+mh44bg5	17000	Amboanjo	MG.26
+mh4rhp1	27686	Mananjary	MG.27
+mh66gcg	28000	Sahavato	MG.27
+mh6dbku	37152	Nosy Varika	MG.27
 mh6jyyj	26160	Marolambo	MG.31
 mh6wy3r	39879	Mahanoro	MG.31
 mh82fkg	20631	Miandrivazo	MG.54
@@ -60146,7 +60207,7 @@ qqxfh1t	0	Wlingi	ID.08
 qqxgc1u	56699	Pare	ID.08
 qqxhmqj	0	Magetan	ID.08
 qqxk9g1	186099	Madiun	ID.08
-qqxmbh0	22412	Ngawi	ID.30
+qqxmbh0	22412	Ngawi	ID.08
 qqxmhf9	0	Caruban	ID.08
 qqxpvxq	0	Banjarejo	ID.07
 qqxqb0y	0	Menden	ID.07
@@ -60207,7 +60268,7 @@ qqz21s8	0	Watulumbung	ID.07
 qqz22f8	0	Jepon	ID.07
 qqz298t	0	Bogorejo	ID.07
 qqz2gwg	0	Sale	ID.07
-qqz2n6g	0	Senori	ID
+qqz2n6g	0	Senori	ID.08
 qqz2q55	0	Bangilan	ID.08
 qqz2rfc	0	Jojogan	ID.08
 qqz2sje	0	Jetis	ID.08
@@ -60311,7 +60372,7 @@ qr4m0vd	0	Kasui	ID.15
 qr4m1b7	0	Bara Datu	ID.15
 qr4mx26	0	Negararatu	ID.15
 qr4n0r0	0	Muara Dua	ID.32
-qr4ndyn	0	Simpang	ID
+qr4ndyn	0	Simpang	ID.32
 qr4pqmz	0	Martapura	ID.32
 qr4q6kk	0	Blambangan Umpu	ID.15
 qr4sd9s	42366	Kotabumi	ID.15
@@ -60747,7 +60808,7 @@ qwd1jc9	0	Kubu	ID.02
 qwd81yp	1000	Pemenang	ID.17
 qwd83w8	1800	Gili Air	ID.17
 qwd87ny	0	Tanjung	ID.17
-qwd882p	1500	Gili Trawangan	ID
+qwd882p	1500	Gili Trawangan	ID.17
 qwd9j91	0	Lokokrangan	ID.17
 qwdbr68	0	Sambelia	ID.17
 qwdc1mf	0	Anyar	ID.17
@@ -60777,7 +60838,7 @@ qwkrk36	0	Godo	ID.17
 qwkrvey	66970	Bima	ID.17
 qwkry5s	0	Raba	ID.17
 qwkx5xx	0	Naru	ID.17
-qwkx783	5000	Sape	ID
+qwkx783	5000	Sape	ID.17
 qwkx826	0	Maria	ID.17
 qwkzph6	2000	Komodo	ID.18
 qwm65ze	0	Rambangaru	ID.18
@@ -61202,24 +61263,24 @@ qzr55vh	0	Kaimana	ID.39
 qzrcx6c	0	Kiruru	ID.39
 qzrn1jw	0	Tanusan	ID.39
 qzrnggf	0	Bofuer	ID.39
-qzrvmve	0	Kwantisore	ID.36
+qzrvmve	0	Kwantisore	ID.PT
 qzrxvr1	0	Rasiei	ID.39
 qzs05en	0	Wahai	ID.28
-qzsmd3s	0	Waigama	ID.39
+qzsmd3s	0	Waigama	ID.PD
 qztbwdk	0	Patipi Pasir	ID.39
-qztgzt0	0	Serkos	ID.39
-qztpuqu	0	Seget	ID.39
-qztzu19	0	Teminabuan	ID.39
-qzuvx2m	0	Saonek	ID.39
-qzuy9u8	0	Waisai	ID.39
-qzv6fq7	0	Doom	ID.39
-qzv6fzv	125535	Sorong	ID.39
-qzv6s9g	0	Aimas	ID.39
-qzv8cv5	0	Wanurian	ID.39
-qzve9pz	0	Makbon	ID.39
-qzvpcjm	0	Kabare	ID.39
-qzvu1x4	0	Mega	ID.39
-qzvvjtn	0	Sausapor	ID.39
+qztgzt0	0	Serkos	ID.PD
+qztpuqu	0	Seget	ID.PD
+qztzu19	0	Teminabuan	ID.PD
+qzuvx2m	0	Saonek	ID.PD
+qzuy9u8	0	Waisai	ID.PD
+qzv6fq7	0	Doom	ID.PD
+qzv6fzv	125535	Sorong	ID.PD
+qzv6s9g	0	Aimas	ID.PD
+qzv8cv5	0	Wanurian	ID.PD
+qzve9pz	0	Makbon	ID.PD
+qzvpcjm	0	Kabare	ID.PD
+qzvu1x4	0	Mega	ID.PD
+qzvvjtn	0	Sausapor	ID.PD
 qzw0k3s	0	Kramongmongga	ID.39
 qzw0tsn	0	Kokas Kota	ID.39
 qzwcsd1	0	Irarututiga	ID.39
@@ -61236,15 +61297,15 @@ qzwycnq	0	Merdey	ID.39
 qzwycq3	0	Biscoop	ID.39
 qzx1t24	0	Sarebe	ID.39
 qzx6nnk	0	Windesi	ID.39
-qzx8uqg	0	Wasior	ID.36
+qzx8uqg	0	Wasior	ID.39
 qzxrmjk	0	Ransiki	ID.39
-qzy08pu	0	Ayamaru	ID.39
-qzy0e94	0	Aitinyo	ID.39
-qzy0z55	0	Kumurkek	ID.39
-qzy1r5s	0	Aifat	ID.39
-qzy5msd	0	Fef	ID.39
-qzyejv9	0	Kebar	ID.39
-qzysvcn	0	Saukorem	ID.39
+qzy08pu	0	Ayamaru	ID.PD
+qzy0e94	0	Aitinyo	ID.PD
+qzy0z55	0	Kumurkek	ID.PD
+qzy1r5s	0	Aifat	ID.PD
+qzy5msd	0	Fef	ID.PD
+qzyejv9	0	Kebar	ID.PD
+qzysvcn	0	Saukorem	ID.PD
 qzz0pq2	0	Ullong	ID.39
 qzz1xv1	0	Warmare	ID.39
 qzz2r5k	0	Oransbari	ID.39
@@ -64677,19 +64738,19 @@ rk8b4mn	3013	Home Hill	AU.04
 rk8bc07	1072	Brandon	AU.04
 rk8bdkd	8818	Ayr	AU.04
 rk8jrmq	2516	Palm Island	AU.04
-rnddxd3	0	Kimaam	ID.36
-rner0r3	0	Bade	ID.36
-rneyqmx	0	Muting	ID.36
-rnfvnt0	0	Eci	ID.36
-rng4fk5	0	Kepi	ID.36
-rngf98s	0	Getentiri	ID.36
-rngv2cb	0	Tanah Merah	ID.36
+rnddxd3	0	Kimaam	ID.PS
+rner0r3	0	Bade	ID.PS
+rneyqmx	0	Muting	ID.PS
+rnfvnt0	0	Eci	ID.PS
+rng4fk5	0	Kepi	ID.PS
+rngf98s	0	Getentiri	ID.PS
+rngv2cb	0	Tanah Merah	ID.PS
 rnj5u39	2992	Thursday Island	AU.04
 rnj601h	1237	Bamaga	AU.04
 rnkwrn2	2246	Morehead	PG.06
 rnmu6g3	15214	Daru	PG.06
 rnumpjs	11536	Kiunga	PG.06
-rnun9s9	0	Mindiptana	ID.36
+rnun9s9	0	Mindiptana	ID.PS
 rnvwszf	8186	Tari	PG.21
 rnx7hd8	0	Ihu	PG.02
 rnxdtnu	5646	Kerema	PG.02
@@ -64702,35 +64763,35 @@ rnyyks9	0	Minj	PG.22
 rnzjfb5	9383	Kundiawa	PG.08
 rnzmkk7	18503	Goroka	PG.09
 rnzspr0	8509	Kainantu	PG.09
-rp0wpe0	0	Uta	ID.36
-rp1m3su	0	Mapurujaya	ID.36
-rp27u5x	0	Topo	ID.36
-rp28feg	0	Bomomani	ID.36
-rp29mqz	0	Kigamani	ID.36
-rp2c3m9	0	Moanemani	ID.36
-rp2cevk	0	Obano	ID.36
-rp2cj08	0	Waghete	ID.36
-rp2ckvf	0	Tigi	ID.36
-rp2cxkd	0	Enarotali	ID.36
-rp2kgkk	43898	Nabire	ID.36
-rp34626	0	Kumopa	ID.36
-rp34vgn	0	Bilogai	ID.36
-rp351mj	0	Homeyo	ID.36
-rp36wws	0	Sugapa	ID.36
-rp39w8g	0	Ilaga	ID.36
-rp3d1m1	0	Beoga	ID.36
-rp40rqd	0	Agats	ID.36
-rp4mv48	0	Kenyam	ID.36
-rp5j747	0	Sumohai	ID.36
-rp63wte	0	Tiom	ID.36
-rp64ggv	0	Mulia	ID.36
-rp66ywt	0	Karubaga	ID.36
+rp0wpe0	0	Uta	ID.PT
+rp1m3su	0	Mapurujaya	ID.PT
+rp27u5x	0	Topo	ID.PT
+rp28feg	0	Bomomani	ID.PT
+rp29mqz	0	Kigamani	ID.PT
+rp2c3m9	0	Moanemani	ID.PT
+rp2cevk	0	Obano	ID.PT
+rp2cj08	0	Waghete	ID.PT
+rp2ckvf	0	Tigi	ID.PT
+rp2cxkd	0	Enarotali	ID.PT
+rp2kgkk	43898	Nabire	ID.PT
+rp34626	0	Kumopa	ID.PT
+rp34vgn	0	Bilogai	ID.PT
+rp351mj	0	Homeyo	ID.PT
+rp36wws	0	Sugapa	ID.PT
+rp39w8g	0	Ilaga	ID.PT
+rp3d1m1	0	Beoga	ID.PT
+rp40rqd	0	Agats	ID.PS
+rp4mv48	0	Kenyam	ID.PE
+rp5j747	0	Sumohai	ID.PE
+rp63wte	0	Tiom	ID.PE
+rp64ggv	0	Mulia	ID.PT
+rp66ywt	0	Karubaga	ID.PE
 rp6b9y8	0	Wamena	ID.36
-rp6dwej	0	Wurigelebur	ID.36
-rp6e1q5	0	Bikondini	ID.36
-rp6ghsb	0	Kobakma	ID.36
+rp6dwej	0	Wurigelebur	ID.PE
+rp6e1q5	0	Bikondini	ID.PE
+rp6ghsb	0	Kobakma	ID.PE
 rp6t99h	0	Dabra	ID.36
-rp76e5e	0	Elelim	ID.36
+rp76e5e	0	Elelim	ID.PE
 rp8gn7g	0	Waren	ID.36
 rp8vk38	0	Serui	ID.36
 rp8w4my	0	Ansus	ID.36
@@ -64758,7 +64819,7 @@ rpec16j	0	Sawoi	ID.36
 rpecf5r	0	Depapre	ID.36
 rpecmkq	0	Sentani	ID.36
 rpedt4s	0	Demta	ID.36
-rphh055	0	Oksibil	ID.36
+rphh055	0	Oksibil	ID.PE
 rpjbcmm	1578	Porgera	PG.19
 rpk4vu1	0	Ubrub	ID.36
 rpkh7km	0	Sengge	ID.36
@@ -64818,7 +64879,7 @@ rsn3gy6	19346	Dumbéa	NC.02
 rsn3q71	24680	Mont-Dore	NC.02
 rsn5ds4	2146	Bouloupari	NC.02
 rsn61e1	12617	Païta	NC.02
-rsn9vx8	1871	Yaté-Barrage	NC
+rsn9vx8	1871	Yaté-Barrage	NC.02
 rsnj2rc	3538	Canala	NC.01
 rsnjn2g	2748	Thio	NC.02
 rspmkjq	7492	Tadine	NC.03
@@ -65692,11 +65753,11 @@ s2ekj1s	26809	Nola	CF.16
 s2f1nzj	43821	Batouri	CM.04
 s2fpb7r	11866	Bétaré Oya	CM.04
 s2g0pre	61815	Berbérati	CF.04
-s2gk17c	38071	Carnot	CF.04
+s2gk17c	38071	Carnot	CF.19
 s2hbr8b	184185	Mbandaka	CD.02
 s2kc4yw	20859	Impfondo	CG.06
-s2qbxd2	4105	Bongandanga	CD.28
-s2rk1xe	70087	Lisala	CD.02
+s2qbxd2	4105	Bongandanga	CD.25
+s2rk1xe	70087	Lisala	CD.25
 s2rurq2	95520	Bumba	CD.25
 s2sy125	67132	Mbaïki	CF.07
 s2thxng	10885	Mongoumba	CF.07
@@ -65706,7 +65767,7 @@ s2ugk9b	5876	Boali	CF.17
 s2v05nc	129655	Bimbo	CF.17
 s2v0y1z	542393	Bangui	CF.18
 s2vk1x5	20093	Damara	CF.17
-s2w49bv	117639	Gemena	CD.02
+s2w49bv	117639	Gemena	CD.28
 s2wfgrb	28919	Businga	CD.26
 s2wpu6w	14553	Bosobolo	CD.26
 s2ybmfv	50493	Gbadolite	CD.26
@@ -65734,7 +65795,7 @@ s3525rd	6319	Baoro	CF.09
 s35euwr	40201	Bozoum	CF.13
 s36207q	6831	Bélel	CM.10
 s36pf3w	23187	Tcholliré	CM.13
-s379nn7	18441	Paoua	CF.13
+s379nn7	18441	Paoua	CF.21
 s38180m	0	Sunkani	NG.43
 s384d7p	117757	Jalingo	NG.43
 s384vuq	0	Pantisawa	NG.43
@@ -65815,13 +65876,13 @@ s3fncfb	55216	Mora	CM.12
 s3ggsk8	13555	Bousso	TD.15
 s3gn1g7	11379	Guelendeng	TD.16
 s3hkvjy	27428	Bossangoa	CF.12
-s3hvpbs	13250	Bouca	CF.12
+s3hvpbs	13250	Bouca	CF.20
 s3j8d0c	34267	Sibut	CF.06
 s3jxu87	56520	Kaga Bandoro	CF.15
 s3kp12y	5432	Béboto	TD.09
 s3kxkq3	11264	Moïssala	TD.19
-s3m1811	15310	Batangafo	CF.12
-s3m5zct	13637	Kabo	CF.12
+s3m1811	15310	Batangafo	CF.20
+s3m5zct	13637	Kabo	CF.20
 s3n8y6p	32547	Bambari	CF.11
 s3p5dvp	16571	Ippy	CF.11
 s3pthqc	29027	Bria	CF.03
@@ -65900,7 +65961,7 @@ s4cdw9v	9110	Ménaka	ML.12070577
 s4d3ekx	11677	Filingué	NE.09
 s4edr26	16678	Illéla	NE.06
 s4esxyk	80425	Tahoua	NE.06
-s4f4z3r	8714	Inékar	ML.09
+s4f4z3r	8714	Inékar	ML.12070577
 s4h0ezh	8157	Wasagu	NG.40
 s4h0pn3	8361	Bena	NG.40
 s4h87b3	7568	Dan Sadau	NG.57
@@ -66164,7 +66225,7 @@ s8b0930	4365	Ouango	CF.08
 s8b4zpp	24361	Bangassou	CF.08
 s8cuegz	14000	Zemio	CF.05
 s8fydy6	12887	Obo	CF.05
-s8gxc52	9483	Tambura	SS
+s8gxc52	9483	Tambura	SS.10
 s8hbf9c	154621	Butembo	CD.11
 s8hfy9m	232000	Beni	CD.11
 s8j34un	7914	Kilembe	UG.W
@@ -66247,9 +66308,9 @@ s8ry4r4	0	Otuke	UG.N
 s8rzq7f	0	Abim	UG.N
 s8t120g	24516	Watsa	CD.16
 s8tcpmu	55585	Arua	UG.N
-s8tz613	40382	Yei	SS
-s8u4n0h	40382	Yambio	SS
-s8ugyx4	14224	Maridi	SS
+s8tz613	40382	Yei	SS.01
+s8u4n0h	40382	Yambio	SS.10
+s8ugyx4	14224	Maridi	SS.10
 s8vw6j3	0	Mundri	SS
 s8w487k	0	Maracha	UG.N
 s8w52t2	0	Koboko	UG.N
@@ -66260,38 +66321,38 @@ s8wscfm	18800	Moyo	UG.N
 s8x6skg	56891	Kitgum	UG.N
 s8x8neb	0	Agago	UG.N
 s8x97g5	11600	Pader	UG.N
-s8xjgps	49000	Pajok	SS
+s8xjgps	49000	Pajok	SS.02
 s8xk46t	0	Lamwo	UG.N
-s8y7wej	450000	Juba	SS
+s8y7wej	450000	Juba	SS.01
 s8ywfx0	0	Terekeka	SS
-s8z1j5j	20048	Torit	SS
-s8zghku	7042	Kapoeta	SS
-s97gucv	127384	Wau	SS
-s97zhxq	0	Kuacjok	SS
+s8z1j5j	20048	Torit	SS.02
+s8zghku	7042	Kapoeta	SS.02
+s97gucv	127384	Wau	SS.09
+s97zhxq	0	Kuacjok	SS.08
 s9b4w83	10178	Birao	CF.14
-s9d20m6	3700	Raja	SS
-s9e3z74	38745	Aweil	SS
-s9ebx3q	38572	Gogrial	SS
-s9ee72s	300000	Winejok	SS
+s9d20m6	3700	Raja	SS.09
+s9e3z74	38745	Aweil	SS.05
+s9ebx3q	38572	Gogrial	SS.08
+s9ee72s	300000	Winejok	SS.05
 s9gwz0d	19997	Al Mijlad	SD.62
 s9hzcx0	0	Cueibet	SS
-s9jner4	32083	Rumbek	SS
-s9jtq0b	0	Yirol	SS
-s9k3ks4	17338	Tonj	SS
-s9mrjze	10486	Leer	SS
-s9n7q4k	26782	Bor	SS
+s9jner4	32083	Rumbek	SS.04
+s9jtq0b	0	Yirol	SS.04
+s9k3ks4	17338	Tonj	SS.08
+s9mrjze	10486	Leer	SS.06
+s9n7q4k	26782	Bor	SS.03
 s9pw9vs	0	Pibor	SS
 s9qq4wx	0	Ayod	SS
 s9qye8u	0	Waat	SS
 s9rkr43	0	Akobo	SS
 s9s5vp0	0	Mayen Abun	SS
-s9thwj4	7653	Bentiu	SS
+s9thwj4	7653	Bentiu	SS.06
 s9v26jp	0	Pariang	SS
 s9vnsk8	87666	Kadugli	SD.50
 s9vs7r9	13188	Talodi	SD.50
-s9ww0rw	160765	Malakal	SS
+s9ww0rw	160765	Malakal	SS.07
 s9x902e	0	Nasir	SS
-s9yb68j	0	Kodok	SS
+s9yb68j	0	Kodok	SS.07
 sb00t1f	6793	Port Victoria	KE.13
 sb0175d	0	Namayingo	UG.E
 sb01z34	10053	Luanda	KE.13
@@ -66354,11 +66415,11 @@ sb7j290	15361	Marsabit	KE.34
 sb82bww	18800	Kotido	UG.N
 sb87c44	0	Kaabong	UG.N
 sb93dpb	20219	Lodwar	KE.51
-sbcemrz	3363	Lobuni	ET
-sbcuq0n	1087	Turmi	ET
+sbcemrz	3363	Lobuni	ET.56
+sbcuq0n	1087	Turmi	ET.56
 sbepp93	6884	Mēga	ET.51
 sbeu09z	34314	Moyale	KE.34
-sbftugw	4593	Konso	ET
+sbftugw	4593	Konso	ET.56
 sbg5f8g	17819	Yabēlo	ET.51
 sbk3zw0	45771	Wajir	KE.54
 sbn2kst	185270	Jamaame	SO.09
@@ -66379,38 +66440,38 @@ sbx19qb	129839	Baidoa	SO.04
 sbxpqwr	12500	Xuddur	SO.01
 sbxwugs	2119	Tayeeglow	SO.01
 sby9ghr	8429	Yeed	SO.01
-sc1rcf4	14002	Mīzan Teferī	ET
+sc1rcf4	14002	Mīzan Teferī	ET.SW
 sc2wfvy	42366	Gambēla	ET.49
 sc30ywt	24169	Tippi	ET
 sc3c2tb	18973	Bonga	ET
 sc3q2ed	9352	Gorē	ET.51
 sc3r1wy	29648	Metu	ET.51
-sc401ux	32115	Jinka	ET
-sc40bhg	17872	Bako	ET
-sc45z6c	33429	Felege Neway	ET
-sc484k9	10736	Gīdolē	ET
-sc4dq6r	69622	Arba Minch	ET
-sc4z52c	86050	Sodo	ET
-sc4ztsj	32997	Bodītī	ET
+sc401ux	32115	Jinka	ET.56
+sc40bhg	17872	Bako	ET.56
+sc45z6c	33429	Felege Neway	ET.56
+sc484k9	10736	Gīdolē	ET.56
+sc4dq6r	69622	Arba Minch	ET.56
+sc4z52c	86050	Sodo	ET.56
+sc4ztsj	32997	Bodītī	ET.56
 sc50n1d	22105	Hagere Maryam	ET.51
 sc58v3m	34078	Shakiso	ET.51
 sc59rp4	27854	Kibre Mengist	ET.51
-sc5hxbj	47021	Dīla	ET
-sc5kukq	5169	Hāgere Selam	ET
-sc5md1q	12945	Wendo	ET
-sc5q6hy	36292	Yirga ‘Alem	ET
-sc5r4g4	11398	Leku	ET
+sc5hxbj	47021	Dīla	ET.56
+sc5kukq	5169	Hāgere Selam	ET.SI
+sc5md1q	12945	Wendo	ET.SI
+sc5q6hy	36292	Yirga ‘Alem	ET.SI
+sc5r4g4	11398	Leku	ET.SI
 sc5zexk	23116	Dodola	ET.51
 sc65whv	128306	Jimma	ET.51
-sc6b1yk	33150	Āreka	ET
-sc6fvqk	75963	Hosa’ina	ET
+sc6b1yk	33150	Āreka	ET.56
+sc6fvqk	75963	Hosa’ina	ET.55
 sc6h9vp	28268	Āgaro	ET.51
-sc71deg	25614	K’olīto	ET
+sc71deg	25614	K’olīto	ET.55
 sc725t9	133097	Hawassa	ET
 sc72yqe	85871	Shashemenē	ET.51
 sc784w3	9643	Kofelē	ET.51
 sc7bkh8	23790	Āsasa	ET.51
-sc7q1j9	30502	Butajīra	ET
+sc7q1j9	30502	Butajīra	ET.55
 sc7t1h0	49416	Ziway	ET.51
 sc7yr7t	12442	Huruta	ET.51
 sc80up2	0	Maiwut	SS
@@ -66689,7 +66750,7 @@ sfxmxx3	0	Wa‘lān	YE.16
 sfxnwxw	0	Al ‘Urrah	YE.16
 sfxpbvu	0	Ar Rujum	YE.10
 sfxqcbc	0	Matnah	YE.16
-sfxrmgn	1937451	Sanaa	YE.16
+sfxrmgn	1937451	Sanaa	YE.26
 sfxruhs	0	Qaryat al Qābil	YE.26
 sfxrvr9	10000	Jadder Cemetery	YE.26
 sfxry36	0	Ar Rawḑah	YE.26
@@ -66832,11 +66893,11 @@ sjgct3n	39744	El Hadjira	DZ.50
 sjqg2jw	7000	Ghadāmis	LY.74
 sjsk4pn	53000	Hassi Messaoud	DZ.50
 sjuk3fe	49044	Touggourt	DZ.50
-sjuk6kt	41091	Tebesbest	DZ.50
-sjukfd2	31711	Megarine	DZ.50
-sjuq8dq	29734	Sidi Amrane	DZ.50
-sjuqb2s	52882	Djamaa	DZ.50
-sjus1qu	21000	Taïbet	DZ.50
+sjuk6kt	41091	Tebesbest	DZ.TG
+sjukfd2	31711	Megarine	DZ.TG
+sjuq8dq	29734	Sidi Amrane	DZ.MG
+sjuqb2s	52882	Djamaa	DZ.MG
+sjus1qu	21000	Taïbet	DZ.TG
 sjuvm4r	30446	Robbah	DZ.43
 sjuvu0m	134699	El Oued	DZ.43
 sjuybw1	62185	Reguiba	DZ.43
@@ -66916,7 +66977,7 @@ sn2h6j0	130000	Mostaganem	DZ.07
 sn2s6ug	31996	Djidiouia	DZ.51
 sn2ssft	59864	Oued Rhiou	DZ.51
 sn2tkry	22366	Mazouna	DZ.51
-sn2twp4	34413	’Aïn Merane	DZ.51
+sn2twp4	34413	’Aïn Merane	DZ.41
 sn2u139	23001	Ammi Moussa	DZ.51
 sn2v1te	26662	Boukadir	DZ.41
 sn2v7k1	30504	Oued Sly	DZ.41
@@ -66930,7 +66991,7 @@ sn3575z	30000	Lardjem	DZ.56
 sn3694n	61155	Tissemsilt	DZ.56
 sn38kf0	58478	Ksar Chellala	DZ.13
 sn3jfgk	44523	Oued Fodda	DZ.41
-sn3kn4h	27687	Theniet el Had	DZ.35
+sn3kn4h	27687	Theniet el Had	DZ.56
 sn3nn43	43837	El Attaf	DZ.35
 sn3nq6e	28724	El Abadia	DZ.35
 sn3qkc8	52276	Aïn Defla	DZ.35
@@ -66938,17 +66999,17 @@ sn3unt3	77166	Ksar el Boukhari	DZ.06
 sn3w690	75865	Khemis Miliana	DZ.35
 sn3xwyv	27549	Hadjout	DZ.55
 sn3yq9t	147707	Médéa	DZ.06
-sn3z7xp	42627	El Affroun	DZ.55
-sn3zmnw	32981	Mouzaïa	DZ.55
+sn3z7xp	42627	El Affroun	DZ.20
+sn3zmnw	32981	Mouzaïa	DZ.20
 sn3zqmf	23218	Chiffa	DZ.20
-sn3zzqx	21146	Oued el Alleug	DZ.55
+sn3zzqx	21146	Oued el Alleug	DZ.20
 sn4031n	113872	Laghouat	DZ.25
 sn46r9w	99485	Messaad	DZ.22
 sn473kh	31916	’Aïn el Bell	DZ.22
 sn4m4rb	154265	Djelfa	DZ.22
 sn4qx2d	54022	Dar Chioukh	DZ.22
 sn4yny8	39798	’Aïn el Melh	DZ.27
-sn5e9eb	64476	Sidi Khaled	DZ.19
+sn5e9eb	64476	Sidi Khaled	DZ.OD
 sn5vd2u	68246	Tolga	DZ.19
 sn61dje	118687	Aïn Oussera	DZ.22
 sn669rh	51209	Birine	DZ.22
@@ -66963,9 +67024,9 @@ sn6pu46	30271	Bouinan	DZ.20
 sn6pyh5	63155	Bougara	DZ.20
 sn6sjuf	69740	Sidi Aïssa	DZ.27
 sn6teur	50204	Sour el Ghozlane	DZ.21
-sn6uxmb	25701	Melouza	DZ.39
+sn6uxmb	25701	Melouza	DZ.27
 sn6w7wf	29461	Aïn Bessem	DZ.21
-sn6xz5p	41263	Draa el Mizan	DZ.21
+sn6xz5p	41263	Draa el Mizan	DZ.14
 sn6ybvc	52500	Bouïra	DZ.21
 sn6zcuq	54666	Boghni	DZ.14
 sn6zukf	22404	Tizi-n-Tleta	DZ.14
@@ -66978,7 +67039,7 @@ sn7kprw	34136	Bordj Ghdir	DZ.39
 sn7m1m1	158333	El Achir	DZ.39
 sn7mhqf	168346	Bordj Bou Arreridj	DZ.39
 sn7nfkn	20556	Chorfa	DZ.21
-sn7pqtb	15030	Ighram	DZ.14
+sn7pqtb	15030	Ighram	DZ.18
 sn7prhy	66654	Akbou	DZ.18
 sn7qqe8	19782	Bordj Zemoura	DZ.39
 sn7rfth	19884	Seddouk	DZ.18
@@ -67011,24 +67072,24 @@ sncj2e5	48684	Ibiza	ES.07.PM
 sncjfbv	31314	Santa Eulària des Riu	ES.07.PM
 sncn66n	4838	Sant Joan de Labritja	ES.07.PM
 snd0460	59742	Boufarik	DZ.20
-snd0bej	17563	Zeralda	DZ.55
+snd0bej	17563	Zeralda	DZ.01
 snd0e58	26926	Douera	DZ.55
 snd0h6x	19901	Chebli	DZ.20
-snd0nrb	57928	Sidi Moussa	DZ.20
+snd0nrb	57928	Sidi Moussa	DZ.01
 snd0pb2	69298	Larbaâ	DZ.20
-snd0ucf	16812	Saoula	DZ.55
+snd0ucf	16812	Saoula	DZ.01
 snd0v7u	71722	Birkhadem	DZ.01
-snd0w6y	105402	Baraki	DZ.55
+snd0w6y	105402	Baraki	DZ.01
 snd0yqb	1977663	Algiers	DZ.01
-snd15m6	27835	Cheraga	DZ.55
-snd167x	31102	’Aïn Benian	DZ.55
+snd15m6	27835	Cheraga	DZ.01
+snd167x	31102	’Aïn Benian	DZ.01
 snd236d	59990	Meftah	DZ.20
 snd27zc	49757	Khemis el Khechna	DZ.40
 snd2bmv	275630	Bab Ezzouar	DZ.01
 snd2c57	37311	Dar el Beïda	DZ.01
 snd2ktw	17481	Arbatache	DZ.40
 snd2sw5	13474	Ouled Moussa	DZ.40
-snd2up8	54962	Reghaïa	DZ.40
+snd2up8	54962	Reghaïa	DZ.01
 snd2vw5	45153	Boudouaou	DZ.40
 snd309u	123246	Bordj el Kiffan	DZ.01
 snd348h	20742	Rouiba	DZ.01
@@ -67037,7 +67098,7 @@ snd3pj5	786499	Boumerdas	DZ.40
 snd81b2	56719	Lakhdaria	DZ.21
 snd89en	18414	Beni Amrane	DZ.40
 snd8bvt	16180	Thenia	DZ.40
-snd8jus	27974	Tizi Gheniff	DZ.40
+snd8jus	27974	Tizi Gheniff	DZ.14
 snd8kjd	19522	Chabet el Ameur	DZ.40
 snd9p1q	15387	Naciria	DZ.40
 sndbd8e	26261	Tirmitine	DZ.14
@@ -67046,8 +67107,8 @@ sndbkfm	33611	Beni Douala	DZ.14
 sndbrs3	30609	L’Arbaa Naït Irathen	DZ.14
 sndbu54	144000	Tizi Ouzou	DZ.14
 sndbx7u	17872	Tizi Rached	DZ.14
-sndc0c0	20952	Tadmaït	DZ.40
-sndck2w	34515	Makouda	DZ.40
+sndc0c0	20952	Tadmaït	DZ.14
+sndck2w	34515	Makouda	DZ.14
 sndcq7x	20557	Boudjima	DZ.14
 sndf109	26384	Dellys	DZ.40
 sne01br	28029	’Aïn el Hammam	DZ.14
@@ -67057,7 +67118,7 @@ sne1354	41158	Timizart	DZ.14
 sne144w	31068	Freha	DZ.14
 sne153p	40623	Azazga	DZ.14
 sne1645	23958	Arhribs	DZ.14
-sne21nc	21585	Chemini	DZ.14
+sne21nc	21585	Chemini	DZ.18
 sne2kxu	31890	el hed	DZ.18
 sne2rw1	25825	Amizour	DZ.18
 sne2wmr	26050	El Kseur	DZ.18
@@ -67110,7 +67171,7 @@ snmme3j	53318	Sedrata	DZ.52
 snmr2vx	123590	Guelma	DZ.23
 snmr6vp	23022	Boumahra Ahmed	DZ.23
 snmr9m7	40139	Héliopolis	DZ.23
-snms53q	32971	El Aouinet	DZ.29
+snms53q	32971	El Aouinet	DZ.33
 snmwkvt	156745	Souk Ahras	DZ.52
 snmyn4h	6442	Sakiet Sidi Youssef	TN.14
 snn5zfu	81232	Gafsa	TN.30
@@ -67203,7 +67264,7 @@ snscv1p	162702	Skikda	DZ.31
 snsdjfg	46747	Karkira	DZ.31
 snt118j	75317	Azzaba	DZ.31
 snt399e	19294	Berrahal	DZ.37
-snt88qk	55147	Drean	DZ.37
+snt88qk	55147	Drean	DZ.44
 snt8f96	66287	Besbes	DZ.44
 snt925c	46656	El Hadjar	DZ.37
 snt95vt	28398	Ben Mehidi	DZ.44
@@ -71682,7 +71743,7 @@ sq6k1nf	21676	Birkirkara	MT.04
 sq6k1se	10680	Ħamrun	MT.18
 sq6k1w4	6920	Imsida	MT.23
 sq6k1y6	3846	Pietà	MT.41
-sq6k1z4	1642	Ta’ Xbiex	MT.59
+sq6k1z4	1642	Ta’ Xbiex	MT.58
 sq6k230	17789	Mosta	MT.35
 sq6k29v	10378	Naxxar	MT.38
 sq6k2bj	3360	L-Iklin	MT.19
@@ -71694,7 +71755,7 @@ sq6k3dx	6799	San Ġiljan	MT.49
 sq6k3e2	5973	Swieqi	MT.57
 sq6k3kv	3038	Pembroke	MT.40
 sq6k40s	3760	Santa Luċija	MT.51
-sq6k431	7761	Tarxien	MT.58
+sq6k431	7761	Tarxien	MT.59
 sq6k43b	11676	Fgura	MT.08
 sq6k4g0	15030	Żabbar	MT.64
 sq6k4m4	2964	Senglea	MT.25
@@ -75288,7 +75349,7 @@ srbbxfn	7309	Fermignano	IT.10.PU
 srbbz81	5858	Urbino	IT.10.PU
 srbc0dn	1445	Carpegna	IT.10.PU
 srbc1wk	285	Mercato Vecchio	IT.10.PU
-srbc3m0	510	Villagrande	IT.10
+srbc3m0	510	Villagrande	IT.05.RN
 srbc5nh	1456	Macerata Feltria	IT.10.PU
 srbc6kz	382	Monte Cerignone	IT.10.PU
 srbc84u	273	Serra di Maiolo	IT.05.RN
@@ -75306,7 +75367,7 @@ srbcq16	181	Auditore	IT.10.PU
 srbcq2d	1152	Casinina	IT.10.PU
 srbcqtd	707	Tavoleto	IT.10.PU
 srbcs4r	902	Mercatino Conca	IT.10.PU
-srbcswm	134	Sassofeltrio	IT.10
+srbcswm	134	Sassofeltrio	IT.05.RN
 srbcu13	910	Monte Giardino	SM.08
 srbcuku	1177	Faetano	SM.04
 srbcv6g	999	Montescudo	IT.05.RN
@@ -76610,7 +76671,7 @@ srqx952	0	Gjinaj	AL.47
 srqxjfx	35000	Dragash	XK.10097361
 srqy5m7	4124	Dobri Dol	MK.B7
 srqy5px	17518	Negotino	MK.B7
-srqy7dv	3751	Gradec	MK.C7
+srqy7dv	3751	Gradec	MK.B7
 srqy7vd	3801	Pirok	MK.E8
 srqy7zu	15166	Bogovinje	MK.C7
 srqyj2d	12523	Cegrane	MK.D4
@@ -76728,8 +76789,8 @@ srrq7ps	1145	Ognjaci	MK
 srrq8q3	1054	Usje	MK.F6
 srrq9dr	10605	Dračevo	MK.F6
 srrq9k9	58216	Kisela Voda	MK.F6
-srrqdxc	2061	Јурумлери	MK.36
-srrqdyw	2292	Идризово	MK.36
+srrqdxc	2061	Јурумлери	MK.F6
+srrqdyw	2292	Идризово	MK.F6
 srrqefe	8298	Петровец	MK.79
 srrqg7d	2503	Marino	MK.36
 srrqg81	1466	Kadino	MK.36
@@ -76768,7 +76829,7 @@ srrycgz	3340	Zletovo	MK.83
 srryk0x	4972	Oblesevo	MK.19
 srryner	3236	Zrnovci	MK.C6
 srryqn8	34258	Kochani	MK.46
-srryqzb	4292	Orizari	MK.46
+srryqzb	4292	Orizari	MK.F6
 srrz2sp	10288	Kratovo	MK.51
 srs5298	350	Lastovo	HR.03
 srs7pek	0	Babino Polje	HR.03
@@ -76858,7 +76919,7 @@ srt4crm	33178	Trebinje	BA.02
 srt5gmk	13257	Bileća	BA.02
 srt7r4d	58212	Nikšić	ME.12
 srt8v4m	1205	Goričani	ME.16
-srt8vdg	4	Golubovci	ME.16
+srt8vdg	4	Golubovci	ME.25
 srt8vkh	1800	Mojanovići	ME.16
 srt8y8f	1132	Mataguži	ME.16
 srt9pbk	3789	Tuzi	ME.24
@@ -77589,7 +77650,7 @@ sv86jgh	9023	Khuzā‘ah	PS.GZ
 sv86jmm	18163	‘Abasān al Kabīrah	PS.GZ
 sv86k9m	173183	Khān Yūnis	PS.GZ
 sv86m1c	31272	Banī Suhaylā	PS.GZ
-sv86m99	5984	‘Abasān al Jadīdah	PS
+sv86m99	5984	‘Abasān al Jadīdah	PS.GZ
 sv86mrq	19500	Al Qarārah	PS.GZ
 sv86tk7	4552	Wādī as Salqā	PS.GZ
 sv86txs	59504	Dayr al Balaḩ	PS.GZ
@@ -77620,35 +77681,35 @@ sv8ftgw	19355	As Samū‘	PS.WE
 sv8fug6	2228	Rābūd	PS.WE
 sv8fvj9	1365	Karmah	PS.WE
 sv8fvt6	2133	Bayt ‘Amrah	PS.WE
-sv8fxpf	1077	Khallat Şāliḩ	PS
+sv8fxpf	1077	Khallat Şāliḩ	PS.WE
 sv8fysd	41425	Yuta	PS.WE
 sv8fz2q	3685	Al Karmil	PS.WE
 sv8fzey	1391	Khallat al Mayyah	PS.WE
 sv8g509	1574	Dayr al ‘Asal al Fawqā	PS.WE
 sv8g56f	1896	Al Majd	PS.WE
 sv8g721	7943	Bayt ‘Awwā	PS.WE
-sv8g7f5	6144	Dayr Sāmit	PS
+sv8g7f5	6144	Dayr Sāmit	PS.WE
 sv8g7s1	2568	al-Kum	PS.WE
 sv8g7uc	2568	Bayt Maqdum	PS.WE
 sv8gec5	18727	Idhnā	PS.WE
-sv8gh3j	1896	Aş Şūrrah	PS
+sv8gh3j	1896	Aş Şūrrah	PS.WE
 sv8gh8s	1640	Imrīsh	PS.WE
-sv8ghg4	3388	Khursā	PS
+sv8ghg4	3388	Khursā	PS.WE
 sv8gjpg	20835	Dūrā	PS.WE
 sv8gmt6	9480	Taffūḩ	PS.WE
 sv8gn0y	3369	Ar Rīḩīyah	PS.WE
-sv8gncu	1258	Al Ḩīlah	PS
+sv8gncu	1258	Al Ḩīlah	PS.WE
 sv8gnsg	1132	Qalqas	PS.WE
-sv8gpjb	2153	Khallat ad Dār	PS
+sv8gpjb	2153	Khallat ad Dār	PS.WE
 sv8gqed	160470	Hebron	PS.WE
-sv8grwn	1200	Al Buq‘ah	PS
+sv8grwn	1200	Al Buq‘ah	PS.WE
 sv8gssp	14202	Tarqūmyā	PS.WE
 sv8gtgj	5663	Bayt Kāḩil	PS.WE
 sv8gtpg	9159	Bayt Ūlā	PS.WE
 sv8gv4p	4328	Nūbā	PS.WE
 sv8gv7k	6885	Khārās	PS.WE
 sv8gwv0	21076	Ḩalḩūl	PS.WE
-sv8gx30	1782	Bayt ‘Īnūn	PS
+sv8gx30	1782	Bayt ‘Īnūn	PS.WE
 sv8gxgp	8151	Ash Shuyūkh	PS.WE
 sv8gxss	17775	Sa‘īr	PS.WE
 sv8gyuf	12238	Bayt Ūmmar	PS.WE
@@ -77713,7 +77774,7 @@ sv8vx4q	2041	Dayr Ibzī‘	PS.WE
 sv8vx7z	1195	Dolev	IL
 sv8vx8q	1546	‘Ayn ‘Arīk	PS.WE
 sv8vxnn	1147	Al Jāniyah	PS.WE
-sv8vxw2	2797	Talmon	IL
+sv8vxw2	2797	Talmon	IL.WE
 sv8vzhf	2978	Al Ittiḩād	PS.WE
 sv8wnvc	128979	Bat Yam	IL.05
 sv8wp7m	165787	H̱olon	IL.05
@@ -77748,7 +77809,7 @@ sv8ymj2	3566	Dayr Ballūţ	PS.WE
 sv8ymrw	1952	Rāfāt	PS.WE
 sv8yn10	3475	Dayr Abū Mash‘al	PS.WE
 sv8ypz6	2104	Dayr as Sūdān	PS.WE
-sv8yqb9	5441	Banī Zayd	PS
+sv8yqb9	5441	Banī Zayd	PS.WE
 sv8yqmd	4986	Kafr ad Dīk	PS.WE
 sv8yqww	3538	Brūqīn	PS.WE
 sv8yr4j	1720	Kafr ‘Ayn	PS.WE
@@ -77818,7 +77879,7 @@ sv93mc1	21678	Karak City	JO.09
 sv93tb0	4441	Adir	JO.09
 sv93vhr	4229	Ar Rabbah	JO.09
 sv9521m	19783	Banī Na‘īm	PS.WE
-sv959er	1435	‘Arab ar Rashāydah	PS
+sv959er	1435	‘Arab ar Rashāydah	PS.WE
 sv95bwy	1303	Marāḩ Rabbāḩ	PS.WE
 sv96jke	3840	Al Qaşr	JO.09
 sv96kqm	0	Fuqū‘	JO.09
@@ -77829,7 +77890,7 @@ sv97wvc	0	Mulayḩ	JO.23
 sv99u34	0	Al Qaţrānah	JO.09
 sv9e32d	0	Umm ar Raşāş	JO.16
 sv9h03f	1472	Jūrat ash Sham‘ah	PS.WE
-sv9h0k2	1401	Wādī Raḩḩāl	PS
+sv9h0k2	1401	Wādī Raḩḩāl	PS.WE
 sv9h1mq	5348	Jannātah	PS.WE
 sv9h1zh	1214	Bayt Ta‘mar	PS.WE
 sv9h21x	9003	Al Khaḑir	PS.WE
@@ -77839,9 +77900,9 @@ sv9h2tx	16183	Bayt Jālā	PS.WE
 sv9h2yd	1397	Khallat Ḩamāmah	PS.WE
 sv9h35d	29019	Bethlehem	PS.WE
 sv9h3dg	14921	Bayt Sāḩūr	PS.WE
-sv9h3vy	1397	Khallat an Nu‘mān	PS
+sv9h3vy	1397	Khallat an Nu‘mān	PS.WE
 sv9h4q1	6210	Za‘tarah	PS.WE
-sv9h7jc	10618	Al ‘Ubaydīyah	PS
+sv9h7jc	10618	Al ‘Ubaydīyah	PS.WE
 sv9h9r7	801000	Jerusalem	IL.06
 sv9hc3w	400000	West Jerusalem	IL.06
 sv9hcbb	36000	Old City	PS.WE
@@ -77849,14 +77910,14 @@ sv9hccb	428304	East Jerusalem	PS.WE
 sv9hd39	1932	Ash Shaykh Sa‘d	PS.WE
 sv9hdqh	11753	Abū Dīs	PS.WE
 sv9hdxd	17455	Al ‘Ayzarīyah	PS.WE
-sv9hf6z	3373	Az Za‘ayyim	PS
+sv9hf6z	3373	Az Za‘ayyim	PS.WE
 sv9hfqd	11946	‘Anātā	PS.WE
 sv9j080	1734	Bayt Iksā	PS.WE
 sv9j0jg	1097	Giv'on HaHadasha	IL
 sv9j0wk	4505	Al Jīb	PS.WE
 sv9j0zj	2059	Al Judayrah	PS.WE
 sv9j1n6	4776	Bīr Nabālā	PS.WE
-sv9j1y0	24838	Ar Rām wa Ḑāḩiyat al Barīd	PS.GZ
+sv9j1y0	24838	Ar Rām wa Ḑāḩiyat al Barīd	PS.WE
 sv9j221	11764	Givat Zeev	PS.WE
 sv9j2cc	2061	Rāfāt	PS.WE
 sv9j2qd	12822	Baytūnyā	PS.WE
@@ -77865,7 +77926,7 @@ sv9j335	25595	Kalandia	PS.WE
 sv9j3p4	24599	Ramallah	PS.WE
 sv9j47j	5916	Ḩizmā	PS.WE
 sv9j4r6	3214	Jaba‘	PS.WE
-sv9j6dp	1461	Mikhmās	PS.GZ
+sv9j6dp	1461	Mikhmās	PS.WE
 sv9j6nx	2238	Burqah	PS.WE
 sv9j935	38192	Al Bīrah	PS.WE
 sv9j9jf	1017	Surdā	PS.WE
@@ -77971,7 +78032,7 @@ sv9ph1d	10108	Bayt Fūrīk	PS.WE
 sv9phus	3487	Bayt Dajan	PS.WE
 sv9pmk2	1568	An Naşşārīyah	PS.WE
 sv9pmss	1109	Bayt Ḩasan	PS.WE
-sv9ps02	2458	Al Bādhān	PS
+sv9ps02	2458	Al Bādhān	PS.WE
 sv9ptjj	10119	Ţammūn	PS.WE
 sv9pugg	15591	Ţūbās	PS.WE
 sv9pvrq	2323	Tayāsīr	PS.WE
@@ -77980,7 +78041,7 @@ sv9qn4q	0	Al Fuḩayş	JO.02
 sv9qr7g	0	‘Ayn al Bāshā	JO.02
 sv9qtqg	0	‘Allān	JO.02
 sv9qukr	0	Aş Şubayḩī	JO.02
-sv9r08b	1403	Az Zubaydāt	PS
+sv9r08b	1403	Az Zubaydāt	PS.WE
 sv9r4t4	0	Dayr ‘Allā	JO.02
 sv9rd5d	17837	Kurayyimah	JO.18
 sv9rpfv	0	Al Maşţabah	JO.22
@@ -78099,7 +78160,7 @@ svc1uzk	8305	Dabbūrīya	IL.03
 svc1vru	4800	Shibli	IL.03
 svc1wnc	2400	Kafr Miṣr	IL.03
 svc1yn2	2323	Kefar Tavor	IL.03
-svc20n8	1145	‘Ayn al Bayḑā	PS
+svc20n8	1145	‘Ayn al Bayḑā	PS.WE
 svc25x2	5376	Ḩalāwah	JO.20
 svc27t3	6333	Kafr Abīl	JO.18
 svc2ke9	20000	Judita	JO.18
@@ -81756,7 +81817,7 @@ sy26w26	5215	Rizokárpaso	CY.01
 sy2n0j2	1720	Akdere	TR.32
 sy2ndup	0	Taşucu	TR.32
 sy2nunq	75315	Silifke	TR.32
-sy2r2vt	1742	Kızkalesi	TR.31
+sy2r2vt	1742	Kızkalesi	TR.32
 sy36nkm	340181	Latakia	SY.02
 sy384h9	39066	Bāniyās	SY.14
 sy38g89	0	Al Quţaylibīyah	SY.02
@@ -82379,9 +82440,9 @@ syt7neb	0	Girmeli	TR.72
 sytcmjk	0	Al Ya‘rubīyah	SY.01
 sytd9ku	0	Al Qaḩţānīyah	SY.01
 sytdrth	0	Al Jawādīyah	SY.01
-sytekzb	1002	Özbek	TR.72
+sytekzb	1002	Özbek	TR.80
 sytemue	1965	Serkan	TR.72
-sytequt	1094	Alakamış	TR.72
+sytequt	1094	Alakamış	TR.80
 sytetzc	2267	Oyalı	TR.72
 sytg9nt	1824	Pınarbaşı	TR.80
 sytgqzv	0	Al Mālikīyah	SY.01
@@ -82434,7 +82495,7 @@ sytrj7z	0	Oğuz	TR.76
 sytrux0	4065	Aviski	TR.76
 syts0y6	1813	Yayvantepe	TR.72
 syts5p0	174	Haberli	TR.72
-sytshq7	4718	Karalar	TR.72
+sytshq7	4718	Karalar	TR.80
 sytt1tu	2599	Ortaca	TR.72
 sytt20r	2162	Gülveren	TR.72
 syttnyc	2484	Kılavuz	TR.72
@@ -82466,7 +82527,7 @@ syu3xut	4820	Eğil	TR.21
 syu43h7	0	Hazar	TR.23
 syu4qs4	0	Maden	TR.23
 syu5sj0	0	İçme	TR.23
-syu6g0b	0	Alacakaya	TR.21
+syu6g0b	0	Alacakaya	TR.23
 syu6r8q	13017	Dicle	TR.21
 syubb7j	0	Mermer	TR.21
 syubyft	0	Bağdere	TR.21
@@ -82628,7 +82689,7 @@ syy01q9	0	Özpınar	TR.74
 syy0xzg	0	Akşar	TR.13
 syy10vs	0	Cevizlik	TR.74
 syy1mq8	15302	Hizan	TR.13
-syy243p	2560	Beğendik	TR.13
+syy243p	2560	Beğendik	TR.74
 syy2900	0	Simos	TR.13
 syy2vuk	3731	Bahçesaray	TR.65
 syy4dvx	0	Kotum	TR.13
@@ -83224,7 +83285,7 @@ szpeth9	1228	Byuravan	AM.02
 szpetny	1916	Nshavan	AM.02
 szpetyy	1032	Mrganush	AM.02
 szpeu43	1032	Jrahovit	AM.02
-szpeugm	1696	Jrashen	AM.11
+szpeugm	1696	Jrashen	AM.02
 szpev8f	2089	Arevshat	AM.02
 szpevdw	1379	Abovyan	AM.02
 szpew9k	3931	Verin Artashat	AM.02
@@ -83316,8 +83377,8 @@ szps4sv	2325	Darakert	AM.02
 szps5hg	1973	Norabats’	AM.02
 szps67j	1884	Arbat’	AM.03
 szps69p	2113	Ghukasavan	AM.02
-szps7h3	2409	Geghanist	AM.03
-szps7jx	1703	Argavand	AM.11
+szps7h3	2409	Geghanist	AM.02
+szps7jx	1703	Argavand	AM.02
 szps9jw	2485	Norakert	AM.03
 szps9th	2346	Baghramyan	AM.03
 szpscp6	1959	Sasunik	AM.01
@@ -83368,7 +83429,7 @@ szpy5q8	2511	Lerrnanist	AM.05
 szpy6sm	40795	Hrazdan	AM.05
 szpy9ds	1407	Tsaghkadzor	AM.05
 szpyc5d	1252	Aghavnadzor	AM.05
-szpyg0z	1470	Zovaber	AM.05
+szpyg0z	1470	Zovaber	AM.04
 szpygcx	2157	Ddmashen	AM.04
 szpyth1	1305	Gagarin	AM.04
 szpytyv	1614	Varser	AM.04
@@ -83944,13 +84005,13 @@ t87urq6	1100	Veymandoo	MV.46
 t87z4y0	1562	Kudahuvadhoo	MV.32
 t8evk7y	2156	Mahibadhoo	MV.10346475
 t8gvnc0	2808	Eydhafushi	MV.31
-t8gvnc2	1258	Open Stage	MV
+t8gvnc2	1258	Open Stage	MV.31
 t8h1xsc	0	Gadhdhoo	MV.35
 t8hhr40	2925	Viligili	MV.34
 t8k62td	1773	Fonadhoo	MV.05
-t8kjhrh	1800	Guraidhoo	MV
-t8kjmhz	1110	Madifushi	MV
-t8knhpt	2077	Vilufushi	MV
+t8kjhrh	1800	Guraidhoo	MV.46
+t8kjmhz	1110	Madifushi	MV.46
+t8knhpt	2077	Vilufushi	MV.46
 t8s2d4c	1008	Muli	MV.41
 t8s7c85	541	Felidhoo	MV.47
 t8snpy0	1800	Guraidhoo	MV.38
@@ -84762,7 +84823,7 @@ tecw2ft	38121	Khambhāliya	IN.09
 tecxt79	19404	Sikka	IN.09
 tecy0p9	15076	Lālpur	IN.09
 teczf7j	492056	Jamnagar	IN.09
-tedmz4z	23779	Diu	IN
+tedmz4z	23779	Diu	IN.52
 tedncq0	163326	Verāval	IN.09
 tedq2c7	34930	Kodīnar	IN.09
 tedw0wn	11912	Delvāda	IN.09
@@ -84776,11 +84837,11 @@ tee9jfp	14357	Chinchani	IN.16
 tee9we5	49048	Dāhānu	IN.16
 teeb5ne	8918	Manor	IN.16
 teegfux	71395	Vapi	IN.09
-teegm4d	27359	Silvassa	IN
-teegms3	33369	Āmli	IN
-teegskh	2000	Dadra	IN
+teegm4d	27359	Silvassa	IN.52
+teegms3	33369	Āmli	IN.52
+teegskh	2000	Dadra	IN.52
 teepc9x	6981	Katpur	IN.09
-teeu1k6	39737	Daman	IN
+teeu1k6	39737	Daman	IN.52
 teeuevm	27423	Pārdi	IN.09
 teeugzp	11434	Parnera	IN.09
 teev5xv	72929	Valsād	IN.09
@@ -86410,7 +86471,7 @@ tp0hq5t	7010	Nerk’in Getashen	AM.04
 tp0hqgn	11037	Martuni	AM.04
 tp0hrd8	3235	Vaghashen	AM.04
 tp0hs0t	3570	Dzoragyugh	AM.04
-tp0hs7g	2095	Vardadzor	AM.11
+tp0hs7g	2095	Vardadzor	AM.04
 tp0hsqg	4233	Yeranos	AM.04
 tp0j4yz	6173	Sarukhan	AM.04
 tp0j56c	2097	Lanjaghbyur	AM.04
@@ -87235,7 +87296,7 @@ tsbkj47	6853	Goth Garelo	PK.05
 tsbmvmx	10590	Miro Khan	PK.05
 tsbq3m2	75411	Shahdad Kot	PK.05
 tsbr3sf	2000	Chowki Jamali	PK.02
-tsbrduj	13666	Garhi Khairo	PK.02
+tsbrduj	13666	Garhi Khairo	PK.05
 tsbrguy	35263	Mehrabpur	PK.02
 tsbsb0y	364033	Larkana	PK.05
 tsbt7sd	33455	Naudero	PK.05
@@ -87571,7 +87632,7 @@ tsywuvh	21833	Tijāra	IN.24
 tsyysb6	15332	Pūnāhāna	IN.10
 tsyzb5y	12698	Nūh	IN.10
 tsz0vfk	10023	Jagnair	IN.36
-tsz36bc	20095	Khairāgarh	IN.37
+tsz36bc	20095	Khairāgarh	IN.36
 tsz4g6f	229384	Bharatpur	IN.24
 tsz4phq	30026	Fatehpur Sīkri	IN.36
 tsz52sg	21903	Kūmher	IN.24
@@ -88980,7 +89041,7 @@ tuqgbsx	142361	Nawābganj	BD.83
 tuqj0xd	43658	Godda	IN.38
 tuqknvk	45840	Pakur	IN.38
 tuqp9p0	24081	Colgong	IN.34
-tuqqw8u	19711	Rājmahal	IN.28
+tuqqw8u	19711	Rājmahal	IN.38
 tuqrd5t	95890	Sāhibganj	IN.38
 tuqs3mj	77070	Dhuliān	IN.28
 tuqsbtr	2000	Paikpara	IN.28
@@ -89133,7 +89194,7 @@ tuwzcs6	17372	Bagdogra	IN.28
 tuwzunr	515574	Siliguri	IN.28
 tux1c12	206234	Dinājpur	BD.87
 tux1zxv	48020	Parbatipur	BD.87
-tux4wu8	199422	Saidpur	BD.83
+tux4wu8	199422	Saidpur	BD.87
 tux643y	32600	Badarganj	BD.87
 tux6qzp	343122	Rangpur	BD.87
 tux8je5	0	Gaibandha	BD.87
@@ -89595,7 +89656,7 @@ twmbc1f	2100	Skardu	PK.07
 twmn9cm	0	Aliabad	PK.07
 twmnesp	2005	Barishal	PK.07
 twnhs71	13838	Kargil	IN.41
-twnweqr	1622	Thang	IN.12
+twnweqr	1622	Thang	IN.41
 twp4m7w	37475	Leh	IN.41
 twu95hs	10815	Murghob	TJ.01
 twxtvrf	0	Guma	CN.13
@@ -89845,7 +89906,7 @@ txwfdh1	18595	Cholpon-Ata	KG.07
 txwqz8k	13616	Chemolgan	KZ.01
 txwwnd9	2000900	Almaty	KZ.02
 txwwsue	20996	Burunday	KZ.01
-txwwwzc	7874	Pervomayka	KZ.01
+txwwwzc	7874	Pervomayka	KZ.02
 txwymej	42194	Talghar	KZ.01
 txwz08k	18864	Otegen Batyra	KZ.01
 txx2zh4	16927	Kyzyl-Suu	KG.07
@@ -89856,7 +89917,7 @@ txxndkx	32995	Esik	KZ.01
 txxnvsv	13000	Turgen	KZ.01
 txyc99e	42167	Kapshagay	KZ.01
 txynzt5	6965	Bakanas	KZ.01
-txzkq7f	13930	Saryozek	KZ.01
+txzkq7f	13930	Saryozek	KZ.12510144
 txzxknn	11810	Balpyk Bī	KZ.01
 ty8g4gp	114000	Hotan	CN.13
 ty8g4kk	0	Nu’erbage	CN.13
@@ -89884,7 +89945,7 @@ tz7vth8	0	Luntai	CN.13
 tz8kdxy	9993	Kegen	KZ.01
 tz9506j	0	Narynkol	KZ.01
 tz9tkfm	0	Zhaosu	CN.13
-tzbgk86	34422	Zharkent	KZ.01
+tzbgk86	34422	Zharkent	KZ.12510144
 tzbp1cd	26678	Tekeli	KZ.01
 tzc9jjv	160000	Qapqal	CN.13
 tzccepv	0	Yili	CN.13
@@ -95514,7 +95575,7 @@ u0mhsqe	2291	Reconvilier	CH.BE
 u0mhtrr	1918	Malleray	CH.BE
 u0mhtxr	1736	Bévilard	CH.BE
 u0mhwzw	1328	Court	CH.BE
-u0mhzww	7721	Moutier	CH.BE
+u0mhzww	7721	Moutier	CH.JU
 u0mj7cn	1199	Glovelier	CH.JU
 u0mj9jk	1289	Fontenais	CH.JU
 u0mjc00	6521	Porrentruy	CH.JU
@@ -98811,7 +98872,7 @@ u0qwmqy	4179	Egnach	CH.TG
 u0qwn3v	3496	Mörschwil	CH.SG
 u0qwp6m	9094	Goldach	CH.SG
 u0qwpgn	9000	Rorschach	CH.SG
-u0qwpq4	2274	Horn	CH.SG
+u0qwpq4	2274	Horn	CH.TG
 u0qwqdj	12933	Arbon	CH.TG
 u0qwsw3	1492	Uttwil	CH.TG
 u0qwt30	1293	Salmsach	CH.TG
@@ -109275,7 +109336,7 @@ u25kh9w	1732	Donja Lomnica	HR.20
 u25khy1	3334	Velika Mlaka	HR.20
 u25kjc9	35072	Velika Gorica	HR.20
 u25km8e	1286	Mičevec	HR.20
-u25ktxc	1281	Dubrava	HR.21
+u25ktxc	1281	Dubrava	HR.20
 u25kwxr	52411	Sesvete	HR.21
 u25m0v2	1438	Donja Bistra	HR.20
 u25m17b	0	Poljanica Bistranska	HR.20
@@ -119488,7 +119549,7 @@ u3zhcj1	192307	Klaipėda	LT.58
 u3zhj1k	1710	Priekulė	LT.58
 u3zhyvd	16433	Gargždai	LT.58
 u3zjgqj	22236	Kretinga	LT.58
-u3zp981	547	Rucava	LV
+u3zp981	547	Rucava	LV.DN
 u3zqfuc	1829	Salantai	LT.58
 u3zt4bu	3737	Rietavas	LT.63
 u3zvj5g	1227	Varniai	LT.63
@@ -119678,17 +119739,17 @@ u4qhuf2	0	Blakstad	NO.42
 u4qhxde	30916	Arendal	NO.42
 u4qm7pz	1975	Tvedestrand	NO.42
 u4qn31c	572	Åmli	NO.42
-u4qpcbk	0	Treungen	NO
+u4qpcbk	0	Treungen	NO.17
 u4qq1wv	544	Myra	NO.42
 u4qqvnz	339	Gjerstad	NO.42
 u4qw41u	4475	Risør	NO.42
-u4qwyhz	5158	Kragerø	NO
-u4qztuf	0	Langesund	NO
+u4qwyhz	5158	Kragerø	NO.17
+u4qztuf	0	Langesund	NO.17
 u4r82gf	9747	Skagen	DK.19
 u4rgzrm	1292	Smögen	SE.28
-u4rpskd	5593	Stavern	NO
-u4rpuq7	23113	Larvik	NO
-u4rzg1h	642	Skjærhalden	NO
+u4rpskd	5593	Stavern	NO.20
+u4rpuq7	23113	Larvik	NO.20
+u4rzg1h	642	Skjærhalden	NO.13
 u4rzq1w	7176	Strömstad	SE.28
 u4s01wm	529	Vikevåg	NO.14
 u4s0nb2	2548	Tau	NO.14
@@ -119708,9 +119769,9 @@ u4stszn	5359	Odda	NO.46
 u4sz2zh	459	Kinsarvik	NO.46
 u4t2g7r	0	Valle	NO.42
 u4t4z6s	265	Hovden	NO.42
-u4tb8nh	359	Fyresdal	NO
-u4tdnjt	801	Dalen	NO
-u4tdvu3	0	Åmot	NO
+u4tb8nh	359	Fyresdal	NO.17
+u4tdnjt	801	Dalen	NO.17
+u4tdvu3	0	Åmot	NO.17
 u4tpbzv	569	Eidfjord	NO.46
 u4u0smm	1167	Dale	NO.46
 u4u1up7	0	Mo	NO.46
@@ -119729,127 +119790,127 @@ u4uu5fk	2000	Hermansverk	NO.46
 u4uw72t	0	Skei	NO.46
 u4v47x9	0	Aurlandsvangen	NO.46
 u4v7d4f	1110	Lærdalsøyri	NO.46
-u4vb6ey	2276	Geilo	NO
-u4vbudx	0	Hol	NO
+u4vb6ey	2276	Geilo	NO.04
+u4vbudx	0	Hol	NO.04
 u4vh36r	6700	Sogndal	NO.46
 u4vh39g	0	Sogndalsfjøra	NO.46
 u4vjmfr	1157	Gaupne	NO.46
 u4vkr79	1510	Årdalstangen	NO.46
 u4vsc2v	3465	Farnes	NO.46
-u4w1cmb	640	Kviteseid	NO
-u4w2nnk	1215	Prestestranda	NO
-u4w3r4u	1422	Lunde	NO
-u4w3yru	2522	Bø	NO
-u4w4kku	1185	Seljord	NO
-u4w75ku	0	Sauland	NO
-u4w96b4	2697	Ulefoss	NO
-u4w9bep	871	Gvarv	NO
-u4wb1x6	1356	Herre	NO
-u4wb7wp	34377	Porsgrunn	NO
-u4wbfdv	50595	Skien	NO
-u4wckcn	891	Siljan	NO
-u4wdfdm	8306	Notodden	NO
-u4wg7w7	17667	Kongsberg	NO
-u4whesd	3568	Rjukan	NO
-u4wqge7	0	Rødberg	NO
-u4wt5xc	0	Rollag	NO
-u4wu3ux	0	Lampeland	NO
-u4wve68	465	Prestfoss	NO
-u4wxz2c	0	Flå	NO
-u4wy752	330	Noresund	NO
+u4w1cmb	640	Kviteseid	NO.17
+u4w2nnk	1215	Prestestranda	NO.17
+u4w3r4u	1422	Lunde	NO.17
+u4w3yru	2522	Bø	NO.17
+u4w4kku	1185	Seljord	NO.17
+u4w75ku	0	Sauland	NO.17
+u4w96b4	2697	Ulefoss	NO.17
+u4w9bep	871	Gvarv	NO.17
+u4wb1x6	1356	Herre	NO.17
+u4wb7wp	34377	Porsgrunn	NO.17
+u4wbfdv	50595	Skien	NO.17
+u4wckcn	891	Siljan	NO.17
+u4wdfdm	8306	Notodden	NO.17
+u4wg7w7	17667	Kongsberg	NO.04
+u4whesd	3568	Rjukan	NO.17
+u4wqge7	0	Rødberg	NO.04
+u4wt5xc	0	Rollag	NO.04
+u4wu3ux	0	Lampeland	NO.04
+u4wve68	465	Prestfoss	NO.04
+u4wxz2c	0	Flå	NO.04
+u4wy752	330	Noresund	NO.04
 u4x1rs6	0	Andebu	NO
-u4x22kx	42654	Sandefjord	NO
-u4x2fmh	2618	Stokke	NO
-u4x2gjq	1498	Melsomvik	NO
-u4x2k8b	4663	Tjøme	NO
-u4x2tvy	2052	Årøysund	NO
-u4x2uvf	0	Borgheim	NO
-u4x3704	1827	Sem	NO
-u4x3c83	0	Revetal	NO
-u4x3hv6	38914	Tønsberg	NO
-u4x3kqt	1238	Barkåker	NO
-u4x3ufu	1633	Skoppum	NO
-u4x3whp	2934	Åsgårdstrand	NO
-u4x47v4	1016	Hvittingfoss	NO
-u4x5uj7	0	Mjøndalen	NO
-u4x63rc	1912	Gullhaug	NO
-u4x66v3	6135	Holmestrand	NO
-u4x6br3	1389	Sande	NO
-u4x6c7x	1829	Selvik	NO
-u4x6n89	17660	Horten	NO
-u4x6u2e	1108	Berger	NO
-u4x79q6	1082	Skoger	NO
-u4x7bhn	90722	Drammen	NO
-u4x7hu7	3926	Svelvik	NO
-u4x7uks	2775	Røyken	NO
-u4x7x89	3009	Sætre	NO
-u4x7xjj	1142	Åros	NO
-u4x9d9p	1373	Larkollen	NO
-u4x9htc	2331	Lervik	NO
-u4x9u8g	2416	Ryggebyen	NO
-u4x9u9k	2567	Rygge	NO
-u4x9xks	1801	Karlshus	NO
-u4xbbsq	72760	Fredrikstad	NO
-u4xbyeh	1862	Skjeberg	NO
-u4xckb3	52159	Sarpsborg	NO
-u4xd4e8	34492	Moss	NO
-u4xd8r6	3109	Tofte	NO
-u4xdrqn	0	Kirkebygda	NO
-u4xe3vk	11363	Drøbak	NO
-u4xec4f	1990	Fagerstrand	NO
-u4xehdv	5330	Vestby	NO
-u4xemts	7961	Ås	NO
-u4xewxd	12513	Ski	NO
-u4xfmgp	0	Meieribyen	NO
-u4xfynb	12482	Askim	NO
-u4xg1nn	0	Elvestad	NO
-u4xg5n3	1133	Knappstad	NO
-u4xg6hw	1307	Tomter	NO
-u4xghkb	3166	Spydeberg	NO
-u4xgvxg	0	Kirkebygda	NO
-u4xh18b	0	Hokksund	NO
-u4xj5kg	2448	Vikersund	NO
-u4xk15g	0	Lierbyen	NO
-u4xk1rz	5552	Tranby	NO
-u4xkms2	60926	Asker	NO
+u4x22kx	42654	Sandefjord	NO.20
+u4x2fmh	2618	Stokke	NO.20
+u4x2gjq	1498	Melsomvik	NO.20
+u4x2k8b	4663	Tjøme	NO.20
+u4x2tvy	2052	Årøysund	NO.20
+u4x2uvf	0	Borgheim	NO.20
+u4x3704	1827	Sem	NO.20
+u4x3c83	0	Revetal	NO.20
+u4x3hv6	38914	Tønsberg	NO.20
+u4x3kqt	1238	Barkåker	NO.20
+u4x3ufu	1633	Skoppum	NO.20
+u4x3whp	2934	Åsgårdstrand	NO.20
+u4x47v4	1016	Hvittingfoss	NO.04
+u4x5uj7	0	Mjøndalen	NO.04
+u4x63rc	1912	Gullhaug	NO.20
+u4x66v3	6135	Holmestrand	NO.20
+u4x6br3	1389	Sande	NO.20
+u4x6c7x	1829	Selvik	NO.20
+u4x6n89	17660	Horten	NO.20
+u4x6u2e	1108	Berger	NO.04
+u4x79q6	1082	Skoger	NO.04
+u4x7bhn	90722	Drammen	NO.04
+u4x7hu7	3926	Svelvik	NO.04
+u4x7uks	2775	Røyken	NO.01
+u4x7x89	3009	Sætre	NO.01
+u4x7xjj	1142	Åros	NO.01
+u4x9d9p	1373	Larkollen	NO.13
+u4x9htc	2331	Lervik	NO.13
+u4x9u8g	2416	Ryggebyen	NO.13
+u4x9u9k	2567	Rygge	NO.13
+u4x9xks	1801	Karlshus	NO.13
+u4xbbsq	72760	Fredrikstad	NO.13
+u4xbyeh	1862	Skjeberg	NO.13
+u4xckb3	52159	Sarpsborg	NO.13
+u4xd4e8	34492	Moss	NO.13
+u4xd8r6	3109	Tofte	NO.01
+u4xdrqn	0	Kirkebygda	NO.13
+u4xe3vk	11363	Drøbak	NO.01
+u4xec4f	1990	Fagerstrand	NO.01
+u4xehdv	5330	Vestby	NO.01
+u4xemts	7961	Ås	NO.01
+u4xewxd	12513	Ski	NO.01
+u4xfmgp	0	Meieribyen	NO.13
+u4xfynb	12482	Askim	NO.13
+u4xg1nn	0	Elvestad	NO.13
+u4xg5n3	1133	Knappstad	NO.13
+u4xg6hw	1307	Tomter	NO.13
+u4xghkb	3166	Spydeberg	NO.13
+u4xgvxg	0	Kirkebygda	NO.01
+u4xh18b	0	Hokksund	NO.04
+u4xj5kg	2448	Vikersund	NO.04
+u4xk15g	0	Lierbyen	NO.04
+u4xk1rz	5552	Tranby	NO.04
+u4xkms2	60926	Asker	NO.01
 u4xknfg	0	Slemmestad	NO
-u4xkq1s	1898	Blakstad	NO
-u4xkvtr	3487	Skui	NO
-u4xkweb	2349	Billingstad	NO
-u4xkxwf	0	Sandvika	NO
-u4xmcbs	0	Vik	NO
-u4xq33k	13678	Hønefoss	NO
-u4xqsq7	4308	Jevnaker	NO
-u4xsd9s	10911	Nesoddtangen	NO
-u4xsf42	3439	Lysaker	NO
+u4xkq1s	1898	Blakstad	NO.01
+u4xkvtr	3487	Skui	NO.01
+u4xkweb	2349	Billingstad	NO.01
+u4xkxwf	0	Sandvika	NO.01
+u4xmcbs	0	Vik	NO.04
+u4xq33k	13678	Hønefoss	NO.04
+u4xqsq7	4308	Jevnaker	NO.01
+u4xsd9s	10911	Nesoddtangen	NO.01
+u4xsf42	3439	Lysaker	NO.01
 u4xsgh3	1500	Sjølyststranda	NO.12
-u4xsmb5	0	Kolbotn	NO
+u4xsmb5	0	Kolbotn	NO.01
 u4xsudc	580000	Oslo	NO.12
-u4xtxjh	4705	Rotnes	NO
-u4xtz6g	1373	Åneby	NO
-u4xucq0	0	Kjenn	NO
-u4xugv1	0	Fjerdingby	NO
-u4xumg9	3175	Flateby	NO
-u4xuvuu	6441	Fetsund	NO
-u4xv56t	14000	Lillestrøm	NO
-u4xveps	1038	Ask	NO
-u4xvk61	1177	Leirsund	NO
-u4xvkxh	1108	Frogner	NO
-u4xvrb1	3563	Sørumsand	NO
-u4xvv2n	5942	Kløfta	NO
-u4xwcxd	0	Roa	NO
-u4xwf97	1477	Grua	NO
+u4xtxjh	4705	Rotnes	NO.01
+u4xtz6g	1373	Åneby	NO.01
+u4xucq0	0	Kjenn	NO.01
+u4xugv1	0	Fjerdingby	NO.01
+u4xumg9	3175	Flateby	NO.01
+u4xuvuu	6441	Fetsund	NO.01
+u4xv56t	14000	Lillestrøm	NO.01
+u4xveps	1038	Ask	NO.01
+u4xvk61	1177	Leirsund	NO.01
+u4xvkxh	1108	Frogner	NO.01
+u4xvrb1	3563	Sørumsand	NO.01
+u4xvv2n	5942	Kløfta	NO.01
+u4xwcxd	0	Roa	NO.01
+u4xwf97	1477	Grua	NO.01
 u4xx864	0	Jaren	NO.34
-u4xyddy	0	Teigebyen	NO
-u4xyg19	2400	Maura	NO
-u4xynk3	12365	Jessheim	NO
-u4xyyku	8593	Råholt	NO
-u4xzgcf	0	Hurdal	NO
-u4y0fv3	2278	Ål	NO
-u4y2x4h	2086	Nesbyen	NO
-u4y37d6	2530	Gol	NO
-u4y44xu	1876	Hemsedal	NO
-u4y44zm	0	Trøim	NO
+u4xyddy	0	Teigebyen	NO.01
+u4xyg19	2400	Maura	NO.01
+u4xynk3	12365	Jessheim	NO.01
+u4xyyku	8593	Råholt	NO.01
+u4xzgcf	0	Hurdal	NO.01
+u4y0fv3	2278	Ål	NO.04
+u4y2x4h	2086	Nesbyen	NO.04
+u4y37d6	2530	Gol	NO.04
+u4y44xu	1876	Hemsedal	NO.04
+u4y44zm	0	Trøim	NO.04
 u4y5epd	0	Vang	NO.34
 u4y7s2s	0	Slidre	NO.34
 u4y7y6u	0	Heggenes	NO.34
@@ -120292,24 +120353,24 @@ u67yde0	1017	Olstorp	SE.18
 u67ypvu	1095	Svalsta	SE.18
 u67ytbj	1949	Stigtomta	SE.18
 u67zcrn	6594	Flen	SE.18
-u68075k	21970	Halden	NO
-u682fjp	318	Fossby	NO
-u68444j	3779	Rakkestad	NO
-u684c9r	5516	Mysen	NO
-u68533r	0	Skjønhaug	NO
-u6863k4	1722	Ørje	NO
+u68075k	21970	Halden	NO.13
+u682fjp	318	Fossby	NO.13
+u68444j	3779	Rakkestad	NO.13
+u684c9r	5516	Mysen	NO.13
+u68533r	0	Skjønhaug	NO.13
+u6863k4	1722	Ørje	NO.13
 u686t90	1221	Töcksfors	SE.22
 u687uv0	0	Rømskog	NO
 u689uh5	3302	Årjäng	SE.22
 u68gcr3	1347	Åmotfors	SE.22
 u68gq7u	13926	Arvika	SE.22
-u68humk	2173	Aursmoen	NO
-u68hxjk	2346	Bjørkelangen	NO
-u68jd8b	2638	Auli	NO
-u68jv4c	1029	Fjellfoten	NO
-u68n40b	1157	Neskollen	NO
-u68nj0b	3289	Årnes	NO
-u68p0qc	0	Eidsvoll	NO
+u68humk	2173	Aursmoen	NO.01
+u68hxjk	2346	Bjørkelangen	NO.01
+u68jd8b	2638	Auli	NO.01
+u68jv4c	1029	Fjellfoten	NO.01
+u68n40b	1157	Neskollen	NO.01
+u68nj0b	3289	Årnes	NO.01
+u68p0qc	0	Eidsvoll	NO.01
 u68pwd5	946	Sand	NO.34
 u68qcbu	2172	Skarnes	NO.34
 u68qqu1	1969	Spetalen	NO.34
@@ -120461,24 +120522,24 @@ u6krumd	1089	Mölnbo	SE.26
 u6krwzx	1477	Hölö	SE.26
 u6kxx3d	3866	Ösmo	SE.26
 u6kz07j	14532	Nynäshamn	SE.26
-u6nbx36	0	Nīca	LV
+u6nbx36	0	Nīca	LV.DN
 u6ncqn7	85132	Liepāja	LV.16
 u6ncwnv	7500	Karosta	LV.16
-u6p19ev	4203	Grobiņa	LV
-u6p1vkq	0	Lieģi	LV
+u6p19ev	4203	Grobiņa	LV.DN
+u6p1vkq	0	Lieģi	LV.DN
 u6p21gx	7726	Skuodas	LT.58
-u6p357c	2550	Priekule	LV
-u6p5dh5	1171	Pāvilosta	LV
-u6p6etc	5634	Aizpute	LV
-u6p8cq9	0	Vaiņode	LV
+u6p357c	2550	Priekule	LV.DN
+u6p5dh5	1171	Pāvilosta	LV.DN
+u6p6etc	5634	Aizpute	LV.DN
+u6p8cq9	0	Vaiņode	LV.DN
 u6pbkhn	41309	Mazeikiai	LT.63
-u6pdkvz	2659	Skrunda	LV
+u6pdkvz	2659	Skrunda	LV.15
 u6pfrer	12224	Saldus	LV.27
-u6pk4t5	940	Alsunga	LV
+u6pk4t5	940	Alsunga	LV.15
 u6pmt1q	1103	Piltene	LV.33
 u6pqd8k	42644	Ventspils	LV.32
 u6ps5eu	13289	Kuldīga	LV.15
-u6pzhs7	0	Dundaga	LV
+u6pzhs7	0	Dundaga	LV.28
 u6rffpr	0	Tehumardi	EE.14
 u6s1g93	13693	Strängnäs	SE.18
 u6s1hdp	2730	Åkers Styckebruk	SE.18
@@ -120793,7 +120854,7 @@ u7pss5p	4450	Jurva	FI.14
 u7punp5	10628	Kurikka	FI.14
 u7pwkbk	7782	Laihia	FI.15
 u7pwxp0	4638	Vähäkyrö	FI.15
-u7pykny	5040	Isokyrö	FI.15
+u7pykny	5040	Isokyrö	FI.14
 u7pz4me	3416	Vörå	FI.15
 u7q1vn0	2514	Hörnefors	SE.23
 u7q599f	4373	Vännäs	SE.23
@@ -124487,7 +124548,7 @@ u8vxd5x	5358	Horenka	UA.13
 u8vxn8f	2797553	Kyiv	UA.12
 u8vxvb9	22080	Vyshhorod	UA.13
 u8vy6f4	5400	Hnidyn	UA.13
-u8vysmm	1852	Prolisky	UA.12
+u8vysmm	1852	Prolisky	UA.13
 u8vz974	2087	Pohreby	UA.13
 u8vzfvp	1996	Pukhivka	UA.13
 u8vzh6r	5207	Knyazhichi	UA.13
@@ -124949,7 +125010,7 @@ u9cv8mm	8263	Kupiskis	LT.60
 u9cw7pj	1177	Vabalninkas	LT.60
 u9cxeny	14911	Birzai	LT.60
 u9cykky	1247	Obeliai	LT.60
-u9czxzk	1282	Nereta	LV
+u9czxzk	1282	Nereta	LV.01
 u9d04hs	8300	Dyatlovo	BY.03
 u9d1shn	11800	Byarozawka	BY.03
 u9d2gs8	30748	Novogrudok	BY.03
@@ -125041,11 +125102,11 @@ u9feygq	1021	Dūkštas	LT.64
 u9fgjur	2000	Vidzy	BY.07
 u9fnq6v	16255	Rokiškis	LT.60
 u9fpndq	1989	Juodupė	LT.60
-u9fr3zu	1314	Aknīste	LV
+u9fr3zu	1314	Aknīste	LV.10
 u9ftj3e	8095	Zarasai	LT.64
 u9fu39h	28348	Visaginas	LT.64
-u9fvgv0	111564	Daugavpils	LV
-u9fwqqk	2898	Ilūkste	LV
+u9fvgv0	111564	Daugavpils	LV.06
+u9fwqqk	2898	Ilūkste	LV.AN
 u9fzenw	0	Vecvārkava	LV
 u9g0hyq	10000	Myadzyel	BY.05
 u9g1d9d	20218	Pastavy	BY.07
@@ -125060,7 +125121,7 @@ u9gpqx9	1053	Jaunaglona	LV.22
 u9gsktw	10649	Myory	BY.07
 u9gt2sk	1500	Druya	BY.07
 u9gv7f0	7700	Vyerkhnyadzvinsk	BY.07
-u9gx4eg	2740	Dagda	LV
+u9gx4eg	2740	Dagda	LV.14
 u9gyxtj	1300	Osveya	BY.07
 u9h27s6	5494	Nova Borova	UA.27
 u9h3gsv	65000	Korosten’	UA.27
@@ -126494,7 +126555,7 @@ ucf55fu	72632	Naro-Fominsk	RU.47
 ucf5qft	9700	Kievskiy	RU.47
 ucf6wjt	5238	LMS	RU.48
 ucf7c6n	12954	Selyatino	RU.47
-ucf7npp	3913	Shishkin Les	RU.47
+ucf7npp	3913	Shishkin Les	RU.48
 ucf87m1	128158	Serpukhov	RU.47
 ucf8qvt	1130	Danki	RU.47
 ucf94b6	4069	Proletarskiy	RU.47
@@ -126537,7 +126598,7 @@ ucfk5bb	17780	Aprelevka	RU.47
 ucfk6cd	33700	Krasnoznamensk	RU.47
 ucfkdz5	2500	Nazar'yevo	RU.47
 ucfkmc6	9818	Kokoshkino	RU.48
-ucfkpys	30000	Annino	RU.47
+ucfkpys	30000	Annino	RU.48
 ucfkqgt	1300	Tolstopal’tsevo	RU.48
 ucfks68	2899	Zhavoronki	RU.47
 ucfkw8y	5056	Lesnoy Gorodok	RU.47
@@ -126566,7 +126627,7 @@ ucfr76z	1063	Peshki	RU.47
 ucfr9ef	58891	Solnechnogorsk	RU.47
 ucfrh7t	2141	Lozhki	RU.47
 ucfs10x	1500	Posëlok Mar’ino	RU.47
-ucfs1f5	1329	Filimonki	RU.47
+ucfs1f5	1329	Filimonki	RU.48
 ucfs2ey	20000	Vnukovo	RU.48
 ucfs619	15435	Moskovskiy	RU.48
 ucfs8rb	137041	Odintsovo	RU.47
@@ -126579,7 +126640,7 @@ ucfsfsm	3687	Marfino	RU.47
 ucfsgbf	30000	Mikhalkovo	RU.48
 ucfsgqv	20000	Bol’shaya Setun’	RU.47
 ucfsgqv	20000	Setun’	RU.48
-ucfsjh4	4684	Kommunarka	RU.47
+ucfsjh4	4684	Kommunarka	RU.48
 ucfskt2	5214	Mosrentgen	RU.47
 ucfsmfc	180000	Yasenevo	RU.48
 ucfsmjm	125000	Tyoply Stan	RU.48
@@ -126613,7 +126674,7 @@ ucft9cj	1020	Pavshino	RU.47
 ucfte36	152000	Strogino	RU.48
 ucftgxx	239967	Khimki	RU.47
 ucfthue	80000	Fili	RU.47
-ucftkej	159000	Khoroshëvo-Mnevniki	RU.47
+ucftkej	159000	Khoroshëvo-Mnevniki	RU.48
 ucftknn	102000	Shchukino	RU.48
 ucftkrs	55000	Pokrovskoye-Streshnëvo	RU.48
 ucftmwn	57000	Sokol	RU.48
@@ -127104,47 +127165,47 @@ uczxht8	4003	Pamyat’ Parizhskoy Kommuny	RU.51
 uczz987	2173	Pervoye Maya	RU.51
 ud00j8n	3026	Akmenė	LT.61
 ud023h5	11922	Naujoji Akmene	LT.61
-ud031nh	3125	Auce	LV
-ud043w4	3486	Brocēni	LV
-ud06ext	1029	Jaunpils	LV
+ud031nh	3125	Auce	LV.08
+ud043w4	3486	Brocēni	LV.27
+ud06ext	1029	Jaunpils	LV.29
 ud089h6	2201	Žagarė	LT.61
-ud095ks	0	Zelmeņi	LV
-ud09k1z	2132	Tērvete	LV
+ud095ks	0	Zelmeņi	LV.08
+ud09k1z	2132	Tērvete	LV.08
 ud0d1sh	11225	Dobele	LV.08
 ud0f78g	61791	Jelgava	LV.11
-ud0ft01	3400	Ozolnieki	LV
+ud0ft01	3400	Ozolnieki	LV.12
 ud0g2g3	2103	Tīreļi	LV.12
 ud0h98u	1580	Sabile	LV.28
-ud0hqrb	3592	Kandava	LV
+ud0hqrb	3592	Kandava	LV.29
 ud0j0fc	1955	Stende	LV.28
 ud0j9v5	12022	Talsi	LV.28
 ud0knft	18348	Tukums	LV.29
 ud0n6h4	1447	Valdemārpils	LV.28
-ud0pp5b	1800	Roja	LV
-ud0qnjw	1860	Mērsrags	LV
-ud0s501	734	Smārde	LV
+ud0pp5b	1800	Roja	LV.28
+ud0qnjw	1860	Mērsrags	LV.28
+ud0s501	734	Smārde	LV.29
 ud0t0tb	1600	Engure	LV.29
 ud0uhft	54088	Jūrmala	LV.13
 ud10fw8	0	Pilsrundāle	LV
 ud10ysc	10532	Bauska	LV.04
-ud11yz7	4000	Iecava	LV
+ud11yz7	4000	Iecava	LV.04
 ud150ej	12584	Olaine	LV.A2
-ud15bjv	3033	Piņķi	LV
+ud15bjv	3033	Piņķi	LV.95
 ud15er3	0	Mārupe	LV.95
 ud15r2g	4600	Ķekava	LV.80
 ud15sf4	3854	Baloži	LV.80
 ud15uw9	742572	Riga	LV.25
-ud16g60	2025	Baldone	LV
-ud16n0b	2487	Vecumnieki	LV
+ud16g60	2025	Baldone	LV.80
+ud16n0b	2487	Vecumnieki	LV.04
 ud176rn	17606	Salaspils	LV.C3
-ud17chc	2800	Ulbroka	LV
-ud17m6q	3368	Ikšķile	LV
-ud1dfd5	2372	Ķegums	LV
-ud1dst8	5114	Lielvārde	LV
+ud17chc	2800	Ulbroka	LV.B5
+ud17m6q	3368	Ikšķile	LV.21
+ud1dfd5	2372	Ķegums	LV.21
+ud1dst8	5114	Lielvārde	LV.21
 ud1e0p5	26760	Ogre	LV.21
 ud1f2m8	2177	Jumprava	LV.21
-ud1f4f0	1938	Jaunjelgava	LV
-ud1f5xu	2879	Skrīveri	LV
+ud1f4f0	1938	Jaunjelgava	LV.01
+ud1f5xu	2879	Skrīveri	LV.01
 ud1fn8w	8840	Aizkraukle	LV.01
 ud1h7qh	14771	Bolderaja	LV.25
 ud1hdbq	9952	Daugavgrīva	LV.25
@@ -127152,20 +127213,20 @@ ud1hmb8	4500	Mežaparks	LV.25
 ud1hqpe	2684	Jaunciems	LV.25
 ud1k0yn	0	Berģi	LV.25
 ud1k9v3	0	Ādaži	LV.34
-ud1ke8t	0	Garkalne	LV
-ud1ky98	4020	Vangaži	LV
+ud1ke8t	0	Garkalne	LV.B5
+ud1ky98	4020	Vangaži	LV.B5
 ud1m085	0	Carnikava	LV
 ud1mg86	3184	Saulkrasti	LV.C5
 ud1s0ec	0	Ropaži	LV.B5
-ud1scf2	2028	Inčukalns	LV
+ud1scf2	2028	Inčukalns	LV.C7
 ud1srfm	0	Mālpils	LV
 ud1t0u2	0	Loja	LV
-ud1t61r	0	Ragana	LV
+ud1t61r	0	Ragana	LV.C7
 ud1tjsw	10422	Sigulda	LV.C7
-ud1v9g4	1433	Līgatne	LV
-ud1vxhy	0	Drabeši	LV
+ud1v9g4	1433	Līgatne	LV.05
+ud1vxhy	0	Drabeši	LV.05
 ud1x4tb	8974	Limbaži	LV.18
-ud1y3s5	0	Stalbe	LV
+ud1y3s5	0	Stalbe	LV.05
 ud1yp1k	18198	Cēsis	LV.05
 ud2525d	14921	Kuressaare	EE.14
 ud28c40	64	Ruhnu	EE.14
@@ -127177,14 +127238,14 @@ ud2x8fy	104	Hullo	EE.07
 ud2xrdq	11805	Haapsalu	EE.07
 ud2z2c9	1068	Uuemõisa	EE.07
 ud2zkkp	990	Taebla	EE.07
-ud32d39	3427	Salacgrīva	LV
-ud334m9	1278	Ainaži	LV
+ud32d39	3427	Salacgrīva	LV.18
+ud334m9	1278	Ainaži	LV.18
 ud349x9	119	Linaküla	EE.11
 ud37x6p	524	Uulu	EE.11
-ud38wh5	1509	Aloja	LV
+ud38wh5	1509	Aloja	LV.18
 ud3950s	1175	Staicele	LV
-ud3bhxb	0	Matīši	LV
-ud3c4js	2412	Mazsalaca	LV
+ud3bhxb	0	Matīši	LV.31
+ud3c4js	2412	Mazsalaca	LV.31
 ud3fb1f	2175	Kilingi-Nõmme	EE.11
 ud3fmpk	1090	Mõisaküla	EE.20
 ud3k68u	1430	Audru	EE.11
@@ -127199,48 +127260,48 @@ ud3v9sw	2544	Vändra	EE.11
 ud3wkum	1471	Järvakandi	EE.13
 ud3xnpg	1579	Kehtna	EE.13
 ud3xsjv	5684	Rapla	EE.13
-ud40t9b	2162	Viesīte	LV
-ud436q8	0	Sala	LV
+ud40t9b	2162	Viesīte	LV.10
+ud436q8	0	Sala	LV.10
 ud43kmk	27078	Jēkabpils	LV.10
 ud43krr	6680	Krustpils	LV.10
-ud446c4	0	Koknese	LV
-ud45xmu	2186	Ērgļi	LV
-ud4616u	3848	Pļaviņas	LV
+ud446c4	0	Koknese	LV.01
+ud45xmu	2186	Ērgļi	LV.20
+ud4616u	3848	Pļaviņas	LV.01
 ud48edu	10073	Līvāni	LV.90
 ud4ektf	9280	Madona	LV.20
-ud4gxzn	1918	Lubāna	LV
-ud4ke7w	596	Vecpiebalga	LV
-ud4n11g	2532	Priekuļi	LV
-ud4nnub	0	Rauna	LV
-ud4nund	0	Mūrmuiža	LV
-ud4p0x6	0	Kocēni	LV
+ud4gxzn	1918	Lubāna	LV.20
+ud4ke7w	596	Vecpiebalga	LV.05
+ud4n11g	2532	Priekuļi	LV.05
+ud4nnub	0	Rauna	LV.D1
+ud4nund	0	Mūrmuiža	LV.31
+ud4p0x6	0	Kocēni	LV.31
 ud4p6e5	26963	Valmiera	LV.31
 ud4qtmu	6108	Smiltene	LV.D1
-ud4rb6r	1593	Strenči	LV
-ud4rcyz	1778	Seda	LV
-ud4snds	1811	Cesvaine	LV
+ud4rb6r	1593	Strenči	LV.31
+ud4rcyz	1778	Seda	LV.31
+ud4snds	1811	Cesvaine	LV.20
 ud4t22c	0	Jaunpiebalga	LV
-ud4zr6t	1521	Ape	LV
+ud4zr6t	1521	Ape	LV.D1
 ud5020h	8656	Preiļi	LV.22
-ud509bg	0	Riebiņi	LV
-ud51sxj	3934	Viļāni	LV
+ud509bg	0	Riebiņi	LV.22
+ud51sxj	3934	Viļāni	LV.24
 ud53qpk	38340	Rēzekne	LV.23
 ud540c1	2106	Varakļāni	LV.E1
 ud59wu8	10514	Ludza	LV.19
-ud5bzbv	1897	Zilupe	LV
+ud5bzbv	1897	Zilupe	LV.19
 ud5cdw8	0	Cibla	LV
-ud5en11	2645	Kārsava	LV
+ud5en11	2645	Kārsava	LV.19
 ud5evn3	0	Baltinava	LV
 ud5fzpx	0	Kresty	RU.60
 ud5j2bb	9355	Gulbene	LV.09
 ud5k33n	0	Rugāji	LV
 ud5mh2q	8409	Balvi	LV.03
 ud5nxmq	2264	Alūksne	LV.02
-ud5tmdn	1525	Viļaka	LV
+ud5tmdn	1525	Viļaka	LV.03
 ud5uehy	6767	Pytalovo	RU.60
 ud5zm6y	3112	Palkino	RU.60
-ud6127v	3638	Rūjiena	LV
-ud61732	0	Naukšēni	LV
+ud6127v	3638	Rūjiena	LV.31
+ud61732	0	Naukšēni	LV.31
 ud62xve	6589	Valka	LV.30
 ud63ypj	3112	Tõrva	EE.19
 ud648v7	1372	Abja-Paluoja	EE.20
@@ -127425,7 +127486,7 @@ udcrdd1	2110	Juupajoki	FI.06
 udct16f	2381	Luopioinen	FI.06
 udcudzj	1300	Auttoinen	FI.07
 udcvp26	3473	Padasjoki	FI.07
-udcyjpc	2824	Kuhmoinen	FI.13
+udcyjpc	2824	Kuhmoinen	FI.06
 udczvnn	15261	Jämsä	FI.13
 udd181y	3183	Kehra	EE.01
 udd3nsn	6551	Tapa	EE.08
@@ -127475,7 +127536,7 @@ udfb64t	2836	Ruotsinpyhtää	FI.01
 udfbhh8	4964	Pyhtää	FI.08
 udfbpvw	0	Broby	FI.08
 udfc6m0	8751	Elimäki	FI.08
-udfdrme	7246	Iitti	FI.08
+udfdrme	7246	Iitti	FI.07
 udffr86	31133	Kouvola	FI.08
 udfg6d6	1893	Jaala	FI.08
 udfhk20	8540	Asikkala	FI.07
@@ -127873,7 +127934,7 @@ ue52g3u	2256	Haukivuori	FI.10
 ue563mm	12167	Pieksämäki	FI.10
 ue592vv	1123	Virtasalmi	FI.10
 ue5b1sx	7165	Juva	FI.10
-ue5c9r4	5536	Joroinen	FI.10
+ue5c9r4	5536	Joroinen	FI.11
 ue5db78	1501	Jäppilä	FI.10
 ue5fd20	22365	Varkaus	FI.11
 ue5g2py	10936	Leppävirta	FI.11
@@ -127951,7 +128012,7 @@ uegme3e	6094	Pyhäjärvi	FI.19
 uegtf10	1221	Pelkosenniemi	FI.19
 ueh15fz	4443	Rantasalmi	FI.10
 ueh46ut	1596	Kangaslampi	FI.11
-ueh74v9	4457	Heinävesi	FI.10
+ueh74v9	4457	Heinävesi	FI.12
 ueh94mu	1714	Enonkoski	FI.10
 uehb4q6	5841	Kerimäki	FI.10
 uehcb2n	1255	Savonranta	FI.10
@@ -128193,7 +128254,7 @@ ufj4wqe	2877	Novyye Gorki	RU.21
 ufj5zh9	28984	Kokhma	RU.21
 ufj66g0	1741	Arkhipovka	RU.21
 ufj6sf2	2910	Kolobovo	RU.21
-ufj7e2h	2934	Kitovo	RU.21
+ufj7e2h	2934	Kitovo	RU.40
 ufj7muf	60705	Shuya	RU.21
 ufjb9zm	5470	Mstera	RU.83
 ufjcuh8	14678	Yuzha	RU.21
@@ -128367,67 +128428,67 @@ uk4yy99	4620	Sortland	NO.09
 uk5574w	0	Oppeid	NO.09
 uk5ekse	960	Kjøpsvik	NO.09
 uk5mhn2	1808	Lødingen	NO.09
-uk5rpzx	1460	Borkenes	NO
+uk5rpzx	1460	Borkenes	NO.18
 uk5tvnb	0	Hol	NO
 uk5uz12	956	Ballangen	NO.09
-uk5y1j5	601	Evenskjer	NO
-uk5z2km	19433	Harstad	NO
+uk5y1j5	601	Evenskjer	NO.18
+uk5z2km	19433	Harstad	NO.18
 uk68p17	1994	Myre	NO.09
 uk735hr	1995	Myre	NO.09
 uk76qf3	2766	Andenes	NO.09
 ukhjfdv	392	Bogen	NO.09
 ukhmkdf	14114	Narvik	NO.09
 ukhmzwb	1220	Bjerkvik	NO.09
-ukhpqbb	0	Hamnvik	NO
-ukhwd3k	0	Gratangen	NO
-ukhxj5n	0	Tennevoll	NO
-ukhxy45	723	Sjøvegan	NO
-ukjp9xc	2410	Setermoen	NO
+ukhpqbb	0	Hamnvik	NO.18
+ukhwd3k	0	Gratangen	NO.18
+ukhxj5n	0	Tennevoll	NO.18
+ukhxy45	723	Sjøvegan	NO.18
+ukjp9xc	2410	Setermoen	NO.18
 ukk4s51	439	Gryllefjord	NO
 ukk719u	0	Skaland	NO
-ukk949j	0	Brøstadbotn	NO
+ukk949j	0	Brøstadbotn	NO.18
 ukk9e81	0	Vangsvika	NO
-ukkcc4v	3907	Finnsnes	NO
-ukkcm5d	0	Sørreisa	NO
-ukm1r8c	840	Moen	NO
-ukm9vsy	890	Storsteinnes	NO
-ukmkpr4	52436	Tromsø	NO
-ukmyn9h	342	Hansnes	NO
+ukkcc4v	3907	Finnsnes	NO.18
+ukkcm5d	0	Sørreisa	NO.18
+ukm1r8c	840	Moen	NO.18
+ukm9vsy	890	Storsteinnes	NO.18
+ukmkpr4	52436	Tromsø	NO.18
+ukmyn9h	342	Hansnes	NO.18
 ukn6h0z	17037	Kiruna	SE.14
-ukq4n4q	0	Hatteng	NO
-ukq7u1f	821	Lyngseidet	NO
-ukqegpp	312	Olderdalen	NO
-ukquykv	1455	Storslett	NO
-ukqymhy	2376	Skjervøy	NO
-ukrtvgc	0	Burfjord	NO
-ukrzsde	515	Øksfjord	NO
-ukxce4k	0	Breivikbotn	NO
+ukq4n4q	0	Hatteng	NO.18
+ukq7u1f	821	Lyngseidet	NO.18
+ukqegpp	312	Olderdalen	NO.18
+ukquykv	1455	Storslett	NO.18
+ukqymhy	2376	Skjervøy	NO.18
+ukrtvgc	0	Burfjord	NO.18
+ukrzsde	515	Øksfjord	NO.05
+ukxce4k	0	Breivikbotn	NO.05
 umgjh01	2060	Longyearbyen	SJ.21
 us0fe3c	2412	Muonio	FI.19
 us0v1c0	2145	Enontekiö	FI.19
 us18ymy	5713	Kittilä	FI.19
-us22s76	2000	Kautokeino	NO
-us2w193	12077	Alta	NO
-us3y80r	2168	Lakselv	NO
+us22s76	2000	Kautokeino	NO.05
+us2w193	12077	Alta	NO.05
+us3y80r	2168	Lakselv	NO.05
 us5pzpc	7049	Inari	FI.19
 us5wdej	3998	Ivalo	FI.19
-us65hwb	1908	Kárášjohka	NO
+us65hwb	1908	Kárášjohka	NO.05
 us7jxn3	1401	Utsjoki	FI.19
-us8cfev	1731	Rypefjord	NO
-us8cfzu	6788	Hammerfest	NO
+us8cfev	1731	Rypefjord	NO.05
+us8cfzu	6788	Hammerfest	NO.05
 us911dt	0	Kvalsund	NO
-us9echq	1138	Ávanuorri	NO
-usd7ycz	2541	Honningsvåg	NO
-use7w73	975	Kjøllefjord	NO
-useu1u8	742	Mehamn	NO
+us9echq	1138	Ávanuorri	NO.05
+usd7ycz	2541	Honningsvåg	NO.05
+use7w73	975	Kjøllefjord	NO.05
+useu1u8	742	Mehamn	NO.05
 usj8mkp	19518	Kovdor	RU.49
 uskp37r	0	Tana bru	NO
-uskr1y9	0	Vuonnabahta	NO
+uskr1y9	0	Vuonnabahta	NO.05
 usm6zsn	15596	Nikel	RU.49
 usmfvht	17789	Zapolyarnyy	RU.49
-usmk66s	2392	Bjørnevatn	NO
-usmketq	3282	Kirkenes	NO
-usmnsuq	5139	Vadsø	NO
+usmk66s	2392	Bjørnevatn	NO.05
+usmketq	3282	Kirkenes	NO.05
+usmnsuq	5139	Vadsø	NO.05
 usnw799	1889	Verkhnetulomskiy	RU.49
 usp6s04	49868	Monchegorsk	RU.49
 uspb25e	61186	Apatity	RU.49
@@ -128451,9 +128512,9 @@ usr9ssq	12014	Snezhnogorsk	RU.49
 usr9yx6	14225	Gadzhiyevo	RU.49
 usrbbms	53921	Severomorsk	RU.49
 usrc9j7	17332	Polyarnyy	RU.49
-ussejgk	1085	Berlevåg	NO
-ust1u4x	2166	Båtsfjord	NO
-usw07fw	2075	Vardø	NO
+ussejgk	1085	Berlevåg	NO.05
+ust1u4x	2166	Båtsfjord	NO.05
+usw07fw	2075	Vardø	NO.05
 uu0d6rw	9780	Revda	RU.49
 uu0fuu1	2963	Lovozero	RU.49
 uu2cry2	1300	Teribërka	RU.49
@@ -129221,7 +129282,7 @@ v4dcfjk	7190	Murashi	RU.33
 v4dhsd9	1832	Maromitsa	RU.33
 v4dk6xe	4986	Oparino	RU.33
 v4e5hdh	2984	Letka	RU.34
-v4e63ud	9514	Raduzhnyy	RU.33
+v4e63ud	9514	Raduzhnyy	RU.34
 v4f5ev8	2973	Il’insko-Podomskoye	RU.06
 v4fx29u	4460	Urdoma	RU.06
 v4gekn7	6788	Vizinga	RU.34
@@ -129595,7 +129656,7 @@ v82py4d	104357	Zhezqazghan	KZ.12
 v85b00p	1804	Aqbaqay	KZ.17
 v86u89s	1336	Dzhambul	KZ.12
 v88yjdx	1247	Shubarköl	KZ.12
-v8d3552	13807	Qarazhal	KZ.12
+v8d3552	13807	Qarazhal	KZ.12510145
 v8duyr4	13184	Atasū	KZ.12
 v8ec325	9977	Aktau	KZ.12
 v8ef9cm	9710	Aqadyr	KZ.12
@@ -129621,8 +129682,8 @@ v8khts2	2049	Moyynty	KZ.12
 v8m67df	3563	Shashūbay	KZ.12
 v8m6d83	81364	Balqash	KZ.12
 v8p3qmz	20492	Ush-Tyube	KZ.01
-v8p8p6y	116558	Taldykorgan	KZ.01
-v8pvp6b	4139	Matay	KZ.01
+v8p8p6y	116558	Taldykorgan	KZ.12510144
+v8pvp6b	4139	Matay	KZ.12510144
 v8q0tzp	2672	Karabas	KZ
 v8qgqhp	4543	Sayaq	KZ.12
 v8rzz4x	4038	Sarykamys	KZ
@@ -129651,7 +129712,7 @@ v94ry3n	2605	Akkol	KZ.03
 v94yrg7	6876	Zholymbet	KZ.03
 v95vxmz	14169	Yermentau	KZ.03
 v9656mt	17711	Makinsk	KZ.03
-v96jbp8	6500	Būrabay	KZ.16
+v96jbp8	6500	Būrabay	KZ.03
 v96kdf6	4928	Stepnyak	KZ.03
 v971gdn	46736	Stepnogorsk	KZ.03
 v974m7j	8543	Aksu	KZ.03
@@ -129690,7 +129751,7 @@ v9juszv	7695	Mayqayyng	KZ.11
 v9jw600	121470	Ekibastuz	KZ.11
 v9mxmj4	9216	Irtyshsk	KZ.11
 v9npd1c	5415	Kalkaman	KZ.11
-v9pberb	10747	Kurchatov	KZ.15
+v9pberb	10747	Kurchatov	KZ.12510143
 v9pj4us	3610	Belogor’ye	KZ.11
 v9q8n98	44808	Aksu	KZ.11
 v9q970r	8646	Leninskiy	KZ.11
@@ -129732,24 +129793,24 @@ v9zeqmb	48308	Kuybyshev	RU.53
 vb0f6db	76919	Sarkand	KZ.01
 vb0ph2y	5350	Lepsy	KZ.01
 vb2ehfg	4974	Aqtoghay	KZ.15
-vb49kyh	2930	Druzhba	KZ.01
+vb49kyh	2930	Druzhba	KZ.12510144
 vb5mq6u	0	Toli	CN.13
 vb65ct0	14826	Urzhar	KZ.15
 vb6czv8	0	Tacheng	CN.13
 vb72xjg	0	Emin	CN.13
 vb7zs0j	6696	Tūghyl	KZ.15
 vb8q7qp	5261	Qaraūyl	KZ.15
-vb90y7d	33479	Ayagoz	KZ.15
+vb90y7d	33479	Ayagoz	KZ.12510143
 vb9zbne	4400	Zhalghyztobe	KZ.15
-vbcdh71	9087	Shar	KZ.15
-vbcdu31	1244	Suykbulak	KZ.15
+vbcdh71	9087	Shar	KZ.12510143
+vbcdu31	1244	Suykbulak	KZ.12510143
 vbcnfeb	292780	Semey	KZ.15
 vbdp1gh	1052	Priisk Boko	KZ.15
 vbdt749	5165	Kokpekty	KZ
 vbekrc0	8800	Kurchum	KZ.15
 vbet0ss	6696	Aksuat	KZ
 vbf0878	22047	Georgīevka	KZ.15
-vbf4b3k	4209	Auezov	KZ.15
+vbf4b3k	4209	Auezov	KZ.12510143
 vbfpwd1	6122	Ūst’-Talovka	KZ.15
 vbfsr9p	319067	Ust-Kamenogorsk	KZ.15
 vbft1p9	11192	Glubokoye	KZ.15
@@ -129788,8 +129849,8 @@ vc0rrhu	1100	Nikolayevka	RU.04
 vc0tzrp	4101	Malinovoye Ozero	RU.04
 vc0wy42	11467	Mikhaylovskoye	RU.04
 vc0x02x	1100	Bastan	RU.04
-vc18995	5931	Borodulikha	KZ.15
-vc1cert	8896	Zhezkent	KZ.15
+vc18995	5931	Borodulikha	KZ.12510143
+vc1cert	8896	Zhezkent	KZ.12510143
 vc1ev8s	5230	Veseloyarsk	RU.04
 vc1fjg1	15668	Gornyak	RU.04
 vc1h0v5	4744	Uglovskoye	RU.04
@@ -130141,7 +130202,7 @@ w0gfqfg	0	Calang	ID.01
 w0gfty7	0	Lageun	ID.01
 w0ggfbk	0	Lhokkruet	ID.01
 w0ggzgk	0	Blang Dalam	ID.01
-w0gtzqy	0	Lhoong	ID
+w0gtzqy	0	Lhoong	ID.01
 w0gufq8	0	Lamno	ID.01
 w0gxpm5	0	Lhoknga	ID.01
 w0gxqzz	0	Peukanbada	ID.01
@@ -130432,7 +130493,7 @@ w1mvphd	10136	Ban Ko Kaeo	TH.62
 w1mvtwh	0	Thalang	TH.62
 w1myjp3	5000	Ban Mai Khao	TH.62
 w1mzgcp	0	Thai Mueang	TH.61
-w1ngv3e	15000	Pantai Cenang	MY.08
+w1ngv3e	15000	Pantai Cenang	MY.02
 w1ngzzx	30212	Kuah	MY.02
 w1nuhr4	4160	Kampung Kok	MY.02
 w1nujn6	3000	Kuala Teriang	MY.02
@@ -130479,7 +130540,7 @@ w1qf5bx	0	Yan Ta Khao	TH.65
 w1qffxw	66713	Trang	TH.65
 w1qgh8e	0	Na Yong	TH.65
 w1qj72n	5713	Ban Phru Nai	TH.61
-w1qmb2x	8000	Ban Ao Nang	TH.61
+w1qmb2x	8000	Ban Ao Nang	TH.63
 w1qmfv8	31219	Krabi	TH.63
 w1qmuv3	12217	Nuea Khlong	TH.63
 w1qn5s2	0	Ko Yao	TH.61
@@ -130662,7 +130723,7 @@ w282v3r	92491	Semenyih	MY.12
 w28372h	69302	Kampong Baharu Balakong	MY.12
 w2838je	520698	Petaling Jaya	MY.12
 w283cgv	1453975	Kuala Lumpur	MY.14
-w283gv2	126285	Ampang	MY.12
+w283gv2	126285	Ampang	MY.14
 w284398	58674	Kampong Dungun	MY.07
 w284ugv	22579	Batu Arang	MY.12
 w284wcm	21185	Kuang	MY.12
@@ -130763,65 +130824,65 @@ w30p042	43690	Pattani	TH.69
 w30p49y	31111	Yaring	TH.69
 w30pj3p	0	Panare	TH.69
 w30q07g	14356	Sai Buri	TH.69
-w3cfjeu	15000	Dương Đông	VN
+w3cfjeu	15000	Dương Đông	VN.91
 w3cs7g7	156691	Sihanoukville	KH.28
 w3cs7vb	0	Mittakpheap	KH.28
 w3cuft8	0	Prey Nob	KH.28
 w3cxds9	0	Botum Sakor	KH.08
 w3cz2bx	0	Srae Ambel	KH.08
 w3czh74	0	Kampong Seila	KH.08
-w3d9q8n	0	Ngọc Hiển	VN
-w3d9v4t	0	Năm Căn	VN
+w3d9q8n	0	Ngọc Hiển	VN.96
+w3d9v4t	0	Năm Căn	VN.96
 w3dd3h3	0	Cai Doi Vam	VN
-w3ddveu	0	Cái Nước	VN
-w3desu7	0	Trần Văn Thời	VN
-w3dg1uc	0	Đầm Dơi	VN
-w3dgquj	0	Thị Trấn Gành Hào	VN
-w3dtpx4	0	Thới Bình	VN
-w3dts9x	0	U Minh	VN
-w3du0y9	111894	Cà Mau	VN
-w3dux9w	0	Thị Trấn Giá Rai	VN
-w3dvxy5	0	Thị Trấn Phước Long	VN
-w3dwsje	0	Thứ Mười Một	VN
-w3dxyfc	0	An Biên	VN
-w3dy54y	0	Vĩnh Thuận	VN
-w3dyrtd	0	Thị Trấn Ngan Dừa	VN
-w3dz7ef	0	Gò Quao	VN
-w3ec3vm	1500	Côn Sơn	VN
-w3ehgdh	0	Thị Trấn Hòa Bình	VN
-w3ehvgu	107911	Bạc Liêu	VN
-w3ejwhq	0	Phú Lộc	VN
-w3em59k	0	Vĩnh Châu	VN
-w3enzf1	0	Huỳnh Hữu Nghĩa	VN
-w3ep3rp	0	Nàng Mau	VN
-w3ep467	0	Long Mỹ	VN
-w3ep8j0	24477	Vị Thanh	VN
-w3epwh3	0	Phụng Hiệp	VN
-w3eq7u7	0	Mỹ Xuyên	VN
-w3eqe7w	114453	Sóc Trăng	VN
-w3eqwv3	0	Long Phú	VN
-w3er1vg	0	Châu Thành	VN
-w3erb48	0	Ngã Bảy	VN
-w3eref0	0	Kế Sách	VN
+w3ddveu	0	Cái Nước	VN.96
+w3desu7	0	Trần Văn Thời	VN.96
+w3dg1uc	0	Đầm Dơi	VN.96
+w3dgquj	0	Thị Trấn Gành Hào	VN.96
+w3dtpx4	0	Thới Bình	VN.96
+w3dts9x	0	U Minh	VN.96
+w3du0y9	111894	Cà Mau	VN.96
+w3dux9w	0	Thị Trấn Giá Rai	VN.96
+w3dvxy5	0	Thị Trấn Phước Long	VN.96
+w3dwsje	0	Thứ Mười Một	VN.91
+w3dxyfc	0	An Biên	VN.91
+w3dy54y	0	Vĩnh Thuận	VN.91
+w3dyrtd	0	Thị Trấn Ngan Dừa	VN.96
+w3dz7ef	0	Gò Quao	VN.91
+w3ec3vm	1500	Côn Sơn	VN.79
+w3ehgdh	0	Thị Trấn Hòa Bình	VN.96
+w3ehvgu	107911	Bạc Liêu	VN.96
+w3ejwhq	0	Phú Lộc	VN.92
+w3em59k	0	Vĩnh Châu	VN.92
+w3enzf1	0	Huỳnh Hữu Nghĩa	VN.92
+w3ep3rp	0	Nàng Mau	VN.92
+w3ep467	0	Long Mỹ	VN.92
+w3ep8j0	24477	Vị Thanh	VN.92
+w3epwh3	0	Phụng Hiệp	VN.92
+w3eq7u7	0	Mỹ Xuyên	VN.92
+w3eqe7w	114453	Sóc Trăng	VN.92
+w3eqwv3	0	Long Phú	VN.92
+w3er1vg	0	Châu Thành	VN.92
+w3erb48	0	Ngã Bảy	VN.92
+w3eref0	0	Kế Sách	VN.92
 w3erp2z	0	Cù Lao Dung	VN
-w3ewz3c	0	Duyên Hải	VN
-w3ex1vq	0	Trà Cú	VN
-w3exb6j	0	Tiểu Cần	VN
+w3ewz3c	0	Duyên Hải	VN.86
+w3ex1vq	0	Trà Cú	VN.86
+w3exb6j	0	Tiểu Cần	VN.86
 w3f5tu3	11658	Krong Kep	KH.26
 w3f5yuz	0	Damnak Chang’aeur	KH.26
-w3f6t29	0	Kiên Lương	VN
-w3f71dj	40000	Hà Tiên	VN
-w3f8znt	228356	Rạch Giá	VN
+w3f6t29	0	Kiên Lương	VN.91
+w3f71dj	40000	Hà Tiên	VN.91
+w3f8znt	228356	Rạch Giá	VN.91
 w3f9gwp	0	Ngoc Hon Doc	VN
-w3fb2fw	0	Minh Lương	VN
-w3fbkkp	0	Giồng Riềng	VN
-w3fcecf	0	Tân Hiệp	VN
-w3fcrje	0	Cờ Đỏ	VN
-w3fem2g	0	Tri Tôn	VN.01
-w3ff7ks	0	Núi Sập	VN.01
-w3ffnku	0	Vĩnh Thạnh	VN
-w3fgp4z	158153	Long Xuyên	VN.01
-w3fgqje	0	An Châu	VN.01
+w3fb2fw	0	Minh Lương	VN.91
+w3fbkkp	0	Giồng Riềng	VN.91
+w3fcecf	0	Tân Hiệp	VN.91
+w3fcrje	0	Cờ Đỏ	VN.92
+w3fem2g	0	Tri Tôn	VN.91
+w3ff7ks	0	Núi Sập	VN.91
+w3ffnku	0	Vĩnh Thạnh	VN.92
+w3fgp4z	158153	Long Xuyên	VN.91
+w3fgqje	0	An Châu	VN.91
 w3fh6ew	22691	Kampot	KH.21
 w3fhk6k	0	Kampot	KH.21
 w3fk14n	0	Kampong Trach	KH.21
@@ -130834,131 +130895,131 @@ w3fsd2w	0	Kiri Vongs	KH.19
 w3fsmw0	0	Nhà Bàng	VN.01
 w3fszgz	70239	Cho Dok	VN.01
 w3fttu2	0	Bourei Cholsar	KH.19
-w3ftx2u	0	An Phú	VN.01
+w3ftx2u	0	An Phú	VN.91
 w3fu4uc	0	Cái Dầu	VN.01
-w3fum2m	0	Phú Mỹ	VN.01
-w3fun8c	0	Chợ Mới	VN.01
-w3fv6vb	0	Tân Châu	VN.01
-w3fvzfv	0	Sa Rài	VN
+w3fum2m	0	Phú Mỹ	VN.91
+w3fun8c	0	Chợ Mới	VN.91
+w3fv6vb	0	Tân Châu	VN.91
+w3fvzfv	0	Sa Rài	VN.82
 w3fw2qc	44270	Phumĭ Véal Srê	KH.19
 w3fw82y	843931	Takeo	KH.19
 w3fxq9h	0	Koah Thum	KH.07
 w3fz4k7	0	Peam Chor	KH.14
 w3fzdd3	0	Leuk Daek	KH.07
 w3fzn5f	0	Preah Sdach	KH.14
-w3g07wt	0	Một Ngàn	VN
-w3g0rwm	0	Ngã Sáu	VN
-w3g0ueb	0	Phong Điền	VN
-w3g0ykt	0	Cái Răng	VN
-w3g1603	0	Thới Lai	VN
-w3g1e82	0	Ô Môn	VN
-w3g1p70	259598	Cần Thơ	VN
-w3g1q1v	0	Bình Thủy	VN
-w3g2dm9	0	Trà Ôn	VN
-w3g2jm4	0	Cầu Kè	VN
-w3g320c	0	Bình Minh	VN
-w3g3hj4	0	Tam Bình	VN
-w3g3ure	0	Long Hồ	VN
-w3g3ys5	0	Cái Nhum	VN
-w3g43mz	0	Thốt Nốt	VN
+w3g07wt	0	Một Ngàn	VN.92
+w3g0rwm	0	Ngã Sáu	VN.92
+w3g0ueb	0	Phong Điền	VN.92
+w3g0ykt	0	Cái Răng	VN.92
+w3g1603	0	Thới Lai	VN.92
+w3g1e82	0	Ô Môn	VN.92
+w3g1p70	259598	Cần Thơ	VN.92
+w3g1q1v	0	Bình Thủy	VN.92
+w3g2dm9	0	Trà Ôn	VN.86
+w3g2jm4	0	Cầu Kè	VN.86
+w3g320c	0	Bình Minh	VN.86
+w3g3hj4	0	Tam Bình	VN.86
+w3g3ure	0	Long Hồ	VN.86
+w3g3ys5	0	Cái Nhum	VN.86
+w3g43mz	0	Thốt Nốt	VN.92
 w3g46g4	23109	Thị Trấn Tân Thành	VN
-w3g4cnk	0	Lấp Vò	VN
+w3g4cnk	0	Lấp Vò	VN.82
 w3g4s2s	0	Lai Vung	VN
-w3g4w62	0	An Hòa	VN
-w3g4w93	203588	Sa Dec	VN
-w3g5e8p	63770	Cao Lãnh	VN
-w3g5mjh	0	Mỹ Thọ	VN
-w3g635s	0	Cái Tàu Hạ	VN
-w3g676w	103314	Vĩnh Long	VN
-w3g6qgc	0	Chợ Lách	VN
-w3g8efu	57408	Trà Vinh	VN
-w3g8hhc	0	Châu Thành	VN
-w3g8xg4	0	Thạnh Phú	VN
-w3g92mc	0	Vũng Liêm	VN
-w3g9esw	0	Mỏ Cày	VN
-w3g9xxg	0	Giồng Trôm	VN
-w3gc1s8	0	Ba Tri	VN
-w3gcgyf	0	Bình Đại	VN
-w3gd4wc	8887	Ấp Tân Ngãi	VN
-w3gdk8k	59442	Bến Tre	VN
-w3gds5q	0	Châu Thành	VN
-w3gdumb	122310	Mỹ Tho	VN.37
-w3gdysh	0	Chợ Gạo	VN.37
-w3ge7yj	0	Tân Hiệp	VN.37
-w3ge87r	0	Mỹ Phước	VN.37
-w3geqsz	0	Tầm Vu	VN.24
-w3gevw0	64801	Tân An	VN.24
-w3gez9u	0	Tân Trụ	VN.24
-w3gfc71	0	Vĩnh Bình	VN.37
-w3gfsq8	0	Tân Hòa	VN.37
-w3ggcc1	0	Cần Đước	VN.24
-w3gh06e	0	Thanh Bình	VN
-w3ghdnm	0	Tràm Chim	VN
-w3gjskk	0	Tân Hưng	VN.24
-w3gjznw	0	Vĩnh Hưng	VN.24
-w3gkm4v	0	Tân Thạnh	VN.24
+w3g4w62	0	An Hòa	VN.82
+w3g4w93	203588	Sa Dec	VN.82
+w3g5e8p	63770	Cao Lãnh	VN.82
+w3g5mjh	0	Mỹ Thọ	VN.82
+w3g635s	0	Cái Tàu Hạ	VN.82
+w3g676w	103314	Vĩnh Long	VN.86
+w3g6qgc	0	Chợ Lách	VN.86
+w3g8efu	57408	Trà Vinh	VN.86
+w3g8hhc	0	Châu Thành	VN.86
+w3g8xg4	0	Thạnh Phú	VN.86
+w3g92mc	0	Vũng Liêm	VN.86
+w3g9esw	0	Mỏ Cày	VN.86
+w3g9xxg	0	Giồng Trôm	VN.86
+w3gc1s8	0	Ba Tri	VN.86
+w3gcgyf	0	Bình Đại	VN.86
+w3gd4wc	8887	Ấp Tân Ngãi	VN.86
+w3gdk8k	59442	Bến Tre	VN.86
+w3gds5q	0	Châu Thành	VN.86
+w3gdumb	122310	Mỹ Tho	VN.82
+w3gdysh	0	Chợ Gạo	VN.82
+w3ge7yj	0	Tân Hiệp	VN.82
+w3ge87r	0	Mỹ Phước	VN.82
+w3geqsz	0	Tầm Vu	VN.80
+w3gevw0	64801	Tân An	VN.80
+w3gez9u	0	Tân Trụ	VN.80
+w3gfc71	0	Vĩnh Bình	VN.82
+w3gfsq8	0	Tân Hòa	VN.82
+w3ggcc1	0	Cần Đước	VN.80
+w3gh06e	0	Thanh Bình	VN.82
+w3ghdnm	0	Tràm Chim	VN.82
+w3gjskk	0	Tân Hưng	VN.80
+w3gjznw	0	Vĩnh Hưng	VN.80
+w3gkm4v	0	Tân Thạnh	VN.80
 w3gp2kd	0	Kampong Trabaek	KH.14
 w3gppd2	23956	Svay Rieng	KH.18
 w3gqckr	0	Svay Teab	KH.18
 w3gqqzt	0	Chantrea	KH.18
 w3gr2p3	0	Rumduol	KH.18
-w3gs8hn	0	Thạnh Hóa	VN.24
-w3gsm4p	0	Thủ Thừa	VN.24
-w3gtgnc	0	Đông Thành	VN.24
-w3gtvp7	0	Hậu Nghĩa	VN.24
-w3gu775	152200	Cần Giuộc	VN.24
-w3guce1	0	Tân Túc	VN.20
-w3guugm	0	Nhà Bè	VN.20
-w3guuy5	0	Quận Bảy	VN.20
-w3gv4u7	0	Quận Sáu	VN.20
-w3gv4xr	0	Quận Mười Một	VN.20
-w3gv5q0	0	Quận Năm	VN.20
-w3gv6e4	0	Quận Tân Phú	VN.20
-w3gv722	0	Quận Mười	VN.20
-w3gv79w	0	Quận Ba	VN.20
-w3gv7mp	0	Quận Phú Nhuận	VN.20
-w3gv7yw	0	Quận Bình Thạnh	VN.20
-w3gvcwk	0	Hóc Môn	VN.20
-w3gvd6m	3467331	Ho Chi Minh City	VN.20
-w3gvk0h	0	Quận Bốn	VN.20
-w3gvk48	0	Quận Một	VN.20
-w3gvmhs	0	Quận Hai	VN.20
-w3gvttk	0	Quận Chín	VN.20
-w3gvtwv	0	Thủ Đức	VN.20
-w3gwrmd	75000	Củ Chi	VN.20
-w3gwspz	0	Trảng Bàng	VN.33
-w3gx0nt	0	Bến Cầu	VN.33
-w3gx44d	0	Gò Dầu	VN.33
-w3gy6yv	91009	Thủ Dầu Một	VN.75
-w3gyh10	0	Lái Thiêu	VN.75
-w3gyj9e	0	Dĩ An	VN.75
-w3gyqb7	407208	Biên Hòa	VN
+w3gs8hn	0	Thạnh Hóa	VN.80
+w3gsm4p	0	Thủ Thừa	VN.80
+w3gtgnc	0	Đông Thành	VN.80
+w3gtvp7	0	Hậu Nghĩa	VN.80
+w3gu775	152200	Cần Giuộc	VN.80
+w3guce1	0	Tân Túc	VN.79
+w3guugm	0	Nhà Bè	VN.79
+w3guuy5	0	Quận Bảy	VN.79
+w3gv4u7	0	Quận Sáu	VN.79
+w3gv4xr	0	Quận Mười Một	VN.79
+w3gv5q0	0	Quận Năm	VN.79
+w3gv6e4	0	Quận Tân Phú	VN.79
+w3gv722	0	Quận Mười	VN.79
+w3gv79w	0	Quận Ba	VN.79
+w3gv7mp	0	Quận Phú Nhuận	VN.79
+w3gv7yw	0	Quận Bình Thạnh	VN.79
+w3gvcwk	0	Hóc Môn	VN.79
+w3gvd6m	3467331	Ho Chi Minh City	VN.79
+w3gvk0h	0	Quận Bốn	VN.79
+w3gvk48	0	Quận Một	VN.79
+w3gvmhs	0	Quận Hai	VN.79
+w3gvttk	0	Quận Chín	VN.79
+w3gvtwv	0	Thủ Đức	VN.79
+w3gwrmd	75000	Củ Chi	VN.79
+w3gwspz	0	Trảng Bàng	VN.80
+w3gx0nt	0	Bến Cầu	VN.80
+w3gx44d	0	Gò Dầu	VN.80
+w3gy6yv	91009	Thủ Dầu Một	VN.79
+w3gyh10	0	Lái Thiêu	VN.79
+w3gyj9e	0	Dĩ An	VN.79
+w3gyqb7	407208	Biên Hòa	VN.75
 w3gzn1b	0	Uyen Hung	VN
-w3u4ug2	209683	Vũng Tàu	VN
-w3u51z6	55137	Cần Giờ	VN.20
-w3u5wwv	0	Thành Phố Bà Rịa	VN
-w3u5xsv	0	Thị Trấn Long Điền	VN
+w3u4ug2	209683	Vũng Tàu	VN.79
+w3u51z6	55137	Cần Giờ	VN.79
+w3u5wwv	0	Thành Phố Bà Rịa	VN.79
+w3u5xsv	0	Thị Trấn Long Điền	VN.79
 w3u78vz	0	Phuoc Tho	VN
-w3u7gvz	0	Thị Trấn Phước Bửu	VN
+w3u7gvz	0	Thị Trấn Phước Bửu	VN.79
 w3uhjgc	221030	Thị Xã Phú Mỹ	VN
-w3uhk46	0	Thị Trấn Phú Mỹ	VN
-w3uj00n	0	Nhơn Trạch	VN
-w3uj3sn	0	Long Thành	VN
-w3uk86j	0	Thị Trấn Ngải Giao	VN
-w3un6fp	0	Trảng Bom	VN
-w3unq1m	0	Thống Nhất	VN
-w3up5ds	0	Vĩnh An	VN
-w3uq0mp	0	Long Khánh	VN
-w3uq5vp	0	Gia Ray	VN
-w3urxsd	0	Võ Xu	VN
-w3usskt	160652	La Gi	VN
-w3utwz4	0	Thuận Nam	VN
-w3ux43f	0	Tánh Linh	VN
-w3uy5vt	160652	Phan Thiết	VN
-w3uyuxc	0	Ma Lâm	VN
-w3v7yf6	0	Phú Quý	VN
-w3vpv4u	0	Chợ Lầu	VN
-w3vrf5f	0	Liên Hương	VN
+w3uhk46	0	Thị Trấn Phú Mỹ	VN.79
+w3uj00n	0	Nhơn Trạch	VN.75
+w3uj3sn	0	Long Thành	VN.75
+w3uk86j	0	Thị Trấn Ngải Giao	VN.79
+w3un6fp	0	Trảng Bom	VN.75
+w3unq1m	0	Thống Nhất	VN.75
+w3up5ds	0	Vĩnh An	VN.75
+w3uq0mp	0	Long Khánh	VN.75
+w3uq5vp	0	Gia Ray	VN.75
+w3urxsd	0	Võ Xu	VN.68
+w3usskt	160652	La Gi	VN.68
+w3utwz4	0	Thuận Nam	VN.68
+w3ux43f	0	Tánh Linh	VN.68
+w3uy5vt	160652	Phan Thiết	VN.68
+w3uyuxc	0	Ma Lâm	VN.68
+w3v7yf6	0	Phú Quý	VN.68
+w3vpv4u	0	Chợ Lầu	VN.68
+w3vrf5f	0	Liên Hương	VN.68
 w41fq7z	112050	Port Blair	IN.01
 w41ftcf	7410	Bamboo Flat	IN.01
 w4gr7wt	237089	Pathein	MM.03
@@ -131578,24 +131639,24 @@ w64upzk	61750	Kampong Cham	KH.02
 w64wx03	0	Baray	KH.05
 w64y58x	0	Chamkar Leu	KH.02
 w6503y0	0	Me Sang	KH.14
-w652kg0	0	Châu Thành	VN.33
-w652pn5	47966	Phú Khương	VN.33
-w652pn9	0	Hòa Thành	VN.33
-w652q6f	36456	Tây Ninh	VN.33
-w653sme	0	Tân Biên	VN.33
+w652kg0	0	Châu Thành	VN.80
+w652pn5	47966	Phú Khương	VN.80
+w652pn9	0	Hòa Thành	VN.80
+w652q6f	36456	Tây Ninh	VN.80
+w653sme	0	Tân Biên	VN.80
 w655u23	30000	Suong	KH.31
-w658c26	0	Dương Minh Châu	VN.33
-w658hk2	0	Dầu Tiếng	VN.75
-w6598nb	0	Tân Châu	VN.33
-w65c483	0	Chơn Thành	VN
-w65cpud	0	Tân Phú	VN
-w65f3bk	15000	Bình Long	VN
-w65g3s3	0	Lộc Ninh	VN
+w658c26	0	Dương Minh Châu	VN.80
+w658hk2	0	Dầu Tiếng	VN.79
+w6598nb	0	Tân Châu	VN.80
+w65c483	0	Chơn Thành	VN.75
+w65cpud	0	Tân Phú	VN.75
+w65f3bk	15000	Bình Long	VN.75
+w65g3s3	0	Lộc Ninh	VN.75
 w65j9x0	0	Stueng Trang	KH.02
 w65merj	0	Chhloung	KH.09
 w65qkbu	0	Preaek Prasab	KH.09
 w65rh92	19975	Kratié	KH.09
-w65un23	0	Bù Đốp	VN
+w65un23	0	Bù Đốp	VN.75
 w663eed	0	Stoung	KH.05
 w664wky	0	Chi Kraeng	KH.24
 w6653dn	0	Soutr Nikom	KH.24
@@ -131873,148 +131934,148 @@ w6fsm75	0	Chanuman	TH.77
 w6fz5b8	0	Ban Dônghén	LA.20
 w6g9mt4	5521	Salavan	LA.19
 w6gqh9u	0	Muang Phin	LA.20
-w6gysgh	0	Khe Sanh	VN
+w6gysgh	0	Khe Sanh	VN.44
 w6h185y	23978	Don Luan	VN
-w6h2hu0	0	Tân Phú	VN
-w6h2z0b	0	Ma Đa Gui	VN
-w6h3ghh	0	Đồng Nai	VN
-w6h3qp8	0	Đạ Tẻh	VN
-w6h70qs	0	Đức Phong	VN
-w6h9tnp	151915	Bảo Lộc	VN
-w6hcgk6	0	Di Linh	VN
-w6hdjug	0	Lộc Thắng	VN
-w6hgp1s	16036	Đinh Văn	VN
+w6h2hu0	0	Tân Phú	VN.75
+w6h2z0b	0	Ma Đa Gui	VN.68
+w6h3ghh	0	Đồng Nai	VN.68
+w6h3qp8	0	Đạ Tẻh	VN.68
+w6h70qs	0	Đức Phong	VN.75
+w6h9tnp	151915	Bảo Lộc	VN.68
+w6hcgk6	0	Di Linh	VN.68
+w6hdjug	0	Lộc Thắng	VN.68
+w6hgp1s	16036	Đinh Văn	VN.68
 w6hj24s	0	Kaev Seima	KH.10
 w6hnz5e	7944	Sen Monorom	KH.10
 w6hrkmp	0	Pechreada	KH.10
-w6hs696	0	Gia Nghĩa	VN.91
-w6ht8wy	0	Đắk Song	VN.91
+w6hs696	0	Gia Nghĩa	VN.68
+w6ht8wy	0	Đắk Song	VN.68
 w6hwc42	0	Tram de Dak Mil	VN.91
-w6hwy7z	0	Đắk Mâm	VN.91
-w6hxx5z	0	Ea T’ling	VN.91
+w6hwy7z	0	Đắk Mâm	VN.68
+w6hxx5z	0	Ea T’ling	VN.68
 w6hyte7	0	Lắk	VN
-w6hz42b	0	Buôn Trấp	VN
-w6j3wf2	0	Phước Dân	VN
-w6j4f07	161232	Đưc Trọng	VN
-w6j4uv5	0	Thạnh Mỹ	VN
-w6j5gwv	197000	Ðà Lạt	VN
-w6j6grw	0	Tân Sơn	VN
-w6j7q5s	0	Bác Ái	VN
-w6j9b15	91520	Phan Rang-Tháp Chàm	VN
-w6j9cq0	0	Khánh Hải	VN
-w6jegfp	146771	Cam Ranh	VN
-w6jh71k	0	Lạc Dương	VN
-w6jkr1w	0	Tô Hạp	VN
-w6jmyhj	0	Khánh Vĩnh	VN
-w6jp1hm	0	Krông Kmar	VN
-w6jsefr	0	Cam Lâm	VN
-w6jtdqz	0	Diên Khánh	VN
-w6jtsv0	283441	Nha Trang	VN
-w6jx54n	0	Ninh Hòa	VN
-w6kb46n	146975	Buôn Ma Thuột	VN
-w6kbgme	0	Quảng Phú	VN
-w6kdqfx	0	Ea Súp	VN
-w6kgn7u	0	Ea Drăng	VN
+w6hz42b	0	Buôn Trấp	VN.66
+w6j3wf2	0	Phước Dân	VN.56
+w6j4f07	161232	Đưc Trọng	VN.68
+w6j4uv5	0	Thạnh Mỹ	VN.68
+w6j5gwv	197000	Ðà Lạt	VN.68
+w6j6grw	0	Tân Sơn	VN.56
+w6j7q5s	0	Bác Ái	VN.56
+w6j9b15	91520	Phan Rang-Tháp Chàm	VN.56
+w6j9cq0	0	Khánh Hải	VN.56
+w6jegfp	146771	Cam Ranh	VN.56
+w6jh71k	0	Lạc Dương	VN.68
+w6jkr1w	0	Tô Hạp	VN.56
+w6jmyhj	0	Khánh Vĩnh	VN.56
+w6jp1hm	0	Krông Kmar	VN.66
+w6jsefr	0	Cam Lâm	VN.56
+w6jtdqz	0	Diên Khánh	VN.56
+w6jtsv0	283441	Nha Trang	VN.56
+w6jx54n	0	Ninh Hòa	VN.56
+w6kb46n	146975	Buôn Ma Thuột	VN.66
+w6kbgme	0	Quảng Phú	VN.66
+w6kdqfx	0	Ea Súp	VN.66
+w6kgn7u	0	Ea Drăng	VN.66
 w6khf2h	19205	Lumphat	KH.23
 w6kjzeq	0	Bar Kaev	KH.23
 w6kmf8x	0	Ou Ya Dav	KH.23
 w6kn4t1	17000	Banlung	KH.23
 w6kn6xy	0	Ou Chum	KH.23
 w6kqcs7	0	Andoung Meas	KH.23
-w6kvgkm	0	Chư Sê	VN
-w6kwd9j	0	Chư Ty	VN
-w6kwr02	0	Chư Prông	VN
-w6kxqjf	0	Ia Kha	VN
-w6kz99e	114225	Pleiku	VN
-w6kzs5s	0	Đăk Đoa	VN
-w6kzz79	0	Kon Dơng	VN
-w6m026q	0	Phước An	VN
-w6m0ggd	0	Ea Kar	VN
-w6m19mv	0	Krông Năng	VN
-w6m2d82	0	M’Đrăk	VN
-w6m3y4b	0	Hai Riêng	VN
-w6m6pzs	0	Củng Sơn	VN
-w6m7163	0	Phú Túc	VN
-w6m8jqs	0	Vạn Giã	VN
-w6mdrxv	69596	Tuy Hòa	VN
-w6metq8	0	Chí Thạnh	VN
-w6mh5rr	0	A Yun Pa	VN
-w6mhgzw	0	Ia Pa	VN
-w6mnme9	0	Kông Chro	VN
-w6mrns0	0	Phú Phong	VN.46
+w6kvgkm	0	Chư Sê	VN.52
+w6kwd9j	0	Chư Ty	VN.52
+w6kwr02	0	Chư Prông	VN.52
+w6kxqjf	0	Ia Kha	VN.52
+w6kz99e	114225	Pleiku	VN.52
+w6kzs5s	0	Đăk Đoa	VN.52
+w6kzz79	0	Kon Dơng	VN.52
+w6m026q	0	Phước An	VN.66
+w6m0ggd	0	Ea Kar	VN.66
+w6m19mv	0	Krông Năng	VN.66
+w6m2d82	0	M’Đrăk	VN.66
+w6m3y4b	0	Hai Riêng	VN.66
+w6m6pzs	0	Củng Sơn	VN.66
+w6m7163	0	Phú Túc	VN.52
+w6m8jqs	0	Vạn Giã	VN.56
+w6mdrxv	69596	Tuy Hòa	VN.66
+w6metq8	0	Chí Thạnh	VN.66
+w6mh5rr	0	A Yun Pa	VN.52
+w6mhgzw	0	Ia Pa	VN.52
+w6mnme9	0	Kông Chro	VN.52
+w6mrns0	0	Phú Phong	VN.52
 w6ms4g6	0	La Hai	VN
-w6mst3w	94066	Sông Cầu	VN
-w6mt2r3	0	Vân Canh	VN.46
-w6mwfzf	0	An Nhơn	VN.46
-w6mwm7y	210338	Qui Nhon	VN.46
-w6mwsjh	0	Tuy Phước	VN.46
-w6mx9tj	0	Phù Cát	VN.46
-w6s9uzu	0	Sa Thầy	VN
-w6sb0yu	0	Phú Hòa	VN
-w6sc9v0	47409	Kon Tum	VN
-w6sdxf1	0	Đắk Hà	VN
-w6sedky	0	Plei Kần	VN
-w6semuv	0	Đắk Tô	VN
-w6sfx0z	0	Đắk Rve	VN
+w6mst3w	94066	Sông Cầu	VN.66
+w6mt2r3	0	Vân Canh	VN.52
+w6mwfzf	0	An Nhơn	VN.52
+w6mwm7y	210338	Qui Nhon	VN.52
+w6mwsjh	0	Tuy Phước	VN.52
+w6mx9tj	0	Phù Cát	VN.52
+w6s9uzu	0	Sa Thầy	VN.51
+w6sb0yu	0	Phú Hòa	VN.52
+w6sc9v0	47409	Kon Tum	VN.51
+w6sdxf1	0	Đắk Hà	VN.51
+w6sedky	0	Plei Kần	VN.51
+w6semuv	0	Đắk Tô	VN.51
+w6sfx0z	0	Đắk Rve	VN.51
 w6sh32e	0	Ban Fangdèng	LA.01
 w6sh32g	0	Xaysetha	LA.01
 w6sm2y8	0	Sanaxy	LA.01
 w6srbzt	0	Dak Cheung	LA.26
-w6stgd6	0	Đắk Glei	VN
-w6sxugs	0	Khâm Đức	VN
-w6szq87	0	Trà My	VN
-w6t0rnz	0	K Bang	VN
-w6t272m	0	Vĩnh Thạnh	VN.46
-w6t3xwc	0	Hoài Ân	VN.46
-w6t501z	0	Măng Đen	VN
-w6t7fr8	0	Ba Tơ	VN
-w6t7ju5	0	An Lão	VN.46
-w6t897y	0	Phù Mỹ	VN.46
-w6td0dw	0	Bồng Sơn	VN.46
-w6tjs63	0	Sơn Hà	VN
-w6tkcw7	0	Minh Long	VN
+w6stgd6	0	Đắk Glei	VN.51
+w6sxugs	0	Khâm Đức	VN.48
+w6szq87	0	Trà My	VN.48
+w6t0rnz	0	K Bang	VN.52
+w6t272m	0	Vĩnh Thạnh	VN.52
+w6t3xwc	0	Hoài Ân	VN.52
+w6t501z	0	Măng Đen	VN.51
+w6t7fr8	0	Ba Tơ	VN.51
+w6t7ju5	0	An Lão	VN.52
+w6t897y	0	Phù Mỹ	VN.52
+w6td0dw	0	Bồng Sơn	VN.52
+w6tjs63	0	Sơn Hà	VN.51
+w6tkcw7	0	Minh Long	VN.51
 w6tkr2t	0	Pho Duc	VN
-w6tme6c	0	Nghĩa Hành	VN
-w6tmjf2	0	Mộ Đức	VN
-w6tmu6h	0	Tư Nghĩa	VN
-w6tn3c9	0	Tây Trà	VN
-w6tnv35	0	Trà Bồng	VN
-w6tq58s	32992	Quảng Ngãi	VN
-w6tq5xw	0	Sơn Tịnh	VN
-w6tr4bv	0	Bình Sơn	VN
-w6trb97	0	Núi Thành	VN
-w6tx7n3	0	Lý Sơn	VN
-w6u9tfu	0	Thạnh Mỹ	VN
+w6tme6c	0	Nghĩa Hành	VN.51
+w6tmjf2	0	Mộ Đức	VN.51
+w6tmu6h	0	Tư Nghĩa	VN.51
+w6tn3c9	0	Tây Trà	VN.51
+w6tnv35	0	Trà Bồng	VN.51
+w6tq58s	32992	Quảng Ngãi	VN.51
+w6tq5xw	0	Sơn Tịnh	VN.51
+w6tr4bv	0	Bình Sơn	VN.51
+w6trb97	0	Núi Thành	VN.48
+w6tx7n3	0	Lý Sơn	VN.51
+w6u9tfu	0	Thạnh Mỹ	VN.48
 w6ubshw	0	Doug An	VN
 w6ucnt7	0	Quế Sơn	VN
-w6ud9df	0	Prao	VN
-w6uegpm	0	Khe Tre	VN.66
-w6ufk77	0	Đại Lộc	VN
-w6ufp98	0	Duy Xuyên	VN
+w6ud9df	0	Prao	VN.48
+w6uegpm	0	Khe Tre	VN.46
+w6ufk77	0	Đại Lộc	VN.48
+w6ufp98	0	Duy Xuyên	VN.48
 w6ufrkk	0	Quang Nam	VN
-w6ufuy2	0	Hòa Vang	VN
-w6ugmjy	0	Liên Chiểu	VN
-w6ugmvw	0	Thanh Khê	VN
-w6ugn5z	0	Cẩm Lệ	VN
-w6ugp7e	0	Ngũ Hành Sơn	VN
-w6ugqgu	0	Sơn Trà	VN
-w6ugqth	752493	Da Nang	VN
-w6uk84m	0	A Lưới	VN.66
-w6unbq1	0	Krông Klang	VN
-w6updey	0	Cam Lộ	VN
-w6upqse	0	Ái Tử	VN
-w6uptjk	17662	Ðông Hà	VN
-w6uq74u	0	Phong Điền	VN.66
-w6uqbwc	0	Hải Lăng	VN
-w6uqj8m	0	Hương Trà	VN.66
-w6uqq3q	0	Sịa	VN.66
+w6ufuy2	0	Hòa Vang	VN.48
+w6ugmjy	0	Liên Chiểu	VN.48
+w6ugmvw	0	Thanh Khê	VN.48
+w6ugn5z	0	Cẩm Lệ	VN.48
+w6ugp7e	0	Ngũ Hành Sơn	VN.48
+w6ugqgu	0	Sơn Trà	VN.48
+w6ugqth	752493	Da Nang	VN.48
+w6uk84m	0	A Lưới	VN.46
+w6unbq1	0	Krông Klang	VN.44
+w6updey	0	Cam Lộ	VN.44
+w6upqse	0	Ái Tử	VN.44
+w6uptjk	17662	Ðông Hà	VN.44
+w6uq74u	0	Phong Điền	VN.46
+w6uqbwc	0	Hải Lăng	VN.44
+w6uqj8m	0	Hương Trà	VN.46
+w6uqq3q	0	Sịa	VN.46
 w6usw7s	0	Phú Lộc	VN.66
-w6ut8ku	287217	Huế	VN.66
-w6ute0e	0	Phú Vang	VN.66
-w6v00ee	0	Tiên Phước	VN
-w6v06zw	0	Phú Ninh	VN
-w6v0s7h	59000	Tam Kỳ	VN
-w6v1994	0	Hà Lam	VN
+w6ut8ku	287217	Huế	VN.46
+w6ute0e	0	Phú Vang	VN.46
+w6v00ee	0	Tiên Phước	VN.48
+w6v06zw	0	Phú Ninh	VN.48
+w6v0s7h	59000	Tam Kỳ	VN.48
+w6v1994	0	Hà Lam	VN.48
 w6v434z	32757	Hội An	VN
 w702n3w	16079	Phu Kradueng	TH.18
 w70392j	0	Phu Luang	TH.18
@@ -132123,44 +132184,44 @@ w74kh66	0	Muang Hinboun	LA.15
 w74n5qr	0	Ban Phaeng	TH.73
 w74pg2v	3466	Ban Nahin	LA.23
 w74rxjy	0	Muang Khamkeut	LA.23
-w75cyp6	0	Kiến Giang	VN
-w75g48m	0	Quán Hàu	VN
+w75cyp6	0	Kiến Giang	VN.44
+w75g48m	0	Quán Hàu	VN.44
 w75g6hp	31040	Kwang Binh	VN
 w75m73j	0	Oui Dat	VN
-w75msxt	0	Đồng Lê	VN
-w75pmkb	0	Hương Khê	VN.52
-w75ru47	0	Cẩm Xuyên	VN.52
-w75svxz	0	Ba Đồn	VN
-w75u01p	0	Hoàn Lão	VN
-w75wfbh	0	Kỳ Anh	VN.52
-w76cqfr	0	Phố Châu	VN.52
+w75msxt	0	Đồng Lê	VN.44
+w75pmkb	0	Hương Khê	VN.42
+w75ru47	0	Cẩm Xuyên	VN.42
+w75svxz	0	Ba Đồn	VN.44
+w75u01p	0	Hoàn Lão	VN.44
+w75wfbh	0	Kỳ Anh	VN.42
+w76cqfr	0	Phố Châu	VN.42
 w76eyt6	0	Anh Son	VN
-w76fuft	0	Thanh Chương	VN
-w76m96f	0	Hòa Bình	VN
-w76n653	0	Mường Xén	VN
-w76s6eu	0	Con Cuông	VN
-w76u77t	0	Tân Kỳ	VN
-w76vcqp	0	Quỳ Hợp	VN
-w76xe2z	0	Kim Sơn	VN
-w76xprr	0	Quỳ Châu	VN
-w76zz5d	0	Yên Cát	VN
-w7708fe	0	Vũ Quang	VN.52
-w770znf	0	Nghèn	VN.52
-w7716x5	0	Đức Thọ	VN.52
-w7722zv	0	Thạch Hà	VN.52
-w7723gn	27728	Hà Tĩnh	VN.52
+w76fuft	0	Thanh Chương	VN.40
+w76m96f	0	Hòa Bình	VN.40
+w76n653	0	Mường Xén	VN.40
+w76s6eu	0	Con Cuông	VN.40
+w76u77t	0	Tân Kỳ	VN.40
+w76vcqp	0	Quỳ Hợp	VN.40
+w76xe2z	0	Kim Sơn	VN.40
+w76xprr	0	Quỳ Châu	VN.40
+w76zz5d	0	Yên Cát	VN.38
+w7708fe	0	Vũ Quang	VN.42
+w770znf	0	Nghèn	VN.42
+w7716x5	0	Đức Thọ	VN.42
+w7722zv	0	Thạch Hà	VN.42
+w7723gn	27728	Hà Tĩnh	VN.42
 w7742ev	0	Nam Đàn	VN
-w7745xh	0	Hưng Nguyên	VN
-w774hw0	107082	Yên Vinh	VN
-w774jp6	163759	Vinh	VN
+w7745xh	0	Hưng Nguyên	VN.40
+w774hw0	107082	Yên Vinh	VN.40
+w774jp6	163759	Vinh	VN.40
 w774nt2	0	Nghi Xuân	VN.52
-w774u49	0	Quán Hành	VN
+w774u49	0	Quán Hành	VN.40
 w775fyx	0	Diễn Châu	VN
-w77h049	0	Yên Thành	VN
-w77hgtq	0	Cầu Giát	VN
-w77nxh1	0	Tĩnh Gia	VN
-w77pdmz	0	Bến Sung	VN
-w77psh7	0	Nông Cống	VN
+w77h049	0	Yên Thành	VN.40
+w77hgtq	0	Cầu Giát	VN.40
+w77nxh1	0	Tĩnh Gia	VN.38
+w77pdmz	0	Bến Sung	VN.38
+w77psh7	0	Nông Cống	VN.38
 w788mhy	0	Ban Xiang-Ngeun	LA.17
 w789hhh	47378	Luang Prabang	LA.17
 w78hu3z	0	Muang Nalè	LA.16
@@ -132171,239 +132232,239 @@ w78zut4	0	Khoa	LA.18
 w79e9he	0	Viengthong	LA.03
 w79fek5	0	Huameung	LA.03
 w79upse	38992	Xam Nua	LA.03
-w79zbbh	0	Sông Mã	VN
+w79zbbh	0	Sông Mã	VN.14
 w7b4nu4	0	Mengla	CN.29
 w7be76g	13500	Phôngsali	LA.18
-w7by5rz	0	Mường Nhé	VN.92
+w7by5rz	0	Mường Nhé	VN.11
 w7c03w4	0	Ban Namnga	LA.18
-w7c2bw5	0	Thị Trấn Điện Biên	VN.92
-w7c38m5	40282	Dien Bien Phu	VN.92
-w7c3huf	0	Điện Biên Đông	VN.92
-w7c6kvs	0	Mường Ảng	VN.92
-w7c7f19	0	Mường Chà	VN.92
-w7c9zwb	0	Thị Trấn Thuận Châu	VN
-w7cckdp	19054	Sơn La	VN
-w7cdc6m	0	Thị Trấn Tuần Giáo	VN.92
-w7cfrjn	0	Ít Ong	VN
-w7ckre5	0	Thị Trấn Tủa Chùa	VN.92
-w7cp7dr	0	Thị Trấn Mường Tè	VN
-w7crjps	0	Thị Trấn Sìn Hồ	VN
-w7csk8q	0	Mường Chiên	VN
-w7cugve	0	Than Uyên	VN
-w7cwynf	0	Tam Đường	VN
-w7cx6jp	0	Lai Châu	VN
-w7cygw4	2324	Lao Chải	VN
-w7cz54c	10554	Sa Pa	VN
-w7czvvm	36502	Lào Cai	VN
+w7c2bw5	0	Thị Trấn Điện Biên	VN.11
+w7c38m5	40282	Dien Bien Phu	VN.11
+w7c3huf	0	Điện Biên Đông	VN.11
+w7c6kvs	0	Mường Ảng	VN.11
+w7c7f19	0	Mường Chà	VN.11
+w7c9zwb	0	Thị Trấn Thuận Châu	VN.14
+w7cckdp	19054	Sơn La	VN.14
+w7cdc6m	0	Thị Trấn Tuần Giáo	VN.11
+w7cfrjn	0	Ít Ong	VN.14
+w7ckre5	0	Thị Trấn Tủa Chùa	VN.11
+w7cp7dr	0	Thị Trấn Mường Tè	VN.12
+w7crjps	0	Thị Trấn Sìn Hồ	VN.12
+w7csk8q	0	Mường Chiên	VN.14
+w7cugve	0	Than Uyên	VN.12
+w7cwynf	0	Tam Đường	VN.12
+w7cx6jp	0	Lai Châu	VN.12
+w7cygw4	2324	Lao Chải	VN.15
+w7cz54c	10554	Sa Pa	VN.15
+w7czvvm	36502	Lào Cai	VN.15
 w7d36qg	0	Xamtay	LA.03
 w7d5wrj	0	Viengxay	LA.03
-w7dcjpp	0	Thường Xuân	VN
-w7dek04	0	Quan Sơn	VN
-w7dezwg	0	Quan Hóa	VN
-w7dfdv7	0	Lang Chánh	VN
-w7dfm9w	0	Ngọc Lặc	VN
-w7dgf81	0	Cành Nàng	VN
+w7dcjpp	0	Thường Xuân	VN.38
+w7dek04	0	Quan Sơn	VN.38
+w7dezwg	0	Quan Hóa	VN.38
+w7dfdv7	0	Lang Chánh	VN.38
+w7dfm9w	0	Ngọc Lặc	VN.38
+w7dgf81	0	Cành Nàng	VN.38
 w7dh5dv	0	Viangxai	LA.03
-w7dku30	0	Mường Lát	VN
-w7dptrm	0	Yên Châu	VN
-w7dqsez	0	Mộc Châu	VN
-w7durmm	0	Vụ Bản	VN
-w7dv78w	0	Mường Khến	VN
-w7dvu9h	0	Cao Phong	VN
-w7dyg0e	0	Đà Bắc	VN
-w7dymj8	105260	Hòa Bình	VN
-w7dyv67	0	Kỳ Sơn	VN
-w7e0epf	0	Triệu Sơn	VN
-w7e0pps	0	Quảng Xương	VN
-w7e0wpb	0	Rừng Thông	VN
-w7e0wu2	112473	Thanh Hóa	VN
-w7e13hq	0	Thọ Xuân	VN
-w7e1hu0	0	Vạn Hà	VN
-w7e1s5s	0	Quán Lào	VN
-w7e2bz1	0	Bút Sơn	VN
-w7e333r	0	Hậu Lộc	VN
-w7e3bep	0	Hà Trung	VN
-w7e3g6j	0	Nga Sơn	VN
-w7e456f	0	Vĩnh Lộc	VN
-w7e4bnb	0	Cẩm Thủy	VN
-w7e4s8t	0	Kim Tân	VN
-w7e5w7w	0	Nho Quan	VN
-w7e60zj	53754	Bỉm Sơn	VN
-w7e6djq	0	Tam Điệp	VN
-w7e6mcr	0	Phát Diệm	VN
-w7e6snr	0	Yên Thịnh	VN
-w7e6v6r	0	Yên Ninh	VN
+w7dku30	0	Mường Lát	VN.38
+w7dptrm	0	Yên Châu	VN.14
+w7dqsez	0	Mộc Châu	VN.14
+w7durmm	0	Vụ Bản	VN.25
+w7dv78w	0	Mường Khến	VN.25
+w7dvu9h	0	Cao Phong	VN.25
+w7dyg0e	0	Đà Bắc	VN.25
+w7dymj8	105260	Hòa Bình	VN.25
+w7dyv67	0	Kỳ Sơn	VN.25
+w7e0epf	0	Triệu Sơn	VN.38
+w7e0pps	0	Quảng Xương	VN.38
+w7e0wpb	0	Rừng Thông	VN.38
+w7e0wu2	112473	Thanh Hóa	VN.38
+w7e13hq	0	Thọ Xuân	VN.38
+w7e1hu0	0	Vạn Hà	VN.38
+w7e1s5s	0	Quán Lào	VN.38
+w7e2bz1	0	Bút Sơn	VN.38
+w7e333r	0	Hậu Lộc	VN.38
+w7e3bep	0	Hà Trung	VN.38
+w7e3g6j	0	Nga Sơn	VN.38
+w7e456f	0	Vĩnh Lộc	VN.38
+w7e4bnb	0	Cẩm Thủy	VN.38
+w7e4s8t	0	Kim Tân	VN.38
+w7e5w7w	0	Nho Quan	VN.37
+w7e60zj	53754	Bỉm Sơn	VN.38
+w7e6djq	0	Tam Điệp	VN.37
+w7e6mcr	0	Phát Diệm	VN.37
+w7e6snr	0	Yên Thịnh	VN.37
+w7e6v6r	0	Yên Ninh	VN.37
 w7e75xu	36864	Ninh Bình	VN
-w7e76zr	0	Thiên Tồn	VN
-w7e7b25	0	Me	VN
+w7e76zr	0	Thiên Tồn	VN.37
+w7e7b25	0	Me	VN.37
 w7e7ske	0	Lâm	VN.82
-w7e7tve	0	Gôi	VN.82
-w7edfvd	0	Yên Định	VN.82
+w7e7tve	0	Gôi	VN.37
+w7edfvd	0	Yên Định	VN.37
 w7ee035	0	Lien De	VN.82
-w7ee7wj	0	Xuân Trường	VN.82
-w7ee8js	0	Nam Giang	VN.82
-w7eed5u	0	Cổ Lễ	VN.82
-w7eeqhm	0	Ngô Đồng	VN.82
-w7eeypd	0	Thanh Nê	VN
-w7eh52x	0	Hàng Trạm	VN
-w7ehx41	0	Chi Nê	VN
-w7ej9e3	0	Bo	VN
-w7ejwmb	0	Đại Nghĩa	VN.44
-w7ejyyt	0	Vân Đình	VN.44
-w7ek7p0	0	Thanh Lưu	VN.80
-w7ekfh4	31801	Phủ Lý	VN.80
-w7ekq3j	0	Mỹ Lộc	VN.82
-w7eks63	0	Bình Mỹ	VN.80
-w7ekuwz	0	Vĩnh Trụ	VN.80
-w7em14w	0	Quế	VN.80
-w7em7vd	0	Hòa Mạc	VN.80
-w7emmq8	40273	Hưng Yên	VN
-w7emvrw	0	Lương Bằng	VN
-w7emyb8	0	Vương	VN
-w7en9r9	0	Lương Sơn	VN
-w7enwu5	0	Kim Bài	VN.44
-w7ep7vj	0	Quốc Oai	VN.44
-w7epf92	0	Liên Quan	VN.44
-w7epj31	0	Chúc Sơn	VN.44
-w7epr19	50877	Hà Đông	VN.44
-w7eprtc	0	Thanh Xuân	VN.44
-w7epur4	0	Phùng	VN.44
-w7epv7t	0	Trôi	VN.44
-w7epwy0	0	Cầu Diễn	VN.44
-w7epxsc	0	Cầu Giấy	VN.44
-w7epzg2	0	Tây Hồ	VN.44
-w7eq40e	0	Phú Xuyên	VN.44
-w7eq8zj	0	Thường Tín	VN.44
-w7eqe9d	0	Khoái Châu	VN
-w7eqqjv	0	Ân Thi	VN
-w7equfh	0	Yên Mỹ	VN
-w7eqzqw	0	Kẻ Sặt	VN.79
-w7er0t1	0	Văn Điển	VN.44
-w7er4s8	0	Văn Giang	VN
-w7er7ex	0	Như Quỳnh	VN
+w7ee7wj	0	Xuân Trường	VN.37
+w7ee8js	0	Nam Giang	VN.37
+w7eed5u	0	Cổ Lễ	VN.37
+w7eeqhm	0	Ngô Đồng	VN.37
+w7eeypd	0	Thanh Nê	VN.33
+w7eh52x	0	Hàng Trạm	VN.25
+w7ehx41	0	Chi Nê	VN.25
+w7ej9e3	0	Bo	VN.25
+w7ejwmb	0	Đại Nghĩa	VN.01
+w7ejyyt	0	Vân Đình	VN.01
+w7ek7p0	0	Thanh Lưu	VN.37
+w7ekfh4	31801	Phủ Lý	VN.37
+w7ekq3j	0	Mỹ Lộc	VN.37
+w7eks63	0	Bình Mỹ	VN.37
+w7ekuwz	0	Vĩnh Trụ	VN.37
+w7em14w	0	Quế	VN.37
+w7em7vd	0	Hòa Mạc	VN.37
+w7emmq8	40273	Hưng Yên	VN.33
+w7emvrw	0	Lương Bằng	VN.33
+w7emyb8	0	Vương	VN.33
+w7en9r9	0	Lương Sơn	VN.25
+w7enwu5	0	Kim Bài	VN.01
+w7ep7vj	0	Quốc Oai	VN.01
+w7epf92	0	Liên Quan	VN.01
+w7epj31	0	Chúc Sơn	VN.01
+w7epr19	50877	Hà Đông	VN.01
+w7eprtc	0	Thanh Xuân	VN.01
+w7epur4	0	Phùng	VN.01
+w7epv7t	0	Trôi	VN.01
+w7epwy0	0	Cầu Diễn	VN.01
+w7epxsc	0	Cầu Giấy	VN.01
+w7epzg2	0	Tây Hồ	VN.01
+w7eq40e	0	Phú Xuyên	VN.01
+w7eq8zj	0	Thường Tín	VN.01
+w7eqe9d	0	Khoái Châu	VN.33
+w7eqqjv	0	Ân Thi	VN.33
+w7equfh	0	Yên Mỹ	VN.33
+w7eqzqw	0	Kẻ Sặt	VN.31
+w7er0t1	0	Văn Điển	VN.01
+w7er4s8	0	Văn Giang	VN.33
+w7er7ex	0	Như Quỳnh	VN.33
 w7er84x	0	Đống Đa	VN.44
-w7er87r	1431270	Hanoi	VN.44
+w7er87r	1431270	Hanoi	VN.01
 w7er897	0	Hai BàTrưng	VN.44
-w7er8sn	0	Hoàn Kiếm	VN.44
-w7erddk	0	Trâu Quỳ	VN.44
-w7erfyn	4000	Phù Ninh	VN.15
-w7erj7k	0	Bẩn Yên Nhân	VN
-w7ery43	0	Hồ	VN
-w7es0pg	193499	Nam Định	VN.82
-w7es68q	0	Vũ Thư	VN
-w7es7ff	53071	Thái Bình	VN
-w7espd9	0	Tiền Hải	VN
-w7esunj	0	Đông Hưng	VN
-w7et1hq	0	Hưng Hà	VN
-w7etbjt	0	Trần Cao	VN
-w7ete93	0	Quỳnh Côi	VN
-w7etvju	0	Ninh Giang	VN.79
+w7er8sn	0	Hoàn Kiếm	VN.01
+w7erddk	0	Trâu Quỳ	VN.01
+w7erfyn	4000	Phù Ninh	VN.01
+w7erj7k	0	Bẩn Yên Nhân	VN.33
+w7ery43	0	Hồ	VN.24
+w7es0pg	193499	Nam Định	VN.37
+w7es68q	0	Vũ Thư	VN.33
+w7es7ff	53071	Thái Bình	VN.33
+w7espd9	0	Tiền Hải	VN.33
+w7esunj	0	Đông Hưng	VN.33
+w7et1hq	0	Hưng Hà	VN.33
+w7etbjt	0	Trần Cao	VN.33
+w7ete93	0	Quỳnh Côi	VN.33
+w7etvju	0	Ninh Giang	VN.31
 w7eucn9	0	Giemdiem	VN
-w7evbsy	0	Tiên Lãng	VN
-w7ew38n	0	Thanh Miện	VN.79
-w7ewdyv	0	Gia Lộc	VN.79
-w7ewmq4	0	Tứ Kỳ	VN.79
-w7ewvu3	0	Thanh Hà	VN.79
-w7ex1dx	0	Lai Cách	VN.79
-w7ex5sj	58030	Hải Dương	VN.79
-w7ex7tr	0	Nam Sách	VN.79
-w7ex8dk	0	Thứa	VN
-w7exb1d	0	Gia Bình	VN
-w7exr8j	0	Phú Thái	VN.79
-w7ey2wx	0	An Lão	VN
-w7ey539	0	Núi Đối	VN
-w7eydn1	0	An Dương	VN
-w7eyewk	602695	Haiphong	VN
-w7eygrt	0	Núi Đèo	VN
-w7ez2tp	0	Kinh Môn	VN.79
-w7eznk7	0	Quảng Yên	VN
-w7eztt5	63829	Thành Phố Uông Bí	VN
-w7f08fz	0	Hát Lót	VN
-w7f2b7v	0	Bắc Yên	VN
-w7f2vnz	0	Phù Yên	VN
-w7f4p5y	0	Thị Trấn Trạm Tấu	VN
-w7f6sj7	0	Sơn Thịnh	VN
-w7f9qwh	0	Yên Lập	VN
-w7fb7yc	0	Thanh Thủy	VN
-w7fb97h	0	Thanh Sơn	VN
-w7fbuj3	0	Hưng Hóa	VN
-w7fbwfy	0	Tây Đằng	VN.44
-w7fc7cn	0	Lâm Thao	VN
-w7fcb7s	0	Sông Thao	VN
-w7fcdrs	0	Phú Thọ	VN
-w7fcq3x	93475	Việt Trì	VN
-w7fcu2y	0	Phong Châu	VN
-w7fczfd	0	Lập Thạch	VN.86
-w7fdtmq	0	Hạ Hòa	VN
-w7fec2t	0	Cổ Phúc	VN
-w7fee6d	96540	Yên Bái	VN
-w7ff299	0	Thanh Ba	VN
-w7fg183	0	Đoan Hùng	VN
-w7fgqmv	0	Sơn Dương	VN.68
-w7fh29g	0	Mù Cang Chải	VN
-w7fjsm1	0	Thị Trấn Khánh Yên	VN
-w7fnfz4	0	Thị Trấn Phố Lu	VN
-w7fq3rt	0	Thị Trấn Phố Ràng	VN
-w7fr7z8	0	Yên Bình	VN
-w7ftb11	0	Thị Trấn Yên Thế	VN
-w7ftw0g	0	Thị Trấn Tân Yên	VN.68
-w7fu4hy	36430	Tuyên Quang	VN.68
-w7fvgx0	0	Thị Trấn Vĩnh Lộc	VN.68
+w7evbsy	0	Tiên Lãng	VN.31
+w7ew38n	0	Thanh Miện	VN.31
+w7ewdyv	0	Gia Lộc	VN.31
+w7ewmq4	0	Tứ Kỳ	VN.31
+w7ewvu3	0	Thanh Hà	VN.31
+w7ex1dx	0	Lai Cách	VN.31
+w7ex5sj	58030	Hải Dương	VN.31
+w7ex7tr	0	Nam Sách	VN.31
+w7ex8dk	0	Thứa	VN.24
+w7exb1d	0	Gia Bình	VN.24
+w7exr8j	0	Phú Thái	VN.31
+w7ey2wx	0	An Lão	VN.31
+w7ey539	0	Núi Đối	VN.31
+w7eydn1	0	An Dương	VN.31
+w7eyewk	602695	Haiphong	VN.31
+w7eygrt	0	Núi Đèo	VN.31
+w7ez2tp	0	Kinh Môn	VN.31
+w7eznk7	0	Quảng Yên	VN.22
+w7eztt5	63829	Thành Phố Uông Bí	VN.22
+w7f08fz	0	Hát Lót	VN.14
+w7f2b7v	0	Bắc Yên	VN.14
+w7f2vnz	0	Phù Yên	VN.14
+w7f4p5y	0	Thị Trấn Trạm Tấu	VN.15
+w7f6sj7	0	Sơn Thịnh	VN.15
+w7f9qwh	0	Yên Lập	VN.25
+w7fb7yc	0	Thanh Thủy	VN.25
+w7fb97h	0	Thanh Sơn	VN.25
+w7fbuj3	0	Hưng Hóa	VN.25
+w7fbwfy	0	Tây Đằng	VN.01
+w7fc7cn	0	Lâm Thao	VN.25
+w7fcb7s	0	Sông Thao	VN.25
+w7fcdrs	0	Phú Thọ	VN.25
+w7fcq3x	93475	Việt Trì	VN.25
+w7fcu2y	0	Phong Châu	VN.25
+w7fczfd	0	Lập Thạch	VN.25
+w7fdtmq	0	Hạ Hòa	VN.25
+w7fec2t	0	Cổ Phúc	VN.15
+w7fee6d	96540	Yên Bái	VN.15
+w7ff299	0	Thanh Ba	VN.25
+w7fg183	0	Đoan Hùng	VN.25
+w7fgqmv	0	Sơn Dương	VN.08
+w7fh29g	0	Mù Cang Chải	VN.15
+w7fjsm1	0	Thị Trấn Khánh Yên	VN.15
+w7fnfz4	0	Thị Trấn Phố Lu	VN.15
+w7fq3rt	0	Thị Trấn Phố Ràng	VN.15
+w7fr7z8	0	Yên Bình	VN.08
+w7ftb11	0	Thị Trấn Yên Thế	VN.15
+w7ftw0g	0	Thị Trấn Tân Yên	VN.08
+w7fu4hy	36430	Tuyên Quang	VN.08
+w7fvgx0	0	Thị Trấn Vĩnh Lộc	VN.08
 w7fvgx1	0	Huyện Chiêm Hóa	VN.68
-w7fwdyg	0	Thị Trấn Vĩnh Tuy	VN
-w7fx8bt	0	Thị Trấn Việt Quang	VN
-w7fznh9	0	Thị Trấn Na Hang	VN.68
-w7g019z	0	Phúc Thọ	VN.44
-w7g02be	40636	Sơn Tây	VN.44
-w7g08yr	0	Vĩnh Tường	VN.86
-w7g0f3g	0	Yên Lạc	VN.86
+w7fwdyg	0	Thị Trấn Vĩnh Tuy	VN.08
+w7fx8bt	0	Thị Trấn Việt Quang	VN.08
+w7fznh9	0	Thị Trấn Na Hang	VN.08
+w7g019z	0	Phúc Thọ	VN.01
+w7g02be	40636	Sơn Tây	VN.01
+w7g08yr	0	Vĩnh Tường	VN.25
+w7g0f3g	0	Yên Lạc	VN.25
 w7g0t8r	0	Mê Linh	VN.44
-w7g0v65	0	Phúc Yên	VN.86
-w7g15p5	17876	Vĩnh Yên	VN.86
-w7g19ej	0	Hợp Hòa	VN.86
+w7g0v65	0	Phúc Yên	VN.25
+w7g15p5	17876	Vĩnh Yên	VN.25
+w7g19ej	0	Hợp Hòa	VN.25
 w7g1eqd	0	Trai Ngau	VN.86
-w7g1h19	0	Hương Canh	VN.86
-w7g228m	0	Đông Anh	VN.44
-w7g2btu	0	Sóc Sơn	VN.44
-w7g2e43	0	Chờ	VN
-w7g2k91	0	Lim	VN
+w7g1h19	0	Hương Canh	VN.25
+w7g228m	0	Đông Anh	VN.01
+w7g2btu	0	Sóc Sơn	VN.01
+w7g2e43	0	Chờ	VN.24
+w7g2k91	0	Lim	VN.24
 w7g2rdc	0	Phố Mới	VN
-w7g2tbf	43564	Bắc Ninh	VN
-w7g2x8z	80000	Cung Kiệm	VN
-w7g37xw	0	Thắng	VN
-w7g3n2u	0	Bích Động	VN
-w7g3xj3	0	Cao Thượng	VN
-w7g5tm7	0	Đu	VN
-w7g65dd	0	Hương Sơn	VN
-w7g6beh	133877	Thái Nguyên	VN
-w7g6nvw	0	Cầu Gồ	VN
-w7g702r	0	Chùa Hang	VN
-w7g89eq	0	Neo	VN
-w7g9088	53728	Bắc Giang	VN
-w7g9hys	0	Đồi Ngô	VN
-w7gc8fz	0	Chũ	VN
-w7gcr7v	0	An Châu	VN
-w7gd7fv	0	Hữu Lũng	VN
-w7gg1nx	0	Đồng Mỏ	VN
-w7gheun	0	Chợ Chu	VN
-w7ghqzv	0	Chợ Mới	VN
-w7gmbrd	17701	Bắc Kạn	VN
-w7gn4cs	0	Bằng Lũng	VN
-w7gq9qe	0	Phủ Thông	VN
-w7grs52	0	Vân Tùng	VN
-w7gse6u	0	Bắc Sơn	VN
-w7gsumu	0	Bình Gia	VN
-w7gu2k7	0	Văn Quan	VN
-w7gum6h	55981	Lạng Sơn	VN
-w7gumsd	0	Thị Trấn Cao Lộc	VN
-w7gv6p4	0	Thị Trấn Na Sầm	VN
-w7gw80p	0	Yến Lạc	VN
-w7gwwg7	0	Thị Trấn Thất Khê	VN
-w7gxtgj	0	Thị Trấn Đông Khê	VN
-w7gzbzx	0	Thị Trấn Tà Lùng	VN
+w7g2tbf	43564	Bắc Ninh	VN.24
+w7g2x8z	80000	Cung Kiệm	VN.24
+w7g37xw	0	Thắng	VN.24
+w7g3n2u	0	Bích Động	VN.24
+w7g3xj3	0	Cao Thượng	VN.24
+w7g5tm7	0	Đu	VN.19
+w7g65dd	0	Hương Sơn	VN.19
+w7g6beh	133877	Thái Nguyên	VN.19
+w7g6nvw	0	Cầu Gồ	VN.24
+w7g702r	0	Chùa Hang	VN.19
+w7g89eq	0	Neo	VN.24
+w7g9088	53728	Bắc Giang	VN.24
+w7g9hys	0	Đồi Ngô	VN.24
+w7gc8fz	0	Chũ	VN.24
+w7gcr7v	0	An Châu	VN.24
+w7gd7fv	0	Hữu Lũng	VN.20
+w7gg1nx	0	Đồng Mỏ	VN.20
+w7gheun	0	Chợ Chu	VN.19
+w7ghqzv	0	Chợ Mới	VN.19
+w7gmbrd	17701	Bắc Kạn	VN.19
+w7gn4cs	0	Bằng Lũng	VN.19
+w7gq9qe	0	Phủ Thông	VN.19
+w7grs52	0	Vân Tùng	VN.19
+w7gse6u	0	Bắc Sơn	VN.20
+w7gsumu	0	Bình Gia	VN.20
+w7gu2k7	0	Văn Quan	VN.20
+w7gum6h	55981	Lạng Sơn	VN.20
+w7gumsd	0	Thị Trấn Cao Lộc	VN.20
+w7gv6p4	0	Thị Trấn Na Sầm	VN.20
+w7gw80p	0	Yến Lạc	VN.19
+w7gwwg7	0	Thị Trấn Thất Khê	VN.20
+w7gxtgj	0	Thị Trấn Đông Khê	VN.04
+w7gzbzx	0	Thị Trấn Tà Lùng	VN.04
 w7gzqj9	0	Longzhou	CN.16
-w7h0kc0	0	Gio Linh	VN
-w7h14gn	0	Hồ Xá	VN
+w7h0kc0	0	Gio Linh	VN.44
+w7h14gn	0	Hồ Xá	VN.44
 w7jzeuy	2000000	Dadonghai	CN.31
 w7jzgc5	144753	Sanya	CN.31
 w7mdsm0	0	Baoyou	CN.31
@@ -132420,17 +132481,17 @@ w7qq1kf	0	Tuncheng	CN.31
 w7qrzq7	0	Dingcheng	CN.31
 w7qt3wv	480000	Qionghai	CN.31
 w7qz84u	115000	Wenchang	CN.31
-w7sjgvq	30000	Cát Bà	VN
-w7spdss	0	Trới	VN
-w7sphtb	148066	Hạ Long	VN
-w7sr90f	0	Cẩm Phả	VN
-w7sr99v	135477	Cẩm Phả Mines	VN
-w7sxk3b	0	Cô Tô	VN
+w7sjgvq	30000	Cát Bà	VN.31
+w7spdss	0	Trới	VN.22
+w7sphtb	148066	Hạ Long	VN.22
+w7sr90f	0	Cẩm Phả	VN.22
+w7sr99v	135477	Cẩm Phả Mines	VN.22
+w7sxk3b	0	Cô Tô	VN.22
 w7tcrbn	64874	Lincheng	CN.31
-w7u4t46	0	Đình Lập	VN
-w7u5c15	0	Lộc Bình	VN
-w7udh0c	0	Quảng Hà	VN
-w7uf2y6	72960	Móng Cái	VN
+w7u4t46	0	Đình Lập	VN.20
+w7u5c15	0	Lộc Bình	VN.20
+w7udh0c	0	Quảng Hà	VN.22
+w7uf2y6	72960	Móng Cái	VN.22
 w7umbj7	63629	Baihe	CN.16
 w7un558	0	Chengzhong	CN.16
 w7uy079	0	Siyang	CN.16
@@ -133440,7 +133501,7 @@ wb68w8e	0	Tongutisungi	ID.29
 wb71bft	10000	Tobelo	ID.29
 wb75xmk	0	Daruba	ID.29
 wb9787m	0	Tamako	ID.31
-wb97fx7	0	Manalu	ID
+wb97fx7	0	Manalu	ID.31
 wb9k25p	0	Manganitu	ID.31
 wb9k3dd	0	Kuma	ID.31
 wb9kc1w	0	Enemawira	ID.31
@@ -133577,7 +133638,7 @@ wc0v2zx	3202	Maindang	PH.12
 wc0v3sw	6302	Tamnag	PH.12
 wc0v3zm	4954	Blingkong	PH.12
 wc0v427	2757	Mabini	PH.12
-wc0v9sz	13080	Lutayan	PH.14
+wc0v9sz	13080	Lutayan	PH.12
 wc0vcd3	2990	Bayasong	PH.12
 wc0vcs2	3294	Paitan	PH.14
 wc0veyf	2306	Telafas	PH.12
@@ -133597,7 +133658,7 @@ wc0wkcg	0	Mariano Marcos	PH.12
 wc0wnkq	4585	President Quirino	PH.12
 wc0wpe8	2268	Damawato	PH.12
 wc0wpzm	28025	Buluan	PH.14
-wc0wqqe	3932	Katico	PH.14
+wc0wqqe	3932	Katico	PH.12
 wc0wrv3	6810	Digal	PH.14
 wc0ws3j	2394	Mamali	PH.12
 wc0wxm8	3969	Idtig	PH.14
@@ -133613,8 +133674,8 @@ wc0xcp7	8178	Datu Piang	PH.14
 wc0xhfr	2143	Pimbalayan	PH.12
 wc0xjt5	2679	Sambuluan	PH.14
 wc0xk26	2324	Panadtaban	PH.14
-wc0xsdy	3226	Kalbugan	PH.14
-wc0xvt7	3713	Buliok	PH.14
+wc0xsdy	3226	Kalbugan	PH.12
+wc0xvt7	3713	Buliok	PH.12
 wc0y3pb	3851	Datu Paglas	PH.14
 wc0y550	5516	Columbio	PH.12
 wc0yc0x	3055	Minapan	PH.12
@@ -133790,14 +133851,14 @@ wc28cv0	32932	Midsayap	PH.12
 wc28dtg	2323	Dualing	PH.12
 wc28fcy	3791	Upper San Mateo	PH.12
 wc28gt2	2610	Tomado	PH.12
-wc28hqr	2190	Kabasalan	PH.14
+wc28hqr	2190	Kabasalan	PH.09
 wc28hup	14998	Pikit	PH.12
 wc28j87	3983	Talitay	PH.14
 wc28jss	5932	Pagalungan	PH.14
-wc28kkx	2305	Tinutulan	PH.14
+wc28kkx	2305	Tinutulan	PH.12
 wc28q26	2588	Layog	PH.14
 wc28qc4	3976	Tungol	PH.14
-wc28rxk	2219	Bulit	PH.14
+wc28rxk	2219	Bulit	PH.12
 wc28t3e	2584	Nunguan	PH.12
 wc28tqt	2914	Gocoton	PH.12
 wc28xf7	2848	Limbalod	PH.12
@@ -134699,7 +134760,7 @@ wcreq36	221	Ngardmau	PW.10
 wcrergg	581	Ulimang	PW.08
 wcrez8f	488	Mengellang	PW.09
 wcrvcx6	188	Kayangel	PW.05
-wdbnv4h	0	Hoàng Sa	VN
+wdbnv4h	0	Hoàng Sa	VN.48
 wdhbx7s	3267	Tiniguiban	PH.41
 wdj1rsn	2972	San Miguel	PH.41
 wdj6y9f	2387	Bulalacao	PH.41
@@ -136302,7 +136363,7 @@ wdw53c6	11035	Del Monte	PH.40
 wdw541v	121430	San Juan	PH.NCR
 wdw55my	15589	Calumpang	PH.NCR
 wdw56dd	2761720	Quezon City	PH.NCR
-wdw56jm	46365	Bagong Pagasa	PH.40
+wdw56jm	46365	Bagong Pagasa	PH.NCR
 wdw58sj	0	Valenzuela	PH.NCR
 wdw5bdb	184839	Meycauayan	PH.03
 wdw5bnx	83276	Marilao	PH.03
@@ -137373,7 +137434,7 @@ whrqrxv	0	Nanjian	CN.29
 whrr6rw	0	Nanzhao	CN.29
 whsv4fw	9827	Sarupathar	IN.03
 wht22kc	90894	Myitkyina	MM.04
-whu50zp	24428	Margherita	IN.30
+whu50zp	24428	Margherita	IN.03
 whujmkv	0	Namsai	IN.30
 whuqg3q	14927	Tezu	IN.30
 whuxsys	1834	Hayuliang	IN.30
@@ -137417,7 +137478,7 @@ wj8485w	0	Pubu	CN.14
 wj96tsd	0	Nagqu	CN.14
 wj97nf4	30000	Nagqu	CN.14
 wj9pw68	0	Pagnag	CN.14
-wj9wsnp	0	Nierong	CN.10
+wj9wsnp	0	Nierong	CN.14
 wj9x20v	0	Segong	CN.14
 wjdd9uq	0	Biruxong	CN.14
 wjde5em	0	Biru	CN.14
@@ -137460,10 +137521,10 @@ wk0m4mr	0	Lianzhu	CN.29
 wk0uepx	0	Yisa	CN.29
 wk0w14v	0	Lijiang	CN.29
 wk0yu0u	0	Yilong	CN.29
-wk12q85	0	Phong Thổ	VN
+wk12q85	0	Phong Thổ	VN.12
 wk13t88	0	Jinhe	CN.29
 wk15u5b	0	Nansha	CN.29
-wk1bhpf	0	Bát Xát	VN
+wk1bhpf	0	Bát Xát	VN.15
 wk1bnz4	0	Hekou	CN.29
 wk1dxyz	0	Yuping	CN.29
 wk1kgkd	136135	Gejiu	CN.29
@@ -137496,38 +137557,38 @@ wk3mpqh	55000	Shilin	CN.29
 wk3n3qj	3855346	Kunming	CN.29
 wk3vqb2	0	Danfeng	CN.29
 wk3wquj	0	Zhongshu	CN.29
-wk40jpp	0	Bắc Hà	VN
-wk413re	0	Thị Trấn Mường Khương	VN
-wk41hgt	0	Si Ma Cai	VN
-wk43q5c	0	Thị Trấn Vinh Quang	VN
+wk40jpp	0	Bắc Hà	VN.15
+wk413re	0	Thị Trấn Mường Khương	VN.15
+wk41hgt	0	Si Ma Cai	VN.15
+wk43q5c	0	Thị Trấn Vinh Quang	VN.08
 wk46bv6	63569	Mabai	CN.29
 wk47x3v	0	Mali	CN.29
-wk48sqt	0	Thị Trấn Việt Lâm	VN
-wk48uyt	0	Thị Trấn Vị Xuyên	VN
-wk49ufy	32690	Hà Giang	VN
-wk4cmf3	0	Yên Phú	VN
-wk4ejp6	0	Thị Trấn Tam Sơn	VN
-wk4ffb3	0	Lũng Hồ	VN
-wk4fpf2	0	Tân Việt	VN
-wk4g883	0	Thị Trấn Yên Minh	VN
-wk4gy8v	0	Thị Trấn Mèo Vạc	VN
+wk48sqt	0	Thị Trấn Việt Lâm	VN.08
+wk48uyt	0	Thị Trấn Vị Xuyên	VN.08
+wk49ufy	32690	Hà Giang	VN.08
+wk4cmf3	0	Yên Phú	VN.08
+wk4ejp6	0	Thị Trấn Tam Sơn	VN.08
+wk4ffb3	0	Lũng Hồ	VN.08
+wk4fpf2	0	Tân Việt	VN.04
+wk4g883	0	Thị Trấn Yên Minh	VN.08
+wk4gy8v	0	Thị Trấn Mèo Vạc	VN.08
 wk4hum0	450000	Wenshan City	CN.29
 wk4huyk	64404	Kaihua	CN.29
 wk4mqsv	0	Xisa	CN.29
 wk4nr1f	0	Jiangna	CN.29
-wk4umtd	0	Thị Trấn Đồng Văn	VN
-wk50ss2	0	Bộc Bố	VN
-wk51bs1	0	Pác Miầu	VN
-wk52g5m	0	Thị Trấn Nguyên Bình	VN
-wk53eew	0	Thị Trấn Thông Nông	VN
-wk53re1	0	Thị Trấn Nước Hai	VN
-wk54scf	0	Thị Trấn Bảo Lạc	VN
-wk56mc7	0	Thị Trấn Xuân Hoà	VN
-wk58cyn	41112	Cao Bằng	VN
-wk59g7y	0	Thị Trấn Hùng Quốc	VN
-wk59n5k	0	Thị Trấn Quảng Uyên	VN
-wk5c564	0	Thị Trấn Thanh Nhật	VN
-wk5cbj1	0	Thị Trấn Trùng Khánh	VN
+wk4umtd	0	Thị Trấn Đồng Văn	VN.08
+wk50ss2	0	Bộc Bố	VN.19
+wk51bs1	0	Pác Miầu	VN.04
+wk52g5m	0	Thị Trấn Nguyên Bình	VN.04
+wk53eew	0	Thị Trấn Thông Nông	VN.04
+wk53re1	0	Thị Trấn Nước Hai	VN.04
+wk54scf	0	Thị Trấn Bảo Lạc	VN.04
+wk56mc7	0	Thị Trấn Xuân Hoà	VN.04
+wk58cyn	41112	Cao Bằng	VN.04
+wk59g7y	0	Thị Trấn Hùng Quốc	VN.04
+wk59n5k	0	Thị Trấn Quảng Uyên	VN.04
+wk5c564	0	Thị Trấn Thanh Nhật	VN.04
+wk5cbj1	0	Thị Trấn Trùng Khánh	VN.04
 wk5euzc	0	Xinjing	CN.16
 wk5jx67	0	Napo Chengxiangzhen	CN.16
 wk5ns0n	0	Xinhua	CN.29
@@ -140145,7 +140206,7 @@ wy9xwv5	22665	Yŏnan-ŭp	KP.06
 wy9y6x8	0	Samsan	KR.12
 wy9ycw5	0	Gyodong	KR.12
 wy9yusd	0	Hajeom	KR.12
-wy9yvf9	0	Songhae	KR.13
+wy9yvf9	0	Songhae	KR.12
 wy9yw1r	0	Seonwon	KR.12
 wy9ywpx	25535	Ganghwa-gun	KR.12
 wy9yxf4	0	Wolgot	KR.13
@@ -140158,9 +140219,9 @@ wyc5pdw	19995	Anak	KP.07
 wyc66qq	53330	Chaeryŏng-ŭp	KP.06
 wyc7jdh	310100	Sariwŏn	KP.07
 wyc7ype	35641	Hwangju-ŭp	KP.07
-wycbpb6	338155	Kaesŏng	KP.06
+wycbpb6	338155	Kaesŏng	KP.19
 wycf898	18669	Sinmak	KP.07
-wychmez	455000	Namp’o	KP.15
+wychmez	455000	Namp’o	KP.14
 wycjn1e	13440	Yonggang-ŭp	KP.15
 wyck7ng	152425	Songnim	KP.07
 wyckwrn	25437	Hŭkkyo-ri	KP.07
@@ -140242,7 +140303,7 @@ wyewwkm	0	Gangdong	KR.06
 wyf27d3	0	Jeongok	KR.13
 wyf2g8n	0	Yeoncheon	KR.13
 wyf3hrm	0	Sinseo	KR.13
-wyf3pds	0	Gwanin	KR.06
+wyf3pds	0	Gwanin	KR.13
 wyf3qgu	0	Cheorwon	KR.06
 wyfbf10	23822	Hwacheon	KR.06
 wyfcred	0	Bangsan	KR.06

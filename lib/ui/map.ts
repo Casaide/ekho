@@ -1151,7 +1151,9 @@ export default class MapScreen {
 
   // An area's edges: the one picked, lit while it is, or one with people in it.
   _square(cell: string, look: Look, lit = true): any {
-    const rect = least(cellRect(look, this._size, cell))
+    const cut = cellRect(look, this._size, cell)
+    // On the lines, where it's one of those marked off.
+    const rect = cell.length === gridAt(look) ? cut : least(cut)
     // Its sides no further off than a drag can bring in: close up a big one
     // is millions of pixels wide.
     const { width, height } = this._size
@@ -1187,7 +1189,7 @@ export default class MapScreen {
     const lit = this.picked?.kind === 'place' && this.picked.cell === cell
     const called = followed || lit ? [town ?? '#' + cell] : []
     const words = [...called, ...(here > 0 ? [String(here)] : [])].join('  ')
-    const width = words.length * LETTER + 40
+    const width = Math.min(words.length * LETTER + 40, right - 24)
     const rect = { x: x - width / 2, y: y - BUBBLE - POINT, width, height: BUBBLE }
     if (!followed && !lit && taken.some((t) => overlaps(t, rect))) return
     taken.push(rect)
@@ -1229,6 +1231,7 @@ export default class MapScreen {
             {
               color: lit ? colors.ground : colors.text,
               fontSize: 14,
+              flexShrink: 1,
               fontWeight: followed || talks ? '600' : 'normal'
             },
             1

@@ -157,7 +157,13 @@ export function answer(
     case 'place.recent': {
       const wanted = text(params.place)
       if (wanted === null) throw new Refused('failed', 'which place?')
-      const cell = places(source).find((c) => same(c, wanted) || same(source.placeName(c), wanted))
+      const code = places(source).find((c) => same(c, wanted))
+      const named = places(source).filter((c) => same(source.placeName(c), wanted))
+      // Areas side by side can be in one county.
+      if (code === undefined && named.length > 1) {
+        throw new Refused('failed', 'which one: ' + named.map((c) => '#' + c).join(', ') + '?')
+      }
+      const cell = code ?? named[0]
       const chat = cell === undefined ? null : source.placeChat(cell)
       if (chat === null) throw new Refused('failed', 'not following ' + wanted)
       // One linked into a channel is that channel's, where both are one chat.

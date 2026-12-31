@@ -60,7 +60,7 @@ test('the biggest places are named for their countries, or a big country its pro
   t.equal(towns().name('ez'), 'Spain')
   t.equal(towns().name('9q'), 'California')
   t.equal(towns().where('gc'), null, 'which says where it is')
-  t.equal(towns().name('dg'), null, 'open sea has none')
+  t.equal(towns().name('dg'), null, 'open sea with no town known in it has none')
 })
 
 test('a place smaller than a town is kept to is named for the town it is in', (t) => {
@@ -82,6 +82,7 @@ test('where a place is: the province and country of the town it is named for', (
   t.equal(towns().where('zzzzz'), 'XX', 'a town with no province known: its country')
   t.equal(towns().where('7zzzz'), null)
   t.equal(towns().where('gcj15'), 'England region, GB', 'its county left to its name')
+  t.equal(towns().where('gcj1'), 'GB', 'a bigger one, whose name says the rest')
 })
 
 test('the first and last towns in the file are found', (t) => {
@@ -142,6 +143,8 @@ test('the town list built into ekho names places around the world', (t) => {
   t.equal(real.name('9q8yy'), 'San Francisco')
   t.equal(real.name('gcj1'), 'Devon')
   t.equal(real.name('sx2w'), 'Blagoevgrad region')
+  t.equal(real.name('w3gv'), 'Ho Chi Minh City region', 'by the province as it is now')
+  t.equal(real.name('w7er'), 'Hanoi region')
   t.equal(real.name('9q9h'), 'Santa Clara County')
 })
 
