@@ -78,6 +78,7 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 **And the rest**
 
 - **[Machines](https://github.com/Casaide/ekho/wiki/Machines).** Your server or a script messages you privately, over Nostr or ntfy, and you answer it.
+- **[Claude](https://github.com/Casaide/ekho/wiki/Machines#hear-from-claude).** A message when Claude needs you, with [a plugin](https://github.com/Drache93/anypath/tree/main/claude) you add to it.
 - **[Alerts](https://github.com/Casaide/ekho/wiki/Messaging#ntfy)** from the ntfy topics you follow, as a feed with their titles, emoji and pictures.
 - **[Bitchat over Bluetooth](https://github.com/Casaide/ekho/wiki/Bitchat).** Chat with everyone close by who has the Bitchat app, or privately with one of them, with no internet. Save each other and you can go on once you're apart.
 - **[Bitchat's public chats](https://github.com/Casaide/ekho/wiki/Messaging#places-bitchat-location-channels)** by area, and **[spam kept out](https://github.com/Casaide/ekho/wiki/Public-chats)** of every public chat.
