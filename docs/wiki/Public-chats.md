@@ -29,7 +29,7 @@ If you allow it in Boldly, it can also show:
 - **Who's around**: your saved contacts close by over Bluetooth, Bitchat, the radio or online on IRC, and radios and Bitchat people near, saved or not. Never where they are.
 - **Messages for you** from saved contacts, machines and ntfy topics, with an alert's title, picture and how urgent it is. A picture comes as a link, which names your ntfy server. Mark one read in Boldly and it's read up to there in ekho too, and in your read marks if you have them on.
 
-Nothing is shown until you turn ekho on in Boldly, which lists what it can ask first. Who's around and your messages then ask you again when they're used, and you can answer always. That yes covers Boldly's terminal too, which gets them through the launcher. You turn it all off there. Boldly never gets notes, secrets, or messages from anyone you haven't saved, and it can't send anything.
+Nothing is shown until you turn ekho on in Boldly, which lists what it can ask first. Who's around and your messages then ask you again when they're used, and you can answer always. That yes covers Boldly's terminal too, which gets them through the launcher. You turn it all off there. Boldly never gets notes, secrets, or private messages from anyone you haven't saved, and it can't send anything. A message can have a position in it, if its sender put one there.
 
 ## Lines that start with !mc!mt!
 
