@@ -1022,13 +1022,37 @@ test('with one person, each message says when it came, theirs and yours', (t) =>
   clock.now = start + 14 * 60_000
   messenger.send(sam, 'go ahead')
   ui.select(sam)
-  const drawn = () => texts(ui._thread._list.content)
+  const seen = (node: any): string[] => {
+    if (node.style?.display === 'none') return []
+    const own = typeof node.text === 'string' ? [node.text] : []
+    return [...own, ...(node.children ?? []).flatMap(seen)]
+  }
+  const drawn = () => seen(ui._thread._list.content)
   const times = () => drawn().filter((s) => /^\d\d:\d\d$/.test(s))
   t.equal(times().join(' '), '16:19 16:30 16:33')
   t.ok(drawn().indexOf('16:19') > drawn().indexOf('got it'), 'under what was said')
 
   ui._thread._toggle(messenger.thread(sam)[0])
   t.equal(times().join(' '), '16:19 16:30 16:33', 'and a tap says it no second time')
+  ui._thread._toggle(messenger.thread(sam)[0])
+
+  // Several in a minute say it once, under the last, with none drawn anew.
+  const before = ui._thread._views.get(messenger.thread(sam)[2].id)
+  messenger.send(sam, 'I have the key')
+  ui.render()
+  t.equal(times().join(' '), '16:19 16:30 16:33')
+  t.ok(drawn().indexOf('16:33') > drawn().indexOf('I have the key'), 'under the last of them')
+  t.equal(ui._thread._views.get(messenger.thread(sam)[2].id), before, 'the same view')
+
+  stream.serve(':sam!u@host PRIVMSG dom :great\r\n')
+  // Too long after it for one paste.
+  clock.now += 20_000
+  stream.serve(':sam!u@host PRIVMSG dom :see you there\r\n')
+  ui.render()
+  t.equal(messenger.thread(sam).length, 6)
+  t.equal(times().join(' '), '16:19 16:30 16:33 16:33', 'theirs apart from yours')
+  ui._thread._toggle(messenger.thread(sam)[4])
+  t.equal(times().join(' '), '16:19 16:30 16:33 16:33 16:33', 'and a tap says when it was')
 })
 
 test('someone from a place, by their copy on IRC, looks the same once opened', (t) => {

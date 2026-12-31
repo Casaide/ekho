@@ -429,6 +429,8 @@ export default class Thread {
   _views: Map<number, any>
   // Where each line's own lock goes, by its message's id, and what it shows.
   _locks: Map<number, { node: any; locked: boolean | null }>
+  // The time under each message drawn that has one there.
+  _times: Map<number, any>
   // Null once it's there.
   _anchor: { id: number; from: number } | null
   // What lights up in a message's view when a reply leads to it, and what's
@@ -561,6 +563,7 @@ export default class Thread {
     this._placing = false
     this._views = new Map()
     this._locks = new Map()
+    this._times = new Map()
     this._anchor = null
     this._tries = 0
     this._rest = null
@@ -1188,6 +1191,8 @@ export default class Thread {
     let sealed: boolean | null = null
     // The message just over this one, with nothing between them.
     let last: { node: any; msg: Message } | null = null
+    // Those whose time the message right under them says.
+    const told = new Set<number>()
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
@@ -1227,8 +1232,9 @@ export default class Thread {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ marginTop: -6 })))
       }
       side = mine
-      const goesOn =
-        last !== null && wanted.at(-1) === last.node && this._goesOn(contact, last.msg, msg)
+      const above = last !== null && wanted.at(-1) === last.node ? last.msg : null
+      const goesOn = above !== null && this._goesOn(contact, above, msg)
+      if (above !== null && sameMinute(above, msg)) told.add(above.id)
       const node = reuse(this._key(contact, msg) + (goesOn ? '\u0000on' : ''), () =>
         this._message(contact, msg, goesOn)
       )
@@ -1244,6 +1250,7 @@ export default class Thread {
     this._views = views
     this._fill(wanted)
     this._lockLines(contact)
+    this._timeLines(told)
     // Laid out at the end of this turn, before this.
     queueMicrotask(() => {
       if (!this._list.destroyed) this._stay()
@@ -1423,6 +1430,19 @@ export default class Thread {
       clear(lock.node)
       if (locked !== null) lock.node.appendChild(padlock(locked, 12, colors.soft))
       lock.node.style = { display: locked === null ? 'none' : 'flex' }
+    }
+  }
+
+  // Several sent in the same minute say it once, under the last. In place, as a
+  // message drawn anew for the one that came under it would flash its photo.
+  _timeLines(told: Set<number>): void {
+    for (const [id, time] of this._times) {
+      if (!this._views.has(id)) {
+        this._times.delete(id)
+        continue
+      }
+      const display = told.has(id) ? 'none' : 'flex'
+      if ((time.style.display ?? 'flex') !== display) time.style = { ...time.style, display }
     }
   }
 
@@ -2730,6 +2750,7 @@ export default class Thread {
     const children = shownText === '' ? [] : [view({ flexDirection: 'row' }, [said])]
     // Over the message; or under it, where no name is there to say whose it is.
     const under = !contact.channel || mine
+    if (under) this._times.set(msg.id, time)
     const above = under || goesOn ? [] : [top]
     const answers = (name: string, said: string, inside: boolean) =>
       text(
@@ -4491,6 +4512,12 @@ export default class Thread {
     // Once: until it's drawn, the tap has done nothing.
     this.render()
   }
+}
+
+// From the same side, at the same time as it's shown.
+function sameMinute(a: Message, b: Message): boolean {
+  const mine = a.state !== 'received'
+  return mine === (b.state !== 'received') && clock(a.time) === clock(b.time)
 }
 
 // Something that happened, not something said. In a room it's all there is, so
