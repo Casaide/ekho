@@ -9,10 +9,17 @@ const { test } = tap
 
 // The real file's lines for a few towns, in the same shape.
 const DATA = [
-  'BG.38\tBlagoevgrad',
+  'BG.38\tBlagoevgrad\ttown',
   'BG.42\tSofia-Capital',
   'AD.06\tSant Julià de Loria',
+  'GB.ENG\tEngland',
+  'GB.ENG.D4\tDevon',
+  'GB.ENG.PL\tPlymouth\ttown',
   '',
+  'gbvn900\t260000\tPlymouth\tGB.ENG.PL',
+  'gcj1500\t5000\tGreat Torrington\tGB.ENG.D4',
+  'gcj1600\t3000\tSouth Molton\tGB.ENG.D4',
+  'gcj1700\t6000\tElsewhere\tGB.ENG.PL',
   'sp91f8u\t9000\tSant Julià de Lòria\tAD.06',
   'sx2rj8u\t71306\tBlagoevgrad\tBG.38',
   'sx2wn2r\t9232\tBansko\tBG.38',
@@ -39,10 +46,21 @@ test('a place with no town in it is named for the nearest one around it', (t) =>
   t.equal(towns().name('sx2ty'), 'near Bansko')
 })
 
-test('a bigger place is named for its biggest town, as an area', (t) => {
-  t.equal(towns().name('sx2w'), 'Razlog area')
-  t.equal(towns().name('sx2'), 'Blagoevgrad area')
-  t.equal(towns().name('sx'), 'Sofia area')
+test('a bigger place is named for the province or county most people in it live in', (t) => {
+  t.equal(towns().name('gcj1'), 'Devon', 'not that of its biggest town')
+  t.equal(towns().name('sx2w'), 'Blagoevgrad region', 'not taken for the town')
+  t.equal(towns().name('sx2'), 'Blagoevgrad region')
+  t.equal(towns().name('gbvn'), 'Plymouth region')
+  t.equal(towns().name('zzzz'), 'Nowhere area', 'with no province known, its biggest town')
+  t.equal(towns().name('sx2t'), 'near Bansko', 'with no town in it, the nearest')
+})
+
+test('the biggest places are named for their countries, or a big country its provinces', (t) => {
+  t.equal(towns().name('gc'), 'UK and Ireland')
+  t.equal(towns().name('ez'), 'Spain')
+  t.equal(towns().name('9q'), 'California')
+  t.equal(towns().where('gc'), null, 'which says where it is')
+  t.equal(towns().name('dg'), null, 'open sea has none')
 })
 
 test('a place smaller than a town is kept to is named for the town it is in', (t) => {
@@ -63,6 +81,7 @@ test('where a place is: the province and country of the town it is named for', (
   t.equal(towns().where('sx8df'), 'Sofia-Capital region, BG')
   t.equal(towns().where('zzzzz'), 'XX', 'a town with no province known: its country')
   t.equal(towns().where('7zzzz'), null)
+  t.equal(towns().where('gcj15'), 'England region, GB', 'its county left to its name')
 })
 
 test('the first and last towns in the file are found', (t) => {
@@ -121,6 +140,9 @@ test('the town list built into ekho names places around the world', (t) => {
   t.equal(real.where('sx2ty'), 'Blagoevgrad region, BG')
   t.equal(real.name('gcpvj'), 'London')
   t.equal(real.name('9q8yy'), 'San Francisco')
+  t.equal(real.name('gcj1'), 'Devon')
+  t.equal(real.name('sx2w'), 'Blagoevgrad region')
+  t.equal(real.name('9q9h'), 'Santa Clara County')
 })
 
 test('a town is found by the start of its name, the biggest first', (t) => {

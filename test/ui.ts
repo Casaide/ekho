@@ -5824,7 +5824,10 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const area = () => map.picked?.kind === 'place'
   for (let i = 0; i < 8 && !area(); i++) map.tap(190, 200)
   t.ok(map.look!.scale > 3, 'tapped, it zooms in there')
-  t.ok(texts(map._panel).includes('Public chat for this area'), 'until there is an area to tap')
+  t.ok(
+    texts(map._panel).some((s) => s.startsWith('Public chat, ')),
+    'until there is an area to tap'
+  )
   map.picked = null
   map.centre()
 
@@ -6072,8 +6075,8 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
   }
   t.deepStrictEqual(at(1), [], 'from far out, none')
   for (const [scale, code, town] of [
-    [12, 'u2', 'Budapest area'],
-    [400, 'u24q', 'Kamnik area'],
+    [12, 'u2', 'Hungary and Czechia'],
+    [400, 'u24q', 'Domžale region'],
     [2000, 'u24q4', 'near Ljubljana'],
     [16_000, 'u24q40', 'near Ljubljana']
   ] as [number, string, string][]) {
@@ -6085,6 +6088,21 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
     t.ok(panel.includes(town) && panel.includes('#' + code), code)
     map.picked = null
   }
+
+  // Marked off faintly, so it's plain how big they are; not while choosing where
+  // to send, which none of them is for.
+  const lines = () =>
+    map._ground.children.filter(({ style }: any) => style.width === 1 || style.height === 1).length
+  at(1)
+  t.equal(lines(), 0, 'from far out, none to mark off')
+  for (const scale of [12, 400, 2000]) {
+    at(scale)
+    t.ok(lines() > 2, lines() + ' lines at ' + scale)
+  }
+  map.choose(messenger.addContact({ name: 'Lena', nodes: [], nicks: ['lena'] }))
+  at(2000)
+  t.equal(lines(), 0)
+  map.choosing = null
 
   // One you're in goes by its town, and is tapped before the grid under it.
   ui.setup.places = ['u24q4']

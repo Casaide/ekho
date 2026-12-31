@@ -40,9 +40,11 @@ const MOST = 400_000
 // The letters of the areas Bitchat has a chat for: region, province, city,
 // neighborhood, block and building. It has none of 1 or 3.
 const LEVELS = [8, 7, 6, 5, 4, 2]
-// How wide an area has to be for the grid to show areas that
-// size: any narrower and they'd be a mesh. A region shows sooner.
+// How wide an area has to be to show areas that size: any narrower and
+// they'd be a mesh. A region or a province
+// shows sooner, as the next one up is far bigger.
 const ROOM = 60
+const PROVINCE = 40
 const REGION = 44
 // What's shown around a single point: about 15 km across on a phone.
 const NEAR = 4_000
@@ -167,7 +169,34 @@ export function cellRect(look: Look, size: Size, cell: string): Rect {
 // null from so far out that not even regions fit.
 export function gridAt(look: Look): number | null {
   const across = (length: number) => wide(length) * narrow(look) * look.scale
-  return LEVELS.find((length) => across(length) >= (length === 2 ? REGION : ROOM)) ?? null
+  const least = (length: number) => (length === 2 ? REGION : length === 4 ? PROVINCE : ROOM)
+  return LEVELS.find((length) => across(length) >= least(length)) ?? null
+}
+
+// Where the edges between areas of so many letters are, over what's shown and
+// half a screen around it, which a drag brings in: `x` of those going down,
+// `y` of those going across.
+export function edgesIn(look: Look, size: Size, length: number): { x: number[]; y: number[] } {
+  const middle = cellRect(look, size, encode(look.lat, look.lon, length))
+  // No further than the poles.
+  const top = toScreen(look, size, { lat: 90, lon: look.lon }).y - 1
+  const bottom = toScreen(look, size, { lat: -90, lon: look.lon }).y + 1
+  return {
+    x: steps(middle.x, middle.width, -size.width / 2, size.width * 1.5),
+    y: steps(
+      middle.y,
+      middle.height,
+      Math.max(top, -size.height / 2),
+      Math.min(bottom, size.height * 1.5)
+    )
+  }
+}
+
+// Every `by` from one of them, between two ends.
+function steps(from: number, by: number, low: number, high: number): number[] {
+  const first = from + Math.ceil((low - from) / by) * by
+  const count = Math.max(0, Math.floor((high - first) / by) + 1)
+  return Array.from({ length: count }, (_, i) => first + i * by)
 }
 
 // The biggest town of each part of what's shown and half a screen around it,
@@ -333,6 +362,13 @@ export function far(metres: number): string {
   if (metres < 1000) return Math.max(10, Math.round(metres / 10) * 10) + ' m'
   const km = metres / 1000
   return (km < 10 ? Math.round(km * 10) / 10 : Math.round(km)) + ' km'
+}
+
+// How wide an area is on the ground, across its middle, in round metres.
+export function widthOf(cell: string): number {
+  const metres = wide(cell.length) * DEGREE * Math.cos(center(cell).lat * RADIANS)
+  const round = 10 ** (Math.floor(Math.log10(metres)) - 1)
+  return Math.round(metres / round) * round
 }
 
 // Longitude the short way round.

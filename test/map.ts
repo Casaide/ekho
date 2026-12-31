@@ -7,6 +7,7 @@ import {
   carried,
   cellRect,
   countriesIn,
+  edgesIn,
   far,
   fit,
   grouped,
@@ -16,6 +17,7 @@ import {
   toScreen,
   pinched,
   townsIn,
+  widthOf,
   world,
   zoomed,
   zoomedAt
@@ -86,6 +88,29 @@ test('map: a cell is drawn where its square is', (t) => {
   const rect = cellRect(LOOK, SIZE, cell)
   t.ok(rect.x < 195 && rect.x + rect.width > 195 && rect.y < 350 && rect.y + rect.height > 350)
   t.ok(close(rect.height, (180 / 2 ** 12) * 2000), 'five letters are 12 bits of latitude')
+})
+
+test('map: the lines between areas are at their edges, and stop at the poles', (t) => {
+  const look = { lat: 51, lon: -4, scale: 300 }
+  const { x, y } = edgesIn(look, SIZE, 4)
+  const { x: left, y: top, width, height } = cellRect(look, SIZE, encode(51, -4, 4))
+  const near = (all: number[], at: number) => all.some((edge) => Math.abs(edge - at) < 0.01)
+  t.ok(near(x, left) && near(x, left + width) && near(y, top) && near(y, top + height))
+  t.ok(x[0] < -SIZE.width / 2 + width && x[x.length - 1] > SIZE.width * 1.5 - width, 'all over')
+  // The next one's too, and one over the date line.
+  const next = cellRect(look, SIZE, encode(51.18, -3.6, 4))
+  t.ok(near(x, next.x) && near(y, next.y))
+
+  const pole = edgesIn({ lat: 80, lon: 0, scale: 6 }, SIZE, 2)
+  const end = toScreen({ lat: 80, lon: 0, scale: 6 }, SIZE, { lat: 90, lon: 0 }).y
+  t.ok(near(pole.y, end) && Math.min(...pole.y) > end - 0.01)
+})
+
+test('map: how wide an area is, which is less further north', (t) => {
+  t.equal(far(widthOf('gc')), '750 km')
+  t.equal(far(widthOf('gcpu')), '24 km')
+  t.equal(far(widthOf('s000')), '39 km')
+  t.equal(far(widthOf('gcpuvpk')), '100 m')
 })
 
 test('map: distances, and how they are said', (t) => {

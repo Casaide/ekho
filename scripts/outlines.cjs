@@ -1,6 +1,8 @@
 // Builds lib/outlines.bin, the coastlines and borders the map is drawn from,
-// and lib/countries.ts, where each country's name goes. From Natural Earth
-// (public domain), as packed by world-atlas; not run by the app or CI:
+// lib/countries.ts, where each country's name goes, and lib/regions.ts, what
+// each of Bitchat's biggest areas is called. From Natural Earth (public
+// domain), as packed by world-atlas, and the provinces in lib/towns.txt; not
+// run by the app or CI:
 //
 //   npm pack world-atlas@2.0.2 && tar xzf world-atlas-2.0.2.tgz
 //   node scripts/outlines.cjs package/countries-10m.json package/countries-50m.json
@@ -197,8 +199,13 @@ const FULL = {
   'Solomon Is.': 'Solomon Islands',
   'Fr. Polynesia': 'French Polynesia',
   'U.S. Virgin Is.': 'US Virgin Islands',
-  'Heard I. and McDonald Is.': 'Heard Island'
+  'Heard I. and McDonald Is.': 'Heard Island',
+  'Faeroe Is.': 'Faroe Islands',
+  'N. Mariana Is.': 'Northern Mariana Islands',
+  'Br. Indian Ocean Ter.': 'Chagos Islands',
+  'Indian Ocean Ter.': 'Christmas Island'
 }
+const whose = (name) => FULL[name] ?? name.replace(/ Is\.$/, ' Islands')
 const names = []
 for (const { name, polygons } of coarse.countries) {
   let best = null
@@ -230,7 +237,7 @@ for (const { name, polygons } of coarse.countries) {
   }
   // An island group too small to write over is left to its towns.
   if (widest.wide < 0.3) continue
-  names.push([FULL[name] ?? name, widest.lat, ((widest.lon + 540) % 360) - 180, widest.wide])
+  names.push([whose(name), widest.lat, ((widest.lon + 540) % 360) - 180, widest.wide])
 }
 names.sort((a, b) => b[3] - a[3])
 
@@ -268,3 +275,127 @@ ${names.map(([name, ...at]) => `  [${quote(name)}, ${at.map(short).join(', ')}]`
 `
 )
 console.log(names.length + ' countries')
+
+// The two countries with most of each area of two letters, as Bitchat has it:
+// or one, where that's nearly all of it. Areas a big country has to itself go
+// by the two provinces its towns there are most spread over, or a dozen areas
+// would have one name.
+const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
+const [WIDE, TALL] = [11.25, 5.625]
+// Less than this of what the first has isn't said.
+const SOME = 0.2
+const BIG = ['Russia', 'Canada', 'United States', 'Australia', 'Brazil', 'China', 'India']
+// Said this way beside another, for room.
+const SHORT = {
+  'United Kingdom': 'UK',
+  'United States': 'US',
+  'Bosnia and Herzegovina': 'Bosnia',
+  'Central African Republic': 'Central Africa',
+  'Newfoundland and Labrador': 'Newfoundland',
+  'Northwest Territories': 'NW Territories',
+  Arkhangelskaya: 'Arkhangelsk'
+}
+const brief = (name) => SHORT[name] ?? name.replace(/(?<!Dominican) (Republic|Oblast|Krai)$/, '')
+// Where neither says it: France is a long way off.
+const CALLED = {
+  db: 'Brazil and French Guiana',
+  dd: 'Guadeloupe and Martinique',
+  y9: 'Transbaikal'
+}
+
+const shares = new Map()
+for (const { name, polygons } of coarse.countries) {
+  for (const [outer] of polygons) {
+    const ring = closed(
+      whole(outer.flatMap((i) => (i < 0 ? [...coarse.arcs[~i]].reverse() : coarse.arcs[i])))
+    )
+    const [west, east] = [Math.min(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[0]))]
+    const [south, north] = [Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[1]))]
+    for (let x = Math.floor((west + 180) / WIDE); x * WIDE - 180 < east; x++) {
+      for (let y = Math.max(0, Math.floor((south + 90) / TALL)); y * TALL - 90 < north; y++) {
+        const [left, bottom] = [x * WIDE - 180, y * TALL - 90]
+        const has = area(inside(ring, left, bottom, left + WIDE, bottom + TALL))
+        if (has === 0) continue
+        const cell = letters(((x % 32) + 32) % 32, y)
+        const share = shares.get(cell) ?? new Map()
+        const full = whose(name)
+        shares.set(cell, share.set(full, (share.get(full) ?? 0) + has))
+      }
+    }
+  }
+}
+
+// How much of each area each province's towns are spread over.
+const lines = fs.readFileSync(path.join(__dirname, '..', 'lib', 'towns.txt'), 'utf8').split('\n')
+const gap = lines.indexOf('')
+const provinces = new Map(lines.slice(0, gap).map((line) => line.split('\t')))
+const spread = new Map()
+for (const line of lines.slice(gap + 1)) {
+  const [cell, , , code] = line.split('\t')
+  if (cell === '' || !code.includes('.')) continue
+  const [country, province] = code.split('.')
+  const within = spread.get(cell.slice(0, 2)) ?? new Map()
+  const name = provinces.get(country + '.' + province)
+  spread.set(cell.slice(0, 2), within)
+  within.set(name, (within.get(name) ?? new Set()).add(cell.slice(0, 4)))
+}
+
+const most = (shares) => {
+  const [first, second] = [...shares].sort((a, b) => b[1] - a[1])
+  return second !== undefined && second[1] >= first[1] * SOME ? [first[0], second[0]] : [first[0]]
+}
+const found = [...shares].map(([cell, share]) => [cell, most(share)]).sort()
+const regions = found.map(([cell, names]) => {
+  const within = spread.get(cell)
+  if (names.length === 1 && BIG.includes(names[0]) && within !== undefined) {
+    names = most([...within].map(([name, cells]) => [name, cells.size]))
+  }
+  const name = names.length === 1 ? names[0] : names.map(brief).join(' and ')
+  return [cell, CALLED[cell] ?? name]
+})
+
+// Two letters of geohash: five bits of longitude and five of latitude, in
+// turn.
+function letters(x, y) {
+  let bits = 0
+  for (let i = 4; i >= 0; i--) bits = bits * 4 + ((x >> i) & 1) * 2 + ((y >> i) & 1)
+  return BASE32[bits >> 5] + BASE32[bits & 31]
+}
+
+// What of a ring is in a box, cut at each of its sides in turn.
+function inside(ring, west, south, east, north) {
+  for (const [axis, at, way] of [
+    [0, west, 1],
+    [0, east, -1],
+    [1, south, 1],
+    [1, north, -1]
+  ]) {
+    const kept = []
+    for (let i = 0; i < ring.length; i++) {
+      const [a, b] = [ring[(i || ring.length) - 1], ring[i]]
+      const [from, to] = [(a[axis] - at) * way, (b[axis] - at) * way]
+      if (from >= 0 !== to >= 0) {
+        const t = from / (from - to)
+        kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+      }
+      if (to >= 0) kept.push(b)
+    }
+    ring = kept
+    if (ring.length === 0) return ring
+  }
+  return [...ring, ring[0]]
+}
+
+fs.writeFileSync(
+  path.join(__dirname, '..', 'lib', 'regions.ts'),
+  `// Built by scripts/outlines.cjs from Natural Earth (public domain) and
+// lib/towns.txt (GeoNames, CC BY 4.0).
+
+// What each of Bitchat's biggest areas with any land in it is called: the
+// countries most of it is in, or the provinces.
+export const REGIONS: Record<string, string> = {
+${regions.map(([cell, name]) => `  ${/^[a-z]/.test(cell) ? cell : quote(cell)}: ${quote(name)}`).join(',\n')}
+}
+`
+)
+console.log(regions.length + ' regions')
