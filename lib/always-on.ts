@@ -307,10 +307,25 @@ export default class AlwaysOn extends EventEmitter {
     this.emit('log', setup === null ? 'push: off' : 'push: waking the phone through its push app')
   }
 
-  // What the phone said to connect with: start over with it, or stop.
+  // What the phone said to connect with: start over with it, or stop. Only
+  // other channels are joined or left on the connection there is, so nothing
+  // said meanwhile is missed.
   _follow(setup: KeepSetup | null): void {
+    const was = this._state.setup
     this._state.setup = setup
     this._save()
+    const { client } = this
+    if (
+      client !== null &&
+      client.ready &&
+      was !== null &&
+      setup !== null &&
+      sameLogin(was, setup)
+    ) {
+      for (const name of was.channels) if (!setup.channels.includes(name)) client.part(name)
+      for (const name of setup.channels) if (!was.channels.includes(name)) client.join(name)
+      return
+    }
     this.irc.stop()
     this.turn.want(setup?.on === true)
     if (setup?.on !== true) this.emit('log', 'irc: off until the phone turns it on')
@@ -349,7 +364,6 @@ export default class AlwaysOn extends EventEmitter {
       })
       current.once('ready', () => {
         this.emit('log', 'irc: on as ' + current.nick)
-        current.list()
         resolve(current)
       })
       current.connect()
@@ -379,6 +393,10 @@ export default class AlwaysOn extends EventEmitter {
     fs.fsyncSync(dir)
     fs.closeSync(dir)
   }
+}
+
+function sameLogin(a: KeepSetup, b: KeepSetup): boolean {
+  return JSON.stringify({ ...a, channels: null }) === JSON.stringify({ ...b, channels: null })
 }
 
 function noop(): void {}

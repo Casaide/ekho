@@ -417,6 +417,7 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    hub.on('channels', () => this.emit('channels'))
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
@@ -773,7 +774,7 @@ export default class Linker extends EventEmitter {
     mirror.on('around', (around: Around) => this.emit('around', around))
     mirror.on('where', (spots: unknown) => this.emit('where', spots))
     mirror.on('release', (event: unknown) => this.emit('release', event))
-    mirror.on('whois', (nick: string, info: unknown) => this.emit('whois', nick, info))
+    mirror.on('whois', (...answer: unknown[]) => this.emit('whois', ...answer))
     mirror.on('profile', (key: string | null, profile: Profile) =>
       this.profiles?.mirror(key, profile)
     )

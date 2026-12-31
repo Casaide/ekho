@@ -1,9 +1,10 @@
 import type { Whois } from '../irc.ts'
 import { keyIn } from '../public-profile.ts'
 
-// A whois answer, a line per thing known.
-export function whoisText(nick: string, info: Whois | null): string {
-  if (info === null) return nick + ': no such nick, or no IRC to ask'
+// A whois answer, a line per thing known. `answered`: false when none came.
+export function whoisText(nick: string, info: Whois | null, answered = true): string {
+  if (!answered) return 'No answer from IRC. Try again.'
+  if (info === null) return nick + " isn't on IRC now"
   // The key to a public profile is for ekho to read, not anyone.
   const real = info.realname && keyIn(info.realname) !== null ? 'on ekho' : info.realname
   const lines = [info.nick + (real ? ' (' + real + ')' : '')]

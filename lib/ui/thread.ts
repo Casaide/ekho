@@ -1854,11 +1854,6 @@ export default class Thread {
       backgroundColor: colors.well
     }
     if (sheet.facts) content.appendChild(this._details(contact, msg))
-    // Theirs in a chat of two shows no time until it's tapped.
-    else if (msg.state === 'received' && !contact.channel) {
-      const at = dayLabel(msg.time, this.ui.messenger.now()) + ' ' + clock(msg.time)
-      content.appendChild(text(style.say(at), { color: colors.muted, fontSize: 13 }))
-    }
     for (const node of this._wrongs(contact, msg)) content.appendChild(node)
     const waits = this._waits(contact, msg)
     if (waits !== null) content.appendChild(waits)
@@ -2509,9 +2504,6 @@ export default class Thread {
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
     const who = this._faceOf(contact, msg)
-    // Theirs in a channel begin with who, then when. With one person when each
-    // came is in its details, and by the days between.
-    const saysWho = contact.channel && !mine
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, and in a channel theirs carry a name.
@@ -2630,8 +2622,7 @@ export default class Thread {
     const onlyNamed = head.length === withName
     // Ticks go after it, words before.
     const stood = mine && this.ui.ticks && !failed && msg.bridged === undefined
-    if (saysWho || mine) head.splice(stood ? head.length - 1 : head.length, 0, time)
-    else time.destroy()
+    head.splice(stood ? head.length - 1 : head.length, 0, time)
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
     // Otherwise a line beside it says it isn't as it was written, there while
@@ -4413,22 +4404,27 @@ export default class Thread {
       if (asked.name === 'part' && isRadioRoom(contact) && channel === contact.id) {
         return this.say('a radio channel: hide it in settings, radio')
       }
+      if (asked.name === 'join') {
+        done()
+        // Said until it opens, while a linked device waits for the phone.
+        const opened = this.ui.joinChannel(channel)
+        return opened ? this.say(null) : this.say('joining ' + channel, [channel])
+      }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
         return this.say(channel + ' is the mesh channel: hide it in settings, radio')
       }
-      const joined = messenger.contacts.get(channel) !== null
-      if (joined === (asked.name === 'join')) {
-        return this.say((joined ? 'already in ' : 'not in ') + channel)
-      }
+      if (messenger.contacts.get(channel) === null) return this.say('not in ' + channel)
       this.ui.actions.toggleChannel(channel)
-      this.say((asked.name === 'join' ? 'joining ' : 'leaving ') + channel)
+      this.say('leaving ' + channel)
       return done()
     }
 
-    const asking = this.ui.whois(asked.nick, (info) => {
+    const asking = this.ui.whois(asked.nick, (info, answered) => {
+      // Not over another chat, opened meanwhile.
+      if (this.ui.selected?.id !== contact.id) return
       // What someone says of themselves, word for word.
-      const said = whoisText(asked.nick, info)
+      const said = whoisText(asked.nick, info, answered)
       this.say(said, [said])
     })
     if (!asking) return this.say("whois needs IRC, which isn't connected")

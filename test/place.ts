@@ -80,6 +80,9 @@ test('with more below than is drawn, muting who wrote there leaves the reader wh
   const { ui, messenger, hills, thread, says, laid } = await reading(t)
   thread._list.contentOffset = { y: 400 }
   await wait(300)
+  // Earlier ones come in above by then, and the list settles after.
+  const settled = () => thread._views.size > 40 && thread._anchor === null
+  for (let i = 0; i < 100 && !settled(); i++) await wait(50)
   const at = thread._reading(400).id
   says('the last one drawn', 'petar')
   ui.render()
@@ -160,6 +163,9 @@ test('back from another screen, a chat is where it was left', async (t) => {
   const { ui, thread, laid, says, hills } = await reading(t)
   thread._list.contentOffset = { y: 400 }
   await wait(300)
+  // Earlier ones come in above by then, and the list settles after.
+  const settled = () => thread._views.size > 40 && thread._anchor === null
+  for (let i = 0; i < 100 && !settled(); i++) await wait(50)
   const at = thread._reading(thread._list.contentOffset.y)
   ui.toggleInfo()
   await wait(50)
@@ -266,6 +272,8 @@ async function reading(t: any) {
     await wait(700)
   }
   await laid()
-  for (let i = 0; i < 100 && thread._views.size < 40; i++) await wait(50)
+  // Until it's there: a slow machine is still on its way to the end, and would
+  // go on past where a test scrolls to.
+  for (let i = 0; i < 100 && (thread._views.size < 40 || !atEnd(thread)); i++) await wait(50)
   return { ui, messenger, thread, says, laid, hills }
 }

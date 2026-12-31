@@ -103,6 +103,35 @@ test(
 )
 
 test(
+  'channels are found, joined and left through it, on the connection it has',
+  { timeout: 120_000 },
+  async (t) => {
+    const { linker, messenger, irc } = await holding(t)
+    const pi: any = messenger.paths.carriers.find((c) => c.name === 'irc via pi')
+    const said = () => irc.last().lines
+    const answer = pi.query('list', '')
+    t.ok(await until(() => said().includes('LIST')), 'it asks the server')
+    irc.last().serve(':s 322 kai #hills 12 :Walks\r\n:s 322 kai #mesh 40 :\r\n:s 323 kai :End\r\n')
+    t.deepStrictEqual(await answer, {
+      ok: true,
+      value: [
+        { name: '#mesh', users: 40, topic: '' },
+        { name: '#hills', users: 12, topic: 'Walks' }
+      ]
+    })
+
+    linker.keep({ ...SETUP, channels: ['#mesh', '#hills'] })
+    t.ok(await until(() => said().includes('JOIN #hills')))
+    linker.keep({ ...SETUP, channels: ['#hills'] })
+    t.ok(await until(() => said().includes('PART #mesh')))
+    t.equal(irc.streams.length, 1, 'never connected again')
+
+    linker.keep({ ...SETUP, nick: 'kai2', channels: ['#hills'] })
+    t.ok(await until(() => irc.streams.length === 2), 'another nick does')
+  }
+)
+
+test(
   'lines it heard while the phone slept arrive, dated when they were said',
   { timeout: 120_000 },
   async (t) => {

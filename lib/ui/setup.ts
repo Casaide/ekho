@@ -1,13 +1,17 @@
 import type Ui from './index.ts'
 import type { Entry } from '../log.ts'
+import { channelName } from '../server-channels.ts'
 import {
   colors,
   view,
   text,
   scroll,
+  press,
+  input,
   button,
   chip,
   label,
+  link,
   back,
   topBar,
   titled,
@@ -15,35 +19,37 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { inPlace, leftRow } from './left.ts'
 import style from './style.ts'
-
-export interface Channel {
-  name: string
-  users: number
-  topic: string
-}
 
 // How many lines of the IRC log the screen shows.
 const LOG_LINES = 8
 
 // `~/settings/irc`: what IRC is for here, the always-on device keeping it, the login, what the server and
-// NickServ said, and the channels to join, each marked with whether the
-// radio has it too or it's IRC only.
+// NickServ said, and the channels you're in, with a field to join one by name
+// and the server's to pick from (lib/ui/find-channels.ts).
 export default class Setup {
   ui: Ui
   root: any
-  channels: Channel[] | null
-  joined: string[]
 
   _back: any
   _body: any
+  // What's listed, in order: those you're in, and those you left lately.
+  _rows: string[]
+  _name: any
+  // What's wrong with the name typed.
+  _problem: any
 
   constructor(ui: Ui) {
     this.ui = ui
-    this.channels = null
-    this.joined = []
+    this._rows = []
 
     this._back = back(() => this.ui.back())
+    this._name = input('+ join a channel by name')
+    this._name.returnKeyType = 'done'
+    this._name.on('submit', () => this._join())
+    this._name.on('change', () => this._say(''))
+    this._problem = text('', { color: colors.failed, fontSize: 14, display: 'none' })
     this._body = scroll({ padding: 18, gap: 14 })
 
     this.root = view({ flex: 1 }, [topBar([this._back, titled(crumbs('irc'))]), this._body])
@@ -52,10 +58,15 @@ export default class Setup {
   render(): void {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
 
-    redraw(this._body.content, [this.ui.form.root], (content) => this._draw(content))
+    redraw(this._body.content, [this.ui.form.root, this._name, this._problem], (content) =>
+      this._draw(content)
+    )
   }
 
   _draw(content: Content): void {
+    // The login is the phone's own.
+    if (this.ui.linking.role === 'linked') return this._channels(content)
+
     content.appendChild(
       text(
         "Any IRC server you like, for when your radio can't reach someone. Some need a registered nick: register once, and ekho logs you in.",
@@ -81,17 +92,67 @@ export default class Setup {
       content.appendChild(this._log())
     }
 
-    content.appendChild(label('channels · tap to join or leave'))
-    content.appendChild(this.chips())
+    this._channels(content)
+  }
+
+  _channels(content: Content): void {
+    const mine = this.ui.ircChannels()
+    const left = new Map(this.ui.messenger.parted().map((one) => [one.id, one]))
+    const gone = [...left.keys()].filter((id) => id.startsWith('#') && !mine.includes(id))
+    this._rows = inPlace(this._rows, [...mine, ...gone])
+    content.appendChild(label('channels'))
+    for (const name of this._rows) {
+      content.appendChild(mine.includes(name) ? this._row(name) : leftRow(this.ui, left.get(name)!))
+    }
+    content.appendChild(this._name)
+    content.appendChild(this._problem)
+    // Only whoever is logged in can ask the server.
+    if (this.ui.serverList === null && !this.ui.canList()) return
     content.appendChild(
-      text(
-        style.say(
-          '"radio" means it\'s on your radio too. a channel you leave keeps its messages for a week.',
-          ['"radio"']
-        ),
-        { color: colors.muted, fontSize: 13, lineHeight: 19 }
-      )
+      view({ flexDirection: 'row' }, [
+        button('find channels', () => this.ui.findChannels(), chip(colors.text))
+      ])
     )
+  }
+
+  // One you're in, opened with a tap on its name.
+  _row(name: string): any {
+    const radio = this.ui.messenger.radioChannelOf(name) !== null
+    return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+      press(
+        view({ flex: 1, gap: 2, paddingVertical: 4, cursor: 'pointer' }, [
+          text(name, { color: colors.text, fontSize: 16 }, 1),
+          ...(radio
+            ? [text(style.say('on your radio too'), { color: colors.muted, fontSize: 13 })]
+            : [])
+        ]),
+        () => this.ui.openChannel(name)
+      ),
+      link('leave', () => this.ui.actions.toggleChannel(name))
+    ])
+  }
+
+  // The name being typed, kept when the look changes.
+  get typed(): string {
+    return this._name.value
+  }
+
+  set typed(value: string) {
+    this._name.value = value
+  }
+
+  _join(): void {
+    if (this._name.value.trim() === '') return
+    const name = channelName(this._name.value)
+    if (name === null) return this._say('a name is one word, such as #hiking', ['#hiking'])
+    this._name.value = ''
+    this._say('')
+    this.ui.joinChannel(name)
+  }
+
+  _say(value: string, names: string[] = []): void {
+    this._problem.text = style.say(value, names)
+    this._problem.style = { ...this._problem.style, display: value === '' ? 'none' : 'flex' }
   }
 
   // The last few IRC lines, terminal style.
@@ -129,53 +190,6 @@ export default class Setup {
       )
     }
     return box
-  }
-
-  // The server's channels to join or leave, each marked with whether the
-  // radio has it too or it's IRC only. None is joined unless tapped.
-  chips(): any {
-    const wrap = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
-    if (this.channels === null) {
-      // Those you're in, whoever holds the nick; the server lists the rest to
-      // whoever is logged in.
-      for (const name of this.ui.setup.channels) {
-        wrap.appendChild(
-          button(name, () => this.ui.actions.toggleChannel(name), {
-            ...chip(colors.accent),
-            names: [name]
-          })
-        )
-      }
-      const via = this.ui.ircVia()
-      const rest =
-        via === null
-          ? 'log in to see them'
-          : "the ones you're in, through " +
-            via +
-            '. the rest show when this device logs in itself.'
-      wrap.appendChild(text(style.say(rest, [via ?? '']), { color: colors.muted, fontSize: 14 }))
-      return wrap
-    }
-    if (this.channels.length === 0) {
-      wrap.appendChild(
-        text(style.say('the server lists none'), { color: colors.muted, fontSize: 14 })
-      )
-      return wrap
-    }
-
-    const { messenger } = this.ui
-    for (const channel of this.channels) {
-      const on = this.joined.some((c) => c.toLowerCase() === channel.name.toLowerCase())
-      const radio = messenger.radioChannelOf(channel.name) !== null
-      const label = channel.name + ' · ' + channel.users + ' · ' + (radio ? 'radio' : 'irc only')
-      wrap.appendChild(
-        button(label, () => this.ui.actions.toggleChannel(channel.name), {
-          ...chip(on ? colors.accent : colors.muted),
-          names: [channel.name]
-        })
-      )
-    }
-    return wrap
   }
 }
 

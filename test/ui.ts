@@ -100,6 +100,7 @@ function actions(own = {}) {
     showRoom() {},
     finishOnboarding() {},
     toggleChannel() {},
+    listChannels() {},
     setNostr() {},
     addRelay() {},
     removeRelay() {},
@@ -201,14 +202,11 @@ test('errors show as a banner, NickServ notices show, and the log copies', async
   t.teardown(() => window.hide())
 
   ui.setIrcNotice('You are now logged in as dom')
-  ui.setChannels(
-    [
-      { name: '#bulgaria', users: 140, topic: '' },
-      { name: '#sofia', users: 12, topic: 'Sofia mesh' },
-      { name: '#varna', users: 3, topic: '' }
-    ],
-    ['#sofia']
-  )
+  ui.setServerChannels([
+    { name: '#bulgaria', users: 140, topic: '' },
+    { name: '#sofia', users: 12, topic: 'Sofia mesh' },
+    { name: '#varna', users: 3, topic: '' }
+  ])
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
@@ -564,13 +562,10 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   t.teardown(() => window.hide())
 
   ui.presence.names('#general', ['georgi'])
-  ui.setChannels(
-    [
-      { name: '#general', users: 140, topic: '' },
-      { name: '#geology', users: 9, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#general', users: 140, topic: '' },
+    { name: '#geology', users: 9, topic: '' }
+  ])
   const results = () => texts(ui._chats._find.root.content)
   const type = (query: string) => {
     ui._chats._search.value = query
@@ -587,6 +582,21 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
 
   type('zzz')
   t.ok(results().includes('Nobody and nowhere by that name'))
+
+  // One on no list here, by its name: only with IRC in use.
+  type('#zebra')
+  t.notOk(results().includes('#zebra'))
+  ui.setup.irc = true
+  type('#zebra ')
+  t.ok(results().includes('#zebra') && results().includes('Join'))
+  ui.setup.irc = false
+
+  // One you're in that the server's busiest leave out.
+  messenger.addChannel('#zoo')
+  type('#zoo')
+  t.ok(results().includes('#zoo'))
+  t.notOk(results().includes('Join'))
+  messenger.removeChannel('#zoo')
 
   // A room you're not in is joined on opening.
   type('geol')
@@ -733,13 +743,10 @@ test('a channel opens from contacts, joining it first if need be', (t) => {
   window.show()
   t.teardown(() => window.hide())
 
-  ui.setChannels(
-    [
-      { name: '#bulgaria', users: 146, topic: '' },
-      { name: '#sofia', users: 31, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#bulgaria', users: 146, topic: '' },
+    { name: '#sofia', users: 31, topic: '' }
+  ])
   t.deepStrictEqual(ui.channels(), [
     { name: '#bulgaria', users: 146, joined: true },
     { name: '#sofia', users: 31, joined: false }
@@ -1000,6 +1007,30 @@ test('a busy channel: one name over what someone says in one go', (t) => {
   )
 })
 
+test('with one person, each message says when it came, theirs and yours', (t) => {
+  const start = new Date(2026, 5, 1, 16, 19).getTime()
+  const clock = { now: start }
+  const messenger = new Messenger({ now: () => clock.now })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':sam!u@host PRIVMSG dom :got it\r\n')
+  clock.now = start + 11 * 60_000
+  stream.serve(':sam!u@host PRIVMSG dom :should I wait?\r\n')
+  const sam = messenger.contacts.byNick('sam')!
+  clock.now = start + 14 * 60_000
+  messenger.send(sam, 'go ahead')
+  ui.select(sam)
+  const drawn = () => texts(ui._thread._list.content)
+  const times = () => drawn().filter((s) => /^\d\d:\d\d$/.test(s))
+  t.equal(times().join(' '), '16:19 16:30 16:33')
+  t.ok(drawn().indexOf('16:19') > drawn().indexOf('got it'), 'under what was said')
+
+  ui._thread._toggle(messenger.thread(sam)[0])
+  t.equal(times().join(' '), '16:19 16:30 16:33', 'and a tap says it no second time')
+})
+
 test('someone from a place, by their copy on IRC, looks the same once opened', (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -1204,7 +1235,7 @@ test('what people call themselves, and what they wrote, stays as it was', (t) =>
   ui._thread._input.value = '/whois kuku'
   ui._thread._send()
   answer!(null)
-  shows('kuku: no such nick, or no IRC to ask')
+  shows("kuku isn't on IRC now")
 
   ui.showInfo(kuku)
   shows('How ekho reaches kuku')
@@ -2589,13 +2620,10 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
 
   // The server's channels show, and none is joined on our behalf.
   onboarding.goTo('channels')
-  ui.setChannels(
-    [
-      { name: '#general', users: 214, topic: '' },
-      { name: '#city', users: 38, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#general', users: 214, topic: '' },
+    { name: '#city', users: 38, topic: '' }
+  ])
   ui.render()
   t.deepStrictEqual(toggled, [])
   t.equal(ui.goBack(), true)
@@ -3032,7 +3060,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'logged in through it, not "not logged in"'
   )
   t.notOk(low(setup).includes('log in'), 'and no log in to fight it with')
-  t.ok(setup.some((value) => value.startsWith("The ones you're in, through pi")))
+  t.ok(setup.includes('Find channels'), "and the server's channels asked through it")
 
   const line = ui.overview()
   t.equal(line.head, 'irc', 'the status line counts it as a path')
@@ -3457,7 +3485,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('About 5 km across'), 'its size, as a distance')
+  t.ok(screen.includes('About 3.6 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -3522,13 +3550,13 @@ test('a place shows by its town and its code', (t) => {
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
     roomOf(messenger, place).info,
-    'Blagoevgrad region, BG · about 5 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
+    'Blagoevgrad region, BG · about 3.6 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
   )
 
   ui.open('places')
   const listed = texts(ui._places.root)
   t.ok(listed.includes('near Bansko'))
-  t.ok(listed.includes('About 5 km across · #sx2ty in Bitchat'))
+  t.ok(listed.includes('About 3.6 km across · #sx2ty in Bitchat'))
   t.ok(listed.includes('Town names adapted from geonames.org (cc by 4.0)'))
 })
 
@@ -4438,8 +4466,12 @@ test('whois goes through the always-on device while it holds the nick', async (t
   t.deepStrictEqual(asked, ['whois ana'])
   t.deepStrictEqual(info, ANA)
 
+  const told = () =>
+    new Promise((resolve) => ui.whois('ana', (info, answered) => resolve([info, answered])))
+  pi.query = async () => ({ ok: true, value: null })
+  t.deepStrictEqual(await told(), [null, true], 'nobody by that nick')
   pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
-  t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')
+  t.deepStrictEqual(await told(), [null, false], 'no answer is told apart')
 })
 
 test('the message box: send lights once there is something to send, the cross clears it, the line fills', async (t) => {
@@ -5824,7 +5856,10 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const area = () => map.picked?.kind === 'place'
   for (let i = 0; i < 8 && !area(); i++) map.tap(190, 200)
   t.ok(map.look!.scale > 3, 'tapped, it zooms in there')
-  t.ok(texts(map._panel).includes('Public chat for this area'), 'until there is an area to tap')
+  t.ok(
+    texts(map._panel).some((s) => s.startsWith('Public chat, ')),
+    'until there is an area to tap'
+  )
   map.picked = null
   map.centre()
 
@@ -6072,8 +6107,8 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
   }
   t.deepStrictEqual(at(1), [], 'from far out, none')
   for (const [scale, code, town] of [
-    [12, 'u2', 'Budapest area'],
-    [400, 'u24q', 'Kamnik area'],
+    [12, 'u2', 'Hungary and Czechia'],
+    [400, 'u24q', 'Domžale region'],
     [2000, 'u24q4', 'near Ljubljana'],
     [16_000, 'u24q40', 'near Ljubljana']
   ] as [number, string, string][]) {
@@ -6085,6 +6120,31 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
     t.ok(panel.includes(town) && panel.includes('#' + code), code)
     map.picked = null
   }
+
+  // Marked off faintly, so it's plain how big they are; not while choosing where
+  // to send, which none of them is for.
+  const lines = () =>
+    map._ground.children.filter(({ style }: any) => style.width === 1 || style.height === 1).length
+  at(1)
+  t.equal(lines(), 0, 'from far out, none to mark off')
+  for (const scale of [12, 400, 2000]) {
+    at(scale)
+    t.ok(lines() > 2, lines() + ' lines at ' + scale)
+  }
+  map.choose(messenger.addContact({ name: 'Lena', nodes: [], nicks: ['lena'] }))
+  at(2000)
+  t.equal(lines(), 0)
+  map.choosing = null
+
+  // The longest name there is still fits a small phone.
+  map._size = { width: 320, height: 500 }
+  map.picked = { kind: 'place', cell: '7h' }
+  map.look = { lat: -14, lon: -39, scale: 12 }
+  ui.render()
+  t.ok(texts(map._ground).includes('Minas Gerais and Espírito Santo'))
+  t.ok(map._bubbles[0].rect.width < 320)
+  map._size = { width: 380, height: 700 }
+  map.picked = null
 
   // One you're in goes by its town, and is tapped before the grid under it.
   ui.setup.places = ['u24q4']
@@ -6295,9 +6355,17 @@ test("back from someone's info is the chat it was opened from", async (t) => {
     node.emit('pointerup', { x: 2, y: 2 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  // Its earlier lines are drawn a few at a time, slowly on a busy machine, and
+  // move the offset as they come.
+  const drawn = async () => {
+    for (let i = 0; i < 100 && ui._thread._page < 40; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
 
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   const list = ui._thread._list
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
@@ -6342,6 +6410,7 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   // More comes in while reading further up: still where it was.
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
   const reading = list.contentOffset.y
@@ -9396,4 +9465,215 @@ test('the map with no background to draw comes to rest', async (t) => {
   }
   await new Promise((r) => setTimeout(r, 400))
   t.ok(drawn < 4, drawn + ' times')
+})
+
+// On IRC through a linked device, its connection live or not.
+function viaPi(messenger: Messenger): any {
+  const pi = { name: 'irc via pi', network: 'irc', up: true, live: () => pi.up }
+  Object.assign(pi, {
+    state: 'on',
+    caps: {},
+    peers: () => [],
+    reaches: () => 'no',
+    on() {},
+    off() {}
+  })
+  messenger.paths.carriers.push(pi as never)
+  return pi
+}
+
+test('irc settings: a channel is joined by typing its name, whoever holds the nick', async (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), irc: true, channels: ['#hills'] }
+  messenger.addChannel('#hills')
+  messenger.send(messenger.contacts.get('#hills')!, 'hello')
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      toggleChannel(name: string) {
+        const on = setup.channels.includes(name)
+        setup.channels = on ? setup.channels.filter((c) => c !== name) : [...setup.channels, name]
+        if (on) messenger.removeChannel(name)
+        else messenger.addChannel(name)
+      }
+    }) as never,
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  viaPi(messenger)
+  ui.open('setup')
+  const page = ui._setup
+  const type = (value: string) => {
+    page._name.value = value
+    page._name.emit('submit', { value })
+  }
+
+  type('town')
+  t.deepStrictEqual(setup.channels, ['#hills', '#town'])
+  t.equal(page._name.value, '')
+  t.equal(ui.selected.id, '#town', 'and opens')
+  ui.goBack()
+  t.equal(ui.page, 'setup')
+  t.ok(texts(ui.root).includes('#town'))
+
+  type('two words')
+  t.ok(texts(ui.root).includes('A name is one word, such as #hiking'))
+  t.equal(page._name.value, 'two words', 'what was typed stays, to put right')
+  type('#Hills')
+  t.equal(ui.selected.id, '#hills', 'one you are in only opens')
+  ui.goBack()
+  t.equal(setup.channels.length, 2)
+
+  await tapped(pressable(ui.root, 'Leave')!)
+  t.deepStrictEqual(setup.channels, ['#town'])
+  ui.render()
+  t.ok(pressable(ui.root, 'Undo') !== null, 'and joined again with a tap')
+  await tapped(pressable(ui.root, '#town')!)
+  t.equal(ui.selected.id, '#town', 'its name opens it')
+})
+
+test('find channels: the busiest first, joined with a tap, and never a dead end', async (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), irc: true, channels: [] as string[] }
+  let asked = 0
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      listChannels: () => asked++,
+      toggleChannel(name: string) {
+        setup.channels = [...setup.channels, name]
+        messenger.addChannel(name)
+      }
+    }) as never,
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('setup')
+  t.equal(pressable(ui.root, 'Find channels'), null, 'nobody to ask while logged out')
+  const pi = viaPi(messenger)
+  ui.render()
+  await tapped(pressable(ui.root, 'Find channels')!)
+  t.equal(ui.page, 'channels')
+  t.equal(asked, 1)
+
+  ui.setServerChannels(null, 'failed')
+  ui.render()
+  await tapped(pressable(ui.root, 'Try again')!)
+  t.equal(asked, 2)
+
+  ui.setServerChannels(null, 'old')
+  ui.render()
+  t.ok(texts(ui.root).includes('Update ekho on pi to see them. You can still join by name.'))
+  await tapped(pressable(ui.root, 'Join by name')!)
+  t.equal(ui.page, 'setup')
+
+  pi.up = false
+  const all = Array.from({ length: 40 }, (_, i) => ({
+    name: '#c' + i,
+    users: 40 - i,
+    topic: i === 0 ? 'Walks On Sunday' : ''
+  }))
+  ui.setServerChannels(all)
+  ui.findChannels()
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('40 here · Walks On Sunday'))
+  t.notOk(shown.includes('#c30'))
+  await tapped(pressable(ui.root, 'Show 10 more')!)
+  t.ok(texts(ui.root).includes('#c39'))
+
+  await tapped(pressable(ui.root, '#c1')!)
+  t.deepStrictEqual(setup.channels, ['#c1'])
+  t.equal(ui.selected.id, '#c1', 'joined, and open')
+  ui.goBack()
+  t.equal(ui.page, 'channels', 'back to the list')
+  t.ok(texts(ui.root).includes('Joined'))
+  await tapped(pressable(ui.root, '#c1')!)
+  t.deepStrictEqual(setup.channels, ['#c1'])
+  t.equal(ui.selected.id, '#c1', 'one you are in opens')
+})
+
+test('a linked device joins and finds channels through the phone', async (t) => {
+  const messenger = new Messenger()
+  messenger.relay = () => {}
+  messenger.addChannel('#hills')
+  const toggled: string[] = []
+  let asked = 0
+  const ui: any = new Ui(
+    messenger,
+    actions({ toggleChannel: (name: string) => toggled.push(name), listChannels: () => asked++ }),
+    { compact: true }
+  )
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  await tapped(pressable(ui.root, 'IRC')!)
+  t.equal(ui.page, 'setup')
+  t.equal(pressable(ui.root, 'Log in'), null, "the login is the phone's")
+  t.ok(texts(ui.root).includes('#hills'))
+  ui._setup._name.value = 'town'
+  ui.setTheme('night')
+  t.equal(ui._setup._name.value, 'town', 'what is typed outlives a new look')
+  ui._setup._name.emit('submit', { value: 'town' })
+  t.deepStrictEqual(toggled, ['#town'])
+  await tapped(pressable(ui.root, 'Find channels')!)
+  t.equal(asked, 1)
+  ui.setServerChannels([{ name: '#lake', users: 4, topic: '' }])
+  ui.render()
+  await tapped(pressable(ui.root, '#lake')!)
+  t.equal(ui.page, 'channels', 'the phone is asked')
+  // Each update from the phone makes the contacts anew.
+  messenger.setContacts(messenger.contacts.toJSON())
+  ui.render()
+  messenger.addChannel('#lake')
+  ui.render()
+  t.equal(ui.selected.id, '#lake', 'opened once the phone says so')
+
+  ui.open('setup')
+  ui._setup._name.emit('submit', { value: (ui._setup._name.value = '#town') })
+  ui.open('settings')
+  ui.render()
+  ui.open('setup')
+  messenger.addChannel('#town')
+  ui.render()
+  t.equal(ui.page, 'setup', 'not opened over where you went since')
+  t.ok(texts(ui.root).includes('#town'))
+})
+
+test('/join opens the channel', async (t) => {
+  const messenger = new Messenger()
+  messenger.addChannel('#hills')
+  const ui: any = new Ui(
+    messenger,
+    actions({ toggleChannel: (name: string) => messenger.addChannel(name) }),
+    { compact: true }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (const [typed, opened] of [
+    ['/join #town', '#town'],
+    ['/join #hills', '#hills'],
+    ['/join #Hills', '#hills']
+  ]) {
+    ui.select(messenger.contacts.get('#hills')!)
+    ui._thread._input.value = typed
+    ui._thread._send()
+    t.equal(ui.selected.id, opened, typed)
+    t.equal(ui._thread._input.value, '')
+    t.equal(ui._thread._note.style.display, 'none', 'nothing left to say')
+  }
 })

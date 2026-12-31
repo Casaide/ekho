@@ -80,7 +80,7 @@ test('a field keeps the cursor while the app is redrawn, on every screen', async
   ui._machines._paste()
   await keeps('a room to control', [ui._machines._name])
   const { form } = ui
-  await page('setup', [form.host, form.port, form.nick, form.password])
+  await page('setup', [form.host, form.port, form.nick, form.password, ui._setup._name])
   await page('profile', [ui._profile.form._name, ui._profile.form._about])
   ui.open('backup')
   ui._backup._seen = true

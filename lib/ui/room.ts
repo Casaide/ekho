@@ -4,6 +4,7 @@ import type { Contact } from '../types.ts'
 import { saysPrivate, isRadioRoom } from '../radio-rooms.ts'
 import { busyLine } from '../busy.ts'
 import { displayName } from '../contacts.ts'
+import { far, widthOf } from '../map.ts'
 import { colors } from './kit.ts'
 
 // A channel's paths, said one way everywhere: the mark in chats, the line
@@ -149,9 +150,7 @@ export function bridgedPlaces(messenger: Messenger, contact: Contact): string {
   return 'bitchat ' + names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 }
 
-// How big a place is, by its code's length, said as a distance.
+// How big a place is, where it is.
 export function across(cell: string): string {
-  return 'about ' + ACROSS[Math.min(cell.length, ACROSS.length - 1)] + ' across'
+  return 'about ' + far(widthOf(cell)) + ' across'
 }
-
-const ACROSS = ['', '5000 km', '1000 km', '150 km', '40 km', '5 km', '1 km', '150 m', '40 m', '5 m']

@@ -577,8 +577,8 @@ export default class ContactScreen {
   }
 
   _ask(nick: string): void {
-    const asking = this.ui.whois(nick, (info) => {
-      this._whois.set(nick, whoisText(nick, info))
+    const asking = this.ui.whois(nick, (info, answered) => {
+      this._whois.set(nick, whoisText(nick, info, answered))
       this.render()
     })
     this._whois.set(

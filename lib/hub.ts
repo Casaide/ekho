@@ -6,6 +6,7 @@ import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log, Outbox } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
+import { askWhois } from './whois.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
 import type { Unlocked } from './radio-lock.ts'
@@ -125,7 +126,9 @@ export type Entry = { format?: number; next?: number } & (
     }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
-  | { type: 'whois'; nick: string; info: Whois | null }
+  // `answered`: false when no answer came, so it isn't known. An older phone
+  // doesn't say.
+  | { type: 'whois'; nick: string; info: Whois | null; answered?: boolean }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
   // A public chat's hidden lines, all of them.
@@ -156,6 +159,7 @@ type Told = { live: Live; profiles: Map<string, number>; since: number }
 //
 // Events: done (key, index), once a device's outbox has been read that far;
 // channel (name, join), when a linked device joins or leaves an IRC channel;
+// channels, when it asks for the server's list;
 // place (cell, follow, name), topic (url, follow) and link (channel, cell,
 // link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
@@ -656,6 +660,10 @@ export default class Hub extends EventEmitter {
       return
     }
     if (command.type === 'whois') return this._whois(command.nick)
+    if (command.type === 'channels') {
+      this.emit('channels')
+      return
+    }
     const { messenger } = this
     if (command.type === 'mute') return messenger.muteSender(command.key, command.name)
     if (command.type === 'unmute') return messenger.unmute(command.key)
@@ -813,18 +821,12 @@ export default class Hub extends EventEmitter {
     this._append({ type: 'status', status })
   }
 
-  // Asked of our IRC, the answer into the feed; nothing without IRC.
+  // Asked of our IRC, or of the device holding the nick for us, the answer
+  // into the feed.
   _whois(nick: string): void {
-    const irc = this.messenger.irc
-    if (irc === null || !irc.ready) return this._append({ type: 'whois', nick, info: null })
-    const wanted = nick.toLowerCase()
-    const answer = (got: string, info: Whois | null) => {
-      if (got.toLowerCase() !== wanted) return
-      irc.off('whois', answer)
-      this._append({ type: 'whois', nick, info })
-    }
-    irc.on('whois', answer)
-    irc.whois(nick)
+    const tell = (info: Whois | null, answered: boolean) =>
+      this._append({ type: 'whois', nick, info, answered })
+    if (!askWhois(this.messenger, nick, tell)) tell(null, false)
   }
 
   // A chat's hidden lines changed: written now, or once `every` has passed
@@ -1088,7 +1090,7 @@ function valid(command: any): boolean {
   if (['retry', 'irc', 'cancel', 'heard'].includes(command?.type)) {
     return Number.isInteger(command.ref)
   }
-  if (command?.type === 'state') return true
+  if (command?.type === 'state' || command?.type === 'channels') return true
   if (command?.type === 'channel') {
     return (
       typeof command.name === 'string' &&

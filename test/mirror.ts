@@ -318,6 +318,15 @@ test('a linked device joins and leaves channels through the phone', async (t) =>
   ])
 })
 
+test('a linked device asks the phone for the channels on the server', async (t) => {
+  const { hub, outbox } = await linked()
+  let asked = 0
+  hub.on('channels', () => asked++)
+  await outbox.append({ type: 'channels' })
+  await settle()
+  t.equal(asked, 1)
+})
+
 test('a linked device asks the phone who a nick is, and hears back', async (t) => {
   const { stream, outbox, mirror } = await linked()
   const answers: unknown[] = []
@@ -333,6 +342,39 @@ test('a linked device asks the phone who a nick is, and hears back', async (t) =
   await settle()
   await mirror.update()
   t.deepStrictEqual(answers, [['mirco', 'Mirco R']])
+})
+
+test('a linked device asks who a nick is through the device holding IRC for the phone', async (t) => {
+  const { stream, messenger, feed, outbox, mirror } = await linked()
+  const answers: unknown[] = []
+  mirror.on('whois', (...answer: unknown[]) => answers.push(answer))
+  stream.emit('close')
+  await settle()
+
+  const ask = async () => {
+    await outbox.append({ type: 'whois', nick: 'lena' })
+    await settle()
+    await mirror.update()
+  }
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'no IRC anywhere')
+
+  let answer: unknown = { ok: true, value: null }
+  const pi: any = new FakeNostr()
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.query = async () => answer
+  pi.relay(true)
+  messenger.paths.add(pi)
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, true], 'nobody by that nick')
+  answer = { ok: false, reason: 'TIMEOUT' }
+  await ask()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'no answer')
+
+  await feed.append({ type: 'whois', nick: 'lena', info: null })
+  await mirror.update()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'an older phone, that may not have asked')
 })
 
 test('contacts saved, renamed or deleted on a linked device stay so on the phone', async (t) => {

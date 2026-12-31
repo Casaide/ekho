@@ -70,6 +70,8 @@ export default class Irc extends EventEmitter {
   _asked: number
   _watchdog: ReturnType<typeof setTimeout> | null
   _listing: { name: string; users: number; topic: string }[]
+  // When LIST went out or its last line came, 0 once it's answered.
+  _listed: number
   _names: Map<string, string[]>
   _whois: Map<string, Whois | null>
   // Channels to ask WHO about: the first is being answered.
@@ -116,6 +118,7 @@ export default class Irc extends EventEmitter {
     this.setname = false
     this._watchdog = null
     this._listing = []
+    this._listed = 0
     this._names = new Map()
     this._whois = new Map()
     this._whos = []
@@ -192,8 +195,11 @@ export default class Irc extends EventEmitter {
     return this.channels.some((c) => c.toLowerCase() === channel.toLowerCase())
   }
 
-  // Ask for the server's channels; they arrive as one `channels` event.
+  // Ask for the server's channels; they arrive as one `channels` event. Asked
+  // again while they're arriving, that one answers both.
   list(): void {
+    if (Date.now() - this._listed < LISTS) return
+    this._listed = Date.now()
     this._listing = []
     this._send('LIST')
   }
@@ -434,6 +440,8 @@ export default class Irc extends EventEmitter {
       }
 
       case '322':
+        // Still arriving, however long it takes.
+        this._listed = Date.now()
         this._listing.push({
           name: msg.params[1],
           users: Number(msg.params[2]),
@@ -444,6 +452,7 @@ export default class Irc extends EventEmitter {
       case '323':
         this.emit('channels', this._listing)
         this._listing = []
+        this._listed = 0
         return
 
       case 'NICK':
@@ -503,6 +512,7 @@ export default class Irc extends EventEmitter {
       case '263':
       case '421':
         if (msg.params[1]?.toUpperCase() === 'WHO') this._nextWho()
+        if (msg.params[1]?.toUpperCase() === 'LIST') this._listed = 0
         return
 
       case 'PART':
@@ -590,6 +600,9 @@ export default class Irc extends EventEmitter {
     }
   }
 }
+
+// How long the server may say nothing of its channels before they're asked for again.
+const LISTS = 30_000
 
 // How many lines of a whois we don't know are kept, and how much of each: a
 // server can send anything.

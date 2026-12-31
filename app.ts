@@ -130,6 +130,7 @@ import type { Spot } from './lib/where.ts'
 import Pictures from './lib/pictures.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
+import ServerChannels from './lib/server-channels.ts'
 import Kept from './lib/kept.ts'
 import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
@@ -339,7 +340,6 @@ let wanted: { radio: boolean; irc: boolean } = {
 }
 // Set once the first-run page is done; until then ekho opens on it.
 let onboarded: boolean = saved?.onboarded ?? false
-let serverChannels: { name: string; users: number; topic: string }[] | null = null
 // The radio's channels, as it last said.
 let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
@@ -1348,13 +1348,28 @@ function wireIrc(current: Irc): void {
   // Most often back in a moment (whoIsOnIrc).
   current.on('close', () => presence.dropIrc())
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
-    serverChannels = list.sort((a, b) => b.users - a.users)
+    // Late, from a connection given up.
+    if (current !== irc) return
     log.info('irc: ' + list.length + ' channels on the server')
-    ui.setChannels(serverChannels, setup.channels)
-    tellLinked()
+    serverChannels.heard(list)
   })
+  current.on('close', () => serverChannels.dropped())
   current.on('close', () => log.warn('irc: connection closed'))
 }
+
+// The channels on the server, whoever is logged in to it.
+const serverChannels = new ServerChannels({
+  irc: () => irc,
+  remote: () =>
+    (messenger.paths.carriers.find(
+      (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
+    ) as never) ?? null,
+  phone: () => (linker.linked ? () => messenger.relay!({ type: 'channels' }) : null)
+})
+serverChannels.on('change', () => {
+  ui.setServerChannels(serverChannels.list, serverChannels.state)
+  tellLinked()
+})
 
 // Open one IRC connection, for the IRC link: resolves once the server has
 // let us in, rejects with a FatalError for what only the user can fix.
@@ -1430,7 +1445,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
       // Changed while it was connecting.
       if (current.realname !== (ircRealname() ?? setup.nick)) setTimeout(tellRealname, 0)
       if (register) current.register()
-      current.list()
+      serverChannels.ask()
       resolve(current)
     })
 
@@ -1843,7 +1858,11 @@ const ui = new Ui(
       }
       save()
       linker.keep(keepSetup())
-      ui.setChannels(serverChannels, setup.channels)
+      ui.schedule()
+    },
+
+    listChannels() {
+      serverChannels.ask()
     },
 
     openLink(keeper = false) {
@@ -1944,6 +1963,7 @@ const ui = new Ui(
     },
 
     connectIrc({ server, nick, password, register }) {
+      if (server.host !== setup.server.host) serverChannels.reset()
       setup.server = server
       messenger.ircServer = server.host.toLowerCase() || null
       setup.nick = nick
@@ -3097,7 +3117,7 @@ function tellLinked() {
     notifies: true,
     me: messenger.mine.nostr,
     radioChannels,
-    server: serverChannels,
+    server: serverChannels.list,
     ...presence.toJSON(),
     heard,
     bridges: messenger.bridges(),
@@ -3141,13 +3161,11 @@ linker.on('around', (around: Around) => {
   messenger.nameRadios(around.nodes)
   presence.load(around)
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
-  serverChannels = around.server
+  if (around.server === null) {
+    if (serverChannels.list !== null) serverChannels.reset()
+  } else serverChannels.heard(around.server)
   ui.setBattery(around.battery ?? null)
-  const joined = messenger.contacts
-    .all()
-    .filter((c) => c.channel)
-    .map((c) => c.id)
-  ui.setChannels(serverChannels, joined)
+  ui.schedule()
 })
 linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
 linker.on('release', (event: unknown) => guard('updates', () => updates?.take(event)))
@@ -3168,11 +3186,16 @@ messenger.paths.on('update', () => {
   settled()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
-linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
+linker.on('whois', (...answer: unknown[]) => ui.emit('whois', ...answer))
 // As the phone: a linked Mac joined or left a channel.
 linker.on('channel', (name: string, join: boolean) => {
   if (setup.channels.includes(name) === join) return
   ui.actions.toggleChannel(name)
+})
+// As the phone: it wants the server's channels.
+linker.on('channels', () => {
+  serverChannels.ask()
+  tellLinked()
 })
 // As the phone: a linked device followed a place or topic, or linked a
 // place into a channel.

@@ -9,6 +9,7 @@ import { personRow, contactOf, howHeard, isNear } from './people.ts'
 import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
+import { channelName } from '../server-channels.ts'
 import { parseChannels } from '../channel-link.ts'
 import { parseSettings } from '../radio-plan.ts'
 import { named } from './node.ts'
@@ -206,6 +207,17 @@ export default class Find {
         ])
       )
       return
+    }
+
+    // A channel by its name, on no list here.
+    const room = query.trim().startsWith('#') ? channelName(query) : null
+    if (
+      room !== null &&
+      (this.ui.setup.irc || this.ui.messenger.relay !== null) &&
+      !found.rooms.some((r) => r.name.toLowerCase() === room.toLowerCase())
+    ) {
+      const radio = this.ui.messenger.radioChannelOf(room) !== null
+      found.rooms.push({ name: room, users: 0, joined: false, radio })
     }
 
     const towns = query.trim().length > 2 ? this._towns(query) : []

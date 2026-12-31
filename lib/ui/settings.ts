@@ -304,6 +304,13 @@ export default class Settings {
             (low(this.ui.battery) ? ' · radio battery ' + said(this.ui.battery!) : ''),
           page: () => this.ui.open('devices')
         },
+        {
+          name: 'irc',
+          icon: 'irc',
+          paper: PAPER.irc,
+          detail: count(this.ui.ircChannels().length, 'channel', 'channels'),
+          page: () => this.ui.open('setup')
+        },
         this._places(places.length === 0 ? '' : count(places.length, 'place', 'places')),
         this._alerts(ntfy.length === 0 ? '' : count(ntfy.length, 'topic', 'topics'))
       ]

@@ -9,7 +9,7 @@ While you type a command, it shows in amber, and chips above the box complete it
 | `/whois nick`    | Who they are, shown above the box for you only. Also in their info, as a button. |
 | `/me waves`      | An action: `* maya waves`. By radio it goes as that text.                        |
 | `/msg nick text` | Opens a conversation with the nick and sends over IRC.                           |
-| `/join #channel` | Joins it. The `#` is optional.                                                   |
+| `/join #channel` | Joins and opens it. The `#` is optional.                                         |
 | `/part`          | Leaves the channel you're in, or `/part #channel`.                               |
 
 To send a message that starts with a slash, type two: `//shrug` sends `/shrug`.

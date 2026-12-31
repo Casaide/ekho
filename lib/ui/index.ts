@@ -23,8 +23,8 @@ import { parsePosition } from '../position.ts'
 import type { Position } from '../position.ts'
 import type { NodeUser } from '../radio-link.ts'
 import { parseChannels, same } from '../channel-link.ts'
-import { isWhois } from '../irc.ts'
-import type { Whois } from '../irc.ts'
+import { askWhois, answerTo, LINKED_TIMEOUT } from '../whois.ts'
+import type { Told } from '../whois.ts'
 import { fresh } from '../setup.ts'
 import theme, { turned } from '../theme.ts'
 import style, { wear } from './style.ts'
@@ -139,7 +139,8 @@ import type { Code } from '../qr-image.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
-import type { Channel } from './setup.ts'
+import FindChannels from './find-channels.ts'
+import type { Listed, Listing } from '../server-channels.ts'
 import LogScreen from './log.ts'
 import MutedScreen from './muted.ts'
 import WhatsNew from './whats-new.ts'
@@ -147,8 +148,6 @@ import ShareScreen from './share.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
 import type { LinkState } from './linking.ts'
-
-export type { Channel } from './setup.ts'
 
 const { Clipboard, Image, Keyboard } = native
 
@@ -178,6 +177,8 @@ export interface UiActions {
   showRoom(id: string, on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
+  // Ask for the server's channels, through whichever device is on IRC.
+  listChannels(): void
   // Private messages over the internet, on or off; off keeps the relays.
   setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
@@ -305,6 +306,7 @@ const PAGES = [
   'thread',
   'contact',
   'setup',
+  'channels',
   'log',
   'muted',
   'whats-new',
@@ -386,6 +388,8 @@ const MAKING: Page[] = [
   'kept',
   'chat-kept'
 ]
+// How long a channel joined through the phone may take, and still open.
+const JOINS = 15_000
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
 // And until it's asked again who somebody on IRC is.
@@ -449,6 +453,7 @@ const SCREENS = {
   meet: '_meet',
   contact: '_contact',
   setup: '_setup',
+  channels: '_findChannels',
   log: '_log',
   muted: '_muted',
   'whats-new': '_whatsNew',
@@ -468,6 +473,12 @@ export default class Ui extends EventEmitter {
   choice: RadioChoice
   irc: Link
   presence: Presence
+  // The channels the IRC server lists, null until it has, and whether the list
+  // is on its way (lib/server-channels.ts).
+  serverList: Listed[] | null
+  listing: Listing
+  // A channel being joined through the phone, to open once it is.
+  _opening: { id: string; page: Page; selected: string | null; until: number } | null
   // Link previews, where links can be fetched; null in tests and offline.
   previews: Previews | null
   translator: Translator | null
@@ -704,6 +715,7 @@ export default class Ui extends EventEmitter {
   _near!: NearScreen
   _profile!: ProfileScreen
   _setup!: Setup
+  _findChannels!: FindChannels
   _log!: LogScreen
   _muted!: MutedScreen
   _whatsNew!: WhatsNew
@@ -764,6 +776,9 @@ export default class Ui extends EventEmitter {
     this.choice = opts.choice ?? new RadioChoice()
     this.irc = opts.irc ?? new Link('irc', () => new Promise(() => {}))
     this.presence = opts.presence ?? new Presence(messenger.heard)
+    this.serverList = null
+    this._opening = null
+    this.listing = 'none'
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
@@ -1057,6 +1072,7 @@ export default class Ui extends EventEmitter {
     this._later('_near', () => new NearScreen(this))
     this._later('_profile', () => new ProfileScreen(this))
     this._later('_setup', () => new Setup(this))
+    this._later('_findChannels', () => new FindChannels(this))
     this._later('_log', () => new LogScreen(this))
     this._later('_muted', () => new MutedScreen(this))
     this._later('_whatsNew', () => new WhatsNew(this))
@@ -1141,13 +1157,13 @@ export default class Ui extends EventEmitter {
     this.theme = theme.current.theme.name
     this.actions.wore(theme.current.night)
     const old = [...this._made.values()]
-    const setup = this._if('_setup')
     const { requests, connected } = this._chats
     const drafts = this._if('_thread')?.drafts()
     const settings = this._if('_settings')?.at
     const past = this._if('_backup')?.kept()
     const first = this._if('_onboarding')?.kept()
     const login = this._if('form')?.kept()
+    const channel = this._if('_setup')?.typed
     const writing = this._if('_notes')?.kept()
     this._if('_log')?.close()
     this._if('_thread')?.close()
@@ -1169,14 +1185,11 @@ export default class Ui extends EventEmitter {
     }
     if (drafts !== undefined) this._thread.restore(drafts)
     if (writing !== undefined) this._notes.restore(writing)
-    if (setup !== null) {
-      this._setup.channels = setup.channels
-      this._setup.joined = setup.joined
-    }
     this._chats.requests = requests
     this._chats.connected = connected
     if (first !== undefined) this._onboarding.restore(first)
     if (login !== undefined) this.form.restore(login)
+    if (channel) this._setup.typed = channel
     if (this._error !== null) this.showError(this._error.message, this._error.action)
     if (settings !== undefined) this._settings.at = settings
     if (past !== undefined) this._backup.restore(past)
@@ -2351,57 +2364,56 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Who a nick is, asked of IRC: this device's, the phone's when linked, or
-  // that of the device holding the nick (a Pi). False when there's no IRC
-  // to ask; `then` gets the answer, null when there was none.
-  whois(nick: string, then: (info: Whois | null) => void): boolean {
-    const done = (info: Whois | null) => {
+  // Who a nick is, asked of IRC: this device's, that of the device holding the
+  // nick (a Pi), or the phone's when linked. False when there's no IRC to ask.
+  whois(nick: string, then: Told): boolean {
+    const done: Told = (info, answered) => {
       // Only of someone around: who has the nick later isn't known.
       if (info !== null && this.online(nick)) this.publics?.seen(nick, info.realname)
       if (info !== null) this._radios.set(nick.toLowerCase(), whoisRadio(info))
-      then(info)
+      then(info, answered)
     }
     const { messenger } = this
-    const irc = messenger.irc
-    const linked = messenger.relay !== null
-    if (!linked && (irc === null || !irc.ready)) {
-      const remote: any = messenger.paths.carriers.find((c) => this._remote(c) && c.live())
-      if (remote === undefined) return false
-      remote
-        .query('whois', nick)
-        .then((answer: { ok: boolean; value?: unknown }) =>
-          done(answer.ok && isWhois(answer.value) ? answer.value : null)
-        )
-      return true
-    }
-    const from: any = linked ? this : irc
-    const wanted = nick.toLowerCase()
-    const answer = (got: string, info: Whois | null) => {
-      if (got.toLowerCase() !== wanted) return
-      from.off('whois', answer)
-      done(info)
-    }
-    from.on('whois', answer)
-    if (linked) messenger.relay!({ type: 'whois', nick })
-    else irc!.whois(nick)
+    if (messenger.relay === null) return askWhois(messenger, nick, done)
+    answerTo(this, nick, LINKED_TIMEOUT, done)
+    messenger.relay({ type: 'whois', nick })
     return true
   }
 
   // The server's channels, as it last listed them.
-  get serverChannels(): Channel[] {
-    return this._setup.channels ?? []
+  get serverChannels(): Listed[] {
+    return this.serverList ?? []
   }
 
-  setChannels(list: Channel[] | null, joined: string[]): void {
-    this._setup.channels = list
-    this._setup.joined = joined
+  setServerChannels(list: Listed[] | null, listing: Listing = 'none'): void {
+    this.serverList = list
+    this.listing = listing
     this.schedule()
   }
 
-  // The server's channels as chips to join or leave, for setup and
-  // onboarding.
-  channelChips(): any {
-    return this._setup.chips()
+  // The IRC channels you're in. A linked device has the
+  // phone's, as chats.
+  ircChannels(): string[] {
+    if (this.linking.role !== 'linked') return this.setup.channels
+    const rooms = this.messenger.contacts.all().filter((c) => c.channel)
+    return rooms.map((c) => c.id).filter((id) => id.startsWith('#'))
+  }
+
+  // A channel you're in by any spelling of its name, as you joined it, or null.
+  inChannel(name: string): string | null {
+    const lower = name.toLowerCase()
+    return this.ircChannels().find((c) => c.toLowerCase() === lower) ?? null
+  }
+
+  // Whether the server can be asked: a linked device asks the phone.
+  canList(): boolean {
+    return this.messenger.relay !== null || this.messenger.ircUp()
+  }
+
+  // The server's channels to pick from.
+  findChannels(): void {
+    this.actions.listChannels()
+    this.open('channels')
   }
 
   setIrcNotice(value: string): void {
@@ -2862,16 +2874,63 @@ export default class Ui extends EventEmitter {
   channels(): { name: string; users: number; joined: boolean }[] {
     const joined = this.messenger.contacts.all().filter((c) => c.channel)
     const isJoined = (name: string) => joined.some((c) => c.id.toLowerCase() === name.toLowerCase())
-    const list = this._setup.channels
+    const list = this.serverList
     if (list === null) return joined.map((c) => ({ name: c.id, users: 0, joined: true }))
-    return list.map((c) => ({ name: c.name, users: c.users, joined: isJoined(c.name) }))
+    // It has the busiest only: yours may not be among them.
+    const listed = new Set(list.map((c) => c.name.toLowerCase()))
+    return [
+      ...list.map((c) => ({ name: c.name, users: c.users, joined: isJoined(c.name) })),
+      ...joined
+        .filter((c) => !listed.has(c.id.toLowerCase()))
+        .map((c) => ({ name: c.id, users: 0, joined: true }))
+    ]
   }
 
   // Open a channel's conversation, joining it first if need be.
   openChannel(name: string): void {
-    if (this.messenger.contacts.get(name) === null) this.actions.toggleChannel(name)
-    const contact = this.messenger.contacts.get(name)
-    if (contact !== null) this.select(contact)
+    const id = this._spelled(name)
+    if (this.messenger.contacts.get(id) === null) this.actions.toggleChannel(id)
+    this._openOnce(id)
+  }
+
+  // Join a channel on IRC, if you're not in it there, and open it. False while
+  // the phone is asked to.
+  joinChannel(name: string): boolean {
+    const id = this._spelled(name)
+    if (this.inChannel(id) === null) this.actions.toggleChannel(id)
+    this._openOnce(id)
+    return this._opening === null
+  }
+
+  // A channel's name as its chat has it: one may be there that you're not in
+  // on IRC, as the radio's.
+  _spelled(name: string): string {
+    const lower = name.toLowerCase()
+    const chat = this.messenger.contacts
+      .all()
+      .find((c) => c.channel && c.id.toLowerCase() === lower)
+    return this.inChannel(name) ?? chat?.id ?? name
+  }
+
+  // Now, or once the phone says it's joined, on a linked device: unless you
+  // went elsewhere meanwhile.
+  _openOnce(id: string): void {
+    const contact = this.messenger.contacts.get(id)
+    this._opening = null
+    if (contact !== null) return this.select(contact)
+    const selected = this.selected?.id ?? null
+    this._opening = { id, page: this.page, selected, until: Date.now() + JOINS }
+  }
+
+  _openJoined(): void {
+    const { id, page, selected, until } = this._opening!
+    const contact = this.messenger.contacts.get(id)
+    // By id: each update from the phone makes the contacts anew.
+    const here = page === this.page && selected === (this.selected?.id ?? null)
+    const stayed = here && Date.now() < until
+    if (contact === null && stayed) return
+    this._opening = null
+    if (contact !== null && stayed) this.select(contact)
   }
 
   online(nick: string): boolean {
@@ -2917,6 +2976,7 @@ export default class Ui extends EventEmitter {
 
   render(): void {
     if (this._held) return
+    if (this._opening !== null) this._openJoined()
     // Your keys came, or changed, and your card with them.
     if (this.ownSeed() !== this._worn && !this._making()) {
       if (whenUntouched(this._redraw)) return

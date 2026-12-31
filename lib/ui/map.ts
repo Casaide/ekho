@@ -9,6 +9,7 @@ import {
   carried,
   cellRect,
   countriesIn,
+  edgesIn,
   far,
   fit,
   gridAt,
@@ -21,6 +22,7 @@ import {
   toEarth,
   toScreen,
   townsIn,
+  widthOf,
   world,
   zoomed,
   zoomedAt
@@ -96,6 +98,8 @@ const ON = 10
 // The mark over the middle while a position is picked, half as wide, at least.
 const CROSS = 16
 const LETTER = 7.3
+// How strong the lines between areas are: there to be found, not to be read.
+const EDGES = 0.14
 // Drawn with this much more at each side than a name is counted as: letters are
 // only counted, wide ones take more, and a Mac's field keeps some to itself.
 const SPARE = 20
@@ -682,6 +686,7 @@ export default class MapScreen {
       look,
       this._size,
       this.picked,
+      this.choosing !== null,
       this.me,
       this._radios().map(([id, spot]) => [
         id,
@@ -917,6 +922,7 @@ export default class MapScreen {
     const towns = ui.messenger.towns === null ? [] : townsIn(look, size, ui.messenger.towns)
     const picked = this.picked?.kind === 'place' ? this.picked.cell : null
     const areas = this._areas(look)
+    this._drawEdges(look)
     // How far each number reaches, as it's for a village or for half a country.
     for (const { cell, here } of areas) {
       if (here > 0 && cell !== picked) this._ground.appendChild(this._square(cell, look, false))
@@ -1123,9 +1129,31 @@ export default class MapScreen {
       .map(([name]) => name)
   }
 
+  // Faint lines between the areas there are at this zoom, so it's plain how big
+  // one is before it's tapped.
+  _drawEdges(look: Look): void {
+    const length = gridAt(look)
+    if (length === null || this.choosing !== null) return
+    const { width, height } = this._size
+    const { x, y } = edgesIn(look, this._size, length)
+    const line = { position: 'absolute', backgroundColor: colors.text, opacity: EDGES }
+    for (const left of x) {
+      const top = -height / 2
+      this._ground.appendChild(
+        view({ ...line, left: left - 0.5, top, width: 1, height: height * 2 })
+      )
+    }
+    for (const top of y) {
+      const left = -width / 2
+      this._ground.appendChild(view({ ...line, left, top: top - 0.5, width: width * 2, height: 1 }))
+    }
+  }
+
   // An area's edges: the one picked, lit while it is, or one with people in it.
   _square(cell: string, look: Look, lit = true): any {
-    const rect = least(cellRect(look, this._size, cell))
+    const cut = cellRect(look, this._size, cell)
+    // On the lines, where it's one of those marked off.
+    const rect = cell.length === gridAt(look) ? cut : least(cut)
     // Its sides no further off than a drag can bring in: close up a big one
     // is millions of pixels wide.
     const { width, height } = this._size
@@ -1161,7 +1189,7 @@ export default class MapScreen {
     const lit = this.picked?.kind === 'place' && this.picked.cell === cell
     const called = followed || lit ? [town ?? '#' + cell] : []
     const words = [...called, ...(here > 0 ? [String(here)] : [])].join('  ')
-    const width = words.length * LETTER + 40
+    const width = Math.min(words.length * LETTER + 40, right - 24)
     const rect = { x: x - width / 2, y: y - BUBBLE - POINT, width, height: BUBBLE }
     if (!followed && !lit && taken.some((t) => overlaps(t, rect))) return
     taken.push(rect)
@@ -1203,6 +1231,7 @@ export default class MapScreen {
             {
               color: lit ? colors.ground : colors.text,
               fontSize: 14,
+              flexShrink: 1,
               fontWeight: followed || talks ? '600' : 'normal'
             },
             1
@@ -1527,7 +1556,7 @@ export default class MapScreen {
             ? style.say(said)
             : round !== ''
               ? round
-              : style.say('public chat for this area'),
+              : style.say('public chat, ' + far(widthOf(cell)) + ' wide'),
           {
             beside: town === null ? [] : [text('#' + cell, { color: colors.muted, fontSize: 14 })],
             end: this._closes()

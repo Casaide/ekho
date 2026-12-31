@@ -24,11 +24,12 @@ They come from openfreemap.org, which sees your internet address and the area yo
 
 ## Public chats by area
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-areas.png" width="260" alt="An area tapped: its town, code and size, and a button to join its chat">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-areas.png" width="260" alt="An area tapped: its name, code and size, and a button to join its chat">
 
 Bitchat splits the world into areas, each with its own public chat and a code, like `#gcpv`. ekho uses the same ones, so you can match them with what Bitchat shows.
 
-- **Tap anywhere** for the area there: its edge on the map, its town, its code and its size, and a button to join its chat.
+- **Faint lines** mark the areas off, so you can see how big they are where you are.
+- **Tap anywhere** for the area there: its edge on the map, its name, its code and its size, and a button to join its chat. A small area goes by its town, a bigger one by its county or region (**Devon**), and the biggest by its countries (**UK and Ireland**).
 - **Zoom in for smaller areas**: a region, then a province, a city, a neighborhood, a block and a building.
 
 ## Who's there

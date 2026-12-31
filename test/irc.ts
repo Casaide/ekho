@@ -160,6 +160,27 @@ test('lists the server channels, and joins and leaves them', (t) => {
   ])
 })
 
+test('asked for the channels again while they arrive, one list answers both', (t) => {
+  const { stream, irc } = client()
+  const lists: { name: string }[][] = []
+  irc.on('channels', (list: { name: string }[]) => lists.push(list))
+
+  irc.list()
+  stream.serve(':s 322 dom #sofia 12 :\r\n')
+  irc.list()
+  stream.serve(':s 322 dom #varna 3 :\r\n:s 323 dom :End\r\n')
+  t.deepStrictEqual(stream.lines, ['LIST'])
+  t.deepStrictEqual(
+    lists.map((l) => l.length),
+    [2]
+  )
+
+  irc.list()
+  stream.serve(':s 263 dom LIST :Try again later\r\n')
+  irc.list()
+  t.deepStrictEqual(stream.lines, ['LIST', 'LIST', 'LIST'], 'refused, it can be asked again')
+})
+
 test('logs in with SASL during the handshake', (t) => {
   const { stream, irc } = client({ password: 'secret', channels: ['#bulgaria'] })
   const logins: string[] = []
