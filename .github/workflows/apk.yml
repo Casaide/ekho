@@ -72,6 +72,10 @@ on:
         description: Time ekho opening from closed, beside the last release, instead of booting
         type: boolean
         default: false
+      map:
+        description: Move the map about a lot, beside the last release, and say what memory it takes, instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -194,4 +198,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated
-          script: sh scripts/${{ inputs.start && 'start' || inputs.opening && 'opening' || inputs.film && 'film' || inputs.take && 'take' || inputs.voice && 'voice' || inputs.secrets && 'secrets' || inputs.swipe && 'swipe' || inputs.small && 'small' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.map && 'map' || inputs.start && 'start' || inputs.opening && 'opening' || inputs.film && 'film' || inputs.take && 'take' || inputs.voice && 'voice' || inputs.secrets && 'secrets' || inputs.swipe && 'swipe' || inputs.small && 'small' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

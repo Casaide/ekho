@@ -5859,6 +5859,37 @@ function laidOut(map: any): Promise<void> {
   )
 }
 
+// Android draws a view with an opacity to a picture as big as itself first, in
+// the graphics driver's memory: an area close up took hundreds of megabytes
+// every time the map moved, until the app was ended.
+test('the map: nothing over the background is seen through by opacity', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.where.own = '!0a11ce01'
+  ui.where.set('!0a11ce01', { lat: 46.36, lon: 14.11, about: 0, at: Date.now() })
+  ui.where.set('!a7c3e91f', { lat: 46.38, lon: 14.16, about: 900, at: Date.now(), name: 'Lena' })
+  ui.open('map')
+  await laidOut(map)
+  const cell = encode(46.36, 14.11, 5)
+  map.picked = { kind: 'place', cell }
+  const all = (node: any): any[] => [node, ...node.children.flatMap(all)]
+  const seenThrough = () => all(map._ground).filter((n) => (n.style?.opacity ?? 1) < 1).length
+  for (const scale of [1500, 60_000]) {
+    map.look = { lat: 46.36, lon: 14.11, scale }
+    ui.render()
+    t.ok(map._ground.children.length > 4, 'areas, lines and radios are drawn')
+    t.equal(seenThrough(), 0)
+  }
+  map.showSent({ lat: 46.36, lon: 14.11, about: 900 } as any, 'Lena')
+  ui.render()
+  t.equal(seenThrough(), 0, 'nor where someone roughly is')
+})
+
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
   let followed = ''
