@@ -6323,9 +6323,17 @@ test("back from someone's info is the chat it was opened from", async (t) => {
     node.emit('pointerup', { x: 2, y: 2 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  // Its earlier lines are drawn a few at a time, slowly on a busy machine, and
+  // move the offset as they come.
+  const drawn = async () => {
+    for (let i = 0; i < 100 && ui._thread._page < 40; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
 
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   const list = ui._thread._list
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
@@ -6370,6 +6378,7 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   // More comes in while reading further up: still where it was.
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
   const reading = list.contentOffset.y
