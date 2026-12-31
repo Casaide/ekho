@@ -3098,20 +3098,22 @@ export default class Messenger extends EventEmitter {
     if (known !== null) this._ask({ type: 'read', contact: contact.id, id: known })
   }
 
-  // Read up to one message by the person here, by its id: what came after it,
-  // late ones put above included, stays unread.
+  // Read up to one message by the person here, by its id: all that came by then.
+  // What came after it, late ones put above included, stays unread.
   markReadTo(contact: Contact, id: number): void {
     const thread = this.thread(contact)
-    const at = thread.findIndex((m) => m.id === id)
-    if (at === -1) return
-    const upTo = arrivedAt(thread[at])
+    const msg = thread.find((m) => m.id === id)
+    if (msg === undefined) return
+    const upTo = arrivedAt(msg)
+    // A late one stands above others that came before it.
+    const at = thread.findLastIndex((m) => m.state === 'received' && arrivedAt(m) <= upTo)
     if (!thread.some((m) => m.state === 'received' && arrivedAt(m) > upTo)) {
       return this.markRead(contact)
     }
     const before = this.unread(contact)
     const last = this._read.get(contact.id)
     const was = last === undefined ? -1 : thread.findIndex((m) => m.id === last)
-    if (was < at) this._read.set(contact.id, id)
+    if (was < at) this._read.set(contact.id, thread[at].id)
     for (const [i, m] of thread.slice(0, at + 1).entries()) {
       if (arrivedAt(m) > upTo) {
         if (i > was && m.state === 'received') m.unseen = true
@@ -5739,7 +5741,7 @@ export default class Messenger extends EventEmitter {
   _nextGot(): number {
     if (this._got === 0) {
       for (const thread of this._threads.values()) {
-        for (const m of thread) this._got = Math.max(this._got, m.got ?? 0)
+        for (const m of thread) this._got = Math.max(this._got, arrivedAt(m))
       }
     }
     this._got = Math.max(this.now(), this._got + 1)

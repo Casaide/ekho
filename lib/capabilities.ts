@@ -17,7 +17,8 @@ import { doubted } from './trust.ts'
 // as spam. Sending is a verb for later. See Casaide/boldly docs/android.md.
 
 // What only the launcher may ask, as it's what asks the person. Its terminal is
-// signed with the same key, and runs whatever is typed in it.
+// signed with the same key and runs whatever is typed in it, so it gets these
+// only through the launcher, by the same yes.
 export const PRIVATE = ['nearby.list', 'message.since', 'message.read']
 const LAUNCHER = 'casa.cassidy.boldly'
 
@@ -32,6 +33,7 @@ export interface Source {
   radioRooms(): { id: string; name: string; channel: RadioChannel | null }[]
   // The message last read in a conversation, by its id.
   lastRead(contact: Contact): number | null
+  unread(contact: Contact): number
   // Read up to that message, by its id.
   markReadTo(contact: Contact, id: number): void
   // An id made at random with these chats.
@@ -89,9 +91,9 @@ export function answer(
   around: Around,
   verb: string,
   params: Record<string, unknown>,
-  opts: { caller?: string; now?: number } = {}
+  opts: { caller: string; now?: number }
 ): unknown {
-  const { caller = LAUNCHER, now = Date.now() } = opts
+  const { caller, now = Date.now() } = opts
   if (caller !== LAUNCHER && PRIVATE.includes(verb)) {
     throw new Refused('denied', 'only the launcher can ask for ' + verb)
   }
@@ -317,9 +319,13 @@ function forYou(source: Source): Got[] {
     .flatMap((c) => {
       const thread = source.thread(c)
       const last = source.lastRead(c)
+      // An emoji shown on a message is no line to read, so nothing marks it.
+      const all = source.unread(c) === 0
       const read = last === null ? -1 : thread.findIndex((m) => m.id === last)
       return thread.flatMap((m, i) =>
-        cameToYou(m) ? [{ c, m, read: i <= read && m.unseen !== true && m.later !== true }] : []
+        cameToYou(m)
+          ? [{ c, m, read: all || (i <= read && m.unseen !== true && m.later !== true) }]
+          : []
       )
     })
     .sort((a, b) => order(a.m, [arrivedAt(b.m), b.m.id]))

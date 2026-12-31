@@ -10,6 +10,7 @@ const { test } = tap
 
 const NOW = 1_800_000_000_000
 const MIN = 60_000
+const LAUNCHER = 'casa.cassidy.boldly'
 
 function contact(id: string, nicks: string[] = [], name = id): Contact {
   return {
@@ -93,6 +94,7 @@ function world(
         { id: 'radio:longfast', name: 'LongFast', channel: longFast },
         { id: 'radio:private:family', name: 'family', channel: secret }
       ],
+      unread: () => 1,
       lastRead: (c) => (c.id === 'ana' ? 1 : null),
       markReadTo: (c, id) => read.push(c.id + '/' + id),
       chats: 'these'
@@ -120,7 +122,7 @@ const ask = (
   around: Around = nobody
 ) => {
   const { source, names } = world(more, people)
-  return answer(source, names, around, verb, params, { now: NOW }) as any
+  return answer(source, names, around, verb, params, { caller: LAUNCHER, now: NOW }) as any
 }
 
 test('who is in range: heard inside the window, newest first, not our own radio', (t) => {
@@ -374,7 +376,14 @@ test('a radio is here only when heard straight, saved or not', (t) => {
   const here = (hops: number, internet: boolean) => {
     source.heard.through = () => ({ hops, internet })
     return (
-      answer(source, names, nobody, 'nearby.list', { minutes: 60 }, { now: NOW }) as any
+      answer(
+        source,
+        names,
+        nobody,
+        'nearby.list',
+        { minutes: 60 },
+        { caller: LAUNCHER, now: NOW }
+      ) as any
     ).people.map((p: any) => p.here)
   }
   t.deepStrictEqual(here(0, false), [true, true])
@@ -390,7 +399,10 @@ test('none is missed: late ones, more than fit in one answer, one since removed'
     m._push(ana, msg(ana.id, text, time, { via: 'nostr', id: ++last, ...more }))
   const names = world().names
   const since = (params: object = {}) =>
-    answer(m as any, names, nobody, 'message.since', params as any, { now: NOW }) as any
+    answer(m as any, names, nobody, 'message.since', params as any, {
+      caller: LAUNCHER,
+      now: NOW
+    }) as any
   const words = (answered: any) => answered.messages.map((l: any) => l.text)
 
   say('one', NOW)
@@ -423,7 +435,7 @@ test('none is missed: late ones, more than fit in one answer, one since removed'
   const her = again.contacts.get(ana.id)!
   again._push(her, msg(ana.id, 'after a restart', NOW, { via: 'nostr', id: 99 }))
   t.deepStrictEqual(
-    words(answer(again as any, names, nobody, 'message.since', { after })),
+    words(answer(again as any, names, nobody, 'message.since', { after }, { caller: LAUNCHER })),
     ['after a restart'],
     'also with a clock put back'
   )
@@ -448,6 +460,20 @@ test('read up to one message: what came since stays unread', (t) => {
   t.equal(m.unread(ana), 1)
   m.markReadTo(ana, 3)
   t.equal(m.unread(ana), 0)
+
+  say(4)
+  say(5, NOW - 60 * MIN, { late: true })
+  say(6)
+  m.markReadTo(ana, 5)
+  t.equal(m.unread(ana), 1, 'up to a late one, and what came before it below')
+
+  m.markRead(ana)
+  say(7, NOW, { state: 'sent', from: null, text: 'see you' })
+  say(8, NOW, { text: '↩️ "me: see you": 👍' })
+  t.equal(m.unread(ana), 0, 'an emoji shown on a message is no line to read')
+  const { names } = world()
+  const got = answer(m as any, names, nobody, 'message.since', {}, { caller: LAUNCHER }) as any
+  t.ok(got.messages.at(-1).read, 'what ekho counts as read is')
 })
 
 test('news: each event only on a real change', (t) => {
