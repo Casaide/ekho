@@ -73,7 +73,7 @@ shot() {
 # held <what>: what it holds now, in MB, or that it's gone.
 held() {
   now=$(adb shell pidof $app | tr -d '\r')
-  if [ "$now" != "$pid" ]; then
+  if [ -z "$now" ] || [ "$now" != "$pid" ]; then
     echo "$name $1: ekho is GONE"
     adb logcat -d -b crash | tail -40
     adb logcat -d | grep -E 'Abort message|lowmemorykiller|lmkd|FATAL|global reference|OpenGLRenderer|has died' | tail -20 || true

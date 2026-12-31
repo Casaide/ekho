@@ -5860,8 +5860,8 @@ function laidOut(map: any): Promise<void> {
 }
 
 // Android draws a view with an opacity to a picture as big as itself first, in
-// the graphics driver's memory: an area close up took hundreds of megabytes
-// every time the map moved, until the app was ended.
+// graphics memory: for an area close up that's many screens, made again each
+// time the map moves.
 test('the map: nothing over the background is seen through by opacity', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

@@ -847,9 +847,9 @@ export default class MapScreen {
       this._streets
     )
     this._land.source = picture?.source ?? null
-    pictured()
     this._landLook = look
     if (picture === null) return
+    pictured()
     // Half a screen more on every side, to drag in.
     this._landAt = {
       left: -size.width / 2,
