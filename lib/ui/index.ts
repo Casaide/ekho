@@ -139,7 +139,8 @@ import type { Code } from '../qr-image.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
-import type { Channel } from './setup.ts'
+import FindChannels from './find-channels.ts'
+import type { Listed, Listing } from '../server-channels.ts'
 import LogScreen from './log.ts'
 import MutedScreen from './muted.ts'
 import WhatsNew from './whats-new.ts'
@@ -147,8 +148,6 @@ import ShareScreen from './share.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
 import type { LinkState } from './linking.ts'
-
-export type { Channel } from './setup.ts'
 
 const { Clipboard, Image, Keyboard } = native
 
@@ -178,6 +177,8 @@ export interface UiActions {
   showRoom(id: string, on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
+  // Ask for the server's channels, through whichever device is on IRC.
+  listChannels(): void
   // Private messages over the internet, on or off; off keeps the relays.
   setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
@@ -305,6 +306,7 @@ const PAGES = [
   'thread',
   'contact',
   'setup',
+  'channels',
   'log',
   'muted',
   'whats-new',
@@ -449,6 +451,7 @@ const SCREENS = {
   meet: '_meet',
   contact: '_contact',
   setup: '_setup',
+  channels: '_findChannels',
   log: '_log',
   muted: '_muted',
   'whats-new': '_whatsNew',
@@ -468,6 +471,12 @@ export default class Ui extends EventEmitter {
   choice: RadioChoice
   irc: Link
   presence: Presence
+  // The channels the IRC server lists, null until it has, and whether the list
+  // is on its way (lib/server-channels.ts).
+  serverList: Listed[] | null
+  listing: Listing
+  // The channels you're in, as last told.
+  joinedChannels: string[]
   // Link previews, where links can be fetched; null in tests and offline.
   previews: Previews | null
   translator: Translator | null
@@ -704,6 +713,7 @@ export default class Ui extends EventEmitter {
   _near!: NearScreen
   _profile!: ProfileScreen
   _setup!: Setup
+  _findChannels!: FindChannels
   _log!: LogScreen
   _muted!: MutedScreen
   _whatsNew!: WhatsNew
@@ -764,6 +774,9 @@ export default class Ui extends EventEmitter {
     this.choice = opts.choice ?? new RadioChoice()
     this.irc = opts.irc ?? new Link('irc', () => new Promise(() => {}))
     this.presence = opts.presence ?? new Presence(messenger.heard)
+    this.serverList = null
+    this.listing = 'none'
+    this.joinedChannels = []
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
@@ -1057,6 +1070,7 @@ export default class Ui extends EventEmitter {
     this._later('_near', () => new NearScreen(this))
     this._later('_profile', () => new ProfileScreen(this))
     this._later('_setup', () => new Setup(this))
+    this._later('_findChannels', () => new FindChannels(this))
     this._later('_log', () => new LogScreen(this))
     this._later('_muted', () => new MutedScreen(this))
     this._later('_whatsNew', () => new WhatsNew(this))
@@ -1141,7 +1155,6 @@ export default class Ui extends EventEmitter {
     this.theme = theme.current.theme.name
     this.actions.wore(theme.current.night)
     const old = [...this._made.values()]
-    const setup = this._if('_setup')
     const { requests, connected } = this._chats
     const drafts = this._if('_thread')?.drafts()
     const settings = this._if('_settings')?.at
@@ -1169,10 +1182,6 @@ export default class Ui extends EventEmitter {
     }
     if (drafts !== undefined) this._thread.restore(drafts)
     if (writing !== undefined) this._notes.restore(writing)
-    if (setup !== null) {
-      this._setup.channels = setup.channels
-      this._setup.joined = setup.joined
-    }
     this._chats.requests = requests
     this._chats.connected = connected
     if (first !== undefined) this._onboarding.restore(first)
@@ -2388,20 +2397,44 @@ export default class Ui extends EventEmitter {
   }
 
   // The server's channels, as it last listed them.
-  get serverChannels(): Channel[] {
-    return this._setup.channels ?? []
+  get serverChannels(): Listed[] {
+    return this.serverList ?? []
   }
 
-  setChannels(list: Channel[] | null, joined: string[]): void {
-    this._setup.channels = list
-    this._setup.joined = joined
+  setServerChannels(list: Listed[] | null, listing: Listing = 'none'): void {
+    this.serverList = list
+    this.listing = listing
     this.schedule()
   }
 
-  // The server's channels as chips to join or leave, for setup and
-  // onboarding.
-  channelChips(): any {
-    return this._setup.chips()
+  // Those you're in.
+  setChannels(joined: string[]): void {
+    this.joinedChannels = joined
+    this.schedule()
+  }
+
+  // The IRC channels you're in. A linked device is told of them with its
+  // places and topics.
+  ircChannels(): string[] {
+    if (this.linking.role !== 'linked') return this.setup.channels
+    return this.joinedChannels.filter((id) => id.startsWith('#'))
+  }
+
+  // A channel you're in by any spelling of its name, as you joined it, or null.
+  inChannel(name: string): string | null {
+    const lower = name.toLowerCase()
+    return this.ircChannels().find((c) => c.toLowerCase() === lower) ?? null
+  }
+
+  // Whether the server can be asked: a linked device asks the phone.
+  canList(): boolean {
+    return this.messenger.relay !== null || this.messenger.ircUp()
+  }
+
+  // The server's channels to pick from.
+  findChannels(): void {
+    this.actions.listChannels()
+    this.open('channels')
   }
 
   setIrcNotice(value: string): void {
@@ -2862,15 +2895,16 @@ export default class Ui extends EventEmitter {
   channels(): { name: string; users: number; joined: boolean }[] {
     const joined = this.messenger.contacts.all().filter((c) => c.channel)
     const isJoined = (name: string) => joined.some((c) => c.id.toLowerCase() === name.toLowerCase())
-    const list = this._setup.channels
+    const list = this.serverList
     if (list === null) return joined.map((c) => ({ name: c.id, users: 0, joined: true }))
     return list.map((c) => ({ name: c.name, users: c.users, joined: isJoined(c.name) }))
   }
 
   // Open a channel's conversation, joining it first if need be.
   openChannel(name: string): void {
-    if (this.messenger.contacts.get(name) === null) this.actions.toggleChannel(name)
-    const contact = this.messenger.contacts.get(name)
+    const id = this.inChannel(name) ?? name
+    if (this.messenger.contacts.get(id) === null) this.actions.toggleChannel(id)
+    const contact = this.messenger.contacts.get(id)
     if (contact !== null) this.select(contact)
   }
 

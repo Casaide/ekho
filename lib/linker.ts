@@ -417,6 +417,7 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    hub.on('channels', () => this.emit('channels'))
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))

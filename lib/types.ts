@@ -601,6 +601,9 @@ export type Command =
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.
   | { type: 'whois'; nick: string }
+  // The server's channels, asked of the phone's IRC; they come with what's
+  // around it. An older phone passes it over.
+  | { type: 'channels' }
   // A contact saved or taken out, renamed, or forgotten with their
   // conversation (a request deleted).
   | { type: 'save'; contact: string; saved: boolean }

@@ -50,6 +50,7 @@ for (const look of ['day', 'night']) {
     const setup = fresh()
     setup.places = ['sx2ty', 'sx8dfsy']
     setup.relays = ['wss://one.example']
+    setup.channels = ['#a-channel-with-a-name-as-long-as-one-can-get-here']
     const choice = new RadioChoice()
     choice.connected({ node: '!0a11ce01', name: 'Hilltop', ble: 'aa', via: 'bluetooth' })
     const ui = new Ui(messenger, { wore() {} } as never, { compact: true, setup, choice })
@@ -96,6 +97,10 @@ for (const look of ['day', 'night']) {
       t.deepStrictEqual(sticksOut(ui.root, 320), [], name)
     }
     ui.setTheme(look)
+    ui.setServerChannels([
+      { name: setup.channels[0], users: 12, topic: 'Weekend walks, and what the weather does' },
+      { name: '#a-channel-with-a-name-as-long-as-another-can-get', users: 3, topic: '' }
+    ])
     ui.trimmer = new Trimmer(messenger)
     noor.kept = 'all'
     // As long as what's said there gets.
@@ -124,6 +129,7 @@ for (const look of ['day', 'night']) {
       'bitchat',
       'meet',
       'setup',
+      'channels',
       'log',
       'muted',
       'whats-new'

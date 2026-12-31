@@ -318,6 +318,15 @@ test('a linked device joins and leaves channels through the phone', async (t) =>
   ])
 })
 
+test('a linked device asks the phone for the channels on the server', async (t) => {
+  const { hub, outbox } = await linked()
+  let asked = 0
+  hub.on('channels', () => asked++)
+  await outbox.append({ type: 'channels' })
+  await settle()
+  t.equal(asked, 1)
+})
+
 test('a linked device asks the phone who a nick is, and hears back', async (t) => {
   const { stream, outbox, mirror } = await linked()
   const answers: unknown[] = []

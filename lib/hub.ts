@@ -156,6 +156,7 @@ type Told = { live: Live; profiles: Map<string, number>; since: number }
 //
 // Events: done (key, index), once a device's outbox has been read that far;
 // channel (name, join), when a linked device joins or leaves an IRC channel;
+// channels, when it asks for the server's list;
 // place (cell, follow, name), topic (url, follow) and link (channel, cell,
 // link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
@@ -656,6 +657,10 @@ export default class Hub extends EventEmitter {
       return
     }
     if (command.type === 'whois') return this._whois(command.nick)
+    if (command.type === 'channels') {
+      this.emit('channels')
+      return
+    }
     const { messenger } = this
     if (command.type === 'mute') return messenger.muteSender(command.key, command.name)
     if (command.type === 'unmute') return messenger.unmute(command.key)
@@ -1088,7 +1093,7 @@ function valid(command: any): boolean {
   if (['retry', 'irc', 'cancel', 'heard'].includes(command?.type)) {
     return Number.isInteger(command.ref)
   }
-  if (command?.type === 'state') return true
+  if (command?.type === 'state' || command?.type === 'channels') return true
   if (command?.type === 'channel') {
     return (
       typeof command.name === 'string' &&

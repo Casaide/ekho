@@ -100,6 +100,7 @@ function actions(own = {}) {
     showRoom() {},
     finishOnboarding() {},
     toggleChannel() {},
+    listChannels() {},
     setNostr() {},
     addRelay() {},
     removeRelay() {},
@@ -201,14 +202,12 @@ test('errors show as a banner, NickServ notices show, and the log copies', async
   t.teardown(() => window.hide())
 
   ui.setIrcNotice('You are now logged in as dom')
-  ui.setChannels(
-    [
-      { name: '#bulgaria', users: 140, topic: '' },
-      { name: '#sofia', users: 12, topic: 'Sofia mesh' },
-      { name: '#varna', users: 3, topic: '' }
-    ],
-    ['#sofia']
-  )
+  ui.setServerChannels([
+    { name: '#bulgaria', users: 140, topic: '' },
+    { name: '#sofia', users: 12, topic: 'Sofia mesh' },
+    { name: '#varna', users: 3, topic: '' }
+  ])
+  ui.setChannels(['#sofia'])
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
@@ -564,13 +563,11 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   t.teardown(() => window.hide())
 
   ui.presence.names('#general', ['georgi'])
-  ui.setChannels(
-    [
-      { name: '#general', users: 140, topic: '' },
-      { name: '#geology', users: 9, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#general', users: 140, topic: '' },
+    { name: '#geology', users: 9, topic: '' }
+  ])
+  ui.setChannels([])
   const results = () => texts(ui._chats._find.root.content)
   const type = (query: string) => {
     ui._chats._search.value = query
@@ -587,6 +584,14 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
 
   type('zzz')
   t.ok(results().includes('Nobody and nowhere by that name'))
+
+  // One on no list here, by its name: only with IRC in use.
+  type('#zebra')
+  t.notOk(results().includes('#zebra'))
+  ui.setup.irc = true
+  type('#zebra ')
+  t.ok(results().includes('#zebra') && results().includes('Join'))
+  ui.setup.irc = false
 
   // A room you're not in is joined on opening.
   type('geol')
@@ -733,13 +738,11 @@ test('a channel opens from contacts, joining it first if need be', (t) => {
   window.show()
   t.teardown(() => window.hide())
 
-  ui.setChannels(
-    [
-      { name: '#bulgaria', users: 146, topic: '' },
-      { name: '#sofia', users: 31, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#bulgaria', users: 146, topic: '' },
+    { name: '#sofia', users: 31, topic: '' }
+  ])
+  ui.setChannels([])
   t.deepStrictEqual(ui.channels(), [
     { name: '#bulgaria', users: 146, joined: true },
     { name: '#sofia', users: 31, joined: false }
@@ -2589,13 +2592,11 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
 
   // The server's channels show, and none is joined on our behalf.
   onboarding.goTo('channels')
-  ui.setChannels(
-    [
-      { name: '#general', users: 214, topic: '' },
-      { name: '#city', users: 38, topic: '' }
-    ],
-    []
-  )
+  ui.setServerChannels([
+    { name: '#general', users: 214, topic: '' },
+    { name: '#city', users: 38, topic: '' }
+  ])
+  ui.setChannels([])
   ui.render()
   t.deepStrictEqual(toggled, [])
   t.equal(ui.goBack(), true)
@@ -9396,4 +9397,132 @@ test('the map with no background to draw comes to rest', async (t) => {
   }
   await new Promise((r) => setTimeout(r, 400))
   t.ok(drawn < 4, drawn + ' times')
+})
+
+// On IRC through a linked device, its connection live or not.
+function viaPi(messenger: Messenger): any {
+  const pi = { name: 'irc via pi', network: 'irc', up: true, live: () => pi.up }
+  Object.assign(pi, {
+    state: 'on',
+    caps: {},
+    peers: () => [],
+    reaches: () => 'no',
+    on() {},
+    off() {}
+  })
+  messenger.paths.carriers.push(pi as never)
+  return pi
+}
+
+test('irc settings: a channel is joined by typing its name, whoever holds the nick', async (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), irc: true, channels: ['#hills'] }
+  messenger.addChannel('#hills')
+  messenger.send(messenger.contacts.get('#hills')!, 'hello')
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      toggleChannel(name: string) {
+        const on = setup.channels.includes(name)
+        setup.channels = on ? setup.channels.filter((c) => c !== name) : [...setup.channels, name]
+        if (on) messenger.removeChannel(name)
+        else messenger.addChannel(name)
+      }
+    }) as never,
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  viaPi(messenger)
+  ui.open('setup')
+  const page = ui._setup
+  const type = (value: string) => {
+    page._name.value = value
+    page._name.emit('submit', { value })
+  }
+
+  type('town')
+  t.deepStrictEqual(setup.channels, ['#hills', '#town'])
+  t.equal(page._name.value, '')
+  t.ok(texts(ui.root).includes('#town'))
+
+  type('two words')
+  t.ok(texts(ui.root).includes('A name is one word, such as #hiking'))
+  t.equal(page._name.value, 'two words', 'what was typed stays, to put right')
+  type('#Hills')
+  t.ok(texts(ui.root).includes("You're in #hills already"))
+  t.equal(setup.channels.length, 2)
+
+  await tapped(pressable(ui.root, 'Leave')!)
+  t.deepStrictEqual(setup.channels, ['#town'])
+  ui.render()
+  t.ok(pressable(ui.root, 'Undo') !== null, 'and joined again with a tap')
+  await tapped(pressable(ui.root, '#town')!)
+  t.equal(ui.selected.id, '#town', 'its name opens it')
+})
+
+test('find channels: the busiest first, joined with a tap, and never a dead end', async (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), irc: true, channels: [] as string[] }
+  let asked = 0
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      listChannels: () => asked++,
+      toggleChannel(name: string) {
+        setup.channels = [...setup.channels, name]
+        messenger.addChannel(name)
+      }
+    }) as never,
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('setup')
+  t.equal(pressable(ui.root, 'Find channels'), null, 'nobody to ask while logged out')
+  const pi = viaPi(messenger)
+  ui.render()
+  await tapped(pressable(ui.root, 'Find channels')!)
+  t.equal(ui.page, 'channels')
+  t.equal(asked, 1)
+
+  ui.setServerChannels(null, 'failed')
+  ui.render()
+  await tapped(pressable(ui.root, 'Try again')!)
+  t.equal(asked, 2)
+
+  ui.setServerChannels(null, 'old')
+  ui.render()
+  t.ok(texts(ui.root).includes('Update ekho on pi to see them. You can still join by name.'))
+  await tapped(pressable(ui.root, 'Join by name')!)
+  t.equal(ui.page, 'setup')
+
+  pi.up = false
+  const all = Array.from({ length: 40 }, (_, i) => ({
+    name: '#c' + i,
+    users: 40 - i,
+    topic: i === 0 ? 'Walks On Sunday' : ''
+  }))
+  ui.setServerChannels(all)
+  ui.findChannels()
+  ui.render()
+  let shown = texts(ui.root)
+  t.ok(shown.includes('40 here · Walks On Sunday'))
+  t.notOk(shown.includes('#c30'))
+  await tapped(pressable(ui.root, 'Show 10 more')!)
+  t.ok(texts(ui.root).includes('#c39'))
+
+  await tapped(pressable(ui.root, '#c1')!)
+  ui.render()
+  t.deepStrictEqual(setup.channels, ['#c1'])
+  t.equal(ui.page, 'channels', 'more can be joined')
+  t.ok(texts(ui.root).includes('Joined'))
+  await tapped(pressable(ui.root, '#c1')!)
+  t.deepStrictEqual(setup.channels, ['#c1'])
+  t.equal(ui.selected.id, '#c1', 'one you are in opens')
 })

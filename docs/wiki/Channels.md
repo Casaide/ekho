@@ -2,7 +2,9 @@
 
 Your channels are among your chats. To find one, tap **Find** on **Chats**: before you type it shows the rooms you're in; type to find any of the server's channels, those you're in first, and tap one to open it (joining it if you weren't in it).
 
-- **Nothing is joined for you.** You pick the server's channels to join, in setup, in **Settings** › **IRC**, or by opening one from search. Some servers put everyone in a channel on connecting: ekho leaves it at once unless you joined it yourself.
+- **Nothing is joined for you.** You pick channels to join, in setup, in **Settings** › **IRC**, or by opening one from search. Some servers put everyone in a channel on connecting: ekho leaves it at once unless you joined it yourself.
+- **Join by name:** in **Settings** › **IRC**, type it under **Channels**, or type it with its `#` in **Find** on **Chats**.
+- **Find channels:** in the same settings, shows the server's channels, the busiest first, with how many people are in each. Tap one to join it.
 - **Who's here:** each channel shows how many people are in it now. Open its info for the list, and tap someone to message them.
 - **Notifications:** open its info and choose under **Notify me about**: **All messages**, **Only my name** or **Nothing**. Each chat starts at **Only my name**, meaning your nick or your radio's name, so a busy channel doesn't buzz all day; for a small group of friends, pick **All messages**. An ntfy topic starts at **All messages**. Someone you muted never notifies you, nor do lines ekho has hidden as spam. With ekho closed, only IRC channels can notify you, and only with an [[Always-on device]].
 - **Rename:** open its info and tap **Edit** to give it a name of your own.

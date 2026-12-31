@@ -23,6 +23,7 @@ import {
   redraw
 } from './kit.ts'
 import type { Content } from './kit.ts'
+import { ChannelList } from './find-channels.ts'
 import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
@@ -66,6 +67,7 @@ export default class Onboarding {
   // The code from the other device, built once so typing survives a redraw.
   _code: any
   _restore: RestoreForm
+  _list: ChannelList
   // What the restore step shows, while it's on it.
   _shown: string | null
 
@@ -75,6 +77,8 @@ export default class Onboarding {
     this._profile = new ProfileForm(ui, { short: true })
     this._restore = new RestoreForm(ui, { first: true })
     this._shown = null
+    // Joined by mistake: tapped again, left.
+    this._list = new ChannelList(ui, (name) => this.ui.actions.toggleChannel(name))
     this._code = input('code from your other device: xxxxx-xxxxx')
     this._code.returnKeyType = 'go'
     this._code.on('submit', () => this.join())
@@ -401,7 +405,7 @@ export default class Onboarding {
   _channels(content: Content): void {
     content.appendChild(title('channels'))
     content.appendChild(note('Public. Join any you like, or skip this.'))
-    content.appendChild(this.ui.channelChips())
+    for (const node of this._list.draw()) content.appendChild(node)
     const joined = this.ui.messenger.contacts.all().filter((c) => c.channel && c.nicks.length > 0)
     const count = joined.length === 0 ? 'none' : joined.length
     this._main('done · ' + count + ' joined', () => this.next())

@@ -362,7 +362,9 @@ function isEntry(entry: any): boolean {
 // The feed format a phone needs to do a command: 6 brought everything but
 // sending, retries, joins, whois and asking for the state.
 function needs(command: Command): number {
-  return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
+  return ['send', 'retry', 'irc', 'state', 'channel', 'channels', 'whois'].includes(command.type)
+    ? 1
+    : 6
 }
 
 // A profile entry, checked like anything from another device's core: one
