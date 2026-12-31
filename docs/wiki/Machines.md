@@ -38,6 +38,16 @@ Its messages notify you even when ekho is closed (on Android). A relay that make
 
 <br clear="right">
 
+## Hear from Claude
+
+If you use [Claude](https://claude.ai), [a plugin](https://github.com/Drache93/anypath/tree/main/claude) messages you when it needs you: to allow something, or to answer a question. It works in Claude Code and in Claude's projects, over Nostr relays.
+
+1. **On your computer**, get the plugin and make its link ([how](https://github.com/Drache93/anypath/tree/main/claude#set-it-up)).
+2. **On the phone**, scan its code, or paste the link in **Settings** › **Machines**. Check the key is the one on your computer, then **Add**.
+3. **On your computer**, finish with your phone's key, and install the plugin in Claude.
+
+A message comes once a chat has waited a minute, and says which chat and what for. Answer in Claude, not in ekho: what you write to it here doesn't reach the chat. Once you have, the message gets a ✅.
+
 ## Rename it
 
 A machine starts with the name in its link. To change it, tap its name in its conversation, then **Edit**, type the new one and press **Done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
