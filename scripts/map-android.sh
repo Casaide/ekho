@@ -2,7 +2,8 @@
 # Moving the map about a lot, on a running emulator, beside the last release:
 # whether ekho is still there after, and how much memory it held on the way.
 # Each line has what Android counts: all of it, what's native (pictures are),
-# what graphics hold, and the layers among that.
+# what graphics hold, its references, and what views drawn on their own first
+# take.
 #
 #   sh scripts/map-android.sh build/ekho.apk [v0.104.1]
 # Needs adb, gh, and an emulator image that allows `adb root`. Run it from
@@ -83,7 +84,11 @@ held() {
     /^ *Graphics:/ { graphics = $2 }
     /TOTAL PSS:/ { total = $3 }
     END { printf "%s all %d, native %d, graphics %d", said, total / 1024, native / 1024, graphics / 1024 }'
-  adb shell dumpsys gfxinfo $app | tr -d '\r' | awk '/Layers? *:|Layers? Total|Total GPU memory|RenderTarget/ { getline next_; printf " | %s %s", $0, next_ } END { print "" }'
+  # Android ends an app that holds 51,200 references from native code.
+  adb shell "rm -f /data/anr/*; kill -3 $pid"
+  sleep 2
+  printf ', references %s' "$(adb shell 'cat /data/anr/*' | tr -d '\r' | grep -o 'globals=[0-9]*' | head -1)"
+  adb shell dumpsys gfxinfo $app | tr -d '\r' | awk '/RenderTarget/ { layers = $2 " " $3 } END { print ", layers " (layers == "" ? "none" : layers) }'
 }
 
 # drags <how many>: this way and that, each on a different way.

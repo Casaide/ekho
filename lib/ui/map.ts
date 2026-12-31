@@ -57,6 +57,7 @@ import {
   input,
   list,
   listed,
+  pictured,
   pinch,
   pathRow,
   press,
@@ -846,6 +847,7 @@ export default class MapScreen {
       this._streets
     )
     this._land.source = picture?.source ?? null
+    pictured()
     this._landLook = look
     if (picture === null) return
     // Half a screen more on every side, to drag in.

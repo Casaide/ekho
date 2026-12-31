@@ -6,7 +6,7 @@
 
 // How many references may be made before old ones are let go of. The screens
 // showing hold some 7,000, and collecting takes a moment while more are made.
-const MANY = 15_000
+export const MANY = 15_000
 
 // Bigger than what starts a collection (64 MB), never touched, so it takes no
 // memory of its own.
