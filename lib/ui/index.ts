@@ -2893,11 +2893,13 @@ export default class Ui extends EventEmitter {
     this._openOnce(id)
   }
 
-  // Join a channel on IRC, if you're not in it there, and open it.
-  joinChannel(name: string): void {
+  // Join a channel on IRC, if you're not in it there, and open it. False while
+  // the phone is asked to.
+  joinChannel(name: string): boolean {
     const id = this._spelled(name)
     if (this.inChannel(id) === null) this.actions.toggleChannel(id)
     this._openOnce(id)
+    return this._opening === null
   }
 
   // A channel's name as its chat has it: one may be there that you're not in

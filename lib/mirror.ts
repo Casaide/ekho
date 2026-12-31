@@ -323,7 +323,8 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'refused') {
       messenger.refused(entry.local)
     } else if (entry.type === 'whois') {
-      this.emit('whois', entry.nick, entry.info, entry.answered !== false)
+      const { nick, info, answered } = entry
+      this.emit('whois', nick, info, info !== null || answered === true)
     } else if (entry.type === 'profile') {
       const profile = readProfile(entry)
       if (profile !== null) this.emit('profile', entry.key, profile)

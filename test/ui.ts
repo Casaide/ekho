@@ -9650,5 +9650,6 @@ test('/join opens the channel', async (t) => {
     ui._thread._send()
     t.equal(ui.selected.id, opened, typed)
     t.equal(ui._thread._input.value, '')
+    t.equal(ui._thread._note.style.display, 'none', 'nothing left to say')
   }
 })

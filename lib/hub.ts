@@ -126,7 +126,8 @@ export type Entry = { format?: number; next?: number } & (
     }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
-  // `answered`: false when no answer came, so it isn't known.
+  // `answered`: false when no answer came, so it isn't known. An older phone
+  // doesn't say.
   | { type: 'whois'; nick: string; info: Whois | null; answered?: boolean }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
@@ -824,9 +825,7 @@ export default class Hub extends EventEmitter {
   // into the feed.
   _whois(nick: string): void {
     const tell = (info: Whois | null, answered: boolean) =>
-      this._append(
-        answered ? { type: 'whois', nick, info } : { type: 'whois', nick, info, answered }
-      )
+      this._append({ type: 'whois', nick, info, answered })
     if (!askWhois(this.messenger, nick, tell)) tell(null, false)
   }
 

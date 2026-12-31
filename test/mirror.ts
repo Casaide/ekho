@@ -345,7 +345,7 @@ test('a linked device asks the phone who a nick is, and hears back', async (t) =
 })
 
 test('a linked device asks who a nick is through the device holding IRC for the phone', async (t) => {
-  const { stream, messenger, outbox, mirror } = await linked()
+  const { stream, messenger, feed, outbox, mirror } = await linked()
   const answers: unknown[] = []
   mirror.on('whois', (...answer: unknown[]) => answers.push(answer))
   stream.emit('close')
@@ -371,6 +371,10 @@ test('a linked device asks who a nick is through the device holding IRC for the 
   answer = { ok: false, reason: 'TIMEOUT' }
   await ask()
   t.deepStrictEqual(answers.pop(), ['lena', null, false], 'no answer')
+
+  await feed.append({ type: 'whois', nick: 'lena', info: null })
+  await mirror.update()
+  t.deepStrictEqual(answers.pop(), ['lena', null, false], 'an older phone, that may not have asked')
 })
 
 test('contacts saved, renamed or deleted on a linked device stay so on the phone', async (t) => {

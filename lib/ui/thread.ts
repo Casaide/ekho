@@ -4415,9 +4415,9 @@ export default class Thread {
       }
       if (asked.name === 'join') {
         done()
-        // Shown until it opens: a linked device waits for the phone.
-        this.say('joining ' + channel, [channel])
-        return this.ui.joinChannel(channel)
+        // Said until it opens, while a linked device waits for the phone.
+        const opened = this.ui.joinChannel(channel)
+        return opened ? this.say(null) : this.say('joining ' + channel, [channel])
       }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
@@ -4430,6 +4430,8 @@ export default class Thread {
     }
 
     const asking = this.ui.whois(asked.nick, (info, answered) => {
+      // Not over another chat, opened meanwhile.
+      if (this.ui.selected?.id !== contact.id) return
       // What someone says of themselves, word for word.
       const said = whoisText(asked.nick, info, answered)
       this.say(said, [said])
