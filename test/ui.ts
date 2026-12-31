@@ -1007,6 +1007,30 @@ test('a busy channel: one name over what someone says in one go', (t) => {
   )
 })
 
+test('with one person, each message says when it came, theirs and yours', (t) => {
+  const start = new Date(2026, 5, 1, 16, 19).getTime()
+  const clock = { now: start }
+  const messenger = new Messenger({ now: () => clock.now })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':sam!u@host PRIVMSG dom :got it\r\n')
+  clock.now = start + 11 * 60_000
+  stream.serve(':sam!u@host PRIVMSG dom :should I wait?\r\n')
+  const sam = messenger.contacts.byNick('sam')!
+  clock.now = start + 14 * 60_000
+  messenger.send(sam, 'go ahead')
+  ui.select(sam)
+  const drawn = () => texts(ui._thread._list.content)
+  const times = () => drawn().filter((s) => /^\d\d:\d\d$/.test(s))
+  t.equal(times().join(' '), '16:19 16:30 16:33')
+  t.ok(drawn().indexOf('16:19') > drawn().indexOf('got it'), 'under what was said')
+
+  ui._thread._toggle(messenger.thread(sam)[0])
+  t.equal(times().join(' '), '16:19 16:30 16:33', 'and a tap says it no second time')
+})
+
 test('someone from a place, by their copy on IRC, looks the same once opened', (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true })
