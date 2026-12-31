@@ -186,7 +186,7 @@ export const COUNTRIES: [string, number, number, number][] = [
   ['Åland', 60.2, 19.9, 0.5],
   ['Hong Kong', 22.4, 114.1, 0.4],
   ['Mauritius', -20.3, 57.6, 0.4],
-  ['Faeroe Is.', 62.2, -6.9, 0.4],
+  ['Faroe Islands', 62.2, -6.9, 0.4],
   ['Heard Island', -53.1, 73.6, 0.4],
   ['French Polynesia', -17.7, -149.4, 0.3],
   ['Singapore', 1.4, 103.8, 0.3],

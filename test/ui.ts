@@ -3461,7 +3461,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('About 5 km across'), 'its size, as a distance')
+  t.ok(screen.includes('About 3.6 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -3526,13 +3526,13 @@ test('a place shows by its town and its code', (t) => {
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
     roomOf(messenger, place).info,
-    'Blagoevgrad region, BG · about 5 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
+    'Blagoevgrad region, BG · about 3.6 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
   )
 
   ui.open('places')
   const listed = texts(ui._places.root)
   t.ok(listed.includes('near Bansko'))
-  t.ok(listed.includes('About 5 km across · #sx2ty in Bitchat'))
+  t.ok(listed.includes('About 3.6 km across · #sx2ty in Bitchat'))
   t.ok(listed.includes('Town names adapted from geonames.org (cc by 4.0)'))
 })
 
@@ -5828,7 +5828,10 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const area = () => map.picked?.kind === 'place'
   for (let i = 0; i < 8 && !area(); i++) map.tap(190, 200)
   t.ok(map.look!.scale > 3, 'tapped, it zooms in there')
-  t.ok(texts(map._panel).includes('Public chat for this area'), 'until there is an area to tap')
+  t.ok(
+    texts(map._panel).some((s) => s.startsWith('Public chat, ')),
+    'until there is an area to tap'
+  )
   map.picked = null
   map.centre()
 
@@ -6076,8 +6079,8 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
   }
   t.deepStrictEqual(at(1), [], 'from far out, none')
   for (const [scale, code, town] of [
-    [12, 'u2', 'Budapest area'],
-    [400, 'u24q', 'Kamnik area'],
+    [12, 'u2', 'Hungary and Czechia'],
+    [400, 'u24q', 'Domžale region'],
     [2000, 'u24q4', 'near Ljubljana'],
     [16_000, 'u24q40', 'near Ljubljana']
   ] as [number, string, string][]) {
@@ -6089,6 +6092,31 @@ test('the map: the areas Bitchat has, by zoom', (t) => {
     t.ok(panel.includes(town) && panel.includes('#' + code), code)
     map.picked = null
   }
+
+  // Marked off faintly, so it's plain how big they are; not while choosing where
+  // to send, which none of them is for.
+  const lines = () =>
+    map._ground.children.filter(({ style }: any) => style.width === 1 || style.height === 1).length
+  at(1)
+  t.equal(lines(), 0, 'from far out, none to mark off')
+  for (const scale of [12, 400, 2000]) {
+    at(scale)
+    t.ok(lines() > 2, lines() + ' lines at ' + scale)
+  }
+  map.choose(messenger.addContact({ name: 'Lena', nodes: [], nicks: ['lena'] }))
+  at(2000)
+  t.equal(lines(), 0)
+  map.choosing = null
+
+  // The longest name there is still fits a small phone.
+  map._size = { width: 320, height: 500 }
+  map.picked = { kind: 'place', cell: '7h' }
+  map.look = { lat: -14, lon: -39, scale: 12 }
+  ui.render()
+  t.ok(texts(map._ground).includes('Minas Gerais and Espírito Santo'))
+  t.ok(map._bubbles[0].rect.width < 320)
+  map._size = { width: 380, height: 700 }
+  map.picked = null
 
   // One you're in goes by its town, and is tapped before the grid under it.
   ui.setup.places = ['u24q4']
@@ -6299,9 +6327,17 @@ test("back from someone's info is the chat it was opened from", async (t) => {
     node.emit('pointerup', { x: 2, y: 2 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  // Its earlier lines are drawn a few at a time, slowly on a busy machine, and
+  // move the offset as they come.
+  const drawn = async () => {
+    for (let i = 0; i < 100 && ui._thread._page < 40; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
 
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   const list = ui._thread._list
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
@@ -6346,6 +6382,7 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   // More comes in while reading further up: still where it was.
   ui.select(room)
   await new Promise((r) => setTimeout(r, 700))
+  await drawn()
   list.contentOffset = { y: 120 }
   await new Promise((r) => setTimeout(r, 400))
   const reading = list.contentOffset.y

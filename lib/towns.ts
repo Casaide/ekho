@@ -1,19 +1,21 @@
 import b4a from 'b4a'
 import { center, neighbours } from 'anypath/geohash'
+import { REGIONS } from './regions.ts'
 
 // Places named for towns, offline: GeoNames' towns of 1000 people or more
 // (CC BY 4.0, geonames.org), built into `lib/towns.txt` by
-// `scripts/towns.cjs`. The file is provinces (`BG.38\tBlagoevgrad`), a blank
-// line, then towns sorted by geohash (`sx2wn2r\t9232\tBansko\tBG.38`), so a
-// cell's towns are one run of lines, found by binary search without reading
-// the rest.
+// `scripts/towns.cjs`. The file is provinces (`BG.38\tBlagoevgrad\ttown`, the
+// last where a town has that name too), a blank line, then towns sorted by
+// geohash (`sx2wn2r\t9232\tBansko\tBG.38`), so a cell's towns are one run of
+// lines, found by binary search without reading the rest.
 
 export interface Town {
   name: string
   population: number
   // Its geohash, 7 letters.
   cell: string
-  // `BG.38`, or the country alone when the province isn't known.
+  // `BG.38`, or the country alone when the province isn't known. With its
+  // county too where provinces are too big to say much: `GB.ENG.D4`.
   province: string
 }
 
@@ -38,7 +40,8 @@ const LENGTH = 7
 export default class Towns {
   _data: Uint8Array
   _start: number
-  _provinces: Map<string, string> | null
+  _provinces: Map<string, { name: string; town: boolean }> | null
+  _areas: Map<string, string | null>
   _named: Map<string, Town | null>
   _big: Map<string, Town | null>
   // Every town's line and its name folded for search, read on the first
@@ -50,32 +53,67 @@ export default class Towns {
     this._data = data
     this._start = b4a.indexOf(data, '\n\n') + 2
     this._provinces = null
+    this._areas = new Map()
     this._named = new Map()
     this._big = new Map()
     this._lines = null
     this._keys = null
   }
 
-  // What to call a place: the biggest town in it, or the nearest one around
-  // it when none is. A city-sized or smaller place is the town itself
-  // (`Bansko`), a bigger one its area (`Razlog area`), one with no town in
-  // it is near one (`near Bansko`). None in or around it: null.
+  // What to call a place, by how big it is, as Bitchat does. A city-sized or
+  // smaller one is the biggest town in it (`Bansko`), or near the nearest one
+  // around it when it has none (`near Bansko`). A bigger one is the province
+  // or county most people in it live in (`Devon`), and the biggest of all, half
+  // a country, the countries or provinces it's most of (`UK and Ireland`).
+  // Nothing known in or around it: null.
   name(cell: string): string | null {
+    const area = cell.length < 5 ? this._area(cell) : null
+    if (area !== null) return area
     const town = this._town(cell)
     if (town === null) return null
     if (!town.cell.startsWith(cell.slice(0, LENGTH))) return 'near ' + town.name
     return cell.length >= 5 ? town.name : town.name + ' area'
   }
 
-  // Where that town is: `Blagoevgrad region, BG`.
+  _area(cell: string): string | null {
+    if (cell.length < 3) return REGIONS[cell] ?? null
+    if (!this._areas.has(cell)) this._areas.set(cell, this._shared(cell))
+    return this._areas.get(cell)!
+  }
+
+  // What a cell with towns in it shares.
+  _shared(cell: string): string | null {
+    const town = this._biggest(cell)
+    const province = town === null ? null : this._province(this._most(cell, town))
+    if (province === null) return null
+    // Not taken for the town it shares its name with.
+    return province.town && !KIND.test(province.name) ? province.name + ' region' : province.name
+  }
+
+  // The province or county of most people in a cell, or that of `town`, by it,
+  // when nobody's known to live there.
+  _most(cell: string, town: Town): string {
+    const people = new Map<string, number>()
+    for (const { province, population } of this.in(cell)) {
+      people.set(province, (people.get(province) ?? 0) + population)
+    }
+    let most = town.province
+    for (const [code, count] of people) if (count > (people.get(most) ?? 0)) most = code
+    return most
+  }
+
+  // Where that town is: `Blagoevgrad region, BG`. A bigger area's name
+  // says its region already, so only its country, and the biggest say that too.
   where(cell: string): string | null {
+    if (cell.length < 3) return null
     const town = this._town(cell)
-    return town === null ? null : this._where(town)
+    if (town === null) return null
+    return cell.length < 5 ? this._most(cell, town).split('.')[0] : this._where(town)
   }
 
   _where(town: Town): string {
-    const country = town.province.split('.')[0]
-    const province = this._province(town.province)
+    const [country, code] = town.province.split('.')
+    const province = this._province(country + '.' + code)?.name ?? null
     if (province === null) return country
     // `Blagoevgrad region`, but not `Bursa Province region`.
     return (KIND.test(province) ? province : province + ' region') + ', ' + country
@@ -201,13 +239,13 @@ export default class Towns {
     return best
   }
 
-  _province(code: string): string | null {
+  _province(code: string): { name: string; town: boolean } | null {
     if (this._provinces === null) {
       this._provinces = new Map()
       const head = b4a.toString(this._data, 'utf8', 0, this._start - 2)
       for (const line of head.split('\n')) {
-        const tab = line.indexOf('\t')
-        this._provinces.set(line.slice(0, tab), line.slice(tab + 1))
+        const [code, name, town] = line.split('\t')
+        this._provinces.set(code, { name, town: town !== undefined })
       }
     }
     return this._provinces.get(code) ?? null
