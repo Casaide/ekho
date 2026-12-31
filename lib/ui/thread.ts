@@ -1442,7 +1442,7 @@ export default class Thread {
         continue
       }
       const display = told.has(id) ? 'none' : 'flex'
-      if (time.style.display !== display) time.style = { ...time.style, display }
+      if ((time.style.display ?? 'flex') !== display) time.style = { ...time.style, display }
     }
   }
 
