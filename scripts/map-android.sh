@@ -10,7 +10,7 @@
 set -e
 
 apk=$1
-before=${2:-$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')}
+before=${2:-$(gh release list --exclude-drafts --limit 40 --json tagName -q '[.[].tagName | select(startswith("v"))][0]')}
 app=casa.cassidy.ekho
 files=/data/data/$app/files
 out=$(mktemp -d)
