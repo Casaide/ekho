@@ -26,6 +26,17 @@
       "channel": {
         "label": "name",
         "sub": "way"
+      },
+      "person": {
+        "label": "name",
+        "sub": "how",
+        "value": "${heard|ago}",
+        "rows": [
+          {
+            "label": "Hops",
+            "field": "hops"
+          }
+        ]
       }
     },
     "verbs": {
@@ -93,6 +104,29 @@
           "place": "string",
           "limit?": "int & >=1 & <=200 | *30"
         }
+      },
+      "nearby.list": {
+        "title": "Who's around",
+        "tier": "read",
+        "role": "private",
+        "shape": "list",
+        "result": "person",
+        "items": "people",
+        "params": {
+          "minutes?": "int & >=1 & <=1440 | *15"
+        }
+      },
+      "message.since": {
+        "title": "Messages for you",
+        "tier": "read",
+        "role": "private",
+        "shape": "list",
+        "result": "message",
+        "items": "messages",
+        "params": {
+          "after?": "string",
+          "limit?": "int & >=1 & <=200 | *30"
+        }
       }
     }
   },
@@ -103,6 +137,26 @@
     "lora.recent": "waves",
     "irc.channels": "hash",
     "irc.recent": "chat",
-    "place.recent": "pin"
+    "place.recent": "pin",
+    "nearby.list": "people",
+    "message.since": "bell"
+  },
+  "events": {
+    "nearby.changed": {
+      "title": "When someone comes into reach or leaves",
+      "read": "nearby.list"
+    },
+    "node.found": {
+      "title": "When a radio comes into reach",
+      "read": "lora.heard"
+    },
+    "radio.changed": {
+      "title": "When the radio connects, is lost or runs low",
+      "read": "lora.status"
+    },
+    "message.arrived": {
+      "title": "When a message comes for you",
+      "read": "message.since"
+    }
   }
 }

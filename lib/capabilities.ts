@@ -1,5 +1,7 @@
 import type { Contact, Message, RadioChannel, Via } from './types.ts'
 import type { Through } from './hops.ts'
+import type { Battery } from './battery.ts'
+import type { Spot } from './where.ts'
 import { isRadioRoom, isPrivateRoom } from './radio-rooms.ts'
 
 // What ekho answers when Boldly (or another app the person trusts) asks, by
@@ -27,6 +29,21 @@ export interface Names {
   shortName(id: string): string | null
 }
 
+// Who else is around, beyond the radio: each as ekho already knows it. None
+// of these starts a search.
+export interface Around {
+  // Phones linked over Bluetooth now, by identity key.
+  linked(): string[]
+  // People near with Bitchat, while it's on.
+  bitchat(): { address: string; name: string; linked: boolean }[]
+  // Every nick in our IRC channels.
+  nicks(): string[]
+  // Where a radio last said it was.
+  spot(node: string): Spot | null
+  // Our radio's battery, null until it says.
+  battery(): Battery | null
+}
+
 // A verb that can't be answered: `code` as Boldly reads it (unknown, failed).
 export class Refused extends Error {
   code: string
@@ -37,6 +54,12 @@ export class Refused extends Error {
 }
 
 const MINUTE = 60_000
+const WAYS: Record<string, string> = {
+  bluetooth: 'Bluetooth',
+  bitchat: 'Bitchat',
+  lora: 'radio',
+  irc: 'IRC'
+}
 const PLACE = 'geo:'
 const LIMIT = 30
 // Android carries only so much in one answer (half its 1 MB, two bytes a
@@ -49,6 +72,7 @@ const ANSWER = 100_000
 export function answer(
   source: Source,
   names: Names,
+  around: Around,
   verb: string,
   params: Record<string, unknown>,
   now = Date.now()
@@ -56,7 +80,16 @@ export function answer(
   switch (verb) {
     case 'lora.status': {
       const { radio, irc, heard, route, live } = source.status()
-      return { radio, irc, heard, route, live: live ?? [] }
+      const battery = around.battery()
+      return {
+        radio,
+        irc,
+        heard,
+        route,
+        live: live ?? [],
+        battery: battery === null ? null : battery.level,
+        plugged: battery?.plugged ?? false
+      }
     }
     case 'lora.heard': {
       const minutes = count(params.minutes, 15, 1440)
@@ -112,9 +145,127 @@ export function answer(
       const lines = open(source.thread(chat)).map((m) => line(m, where))
       return { messages: newest(lines, count(params.limit, LIMIT, 200)) }
     }
+    case 'nearby.list':
+      return { people: nearby(source, names, around, count(params.minutes, 15, 1440), now) }
+    case 'message.since': {
+      const lines = forYou(source)
+      const after = text(params.after)
+      const from = after === null ? undefined : lines.find((l) => l.id === after)
+      const since = from === undefined ? lines : lines.filter((l) => l.at > from.at)
+      return { messages: newest(since, count(params.limit, LIMIT, 200)) }
+    }
     default:
       throw new Refused('unknown', 'ekho has no ' + verb)
   }
+}
+
+// Everyone around now, one entry each: saved contacts by every way that
+// reaches them close by or live (their radio, phone, Bitchat, IRC nick), then
+// radios and Bitchat people not saved. Nearest first: linked, then by hops.
+function nearby(source: Source, names: Names, around: Around, minutes: number, now: number) {
+  const heard = Object.entries(source.heard.toJSON()).filter(
+    ([id, at]) => id !== names.self.node && now - at <= minutes * MINUTE
+  )
+  const linked = new Set(around.linked())
+  const near = around.bitchat()
+  const nicks = new Set(around.nicks().map((n) => n.toLowerCase()))
+  const people = []
+  const taken = new Set<string>()
+  for (const c of source.contacts.all()) {
+    if (!c.saved || c.channel || c.machine !== null || c.fleet !== null) continue
+    const radios = heard.filter(([id]) => c.nodes.includes(id))
+    const phone = c.ble.some((k) => linked.has(k))
+    const bitchat = near.filter((p) => c.bitchat.includes(p.address))
+    const nick = c.nicks.some((n) => nicks.has(n.toLowerCase()))
+    for (const [id] of radios) taken.add(id)
+    for (const p of bitchat) taken.add(p.address)
+    const ways = [
+      ...(phone ? ['bluetooth'] : []),
+      ...(bitchat.length > 0 ? ['bitchat'] : []),
+      ...(radios.length > 0 ? ['lora'] : []),
+      ...(nick ? ['irc'] : [])
+    ]
+    if (ways.length === 0) continue
+    const radio = radios.sort((a, b) => b[1] - a[1])[0]
+    people.push({
+      id: c.id,
+      name: cut(c.alias ?? c.name, NAME),
+      saved: true,
+      ways,
+      here: phone || bitchat.some((p) => p.linked),
+      ...(radio === undefined ? { heard: null, hops: null } : radioOf(source, around, radio))
+    })
+  }
+  for (const radio of heard) {
+    if (taken.has(radio[0])) continue
+    const name = names.nodeName(radio[0]) ?? names.shortName(radio[0]) ?? radio[0]
+    const it = radioOf(source, around, radio)
+    people.push({
+      id: radio[0],
+      name: cut(name, NAME),
+      saved: false,
+      ways: ['lora'],
+      here: it.hops === 0,
+      ...it
+    })
+  }
+  for (const p of near) {
+    if (taken.has(p.address)) continue
+    const name = cut(p.name || 'someone', NAME)
+    people.push({
+      id: p.address,
+      name,
+      saved: false,
+      ways: ['bitchat'],
+      here: p.linked,
+      heard: null,
+      hops: null
+    })
+  }
+  for (const p of people) Object.assign(p, { how: p.ways.map((w) => WAYS[w]).join(', ') })
+  const rank = (p: { here: boolean; hops: number | null }) => (p.here ? -1 : (p.hops ?? 99))
+  return people.sort((a, b) => rank(a) - rank(b) || Number(b.saved) - Number(a.saved)).slice(0, 200)
+}
+
+// A radio heard: when, how far, and where it said it was, to about ten metres.
+function radioOf(source: Source, around: Around, [id, at]: [string, number]) {
+  const hops = source.heard.through(id)?.hops ?? null
+  const spot = around.spot(id)
+  const short = (n: number) => Math.round(n * 1e4) / 1e4
+  return {
+    heard: at,
+    hops,
+    ...(spot === null ? {} : { lat: short(spot.lat), lon: short(spot.lon), about: spot.about })
+  }
+}
+
+// What saved contacts and machines wrote to you, oldest first. Never a
+// channel, a notice, anyone not saved, or anything hidden.
+function forYou(source: Source) {
+  return source.contacts
+    .all()
+    .filter(writesToYou)
+    .flatMap((c) =>
+      source
+        .thread(c)
+        .filter(cameToYou)
+        .map((m) => {
+          const l = line(m, 'direct')
+          return { ...l, id: c.id + '/' + l.id, from: cut(c.alias ?? c.name, NAME) }
+        })
+    )
+    .sort((a, b) => a.at - b.at)
+}
+
+// Whose messages `message.since` gives: a saved contact or a machine, never a
+// channel, a room to control, or someone not saved.
+export function writesToYou(c: Contact): boolean {
+  return !c.channel && c.fleet === null && (c.saved || c.machine !== null)
+}
+
+// Which of theirs: what came, not a notice or anything hidden.
+export function cameToYou(m: Message): boolean {
+  return m.state === 'received' && m.notice !== true && m.hidden === undefined
 }
 
 // The radio's channels on a published key, each with its conversation.
