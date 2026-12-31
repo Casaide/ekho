@@ -9,13 +9,14 @@ import { writesToYou, cameToYou } from './capabilities.ts'
 // nearby.changed: someone came into reach or left it, or a way to them did.
 // node.found: a radio not heard for the window is heard again, or for the first time.
 // radio.changed: our radio connected or was lost, or its battery went low or back.
-// message.arrived: a saved contact or a machine wrote to you.
+// message.arrived: a saved contact, a machine or a topic wrote to you.
+// message.read: you read a chat of theirs, in ekho or from Boldly.
 
 // What `nearby.list` gives, as far as telling goes.
-export type People = () => { id: string; ways: string[] }[]
+export type People = { id: string; ways: string[] }[]
 
 export interface Watched {
-  people: People
+  people(): People
   // Radios heard inside the window, by node.
   radios(): string[]
   radio(): boolean
@@ -65,5 +66,9 @@ export default class CapabilityNews {
   // A message that came, said only when it's one `message.since` gives.
   message(msg: Message, contact: Contact): void {
     if (cameToYou(msg) && writesToYou(contact)) this.tell('message.arrived')
+  }
+
+  read(contact: Contact): void {
+    if (writesToYou(contact)) this.tell('message.read')
   }
 }

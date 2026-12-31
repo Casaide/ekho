@@ -3,6 +3,7 @@ import type { Through } from './hops.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
 import { isRadioRoom, isPrivateRoom } from './radio-rooms.ts'
+import { heading, saying, level, opens, pictureOf } from './alerts.ts'
 
 // What ekho answers when Boldly (or another app the person trusts) asks, by
 // the verbs in android/res/raw/boldly.json: what the radio hears and what's
@@ -20,6 +21,9 @@ export interface Source {
   placeName(cell: string): string
   placeChat(cell: string): Contact | null
   radioRooms(): { id: string; name: string; channel: RadioChannel | null }[]
+  // The message last read in a conversation, by its id.
+  lastRead(contact: Contact): number | null
+  markRead(contact: Contact): void
 }
 
 // The slice of Presence this reads: the radio's names for its nodes.
@@ -154,6 +158,17 @@ export function answer(
       const since = from === undefined ? lines : lines.filter((l) => l.at > from.at)
       return { messages: newest(since, count(params.limit, LIMIT, 200)) }
     }
+    case 'message.read': {
+      const wanted = text(params.id)
+      const contact = source.contacts.all().find((c) => wanted?.startsWith(c.id + '/'))
+      if (wanted === null || contact === undefined || !writesToYou(contact)) {
+        throw new Refused('failed', 'no such message')
+      }
+      // Read as a tap on its notification reads it: the whole chat, and its
+      // notification goes.
+      source.markRead(contact)
+      return { read: true }
+    }
     default:
       throw new Refused('unknown', 'ekho has no ' + verb)
   }
@@ -245,22 +260,51 @@ function forYou(source: Source) {
   return source.contacts
     .all()
     .filter(writesToYou)
-    .flatMap((c) =>
-      source
-        .thread(c)
-        .filter(cameToYou)
-        .map((m) => {
-          const l = line(m, 'direct')
-          return { ...l, id: c.id + '/' + l.id, from: cut(c.alias ?? c.name, NAME) }
-        })
-    )
+    .flatMap((c) => {
+      const thread = source.thread(c)
+      const last = source.lastRead(c)
+      const read = last === null ? -1 : thread.findIndex((m) => m.id === last)
+      return thread.flatMap((m, i) => (cameToYou(m) ? [told(c, m, i <= read)] : []))
+    })
     .sort((a, b) => a.at - b.at)
 }
 
-// Whose messages `message.since` gives: a saved contact or a machine, never a
-// channel, a room to control, or someone not saved.
+// One message for you, with what an alert says of itself: its title, how
+// urgent, a picture only from its own server and a link only to a web page,
+// as ekho's own screen shows them (lib/alerts.ts).
+function told(c: Contact, m: Message, read: boolean) {
+  const l = line(m, 'direct')
+  const alert = m.alert
+  const picture = alert === undefined || !isTopic(c) ? null : pictureOf(c.id, alert)
+  const click = alert?.click
+  return {
+    ...l,
+    id: c.id + '/' + l.id,
+    from: cut(c.alias ?? c.name, NAME),
+    read,
+    ...(alert === undefined
+      ? {}
+      : {
+          title: cut(heading(alert) ?? '', NAME) || null,
+          text: cut(saying(alert), LINE),
+          level: level(alert),
+          picture,
+          link: click !== undefined && opens(click) ? click : null
+        }),
+    ...(m.source === undefined ? {} : { source: cut(m.source, NAME) })
+  }
+}
+
+// Whose messages `message.since` gives: a saved contact, a machine or an ntfy
+// topic followed, never another channel, a room to control, or someone not saved.
 export function writesToYou(c: Contact): boolean {
-  return !c.channel && c.fleet === null && (c.saved || c.machine !== null)
+  if (c.channel) return isTopic(c)
+  return c.fleet === null && (c.saved || c.machine !== null)
+}
+
+// An ntfy topic's conversation: a channel known by its URL.
+function isTopic(c: Contact): boolean {
+  return c.channel && /^https?:\/\//.test(c.id)
 }
 
 // Which of theirs: what came, not a notice or anything hidden.

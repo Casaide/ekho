@@ -1,7 +1,8 @@
 import tap from 'bare-tap'
 import file from '../android/res/raw/boldly.json' with { type: 'json' }
 import { answer, Refused } from '../lib/capabilities.ts'
-import type { Source, Names } from '../lib/capabilities.ts'
+import type { Source, Names, Around } from '../lib/capabilities.ts'
+import CapabilityNews from '../lib/capability-news.ts'
 import type { Contact, Message, RadioChannel } from '../lib/types.ts'
 
 const { test } = tap
@@ -10,7 +11,23 @@ const NOW = 1_800_000_000_000
 const MIN = 60_000
 
 function contact(id: string, nicks: string[] = [], name = id): Contact {
-  return { id, name, alias: null, nicks, nodes: [], channel: true } as unknown as Contact
+  return {
+    id,
+    name,
+    alias: null,
+    nicks,
+    nodes: [],
+    ble: [],
+    bitchat: [],
+    channel: true,
+    saved: false,
+    machine: null,
+    fleet: null
+  } as unknown as Contact
+}
+
+function person(id: string, more: Partial<Contact> = {}): Contact {
+  return { ...contact(id), channel: false, saved: true, ...more }
 }
 
 function msg(contact: string, text: string, at: number, more: Partial<Message> = {}): Message {
@@ -30,8 +47,14 @@ function msg(contact: string, text: string, at: number, more: Partial<Message> =
 const longFast: RadioChannel = { index: 0, name: 'LongFast', role: 1, private: false }
 const secret: RadioChannel = { index: 1, name: 'family', role: 2, private: true }
 
-function world(more: Record<string, Message[]> = {}): { source: Source; names: Names } {
+const read: string[] = []
+
+function world(
+  more: Record<string, Message[]> = {},
+  people: Contact[] = []
+): { source: Source; names: Names } {
   const contacts = [
+    ...people,
     contact('radio:longfast'),
     contact('radio:private:family'),
     { ...contact('irc:#bulgaria', ['#bulgaria']), places: ['sx8f'] },
@@ -68,7 +91,9 @@ function world(more: Record<string, Message[]> = {}): { source: Source; names: N
       radioRooms: () => [
         { id: 'radio:longfast', name: 'LongFast', channel: longFast },
         { id: 'radio:private:family', name: 'family', channel: secret }
-      ]
+      ],
+      lastRead: (c) => (c.id === 'ana' ? 1 : null),
+      markRead: (c) => read.push(c.id)
     },
     names: {
       self: { node: '!me' },
@@ -78,13 +103,23 @@ function world(more: Record<string, Message[]> = {}): { source: Source; names: N
   }
 }
 
+const nobody: Around = {
+  linked: () => [],
+  bitchat: () => [],
+  nicks: () => [],
+  spot: () => null,
+  battery: () => null
+}
+
 const ask = (
   verb: string,
   params: Record<string, unknown> = {},
-  more: Record<string, Message[]> = {}
+  more: Record<string, Message[]> = {},
+  people: Contact[] = [],
+  around: Around = nobody
 ) => {
-  const { source, names } = world(more)
-  return answer(source, names, verb, params, NOW) as any
+  const { source, names } = world(more, people)
+  return answer(source, names, around, verb, params, NOW) as any
 }
 
 test('who is in range: heard inside the window, newest first, not our own radio', (t) => {
@@ -178,7 +213,9 @@ test('status, and what it has no verb for', (t) => {
     irc: true,
     heard: 1,
     route: 'lora',
-    live: ['lora', 'irc']
+    live: ['lora', 'irc'],
+    battery: null,
+    plugged: false
   })
   try {
     ask('chat.recent', { with: 'lena' })
@@ -191,10 +228,148 @@ test('status, and what it has no verb for', (t) => {
 test('every verb in the file Boldly reads is answered here', (t) => {
   const needs: Record<string, Record<string, unknown>> = {
     'irc.recent': { channel: '#bulgaria' },
-    'place.recent': { place: 'bansko' }
+    'place.recent': { place: 'bansko' },
+    'message.read': { id: 'ana/1' }
   }
+  const people = [person('ana')]
   for (const verb of Object.keys(file.manifest.verbs)) {
-    t.ok(ask(verb, needs[verb] ?? {}) !== undefined, verb)
+    t.ok(ask(verb, needs[verb] ?? {}, {}, people) !== undefined, verb)
+  }
+  const verbs = file.manifest.verbs as Record<string, { tier: string; role?: string }>
+  for (const [name, event] of Object.entries(file.events)) {
+    t.equal(verbs[event.read]?.tier, 'read', name + ' reads back through a read verb')
+  }
+  for (const verb of ['nearby.list', 'message.since', 'message.read']) {
+    t.equal(verbs[verb].role, 'private', verb + ' is asked for first')
   }
   t.equal(file.boldly, 1, 'format 1')
+})
+
+test('who is around: a saved contact once, by every way, then strangers', (t) => {
+  const ana = person('ana', {
+    alias: 'Ana',
+    nodes: ['!aaa'],
+    ble: ['phone1'],
+    nicks: ['ana_bg'],
+    bitchat: ['bc1']
+  })
+  const around: Around = {
+    linked: () => ['phone1'],
+    bitchat: () => [
+      { address: 'bc1', name: 'ana', linked: false },
+      { address: 'bc2', name: 'ivo', linked: true }
+    ],
+    nicks: () => ['Ana_BG', 'mirco'],
+    spot: (n) => (n === '!aaa' ? { lat: 42.123456, lon: 23.1, about: 0, at: NOW } : null),
+    battery: () => null
+  }
+  const people = ask(
+    'nearby.list',
+    {},
+    {},
+    [ana, person('far', { nodes: ['!zzz'] })],
+    around
+  ).people
+  t.deepStrictEqual(
+    people.map((p: any) => [p.id, p.name, p.ways, p.saved, p.here]),
+    [
+      ['ana', 'Ana', ['bluetooth', 'bitchat', 'lora', 'irc'], true, true],
+      ['bc2', 'ivo', ['bitchat'], false, true]
+    ],
+    'her radio and Bitchat key fold into her; someone not around is left out'
+  )
+  t.equal(people[0].how, 'Bluetooth, Bitchat, radio, IRC')
+  t.deepStrictEqual([people[0].hops, people[0].lat], [2, 42.1235], 'how far, where, to ten metres')
+  t.equal(ask('nearby.list').people[0].id, '!aaa', 'a radio not saved is there by itself')
+})
+
+test('messages for you: saved contacts, machines and topics, never anyone else', (t) => {
+  const topic = 'https://ntfy.example/home'
+  const threads = {
+    ana: [
+      msg('ana', 'hi', NOW - 3 * MIN, { via: 'nostr', id: 1 }),
+      msg('ana', 'sent', NOW - 2 * MIN, { via: 'nostr', id: 2, state: 'sent' }),
+      msg('ana', 'still there?', NOW - MIN, { via: 'nostr', id: 3 })
+    ],
+    stranger: [msg('stranger', 'buy now', NOW, { via: 'irc', id: 1 })],
+    box: [msg('box', 'backup done', NOW - 4 * MIN, { via: 'ntfy-private', id: 1, source: 'cron' })],
+    [topic]: [
+      msg(topic, 'Disk almost full\n92%', NOW - 30_000, {
+        via: 'ntfy',
+        id: 1,
+        alert: {
+          title: 'Disk almost full',
+          body: '92%',
+          priority: 5,
+          tags: ['warning'],
+          click: 'intent://anything',
+          file: { name: 'd.png', url: 'https://ntfy.example/file/abc.png', type: 'image/png' }
+        }
+      })
+    ]
+  }
+  const people = [
+    person('ana', { alias: 'Ana' }),
+    person('stranger', { saved: false }),
+    person('box', { machine: { key: 'k', inbox: 'x' } as any, saved: false }),
+    { ...contact(topic), name: 'home' }
+  ]
+  const lines = ask('message.since', {}, threads, people).messages
+  t.deepStrictEqual(
+    lines.map((m: any) => [m.from, m.text, m.read]),
+    [
+      ['box', 'backup done', false],
+      ['Ana', 'hi', true],
+      ['Ana', 'still there?', false],
+      ['home', '92%', false]
+    ]
+  )
+  const alert = lines[3]
+  t.deepStrictEqual(
+    [alert.level, alert.picture, alert.link],
+    ['urgent', 'https://ntfy.example/file/abc.png', null],
+    'its picture from its own server, no link that is not a web page'
+  )
+  t.ok(alert.title.endsWith('Disk almost full'))
+  t.equal(lines[0].source, 'cron')
+  const after = ask('message.since', { after: 'ana/1' }, threads, people).messages
+  t.deepStrictEqual(
+    after.map((m: any) => m.text),
+    ['still there?', '92%'],
+    'only what came after'
+  )
+})
+
+test('marking read from Boldly reads the chat in ekho', (t) => {
+  read.length = 0
+  t.deepStrictEqual(ask('message.read', { id: 'ana/3' }, {}, [person('ana')]), { read: true })
+  t.deepStrictEqual(read, ['ana'])
+  t.throws(() => ask('message.read', { id: 'irc:#bulgaria/1' }), /no such message/, 'not a channel')
+})
+
+test('news: each event only on a real change', (t) => {
+  const told: string[] = []
+  let people = [{ id: 'ana', ways: ['lora'] }]
+  let radios = ['!aaa']
+  let battery: number | null = 50
+  const news = new CapabilityNews(
+    { people: () => people, radios: () => radios, radio: () => true, battery: () => battery },
+    (event) => told.push(event)
+  )
+  news.check()
+  news.check()
+  t.deepStrictEqual(told, [], 'what is there at the start is no news')
+  people = [{ id: 'ana', ways: ['bluetooth', 'lora'] }]
+  radios = ['!aaa', '!bbb']
+  battery = 18
+  news.check()
+  t.deepStrictEqual(told, ['nearby.changed', 'node.found', 'radio.changed'])
+  battery = 17
+  radios = ['!bbb']
+  news.check()
+  t.equal(told.length, 3, 'still low, and a radio gone is not found')
+  news.message(msg('ana', 'hi', NOW, { via: 'nostr' }), person('ana'))
+  news.message(msg('x', 'hi', NOW, { via: 'irc' }), person('x', { saved: false }))
+  news.read(person('ana'))
+  t.deepStrictEqual(told.slice(3), ['message.arrived', 'message.read'])
 })

@@ -127,6 +127,14 @@
           "after?": "string",
           "limit?": "int & >=1 & <=200 | *30"
         }
+      },
+      "message.read": {
+        "title": "Mark a message read",
+        "tier": "act",
+        "role": "private",
+        "params": {
+          "id": "string"
+        }
       }
     }
   },
@@ -139,7 +147,8 @@
     "irc.recent": "chat",
     "place.recent": "pin",
     "nearby.list": "people",
-    "message.since": "bell"
+    "message.since": "bell",
+    "message.read": "check"
   },
   "events": {
     "nearby.changed": {
@@ -156,6 +165,10 @@
     },
     "message.arrived": {
       "title": "When a message comes for you",
+      "read": "message.since"
+    },
+    "message.read": {
+      "title": "When you read messages in Ekho",
       "read": "message.since"
     }
   }

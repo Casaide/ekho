@@ -22,7 +22,15 @@ When someone asks "do you hear me?", radio apps and test bots answer with a line
 
 ## Boldly
 
-On Android, the Boldly launcher and Boldly's terminal can show what ekho hears: whether your radio is connected, who's in range, and what's said in the public radio channels, IRC channels and places you're in. Boldly asks you first, and you turn it off there. No other app can ask, and private messages and channels with their own key are never given.
+On Android, the Boldly launcher and Boldly's terminal can show what ekho hears: whether your radio is connected, who's in range, and what's said in the public radio channels, IRC channels and places you're in. No other app can ask, and channels with their own key are never given.
+
+If you allow it in Boldly, it can also show:
+
+- **Who's around**: your saved contacts close by over Bluetooth, Bitchat, the radio or online on IRC, and radios and Bitchat people near.
+- **Messages for you** from saved contacts, machines and ntfy topics, with an alert's title, picture and how urgent it is. Mark one read in Boldly and it's read in ekho too, and ekho's notification goes.
+- **News**: someone came into reach, a radio came into reach, or your radio was lost or is low.
+
+Boldly asks you before it shows any of these, and you turn them off there. It never gets notes, secrets, or messages from anyone you haven't saved, and it can't send anything.
 
 ## Lines that start with !mc!mt!
 
