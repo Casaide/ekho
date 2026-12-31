@@ -1348,9 +1348,12 @@ function wireIrc(current: Irc): void {
   // Most often back in a moment (whoIsOnIrc).
   current.on('close', () => presence.dropIrc())
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
+    // Late, from a connection given up.
+    if (current !== irc) return
     log.info('irc: ' + list.length + ' channels on the server')
     serverChannels.heard(list)
   })
+  current.on('close', () => serverChannels.dropped())
   current.on('close', () => log.warn('irc: connection closed'))
 }
 
@@ -1855,7 +1858,7 @@ const ui = new Ui(
       }
       save()
       linker.keep(keepSetup())
-      ui.setChannels(setup.channels)
+      ui.schedule()
     },
 
     listChannels() {
@@ -3162,11 +3165,7 @@ linker.on('around', (around: Around) => {
     if (serverChannels.list !== null) serverChannels.reset()
   } else serverChannels.heard(around.server)
   ui.setBattery(around.battery ?? null)
-  const joined = messenger.contacts
-    .all()
-    .filter((c) => c.channel)
-    .map((c) => c.id)
-  ui.setChannels(joined)
+  ui.schedule()
 })
 linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
 linker.on('release', (event: unknown) => guard('updates', () => updates?.take(event)))

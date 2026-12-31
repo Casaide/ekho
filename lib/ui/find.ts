@@ -213,7 +213,7 @@ export default class Find {
     const room = query.trim().startsWith('#') ? channelName(query) : null
     if (
       room !== null &&
-      this.ui.setup.irc &&
+      (this.ui.setup.irc || this.ui.messenger.relay !== null) &&
       !found.rooms.some((r) => r.name.toLowerCase() === room.toLowerCase())
     ) {
       const radio = this.ui.messenger.radioChannelOf(room) !== null

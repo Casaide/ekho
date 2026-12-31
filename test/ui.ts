@@ -207,7 +207,6 @@ test('errors show as a banner, NickServ notices show, and the log copies', async
     { name: '#sofia', users: 12, topic: 'Sofia mesh' },
     { name: '#varna', users: 3, topic: '' }
   ])
-  ui.setChannels(['#sofia'])
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
@@ -567,7 +566,6 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
     { name: '#general', users: 140, topic: '' },
     { name: '#geology', users: 9, topic: '' }
   ])
-  ui.setChannels([])
   const results = () => texts(ui._chats._find.root.content)
   const type = (query: string) => {
     ui._chats._search.value = query
@@ -592,6 +590,13 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   type('#zebra ')
   t.ok(results().includes('#zebra') && results().includes('Join'))
   ui.setup.irc = false
+
+  // One you're in that the server's busiest leave out.
+  messenger.addChannel('#zoo')
+  type('#zoo')
+  t.ok(results().includes('#zoo'))
+  t.notOk(results().includes('Join'))
+  messenger.removeChannel('#zoo')
 
   // A room you're not in is joined on opening.
   type('geol')
@@ -742,7 +747,6 @@ test('a channel opens from contacts, joining it first if need be', (t) => {
     { name: '#bulgaria', users: 146, topic: '' },
     { name: '#sofia', users: 31, topic: '' }
   ])
-  ui.setChannels([])
   t.deepStrictEqual(ui.channels(), [
     { name: '#bulgaria', users: 146, joined: true },
     { name: '#sofia', users: 31, joined: false }
@@ -2596,7 +2600,6 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
     { name: '#general', users: 214, topic: '' },
     { name: '#city', users: 38, topic: '' }
   ])
-  ui.setChannels([])
   ui.render()
   t.deepStrictEqual(toggled, [])
   t.equal(ui.goBack(), true)
@@ -3033,7 +3036,7 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'logged in through it, not "not logged in"'
   )
   t.notOk(low(setup).includes('log in'), 'and no log in to fight it with')
-  t.ok(setup.some((value) => value.startsWith("The ones you're in, through pi")))
+  t.ok(setup.includes('Find channels'), "and the server's channels asked through it")
 
   const line = ui.overview()
   t.equal(line.head, 'irc', 'the status line counts it as a path')
@@ -9525,4 +9528,40 @@ test('find channels: the busiest first, joined with a tap, and never a dead end'
   await tapped(pressable(ui.root, '#c1')!)
   t.deepStrictEqual(setup.channels, ['#c1'])
   t.equal(ui.selected.id, '#c1', 'one you are in opens')
+})
+
+test('a linked device joins and finds channels through the phone', async (t) => {
+  const messenger = new Messenger()
+  messenger.relay = () => {}
+  messenger.addChannel('#hills')
+  const toggled: string[] = []
+  let asked = 0
+  const ui: any = new Ui(
+    messenger,
+    actions({ toggleChannel: (name: string) => toggled.push(name), listChannels: () => asked++ }),
+    { compact: true }
+  )
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  await tapped(pressable(ui.root, 'IRC')!)
+  t.equal(ui.page, 'setup')
+  t.equal(pressable(ui.root, 'Log in'), null, "the login is the phone's")
+  t.ok(texts(ui.root).includes('#hills'))
+  ui._setup._name.value = 'town'
+  ui.setTheme('night')
+  t.equal(ui._setup._name.value, 'town', 'what is typed outlives a new look')
+  ui._setup._name.emit('submit', { value: 'town' })
+  t.deepStrictEqual(toggled, ['#town'])
+  await tapped(pressable(ui.root, 'Find channels')!)
+  t.equal(asked, 1)
+
+  ui.setServerChannels([{ name: '#town', users: 4, topic: '' }])
+  messenger.addChannel('#town')
+  ui.render()
+  t.ok(texts(ui.root).includes('Joined'), 'as soon as the phone says so')
 })

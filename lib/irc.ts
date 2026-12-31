@@ -70,7 +70,7 @@ export default class Irc extends EventEmitter {
   _asked: number
   _watchdog: ReturnType<typeof setTimeout> | null
   _listing: { name: string; users: number; topic: string }[]
-  // When LIST went out, 0 once it's answered.
+  // When LIST went out or its last line came, 0 once it's answered.
   _listed: number
   _names: Map<string, string[]>
   _whois: Map<string, Whois | null>
@@ -440,6 +440,8 @@ export default class Irc extends EventEmitter {
       }
 
       case '322':
+        // Still arriving, however long it takes.
+        this._listed = Date.now()
         this._listing.push({
           name: msg.params[1],
           users: Number(msg.params[2]),
@@ -599,7 +601,7 @@ export default class Irc extends EventEmitter {
   }
 }
 
-// How long the server's channels may take to arrive before they're asked for again.
+// How long the server may say nothing of its channels before they're asked for again.
 const LISTS = 30_000
 
 // How many lines of a whois we don't know are kept, and how much of each: a

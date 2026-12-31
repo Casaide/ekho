@@ -30,6 +30,9 @@ export interface Askers {
 // How long a list is good for. Through another device each one stays in its
 // history, so it isn't asked for on every look.
 const FRESH = 10 * 60_000
+// The most kept, and how much of a topic: linked devices are told them all.
+const MOST = 2000
+const TOPIC = 100
 // The phone may have to ask a Pi in turn, and tells what it sees every 15 s.
 const TIMEOUT = 45_000
 
@@ -48,6 +51,8 @@ export default class ServerChannels extends EventEmitter {
   _timer: ReturnType<typeof setTimeout> | null
   // Which asking an answer is to.
   _asked: number
+  // Whether it's our own IRC that was asked.
+  _own: boolean
 
   constructor(askers: Askers, opts: { now?: () => number; timeout?: number } = {}) {
     super()
@@ -59,6 +64,7 @@ export default class ServerChannels extends EventEmitter {
     this._at = -Infinity
     this._timer = null
     this._asked = 0
+    this._own = false
   }
 
   // Ask for it, unless it's on its way or was just here.
@@ -66,14 +72,18 @@ export default class ServerChannels extends EventEmitter {
     if (this.state === 'asking') return
     // The phone knows how old its own is.
     const phone = this._askers.phone()
-    if (phone === null && this.list !== null && this._now() - this._at < FRESH) return
+    if (phone === null && this.list?.length && this._now() - this._at < FRESH) return
     const asked = ++this._asked
+    this._own = false
     this._become('asking')
     this._timer = setTimeout(() => this._ended('failed'), this._timeout)
 
     if (phone !== null) return phone()
     const irc = this._askers.irc()
-    if (irc !== null && irc.ready) return irc.list()
+    if (irc !== null && irc.ready) {
+      this._own = true
+      return irc.list()
+    }
     const remote = this._askers.remote()
     if (remote === null) return this._ended('failed')
     remote.query('list', '').then((answer) => {
@@ -89,14 +99,20 @@ export default class ServerChannels extends EventEmitter {
     if (!Array.isArray(list)) return
     this.list = list
       .filter(isListed)
+      .sort((a, b) => b.users - a.users)
+      .slice(0, MOST)
       .map(({ name, users, topic }) => ({
         name,
         users,
-        topic: readable(topic.replace(COLOUR, '')) ?? ''
+        topic: readable([...topic.slice(0, 512).replace(COLOUR, '')].slice(0, TOPIC).join('')) ?? ''
       }))
-      .sort((a, b) => b.users - a.users)
     this._at = this._now()
     this._ended('none')
+  }
+
+  // Our own IRC closed: it won't answer any more.
+  dropped(): void {
+    if (this.state === 'asking' && this._own) this._ended('failed')
   }
 
   // Another server: none of it is known.

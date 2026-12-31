@@ -64,6 +64,9 @@ export default class Setup {
   }
 
   _draw(content: Content): void {
+    // The login is the phone's own.
+    if (this.ui.linking.role === 'linked') return this._channels(content)
+
     content.appendChild(
       text(
         "Any IRC server you like, for when your radio can't reach someone. Some need a registered nick: register once, and ekho logs you in.",
@@ -127,6 +130,15 @@ export default class Setup {
       ),
       link('leave', () => this.ui.actions.toggleChannel(name))
     ])
+  }
+
+  // The name being typed, kept when the look changes.
+  get typed(): string {
+    return this._name.value
+  }
+
+  set typed(value: string) {
+    this._name.value = value
   }
 
   _join(): void {

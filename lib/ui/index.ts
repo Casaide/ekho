@@ -475,8 +475,6 @@ export default class Ui extends EventEmitter {
   // is on its way (lib/server-channels.ts).
   serverList: Listed[] | null
   listing: Listing
-  // The channels you're in, as last told.
-  joinedChannels: string[]
   // Link previews, where links can be fetched; null in tests and offline.
   previews: Previews | null
   translator: Translator | null
@@ -776,7 +774,6 @@ export default class Ui extends EventEmitter {
     this.presence = opts.presence ?? new Presence(messenger.heard)
     this.serverList = null
     this.listing = 'none'
-    this.joinedChannels = []
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
@@ -1161,6 +1158,7 @@ export default class Ui extends EventEmitter {
     const past = this._if('_backup')?.kept()
     const first = this._if('_onboarding')?.kept()
     const login = this._if('form')?.kept()
+    const channel = this._if('_setup')?.typed
     const writing = this._if('_notes')?.kept()
     this._if('_log')?.close()
     this._if('_thread')?.close()
@@ -1186,6 +1184,7 @@ export default class Ui extends EventEmitter {
     this._chats.connected = connected
     if (first !== undefined) this._onboarding.restore(first)
     if (login !== undefined) this.form.restore(login)
+    if (channel) this._setup.typed = channel
     if (this._error !== null) this.showError(this._error.message, this._error.action)
     if (settings !== undefined) this._settings.at = settings
     if (past !== undefined) this._backup.restore(past)
@@ -2407,17 +2406,12 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Those you're in.
-  setChannels(joined: string[]): void {
-    this.joinedChannels = joined
-    this.schedule()
-  }
-
-  // The IRC channels you're in. A linked device is told of them with its
-  // places and topics.
+  // The IRC channels you're in. A linked device has the
+  // phone's, as chats.
   ircChannels(): string[] {
     if (this.linking.role !== 'linked') return this.setup.channels
-    return this.joinedChannels.filter((id) => id.startsWith('#'))
+    const rooms = this.messenger.contacts.all().filter((c) => c.channel)
+    return rooms.map((c) => c.id).filter((id) => id.startsWith('#'))
   }
 
   // A channel you're in by any spelling of its name, as you joined it, or null.
@@ -2897,7 +2891,14 @@ export default class Ui extends EventEmitter {
     const isJoined = (name: string) => joined.some((c) => c.id.toLowerCase() === name.toLowerCase())
     const list = this.serverList
     if (list === null) return joined.map((c) => ({ name: c.id, users: 0, joined: true }))
-    return list.map((c) => ({ name: c.name, users: c.users, joined: isJoined(c.name) }))
+    // It has the busiest only: yours may not be among them.
+    const listed = new Set(list.map((c) => c.name.toLowerCase()))
+    return [
+      ...list.map((c) => ({ name: c.name, users: c.users, joined: isJoined(c.name) })),
+      ...joined
+        .filter((c) => !listed.has(c.id.toLowerCase()))
+        .map((c) => ({ name: c.id, users: 0, joined: true }))
+    ]
   }
 
   // Open a channel's conversation, joining it first if need be.

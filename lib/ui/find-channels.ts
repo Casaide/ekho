@@ -51,19 +51,17 @@ export class ChannelList {
   // Set straight on the page: the rows reach past its padding.
   draw(): any[] {
     const { serverList, listing } = this.ui
+    const again = () => row(button('try again', () => this.ui.actions.listChannels(), primary()))
     if (serverList === null) {
-      if (listing === 'failed') {
-        const again = () => this.ui.actions.listChannels()
-        return [said('no list from the server'), row(button('try again', again, primary()))]
-      }
       if (listing === 'old') {
         const via = this.ui.ircVia() ?? 'your other device'
         return [said('update ekho on ' + via + ' to see them. you can still join by name.', [via])]
       }
+      if (listing !== 'asking') return [said('no list from the server'), again()]
       const shape = { height: FACE, borderRadius: style.corner.panel }
       return [placeholder(shape), placeholder(shape), placeholder(shape)]
     }
-    if (serverList.length === 0) return [said('the server lists none')]
+    if (serverList.length === 0) return [said('the server lists none'), again()]
 
     const rows = list(serverList.slice(0, this.limit).map((channel) => this._row(channel)))
     const more = Math.min(PAGE, serverList.length - this.limit)
@@ -124,7 +122,7 @@ export default class FindChannels {
     clear(this._body.content)
     for (const node of this.list.draw()) this._body.content.appendChild(node)
     if (this.ui.serverList === null || this.ui.serverList.length === 0) {
-      if (this.ui.listing === 'asking' || this.ui.listing === 'none') return
+      if (this.ui.listing === 'asking') return
       this._body.content.appendChild(
         row(button('join by name', () => this.ui.back(), chip(colors.text)))
       )

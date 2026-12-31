@@ -81,6 +81,36 @@ test('a linked device asks the phone, and gives up in time', async (t) => {
   t.equal(channels.state, 'failed')
 })
 
+test('our own IRC dropping while the list is on its way: asked again once back', (t) => {
+  let asked = 0
+  const { channels } = setup({ irc: () => ({ ready: true, list: () => asked++ }) })
+  channels.ask()
+  channels.dropped()
+  t.equal(channels.state, 'failed')
+  channels.ask()
+  t.equal(asked, 2)
+  channels.reset()
+})
+
+test('a server that lists none yet can be asked again', (t) => {
+  let asked = 0
+  const { channels } = setup({ irc: () => ({ ready: true, list: () => asked++ }) })
+  channels.ask()
+  channels.heard([])
+  channels.ask()
+  t.equal(asked, 2)
+  channels.reset()
+})
+
+test('only so much is kept', (t) => {
+  const { channels } = setup({})
+  const topic = 'x'.repeat(5000)
+  channels.heard(Array.from({ length: 3000 }, (_, i) => ({ name: '#c' + i, users: i, topic })))
+  t.equal(channels.list!.length, 2000)
+  t.equal(channels.list![0].name, '#c2999')
+  t.equal(channels.list![0].topic.length, 100)
+})
+
 test('with nobody logged in there is nobody to ask', (t) => {
   const { channels } = setup({})
   channels.ask()
