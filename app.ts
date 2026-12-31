@@ -96,7 +96,9 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
-import { answer, Refused } from './lib/capabilities.ts'
+import { answer, nearby as aroundNow, Refused } from './lib/capabilities.ts'
+import type { Around as AroundHere } from './lib/capabilities.ts'
+import CapabilityNews from './lib/capability-news.ts'
 import MachinePictures from './lib/machine-pictures.ts'
 import Steady from './lib/steady.ts'
 import { wayState } from './lib/way-state.ts'
@@ -133,7 +135,7 @@ import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
-import type { Command, Contact, LinkKind, RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, Contact, LinkKind, Message, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
 import { presetName, regionCode } from './lib/radio-words.ts'
 import showCrash from './lib/crash.ts'
@@ -603,6 +605,8 @@ setInterval(() => {
 }, 30_000)
 // Who's around on the radio and IRC, for the contacts screen.
 const presence = new Presence(messenger.heard)
+// Telling Boldly what happened, once it can ask (lib/capability-news.ts).
+let capabilityNews: CapabilityNews | null = null
 // Linked, as the phone last saw it, until it says again.
 if (linkedAtStart && saved?.seen) presence.load(saved.seen)
 // Our radio's names, to notice channel lines meant for us.
@@ -1013,6 +1017,7 @@ function makeBitchat() {
       let met = ''
       near.on('update', () => {
         shownUi?.schedule()
+        capabilityNews?.check()
         // Linked devices show who's near too.
         const now = meshed().join()
         if (now !== met) {
@@ -1614,6 +1619,7 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
       logBattery(battery)
       ui.setBattery(battery)
       tellLinked()
+      capabilityNews?.check()
     })
 
     const self = state.nodes.get(state.nodeNum)?.user ?? null
@@ -2595,6 +2601,7 @@ function wireNearby() {
     ui.schedule()
     // Who's close by changed: linked devices show the same.
     tellLinked()
+    capabilityNews?.check()
   })
   nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
   const share = (conn: unknown) => guard('rooms', () => sharing?.links.add(conn as never))
@@ -3488,17 +3495,47 @@ if (Bare.platform === 'android') {
 
 // What Boldly (signed with its own key, checked on the Java side) can ask:
 // what the radio hears and what's said in public chats, from the radio this
-// phone already holds (lib/capabilities.ts). Without the addon nobody can.
+// phone already holds, and, once the person says so there, who's around and what
+// was written to them (lib/capabilities.ts). Without the addon nobody can.
 if (Bare.platform === 'android') {
   await starts.wait(
     'capabilities',
     async () => {
       const { default: capabilities } = await import('bare-capabilities-android')
+      // Who else is around: each as ekho already knows it, none searched for.
+      const around: AroundHere = {
+        linked: () => nearby?.linked() ?? [],
+        bitchat: () => bitchat?.people() ?? [],
+        nicks: () => presence.nicks(),
+        battery: () => ui.battery
+      }
+      const news = new CapabilityNews(
+        {
+          people: () => aroundNow(messenger, presence, around),
+          radios: () =>
+            Object.keys(messenger.heard.toJSON()).filter(
+              (node) => node !== presence.self.node && messenger.heard.recent(node)
+            ),
+          radio: () => messenger.status().radio,
+          battery: () => ui.battery?.level ?? null
+        },
+        (event) => capabilities.news(event),
+        { guard: (fn) => guard('capabilities', fn) }
+      )
+      news.check()
+      messenger.on('status', () => news.check())
+      presence.on('change', () => news.check())
+      messenger.on('message', (msg: Message, contact: Contact) =>
+        guard('capabilities', () => news.message(msg, contact))
+      )
+      messenger.on('read', (contact: Contact) => guard('capabilities', () => news.read(contact)))
+      capabilityNews = news
       capabilities.on('call', ({ id, caller, verb, params }) => {
         try {
-          capabilities.answer(id, answer(messenger, presence, verb, params))
+          capabilities.answer(id, answer(messenger, presence, around, verb, params, { caller }))
         } catch (err) {
-          const code = err instanceof Refused ? (err.code as 'unknown' | 'failed') : 'failed'
+          const code =
+            err instanceof Refused ? (err.code as 'unknown' | 'denied' | 'failed') : 'failed'
           capabilities.fail(id, code, err instanceof Error ? err.message : String(err))
         }
         log.info('capabilities: ' + caller + ' asked ' + verb)

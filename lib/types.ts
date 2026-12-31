@@ -524,6 +524,9 @@ export interface Message {
   time: number
   // Received well after `time`, which is its sender's: when.
   came?: number
+  // Received: the order it was taken in, whatever its date: a time, later than
+  // every one before it. Missing on those from before ekho kept it.
+  got?: number
   // On a linked device: the message's number in the feed of the device that
   // sent or received it, by which retries and updates name it.
   ref?: number

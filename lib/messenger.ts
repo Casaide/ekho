@@ -376,6 +376,7 @@ export default class Messenger extends EventEmitter {
   _threads: Map<string, Message[]>
   _parted: Map<string, Parted>
   _read: Map<string, number>
+  _got: number
   _radioChannels: Map<string, number>
   // What the radio last said its channels are.
   _channels: RadioChannel[]
@@ -547,6 +548,7 @@ export default class Messenger extends EventEmitter {
     this._threads = new Map()
     this._parted = new Map()
     this._read = new Map()
+    this._got = 0
     this._radioChannels = new Map()
     this._channels = []
     this._first = null
@@ -3093,6 +3095,36 @@ export default class Messenger extends EventEmitter {
     // Linked: as far as the phone knows the messages, which is up to the
     // last it numbered.
     const known = lastKnown(thread)
+    if (known !== null) this._ask({ type: 'read', contact: contact.id, id: known })
+  }
+
+  // Read up to one message by the person here, by its id: all that came by then.
+  // What came after it, late ones put above included, stays unread.
+  markReadTo(contact: Contact, id: number): void {
+    const thread = this.thread(contact)
+    const msg = thread.find((m) => m.id === id)
+    if (msg === undefined) return
+    const upTo = arrivedAt(msg)
+    // A late one stands above others that came before it.
+    const at = thread.findLastIndex((m) => m.state === 'received' && arrivedAt(m) <= upTo)
+    if (!thread.some((m) => m.state === 'received' && arrivedAt(m) > upTo)) {
+      return this.markRead(contact)
+    }
+    const before = this.unread(contact)
+    const last = this._read.get(contact.id)
+    const was = last === undefined ? -1 : thread.findIndex((m) => m.id === last)
+    if (was < at) this._read.set(contact.id, thread[at].id)
+    for (const [i, m] of thread.slice(0, at + 1).entries()) {
+      if (arrivedAt(m) > upTo) {
+        if (i > was && m.state === 'received') m.unseen = true
+        continue
+      }
+      delete m.unseen
+      delete m.later
+    }
+    if (this.unread(contact) === before) return
+    this.emit('read', contact)
+    const known = lastKnown(thread.slice(0, at + 1))
     if (known !== null) this._ask({ type: 'read', contact: contact.id, id: known })
   }
 
@@ -5705,6 +5737,17 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
+  // Never the same twice, nor less than one before, also from the last run.
+  _nextGot(): number {
+    if (this._got === 0) {
+      for (const thread of this._threads.values()) {
+        for (const m of thread) this._got = Math.max(this._got, arrivedAt(m))
+      }
+    }
+    this._got = Math.max(this.now(), this._got + 1)
+    return this._got
+  }
+
   // `paced`: received over IRC, and when says how fast it was written.
   _push(contact: Contact, msg: Message, paced = false): void {
     // On a linked device, the phone has said.
@@ -5712,6 +5755,7 @@ export default class Messenger extends EventEmitter {
       this._noteKey(contact, msg)
       // Dated by its sender, whose clock may be wrong, or long on its way.
       if (this.now() - msg.time > LATE) msg.came = this.now()
+      msg.got = this._nextGot()
       // Asked again by someone you said yes to: your answer never came.
       const ask = this._invitation(msg)
       if (ask !== null) {
@@ -6201,6 +6245,11 @@ function noop() {}
 // When a message was written, or came, if its sender's date is well before that.
 function cameAt(msg: Message): number {
   return Math.max(msg.time, msg.came ?? 0)
+}
+
+// Where a received message is in the order they were taken in.
+export function arrivedAt(msg: Message): number {
+  return msg.got ?? cameAt(msg)
 }
 
 // On a linked device, whether the phone removed one: one without its number
