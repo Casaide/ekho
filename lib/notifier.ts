@@ -178,7 +178,9 @@ export default class Notifier {
     if (wake.channel && !this._news(contact, wake)) return
     this._woken.push({ contact: contact.id, from: wake.from, text: wake.text, at: Date.now() })
     if (this._woken.length > 50) this._woken.shift()
-    if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
+    // As it is here, whatever the wake-up says: the device that sent it may not
+    // know yet that they were answered.
+    if (this.messenger.wouldAsk(contact)) return this._wakeRequest(wake)
     this._show(contact, wake.from, wake.text, false)
   }
 
