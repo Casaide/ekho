@@ -223,7 +223,7 @@ shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a
 shot docs/screenshots/phone-radio-private.png 390x844 '306,30' '!a7c3e91f'
 # The radio, and its code for others to scan.
 shot docs/screenshots/phone-radio.png 390x844 '362,37 100,226' ''
-shot docs/screenshots/phone-radio-share.png 390x844 '362,37 100,226 45,329' ''
+shot docs/screenshots/phone-radio-share.png 390x844 '362,37 100,226 70,689 scroll' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -236,12 +236,12 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,408' '--radio-link irc:j
 # A private radio channel sent in a chat, and one just made, to hand on.
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
-shot docs/screenshots/phone-channel-new.png 390x844 '362,37 100,226 100,730 150,140 type:rangers 45,237' ''
+shot docs/screenshots/phone-channel-new.png 390x844 '362,37 100,226 scroll 100,812 150,140 type:rangers 45,237' ''
 # A link a contact sent, as its preview.
 shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
-shot docs/screenshots/phone-position-map.png 390x844 '100,329' "--position --map $aiko"
+shot docs/screenshots/phone-position-map.png 390x844 '100,282' "--position --map $aiko"
 shot docs/screenshots/phone-position-send.png 390x844 '26,815 100,722' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
@@ -304,5 +304,5 @@ shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' "$anna"
 shot store/play/3-settings.png 405x810 377,37 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
-shot store/play/5-position.png 405x810 '100,322' "--position --map $aiko"
-shot store/play/6-channel.png 405x810 '377,37 100,226 100,730 150,140 type:rangers 45,237' ''
+shot store/play/5-position.png 405x810 '100,282' "--position --map $aiko"
+shot store/play/6-channel.png 405x810 '377,37 100,226 scroll 100,778 150,140 type:rangers 45,237' ''

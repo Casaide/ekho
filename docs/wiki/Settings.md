@@ -20,6 +20,8 @@ If an always-on device keeps IRC for you, the IRC row says **via** it (for examp
 
 ## Your radio's settings
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio.png" width="260" align="right" alt="The radio's screen: its battery, how many radios it hears, and its settings">
+
 In **Radio**, with it connected. Nothing changes before you've seen what will, and tapped **Change my radio**.
 
 - **Country**: sets everything the radios around you use. In Bulgaria, ekho also asks how you use it: carried, at home, or a solar relay. Your country isn't there? Pick the frequency it allows.
@@ -28,13 +30,11 @@ In **Radio**, with it connected. Nothing changes before you've seen what will, a
 - **Position**: not shared, within about 3 km, or exact. It says who sees it.
 - **Share settings**: a link and a code with your settings and public channels. Private ones are left out. Tap such a link to see what it would change on your radio.
 
+<br clear="right">
+
 ## Show radio channel messages
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio.png" width="260" align="right" alt="The radio's screen: its battery, how many radios it hears, and its channels">
-
 On: everything said on your radio's channels shows, strangers included. Off: only messages sent to you arrive. Each channel is its own chat, and with this on you can tap a channel under it to hide just that one. Hiding one never changes which IRC channel a radio channel shares.
-
-<br clear="right">
 
 ## Machines
 
