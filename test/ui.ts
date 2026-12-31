@@ -28,7 +28,7 @@ import {
 } from '../lib/ui/kit.ts'
 import { under } from '../lib/ui/swipe.ts'
 import { toEarth, toScreen, townsIn } from '../lib/map.ts'
-import { center } from 'anypath/geohash'
+import { center, encode } from 'anypath/geohash'
 import { nameSeed } from '../lib/sigil.ts'
 import theme, { apply, nameColor } from '../lib/theme.ts'
 import style from '../lib/ui/style.ts'
