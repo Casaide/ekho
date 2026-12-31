@@ -9511,7 +9511,7 @@ test('find channels: the busiest first, joined with a tap, and never a dead end'
   ui.setServerChannels(all)
   ui.findChannels()
   ui.render()
-  let shown = texts(ui.root)
+  const shown = texts(ui.root)
   t.ok(shown.includes('40 here · Walks On Sunday'))
   t.notOk(shown.includes('#c30'))
   await tapped(pressable(ui.root, 'Show 10 more')!)
