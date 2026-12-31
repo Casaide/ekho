@@ -129,7 +129,7 @@
         }
       },
       "message.read": {
-        "title": "Mark a message read",
+        "title": "Mark messages read, up to one",
         "tier": "act",
         "role": "private",
         "params": {
@@ -168,7 +168,7 @@
       "read": "message.since"
     },
     "message.read": {
-      "title": "When you read messages in Ekho",
+      "title": "When what's read in ekho changes",
       "read": "message.since"
     }
   }

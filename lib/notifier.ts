@@ -109,7 +109,10 @@ export default class Notifier {
     messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
       this._onreaction(reaction, msg, contact)
     )
-    messenger.on('read', (contact: Contact) => this.clear(contact))
+    // Read only in part, it still says what's left.
+    messenger.on('read', (contact: Contact) => {
+      if (messenger.unread(contact) === 0) this.clear(contact)
+    })
   }
 
   // Whether a notification is the one for message requests.

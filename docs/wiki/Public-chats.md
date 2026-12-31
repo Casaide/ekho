@@ -26,11 +26,11 @@ On Android, the Boldly launcher and Boldly's terminal can show what ekho hears: 
 
 If you allow it in Boldly, it can also show:
 
-- **Who's around**: your saved contacts close by over Bluetooth, Bitchat, the radio or online on IRC, and radios and Bitchat people near.
-- **Messages for you** from saved contacts, machines and ntfy topics, with an alert's title, picture and how urgent it is. Mark one read in Boldly and it's read in ekho too, and ekho's notification goes.
-- **News**: someone came into reach, a radio came into reach, or your radio was lost or is low.
+- **Who's around**: your saved contacts close by over Bluetooth, Bitchat, the radio or online on IRC, and radios and Bitchat people near, saved or not. Never where they are.
+- **Messages for you** from saved contacts, machines and ntfy topics, with an alert's title, picture and how urgent it is. A picture comes as a link, which names your ntfy server. Mark one read in Boldly and it's read up to there in ekho too, and in your read marks if you have them on.
+- **News**: that someone or a radio came into reach, a message came or was read, or your radio was lost or is low. It says only that it happened, not who or what.
 
-Boldly asks you before it shows any of these, and you turn them off there. It never gets notes, secrets, or messages from anyone you haven't saved, and it can't send anything.
+Nothing is shown until you turn ekho on in Boldly, which lists all of this first. Who's around and your messages then ask you again when they're used, and you can answer always. You turn it all off there. Only the launcher can ask for those, not the terminal. Boldly never gets notes, secrets, or messages from anyone you haven't saved, and it can't send anything.
 
 ## Lines that start with !mc!mt!
 

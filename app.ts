@@ -96,10 +96,9 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
-import { answer, Refused } from './lib/capabilities.ts'
+import { answer, nearby as aroundNow, Refused } from './lib/capabilities.ts'
 import type { Around as AroundHere } from './lib/capabilities.ts'
 import CapabilityNews from './lib/capability-news.ts'
-import type { People } from './lib/capability-news.ts'
 import MachinePictures from './lib/machine-pictures.ts'
 import Steady from './lib/steady.ts'
 import { wayState } from './lib/way-state.ts'
@@ -3496,7 +3495,8 @@ if (Bare.platform === 'android') {
 
 // What Boldly (signed with its own key, checked on the Java side) can ask:
 // what the radio hears and what's said in public chats, from the radio this
-// phone already holds (lib/capabilities.ts). Without the addon nobody can.
+// phone already holds, and, once the person says so there, who's around and what
+// was written to them (lib/capabilities.ts). Without the addon nobody can.
 if (Bare.platform === 'android') {
   await starts.wait(
     'capabilities',
@@ -3507,13 +3507,11 @@ if (Bare.platform === 'android') {
         linked: () => nearby?.linked() ?? [],
         bitchat: () => bitchat?.people() ?? [],
         nicks: () => presence.nicks(),
-        spot: (node) => where.spots.get(node) ?? null,
         battery: () => ui.battery
       }
       const news = new CapabilityNews(
         {
-          people: () =>
-            (answer(messenger, presence, around, 'nearby.list', {}) as { people: People }).people,
+          people: () => aroundNow(messenger, presence, around),
           radios: () =>
             Object.keys(messenger.heard.toJSON()).filter(
               (node) => node !== presence.self.node && messenger.heard.recent(node)
@@ -3521,19 +3519,23 @@ if (Bare.platform === 'android') {
           radio: () => messenger.status().radio,
           battery: () => ui.battery?.level ?? null
         },
-        (event) => capabilities.news(event)
+        (event) => capabilities.news(event),
+        { guard: (fn) => guard('capabilities', fn) }
       )
       news.check()
       messenger.on('status', () => news.check())
       presence.on('change', () => news.check())
-      messenger.on('message', (msg: Message, contact: Contact) => news.message(msg, contact))
-      messenger.on('read', (contact: Contact) => news.read(contact))
+      messenger.on('message', (msg: Message, contact: Contact) =>
+        guard('capabilities', () => news.message(msg, contact))
+      )
+      messenger.on('read', (contact: Contact) => guard('capabilities', () => news.read(contact)))
       capabilityNews = news
       capabilities.on('call', ({ id, caller, verb, params }) => {
         try {
-          capabilities.answer(id, answer(messenger, presence, around, verb, params))
+          capabilities.answer(id, answer(messenger, presence, around, verb, params, { caller }))
         } catch (err) {
-          const code = err instanceof Refused ? (err.code as 'unknown' | 'failed') : 'failed'
+          const code =
+            err instanceof Refused ? (err.code as 'unknown' | 'denied' | 'failed') : 'failed'
           capabilities.fail(id, code, err instanceof Error ? err.message : String(err))
         }
         log.info('capabilities: ' + caller + ' asked ' + verb)
