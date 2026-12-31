@@ -284,6 +284,8 @@ const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
 const [WIDE, TALL] = [11.25, 5.625]
 // Less than this of what the first has isn't said.
 const SOME = 0.2
+// But a big country has it to itself only with less of another than this.
+const BIT = 0.12
 const BIG = ['Russia', 'Canada', 'United States', 'Australia', 'Brazil', 'China', 'India']
 // Said this way beside another, for room.
 const SHORT = {
@@ -380,7 +382,9 @@ for (const line of lines.slice(gap + 1)) {
 
 const most = (shares) => {
   const [first, second] = [...shares].sort((a, b) => b[1] - a[1])
-  return second !== undefined && second[1] >= first[1] * SOME ? [first[0], second[0]] : [first[0]]
+  return second !== undefined && second[1] >= first[1] * (BIG.includes(first[0]) ? BIT : SOME)
+    ? [first[0], second[0]]
+    : [first[0]]
 }
 const parts = (share = new Map()) => {
   const all = [...share.values()].reduce((sum, n) => sum + n, 0)

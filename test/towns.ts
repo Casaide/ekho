@@ -145,6 +145,7 @@ test('the town list built into ekho names places around the world', (t) => {
   t.equal(real.name('sx2w'), 'Blagoevgrad region')
   t.equal(real.name('w3gv'), 'Ho Chi Minh City region', 'by the province as it is now')
   t.equal(real.name('w7er'), 'Hanoi region')
+  t.equal(real.name('w3fs'), 'An Giang')
   t.equal(real.name('9q9h'), 'Santa Clara County')
 })
 

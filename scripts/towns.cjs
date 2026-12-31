@@ -31,6 +31,7 @@ const RENAMED = {
   'Provincia Verbano-Cusio-Ossola': 'Verbano-Cusio-Ossola',
   "Provincia dell' Aquila": "L'Aquila",
   'District of Rutland': 'Rutland',
+  'Capitol Planning Region': 'Greater Hartford',
   'Sir Powys': 'Powys',
   México: 'State of Mexico',
   Takao: 'Kaohsiung',
@@ -100,6 +101,24 @@ const known = new Map(
     [c.country + '.' + c.admin1, [c.country, c.admin1, c.admin2].join('.')]
   ])
 )
+// A town only the older list has is in the province of the nearest one the other
+// has.
+const near = new Map()
+for (const c of placed) {
+  if (!near.has(c.country)) near.set(c.country, [])
+  near.get(c.country).push(c)
+}
+function nearest(country, lat, lon) {
+  let [best, least] = [null, Infinity]
+  const narrow = Math.cos((lat * Math.PI) / 180)
+  for (const c of near.get(country) ?? []) {
+    const away = Math.hypot(c.lat - lat, (c.lng - lon) * narrow)
+    if (away < least) [best, least] = [c, away]
+  }
+  if (best === null) return null
+  return [country + '.' + best.admin1, [country, best.admin1, best.admin2].join('.')]
+}
+
 const used = new Set()
 const towns = []
 const named = new Set()
@@ -108,7 +127,8 @@ for (const c of cities) {
   const name = clean(c.name)
   if (name === '') continue
   const older = c.country + '.' + c.adminCode
-  const [code, county] = known.get([c.country, at(c.name, lat, lon)].join()) ?? [older, '']
+  const [code, county] = known.get([c.country, at(c.name, lat, lon)].join()) ??
+    nearest(c.country, lat, lon) ?? [older, '']
   const province = [code, older].find((code) => provinces.has(code)) ?? c.country
   const full = COUNTIES.has(c.country) && provinces.has(county) ? county : province
   used.add(province)
