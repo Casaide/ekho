@@ -5285,8 +5285,9 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   await until(() => ui._thread._list.measure().height > 0)
   ui._thread._hold(messenger.thread(hills)[0])
   await tap('Details')
-  await until(() => sheet().box !== null)
+  // Drawn anew meanwhile, it has none until it's measured again.
   await until(() => {
+    if (sheet().box === null) return false
     sheet().box.contentOffset = { y: 60 }
     return sheet().box.contentOffset.y === 60
   })
