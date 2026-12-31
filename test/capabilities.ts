@@ -468,8 +468,8 @@ test('read up to one message: what came since stays unread', (t) => {
   t.equal(m.unread(ana), 1, 'up to a late one, and what came before it below')
 
   m.markRead(ana)
-  say(7, NOW, { state: 'sent', from: null, text: 'see you' })
-  say(8, NOW, { text: '↩️ "me: see you": 👍' })
+  say(7, NOW, { state: 'sent', from: null, text: 'see you', rumor: 'r7' })
+  say(8, NOW, { text: '↩️ "me: see you": 👍', answers: 'r7' })
   t.equal(m.unread(ana), 0, 'an emoji shown on a message is no line to read')
   const { names } = world()
   const got = answer(m as any, names, nobody, 'message.since', {}, { caller: LAUNCHER }) as any
