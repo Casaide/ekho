@@ -115,9 +115,8 @@ moves() {
   sleep 25
   pid=$(adb shell pidof $app | tr -d '\r')
   held chats || return 1
-  map=$(at Map)
-  [ -n "$map" ] || { echo "$name: no way to the map"; shot "$name-lost"; exit 1; }
-  adb shell input tap $map
+  # Its icon over chats, which says nothing.
+  adb shell input tap 712 156
   sleep 8
   [ -n "$(at 'You')" ] || { echo "$name: the map didn't open"; shot "$name-lost"; exit 1; }
   held 'map opened' || return 1
