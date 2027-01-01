@@ -10,7 +10,7 @@ import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
-import LetGo from './let-go.ts'
+import LetGo, { MANY } from './let-go.ts'
 import { toggle } from './toggle.ts'
 import dimmed from '#dimmed'
 
@@ -37,6 +37,14 @@ export function drawings(): Pictures | null {
 const letGo = Bare.platform === 'android' ? new LetGo() : null
 const BOX = 2
 const WORDS = 10
+// A picture as big as a few screens: few references, but some 12 MB that go
+// only with them, so a handful of those is a lot too.
+const LARGE = MANY / 8
+
+// One like that was shown, in place of another or not.
+export function pictured(): void {
+  letGo?.add(LARGE)
+}
 
 export function view(style: object, children: any[] = []): any {
   letGo?.add(BOX)

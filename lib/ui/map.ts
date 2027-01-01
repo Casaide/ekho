@@ -57,6 +57,7 @@ import {
   input,
   list,
   listed,
+  pictured,
   pinch,
   pathRow,
   press,
@@ -848,6 +849,7 @@ export default class MapScreen {
     this._land.source = picture?.source ?? null
     this._landLook = look
     if (picture === null) return
+    pictured()
     // Half a screen more on every side, to drag in.
     this._landAt = {
       left: -size.width / 2,
@@ -955,7 +957,7 @@ export default class MapScreen {
     taken.push(...marked)
     // You under them, so a count over you can be read; the newest on top.
     if (you !== null) {
-      this._ground.appendChild(disc(you, 26, { backgroundColor: colors.text, opacity: 0.1 }))
+      this._ground.appendChild(disc(you, 26, { backgroundColor: faint(colors.text, 0.1) }))
       this._ground.appendChild(disc(you, 7, { backgroundColor: colors.text }))
     }
     for (const crowd of [...this._crowds].reverse()) {
@@ -1136,7 +1138,7 @@ export default class MapScreen {
     if (length === null || this.choosing !== null) return
     const { width, height } = this._size
     const { x, y } = edgesIn(look, this._size, length)
-    const line = { position: 'absolute', backgroundColor: colors.text, opacity: EDGES }
+    const line = { position: 'absolute', backgroundColor: faint(colors.text, EDGES) }
     for (const left of x) {
       const top = -height / 2
       this._ground.appendChild(
@@ -1159,24 +1161,16 @@ export default class MapScreen {
     const { width, height } = this._size
     const left = Math.max(rect.x, -2 * width)
     const top = Math.max(rect.y, -2 * height)
-    return view(
-      {
-        position: 'absolute',
-        left,
-        top,
-        width: Math.min(rect.x + rect.width, 3 * width) - left,
-        height: Math.min(rect.y + rect.height, 3 * height) - top,
-        borderWidth: lit ? 1.5 : 1,
-        borderColor: lit ? colors.text : colors.text + '55'
-      },
-      [
-        view({
-          flex: 1,
-          backgroundColor: colors.text,
-          opacity: lit ? 0.07 : 0.05
-        })
-      ]
-    )
+    return view({
+      position: 'absolute',
+      left,
+      top,
+      width: Math.min(rect.x + rect.width, 3 * width) - left,
+      height: Math.min(rect.y + rect.height, 3 * height) - top,
+      borderWidth: lit ? 1.5 : 1,
+      borderColor: lit ? colors.text : colors.text + '55',
+      backgroundColor: faint(colors.text, lit ? 0.07 : 0.05)
+    })
   }
 
   // A public chat, in a bubble that points at the middle of its area: its name,
@@ -1244,7 +1238,7 @@ export default class MapScreen {
   // One someone sent: a ring round it, or as wide as it's rough.
   _sent(at: { x: number; y: number }, reach: number): void {
     if (reach > 15) {
-      this._ground.appendChild(disc(at, reach, { backgroundColor: colors.accent, opacity: 0.14 }))
+      this._ground.appendChild(disc(at, reach, { backgroundColor: faint(colors.accent, 0.14) }))
     }
     this._ground.appendChild(disc(at, 15, { borderWidth: 2, borderColor: colors.accent }))
     this._ground.appendChild(disc(at, 5, { backgroundColor: colors.accent }))
@@ -1258,7 +1252,7 @@ export default class MapScreen {
     const friend = contact?.saved === true
     const halo = Math.max(reach, friend ? 32 : 0)
     if (halo > 10) {
-      this._ground.appendChild(disc(mark, halo, { backgroundColor: colors.text, opacity: 0.08 }))
+      this._ground.appendChild(disc(mark, halo, { backgroundColor: faint(colors.text, 0.08) }))
     }
     const chosen = this._isPicked(mark.id)
     if (friend) {
@@ -1709,6 +1703,19 @@ function least(rect: Rect): Rect {
     width,
     height
   }
+}
+
+// A colour let through by itself, never by `opacity`: Android draws a view that
+// has one to a picture of its own first, as big as the view and kept by the
+// graphics driver. An area close up is many screens wide, and there are dozens
+// of lines, all made again each time the map moves.
+function faint(color: string, much: number): string {
+  return (
+    color +
+    Math.round(much * 255)
+      .toString(16)
+      .padStart(2, '0')
+  )
 }
 
 function disc(at: { x: number; y: number }, radius: number, style: object): any {

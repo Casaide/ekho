@@ -28,7 +28,7 @@ import {
 } from '../lib/ui/kit.ts'
 import { under } from '../lib/ui/swipe.ts'
 import { toEarth, toScreen, townsIn } from '../lib/map.ts'
-import { center } from 'anypath/geohash'
+import { center, encode } from 'anypath/geohash'
 import { nameSeed } from '../lib/sigil.ts'
 import theme, { apply, nameColor } from '../lib/theme.ts'
 import style from '../lib/ui/style.ts'
@@ -5285,8 +5285,9 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   await until(() => ui._thread._list.measure().height > 0)
   ui._thread._hold(messenger.thread(hills)[0])
   await tap('Details')
-  await until(() => sheet().box !== null)
+  // Drawn anew meanwhile, it has none until it's measured again.
   await until(() => {
+    if (sheet().box === null) return false
     sheet().box.contentOffset = { y: 60 }
     return sheet().box.contentOffset.y === 60
   })
@@ -5858,6 +5859,37 @@ function laidOut(map: any): Promise<void> {
       Math.abs(map._ground.measure().height - map._stage.measure().height) < 1
   )
 }
+
+// Android draws a view with an opacity to a picture as big as itself first, in
+// graphics memory: for an area close up that's many screens, made again each
+// time the map moves.
+test('the map: nothing over the background is seen through by opacity', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.where.own = '!0a11ce01'
+  ui.where.set('!0a11ce01', { lat: 46.36, lon: 14.11, about: 0, at: Date.now() })
+  ui.where.set('!a7c3e91f', { lat: 46.38, lon: 14.16, about: 900, at: Date.now(), name: 'Lena' })
+  ui.open('map')
+  await laidOut(map)
+  const cell = encode(46.36, 14.11, 5)
+  map.picked = { kind: 'place', cell }
+  const all = (node: any): any[] => [node, ...node.children.flatMap(all)]
+  const seenThrough = () => all(map._ground).filter((n) => (n.style?.opacity ?? 1) < 1).length
+  for (const scale of [1500, 60_000]) {
+    map.look = { lat: 46.36, lon: 14.11, scale }
+    ui.render()
+    t.ok(map._ground.children.length > 4, 'areas, lines and radios are drawn')
+    t.equal(seenThrough(), 0)
+  }
+  map.showSent({ lat: 46.36, lon: 14.11, about: 900 } as any, 'Lena')
+  ui.render()
+  t.equal(seenThrough(), 0, 'nor where someone roughly is')
+})
 
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
